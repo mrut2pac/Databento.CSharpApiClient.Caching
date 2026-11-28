@@ -51,7 +51,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
         public static async Task<FakeRequest> ReadAsync(HttpRequestMessage request)
         {
-            Uri uri = new Uri(new Uri("https://hist.databento.com/v0/"), request.RequestUri);
+            Uri uri = new(new Uri("https://hist.databento.com/v0/"), request.RequestUri);
             // a batch file is downloaded from its own URL, which is no API endpoint
             string path = uri.AbsolutePath.StartsWith("/v0/", StringComparison.Ordinal) ? uri.AbsolutePath.Substring("/v0/".Length) : "download";
             string encoded = request.Content != null ? await request.Content.ReadAsStringAsync().ConfigureAwait(false) : uri.Query.TrimStart('?');

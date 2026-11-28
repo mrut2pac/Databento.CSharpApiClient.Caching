@@ -19,9 +19,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public void Report_FilledByGroupsCompactedAtOnce_LosesNothing()
         {
-            ArchiveCompactionReport report = new ArchiveCompactionReport(false);
-            InvalidOperationException failure = new InvalidOperationException("reason");
-            ArchiveDaySuspect suspect = new ArchiveDaySuspect(new ArchiveDay("SPXW  261016C06600000", new DateOnly(2026, 10, 16), 2), "short", 60, null);
+            ArchiveCompactionReport report = new(false);
+            InvalidOperationException failure = new("reason");
+            ArchiveDaySuspect suspect = new(new ArchiveDay("SPXW  261016C06600000", new DateOnly(2026, 10, 16), 2), "short", 60, null);
 
             Parallel.For(0, Threads, new ParallelOptions { MaxDegreeOfParallelism = Threads }, thread =>
             {
@@ -68,9 +68,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public void Suspects_SeveralDayFiles_AreOrderedByPathAndCarryTheirFinding()
         {
-            ArchiveCompactionReport report = new ArchiveCompactionReport(true);
-            ArchiveDay day = new ArchiveDay("SPXW  261016C06600000", new DateOnly(2026, 10, 16), 2);
-            DateTime written = new DateTime(2026, 10, 17, 1, 2, 3, DateTimeKind.Utc);
+            ArchiveCompactionReport report = new(true);
+            ArchiveDay day = new("SPXW  261016C06600000", new DateOnly(2026, 10, 16), 2);
+            DateTime written = new(2026, 10, 17, 1, 2, 3, DateTimeKind.Utc);
             report.DayFileSuspect(new SuspectDayFile("b", new ArchiveDaySuspect(day, "short", 60, "2 of 60"), written));
             report.DayFileSuspect(new SuspectDayFile("B", new ArchiveDaySuspect(day, "late", 0, null), written));
             report.DayFileSuspect(new SuspectDayFile("a", new ArchiveDaySuspect(day, "early", 0, null), written));
@@ -88,7 +88,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public void FilesLeft_ReadBeforeAnotherFileIsLeft_IsNotChanged()
         {
-            ArchiveCompactionReport report = new ArchiveCompactionReport(false);
+            ArchiveCompactionReport report = new(false);
             report.FileLeft("first");
 
             IReadOnlyList<string> before = report.FilesLeft;

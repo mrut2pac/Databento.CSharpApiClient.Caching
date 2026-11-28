@@ -23,7 +23,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
     [TestClass]
     public sealed class CachedDatabentoClientMetadataTests
     {
-        private static readonly Dictionary<string, string> Endpoints = new Dictionary<string, string>(StringComparer.Ordinal)
+        private static readonly Dictionary<string, string> Endpoints = new(StringComparer.Ordinal)
         {
             ["ListDatasets"] = "metadata.list_datasets",
             ["ListSchemas"] = "metadata.list_schemas",
@@ -43,10 +43,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task EveryFormOfEveryCall_AsksItsEndpoint_EachTime()
         {
             List<MethodInfo> forms = Forms().ToList();
-            List<string> wrong = new List<string>();
+            List<string> wrong = new();
             foreach(MethodInfo form in forms)
             {
-                using(CachedClientFixture fixture = new CachedClientFixture())
+                using(CachedClientFixture fixture = new())
                 using(CachedDatabentoClient client = fixture.CreateClient())
                 {
                     string endpoint = Endpoints[CallName(form.Name)];
@@ -68,13 +68,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EveryAsyncForm_PassesItsCancellationTokenOn()
         {
-            List<string> notCanceled = new List<string>();
-            using(CancellationTokenSource canceled = new CancellationTokenSource())
+            List<string> notCanceled = new();
+            using(CancellationTokenSource canceled = new())
             {
                 canceled.Cancel();
                 foreach(MethodInfo form in Forms().Where(form => form.Name.EndsWith("Async", StringComparison.Ordinal)))
                 {
-                    using(CachedClientFixture fixture = new CachedClientFixture())
+                    using(CachedClientFixture fixture = new())
                     using(CachedDatabentoClient client = fixture.CreateClient())
                     {
                         try
@@ -97,7 +97,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public void EveryInterfaceCall_IsImplementedByTheClient()
         {
             InterfaceMapping map = typeof(CachedDatabentoClient).GetInterfaceMap(typeof(ICachedDatabentoClient));
-            List<string> notImplemented = new List<string>();
+            List<string> notImplemented = new();
             for(int index = 0; index < map.InterfaceMethods.Length; ++index)
             {
                 if(Endpoints.ContainsKey(CallName(map.InterfaceMethods[index].Name)) && map.TargetMethods[index].DeclaringType != typeof(CachedDatabentoClient))
@@ -112,7 +112,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void GetCost_IsDatabentosAnswer()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Cost = 0.125m;
@@ -126,7 +126,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetDatasetRangeAsync_AfterDatabentoMovesItsEnd_ReturnsTheNewEnd()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 DateRange first = await client.GetDatasetRangeAsync(Datasets.OpraPillar);
@@ -140,7 +140,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void ResolveSymbols_IsDatabentosAnswer()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 SymbologyResolution resolution = client.ResolveSymbols(Request());
@@ -164,7 +164,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
         private static async Task InvokeAsync(MethodInfo form, CachedDatabentoClient client, CancellationToken cancellationToken)
         {
-            List<object> arguments = new List<object>();
+            List<object> arguments = new();
             foreach(ParameterInfo parameter in form.GetParameters().Skip(form.IsStatic ? 1 : 0))
             {
                 Type type = parameter.ParameterType;

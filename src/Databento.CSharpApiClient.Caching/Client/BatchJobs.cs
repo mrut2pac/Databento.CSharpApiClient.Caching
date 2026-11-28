@@ -44,12 +44,12 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <summary>
         /// One turn per cache root, so two runs never both find nothing to reuse and both pay for the same job
         /// </summary>
-        private static readonly ConcurrentDictionary<string, SemaphoreSlim> RootTurns = new ConcurrentDictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> RootTurns = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// The details of jobs found done, which never change again, by job id
         /// </summary>
-        private readonly ConcurrentDictionary<string, BatchJob> doneJobs = new ConcurrentDictionary<string, BatchJob>(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, BatchJob> doneJobs = new(StringComparer.Ordinal);
 
         private readonly CachedDatabentoClientOptions options;
 
@@ -163,7 +163,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         private async Task<BatchReport> RunInTurnAsync(ICachedSchema schema, string dataset, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, CancellationToken cancellationToken)
         {
-            BatchCounts counts = new BatchCounts();
+            BatchCounts counts = new();
             Dictionary<string, List<DateTime>> missing = await this.FindMissingAsync(schema, dataset, symbols.Distinct(StringComparer.Ordinal).ToList(), startUtc, endUtc, counts, cancellationToken).ConfigureAwait(false);
             if(missing.Count == 0)
             {
@@ -201,8 +201,8 @@ namespace Databento.CSharpApiClient.Caching.Client
             }
 
             List<BatchJob> reusable = await this.ListReusableJobsAsync(cancellationToken).ConfigureAwait(false);
-            List<string> reusedJobIds = new List<string>();
-            List<BatchJobRequest> newQueries = new List<BatchJobRequest>();
+            List<string> reusedJobIds = new();
+            List<BatchJobRequest> newQueries = new();
             foreach(BatchJobRequest query in queries)
             {
                 BatchJob match = reusable.FirstOrDefault(job => Covers(job, query));
@@ -222,7 +222,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             // every new job is priced, and all refused together above the ceiling, before any is submitted
             decimal estimate = 0m;
-            List<decimal> estimates = new List<decimal>();
+            List<decimal> estimates = new();
             foreach(BatchJobRequest query in newQueries)
             {
                 estimates.Add((decimal)await this.jsonClient.GetCostAsync(query.Dataset, query.Symbols, query.Schema, query.StartUtc, query.EndUtc, cancellationToken).ConfigureAwait(false));
@@ -240,7 +240,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 this.logger.BatchJobsPriced(newQueries.Count, estimate, maxCostUsd);
             }
 
-            List<string> newJobIds = new List<string>();
+            List<string> newJobIds = new();
             for(int i = 0; i < newQueries.Count; ++i)
             {
                 BatchJobRequest query = newQueries[i];
@@ -251,7 +251,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             // every job is downloaded even when one fails, so no paid job is left behind; the failures are thrown together after
             decimal cost = 0m;
-            List<Exception> failures = new List<Exception>();
+            List<Exception> failures = new();
             foreach(string jobId in reusedJobIds.Concat(newJobIds))
             {
                 try
@@ -332,7 +332,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <exception cref="InvalidDataException">An archive file that may hold a day cannot be read: buying its month again is left to the caller</exception>
         private async Task<Dictionary<string, List<DateTime>>> FindMissingAsync(ICachedSchema schema, string dataset, List<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, BatchCounts counts, CancellationToken cancellationToken)
         {
-            Dictionary<string, List<DateTime>> missing = new Dictionary<string, List<DateTime>>(StringComparer.Ordinal);
+            Dictionary<string, List<DateTime>> missing = new(StringComparer.Ordinal);
             DateTime last = endUtc.UtcDateTime.AddTicks(-1).Date;
             for(DateTime day = startUtc.UtcDateTime.Date; day <= last; day = day.AddDays(1))
             {
@@ -367,7 +367,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         {
             DateTimeOffset now = this.options.TimeProvider.GetUtcNow();
             BatchJob[] listed = await this.jsonClient.ListBatchJobsAsync(LiveStates, now - ReuseLookBack, cancellationToken).ConfigureAwait(false);
-            List<BatchJob> reusable = new List<BatchJob>();
+            List<BatchJob> reusable = new();
             foreach(BatchJob job in listed)
             {
                 // the list carries only each job's id and state: its query comes with its details, which a done job keeps
@@ -432,7 +432,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                         Stream download = await this.jsonClient.DownloadBatchFileAsync(file.HttpsUrl, cancellationToken).ConfigureAwait(false);
                         await using(download.ConfigureAwait(false))
                         {
-                            FileStream target = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                            FileStream target = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
                             await using(target.ConfigureAwait(false))
                             {
                                 byte[] buffer = new byte[81920];

@@ -8,7 +8,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
     /// </summary>
     internal sealed class CompactionProgress
     {
-        private readonly object updateLock = new object();
+        private readonly object updateLock = new();
 
         private readonly int plannedGroups;
 

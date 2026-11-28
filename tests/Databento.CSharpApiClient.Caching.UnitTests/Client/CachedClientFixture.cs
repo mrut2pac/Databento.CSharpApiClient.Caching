@@ -24,7 +24,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
         public const string Put = "SPXW  261016P06600000";
 
-        public static readonly DateTime Day = new DateTime(2026, 10, 16, 0, 0, 0, DateTimeKind.Utc);
+        public static readonly DateTime Day = new(2026, 10, 16, 0, 0, 0, DateTimeKind.Utc);
 
         public CachedClientFixture()
         {
@@ -50,12 +50,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         /// <summary>
         /// Gets the start of the fixture's day as a range bound.
         /// </summary>
-        public static DateTimeOffset DayStart => new DateTimeOffset(Day);
+        public static DateTimeOffset DayStart => new(Day);
 
         /// <summary>
         /// Gets the end of the fixture's day as a range bound.
         /// </summary>
-        public static DateTimeOffset DayEnd => new DateTimeOffset(Day.AddDays(1));
+        public static DateTimeOffset DayEnd => new(Day.AddDays(1));
 
         /// <summary>
         /// Creates a CBBO record of a symbol, stamped <paramref name="minute"/> minutes after 13:30 UTC of a day, received a second later

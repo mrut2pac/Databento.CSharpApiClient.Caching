@@ -18,13 +18,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
         private const string Header = "{\"format_version\":1,\"dataset\":\"OPRA.PILLAR\",\"schema\":\"cbbo-1m\",\"group\":\"SPXW.OPT\",\"month\":\"2026-10\",\"cutoff\":\"UTC\",\"built_utc\":\"2026-11-18T02:15:00Z\"";
 
-        private static readonly ArchiveFileIdentity Identity = new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", new DateTime(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc));
+        private static readonly ArchiveFileIdentity Identity = new(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", new DateTime(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc));
 
         [TestMethod]
         public void TryLocate_RowsFollowSymbolThenDayOrder_WhateverTheInputOrder()
         {
             // the rows sit in the file in this order, so a day's first row is the sum of the counts before it
-            ArchiveIndex index = new ArchiveIndex(Identity, new[]
+            ArchiveIndex index = new(Identity, new[]
             {
                 new ArchiveIndexEntry(Put, 16, 5),
                 new ArchiveIndexEntry(Call, 16, 7),
@@ -43,7 +43,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public void TryLocate_EmptyDay_IsFoundWithNoRecords()
         {
             // an empty day is final: the vendor has nothing for it, and it must not be asked again
-            ArchiveIndex index = new ArchiveIndex(Identity, new[]
+            ArchiveIndex index = new(Identity, new[]
             {
                 new ArchiveIndexEntry(Call, 15, 0),
                 new ArchiveIndexEntry(Call, 16, 4),
@@ -56,7 +56,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void TryLocate_DayOrSymbolNotListed_IsNotCached()
         {
-            ArchiveIndex index = new ArchiveIndex(Identity, new[] { new ArchiveIndexEntry(Call, 15, 3) });
+            ArchiveIndex index = new(Identity, new[] { new ArchiveIndexEntry(Call, 15, 3) });
 
             Assert.IsFalse(index.TryLocate(Call, 16, out _));
             Assert.IsFalse(index.TryLocate(Put, 15, out _));
@@ -66,7 +66,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void GetDays_DaysListedOutOfOrder_AreInOrder()
         {
-            ArchiveIndex index = new ArchiveIndex(Identity, new[]
+            ArchiveIndex index = new(Identity, new[]
             {
                 new ArchiveIndexEntry(Call, 16, 0),
                 new ArchiveIndexEntry(Call, 3, 9),
@@ -98,7 +98,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void Constructor_DayPastTheEndOfAShortMonth_Throws()
         {
-            ArchiveFileIdentity february = new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 2, "UTC", Identity.BuiltUtc);
+            ArchiveFileIdentity february = new(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 2, "UTC", Identity.BuiltUtc);
 
             Assert.ThrowsException<ArgumentException>(() => new ArchiveIndex(february, new[] { new ArchiveIndexEntry(Call, 29, 3) }));
         }
@@ -121,7 +121,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void Entries_OfAnIndex_AreNoArrayToCastAndChange()
         {
-            ArchiveIndex index = new ArchiveIndex(Identity, new[] { new ArchiveIndexEntry(Call, 15, 3) });
+            ArchiveIndex index = new(Identity, new[] { new ArchiveIndexEntry(Call, 15, 3) });
 
             Assert.IsNotInstanceOfType(index.Entries, typeof(ArchiveIndexEntry[]));
         }
@@ -129,7 +129,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void FromJson_RoundTrip_KeepsIdentityAndEveryEntry()
         {
-            ArchiveIndex index = new ArchiveIndex(Identity, new[]
+            ArchiveIndex index = new(Identity, new[]
             {
                 new ArchiveIndexEntry(Put, 16, 5),
                 new ArchiveIndexEntry(Call, 15, 0),
@@ -152,8 +152,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void FromJson_DeltaRoundTrip_KeepsItsKindAndGeneration()
         {
-            ArchiveFileIdentity delta = new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", Identity.BuiltUtc, 3);
-            ArchiveIndex index = new ArchiveIndex(delta, new[] { new ArchiveIndexEntry(Call, 15, 3) });
+            ArchiveFileIdentity delta = new(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", Identity.BuiltUtc, 3);
+            ArchiveIndex index = new(delta, new[] { new ArchiveIndexEntry(Call, 15, 3) });
 
             string json = index.ToJson();
             ArchiveIndex copy = ArchiveIndex.FromJson(json);
@@ -181,7 +181,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void ToJson_ListsTheIdentityThenEachSymbolsDaysWithFirstRowAndCount()
         {
-            ArchiveIndex index = new ArchiveIndex(Identity, new[]
+            ArchiveIndex index = new(Identity, new[]
             {
                 new ArchiveIndexEntry(Put, 16, 5),
                 new ArchiveIndexEntry(Call, 16, 7),
@@ -196,7 +196,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void ToJson_NoDays_ListsNoSymbols()
         {
-            ArchiveIndex index = new ArchiveIndex(Identity, Array.Empty<ArchiveIndexEntry>());
+            ArchiveIndex index = new(Identity, Array.Empty<ArchiveIndexEntry>());
 
             Assert.AreEqual(Header + ",\"kind\":\"full\",\"generation\":0,\"symbols\":{}}", index.ToJson());
             Assert.AreEqual(0, ArchiveIndex.FromJson(index.ToJson()).Entries.Count);

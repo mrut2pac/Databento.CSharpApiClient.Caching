@@ -44,7 +44,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             using(FileStream file = File.Create(path))
-            using(GZipStream json = new GZipStream(file, CompressionLevel.Optimal))
+            using(GZipStream json = new(file, CompressionLevel.Optimal))
             {
                 JsonSerializer.Serialize(json, records);
             }

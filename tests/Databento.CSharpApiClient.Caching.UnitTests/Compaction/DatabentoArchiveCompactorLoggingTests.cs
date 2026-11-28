@@ -27,9 +27,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private const string NewFullFile = "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261119T021530.full.parquet";
 
-        private static readonly DateTime October16 = new DateTime(2026, 10, 16);
+        private static readonly DateTime October16 = new(2026, 10, 16);
 
-        private static readonly DateTime NowUtc = new DateTime(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
+        private static readonly DateTime NowUtc = new(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
 
         private static readonly string GroupName = Path.Combine(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "10") + " SPXW.OPT";
 
@@ -145,7 +145,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
             this.cache.SaveCbbo(Put, October16, 12.5);
-            FakeArchiveDayCheck check = new FakeArchiveDayCheck
+            FakeArchiveDayCheck check = new()
             {
                 Suspects = days => days.DayFileDays.Select(day => new ArchiveDaySuspect(day, "any", 0, null)),
             };
@@ -188,7 +188,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
             DatabentoArchiveCompactor compactor = this.CreateCompactor();
-            using(CancellationTokenSource cancellation = new CancellationTokenSource())
+            using(CancellationTokenSource cancellation = new())
             {
                 compactor.TemporaryFileWritten = _ => cancellation.Cancel();
                 await compactor.CompactAsync(cancellation.Token);
@@ -267,7 +267,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public async Task Compact_RunFailingOutsideAGroup_LogsAnError()
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
-            FakeTimeProvider clock = new FakeTimeProvider(NowUtc)
+            FakeTimeProvider clock = new(NowUtc)
             {
                 TimestampFailure = new InvalidOperationException("The clock stopped."),
             };

@@ -47,7 +47,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            FileStream file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, useAsync: true);
+            FileStream file = new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, useAsync: true);
             await using(file.ConfigureAwait(false))
             {
                 if(DayFileName.IsLegacy(path))
@@ -55,7 +55,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                     return await ReadLegacyAsync(file, format, cancellationToken).ConfigureAwait(false);
                 }
 
-                DecompressionStream dbn = new DecompressionStream(file, leaveOpen: true);
+                DecompressionStream dbn = new(file, leaveOpen: true);
                 await using(dbn.ConfigureAwait(false))
                 {
                     try
@@ -130,7 +130,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             where TRecord : class, TSource
         {
             DbnMetadata metadata = CreateCheckedMetadata(format, dataset, symbol, day, records);
-            using(MemoryStream file = new MemoryStream())
+            using(MemoryStream file = new())
             {
                 await EncodeAsync(file, format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false);
                 return file.Length;
@@ -161,7 +161,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 Symbols = new List<string> { symbol },
                 Mappings = new List<DbnSymbolMapping>
                 {
-                    new DbnSymbolMapping
+                    new()
                     {
                         RawSymbol = symbol,
                         Intervals = records.Select(record => record.InstrumentId).Distinct().Order().Select(instrumentId => new DbnMappingInterval
@@ -208,7 +208,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             ArgumentNullException.ThrowIfNull(records);
 
             DbnMetadata metadata = CreateMetadata(format.DbnSchema, dataset, symbol, day, records);
-            using(BinaryWriter check = new BinaryWriter(Stream.Null))
+            using(BinaryWriter check = new(Stream.Null))
             {
                 metadata.WriteToBinaryWriter(check);
             }
@@ -223,7 +223,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            CompressionStream dbn = new CompressionStream(file, ZstdLevel, leaveOpen: true);
+            CompressionStream dbn = new(file, ZstdLevel, leaveOpen: true);
             await using(dbn.ConfigureAwait(false))
             {
                 try
@@ -246,11 +246,11 @@ namespace Databento.CSharpApiClient.Caching.Cache
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            GZipStream gzip = new GZipStream(file, CompressionMode.Decompress, leaveOpen: true);
+            GZipStream gzip = new(file, CompressionMode.Decompress, leaveOpen: true);
             await using(gzip.ConfigureAwait(false))
             {
                 // read one record at a time as it is decompressed, never the whole day at once
-                JsonArrayStartStream json = new JsonArrayStartStream(gzip);
+                JsonArrayStartStream json = new(gzip);
                 await using(json.ConfigureAwait(false))
                 {
                     return await ToArrayAsync(format.ReadJsonAsync(json, cancellationToken), cancellationToken).ConfigureAwait(false);
@@ -260,7 +260,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
         private static async Task<TRecord[]> ToArrayAsync<TRecord>(IAsyncEnumerable<TRecord> records, CancellationToken cancellationToken)
         {
-            List<TRecord> read = new List<TRecord>();
+            List<TRecord> read = new();
             await foreach(TRecord record in records.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 read.Add(record);

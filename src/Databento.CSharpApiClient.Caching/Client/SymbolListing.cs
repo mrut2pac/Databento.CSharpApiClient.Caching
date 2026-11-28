@@ -34,10 +34,10 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <exception cref="Exceptions.DatabentoHttpException">The lookup failed</exception>
         public static async Task<SymbolListing> ResolveAsync(DatabentoJsonClient client, string dataset, IReadOnlyCollection<string> symbols, DateTime firstDay, DateTime lastDay, int maxSymbolsPerRequest, CancellationToken cancellationToken)
         {
-            Dictionary<string, List<DateSpan>> listedSpans = new Dictionary<string, List<DateSpan>>(StringComparer.Ordinal);
+            Dictionary<string, List<DateSpan>> listedSpans = new(StringComparer.Ordinal);
             foreach(string[] chunk in symbols.Chunk(maxSymbolsPerRequest))
             {
-                SymbologyRequest request = new SymbologyRequest
+                SymbologyRequest request = new()
                 {
                     Dataset = dataset,
                     Symbols = chunk,

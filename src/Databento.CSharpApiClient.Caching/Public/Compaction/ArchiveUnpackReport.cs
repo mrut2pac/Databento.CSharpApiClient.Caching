@@ -8,11 +8,11 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class ArchiveUnpackReport
     {
-        private readonly object updateLock = new object();
+        private readonly object updateLock = new();
 
-        private readonly List<ArchiveGroupFailure> failedGroups = new List<ArchiveGroupFailure>();
+        private readonly List<ArchiveGroupFailure> failedGroups = new();
 
-        private readonly List<string> filesLeft = new List<string>();
+        private readonly List<string> filesLeft = new();
 
         internal ArchiveUnpackReport(bool dryRun, long? freeBytes)
         {

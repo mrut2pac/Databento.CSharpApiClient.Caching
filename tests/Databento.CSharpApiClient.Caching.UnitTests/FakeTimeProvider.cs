@@ -12,9 +12,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
     /// </summary>
     internal sealed class FakeTimeProvider : TimeProvider
     {
-        private readonly object timeLock = new object();
+        private readonly object timeLock = new();
 
-        private readonly List<TimeSpan> waits = new List<TimeSpan>();
+        private readonly List<TimeSpan> waits = new();
 
         private DateTimeOffset utcNow;
 
@@ -86,7 +86,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
         {
-            FakeTimer timer = new FakeTimer(this, callback, state);
+            FakeTimer timer = new(this, callback, state);
             timer.Change(dueTime, period);
             return timer;
         }

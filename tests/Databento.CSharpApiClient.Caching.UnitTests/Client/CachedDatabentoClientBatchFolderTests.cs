@@ -38,7 +38,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_DbnSplitByDay_SavesEachSymbolDay()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 BatchReport report = await client.IngestBatchFolderAsync(Sample("A_dbn_zstd_day"));
@@ -55,9 +55,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_JsonSplitBySymbol_SavesTheSameRecordsAsDbn()
         {
-            using(CachedClientFixture dbn = new CachedClientFixture())
+            using(CachedClientFixture dbn = new())
             using(CachedDatabentoClient dbnClient = dbn.CreateClient())
-            using(CachedClientFixture json = new CachedClientFixture())
+            using(CachedClientFixture json = new())
             using(CachedDatabentoClient jsonClient = json.CreateClient())
             {
                 await dbnClient.IngestBatchFolderAsync(Sample("A_dbn_zstd_day"));
@@ -77,7 +77,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_JsonWithoutSymbols_MapsInstrumentIdsThroughTheSymbologyLookup()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 string folder = CopySample(fixture, "B_json_zstd_day_symbols");
@@ -97,7 +97,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_RangeStartingAndEndingInsideDays_LeavesThoseDaysOut()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 BatchReport report = await client.IngestBatchFolderAsync(Sample("C_dbn_none_partial_nosplit"));
@@ -111,7 +111,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_JsonOfAWeekUnsplit_SplitsByDay()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 int lines = File.ReadAllLines(Path.Combine(Sample("D_json_none_week_tcbbo"), "opra-pillar-20261015-20261016.tcbbo.json")).Length;
@@ -127,7 +127,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_GlbxDbnVersion3_SavesTheFutureUnderItsDataset()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 BatchReport report = await client.IngestBatchFolderAsync(Sample("E_dbn_zstd_day_glbx"));
@@ -143,7 +143,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_Statistics_SavesEachSymbolDay()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 BatchReport report = await client.IngestBatchFolderAsync(Sample("F_dbn_zstd_day_statistics"));
@@ -157,7 +157,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_SymbolNeverListed_IsSavedAsEmptyOnceTheLookupConfirmsIt()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 BatchReport report = await client.IngestBatchFolderAsync(Sample("H_unlisted_symbol"));
@@ -172,7 +172,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_Never_SavesNoEmptyDay()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.Never))
             {
                 BatchReport report = await client.IngestBatchFolderAsync(Sample("H_unlisted_symbol"));
@@ -186,7 +186,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_DayAlreadyCached_IsLeftAsItWas()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, First, Cbbo(Call, First, 1));
@@ -202,7 +202,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_DayTheArchiveHolds_GetsNoDayFile()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new Caching.Archive.ArchiveSymbolDay<ICbboRecord>(Call, First, new ICbboRecord[] { Cbbo(Call, First, 1) }));
@@ -218,8 +218,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_ListedSymbolWithoutRecords_IsNotSavedAsEmpty()
         {
-            FakeLogger logger = new FakeLogger();
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            FakeLogger logger = new();
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
             {
                 string quiet = "SPXW  261016C06700000";
@@ -238,7 +238,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_RecordsOfASymbolTheJobDidNotAskFor_AreLeftOut()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 string folder = CopySample(fixture, "A_dbn_zstd_day");
@@ -254,7 +254,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_SplitBySize_ReadsADaySpreadOverTwoFilesWhole()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 string folder = CopySample(fixture, "B_json_zstd_day_symbols");
@@ -280,7 +280,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_DayNotAvailable_IsLeftOut()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 string folder = CopySample(fixture, "A_dbn_zstd_day");
@@ -299,7 +299,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void IngestBatchFolder_Sync_SavesWhatTheAsyncCallSaves()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 BatchReport report = client.IngestBatchFolder(Sample("F_dbn_zstd_day_statistics"));
@@ -311,7 +311,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task IngestBatchFolderAsync_FoldersItCannotTake_AreRefused()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 await Assert.ThrowsExceptionAsync<DirectoryNotFoundException>(() => client.IngestBatchFolderAsync(Path.Combine(fixture.Cache.Folder, "none")));
@@ -390,8 +390,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         private static string Decompress(string file)
         {
             using(FileStream input = File.OpenRead(file))
-            using(DecompressionStream zstd = new DecompressionStream(input))
-            using(StreamReader reader = new StreamReader(zstd, Encoding.UTF8))
+            using(DecompressionStream zstd = new(input))
+            using(StreamReader reader = new(zstd, Encoding.UTF8))
             {
                 return reader.ReadToEnd();
             }

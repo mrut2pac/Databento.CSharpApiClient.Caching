@@ -310,7 +310,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
             Dictionary<string, byte[]> before = this.CacheContents();
             bool markerSeen = false;
-            FakeCacheInUseChecker checker = new FakeCacheInUseChecker(_ =>
+            FakeCacheInUseChecker checker = new(_ =>
             {
                 markerSeen |= File.Exists(this.MarkerPath);
                 return true;
@@ -331,7 +331,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Dictionary<string, byte[]> before = this.CacheContents();
 
             // free at the first check, in use at the second, made once the marker is in
-            FakeCacheInUseChecker checker = new FakeCacheInUseChecker(check => check == 2 && File.Exists(this.MarkerPath));
+            FakeCacheInUseChecker checker = new(check => check == 2 && File.Exists(this.MarkerPath));
 
             await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => this.CreateRestore(checker).RestoreAsync(Name));
 
@@ -346,7 +346,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Dictionary<string, byte[]> before = this.CacheContents();
 
             // free at the first two checks, in use at the last, made once the backup is unpacked
-            FakeCacheInUseChecker checker = new FakeCacheInUseChecker(check => check == 3 && File.Exists(this.MarkerPath));
+            FakeCacheInUseChecker checker = new(check => check == 3 && File.Exists(this.MarkerPath));
 
             await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => this.CreateRestore(checker).RestoreAsync(Name));
 
@@ -360,7 +360,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
             bool markerAtSecondCheck = false;
-            FakeCacheInUseChecker checker = new FakeCacheInUseChecker(check =>
+            FakeCacheInUseChecker checker = new(check =>
             {
                 if(check == 2)
                 {
@@ -461,7 +461,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
             Dictionary<string, byte[]> before = this.CacheContents();
-            using(CancellationTokenSource cancellation = new CancellationTokenSource())
+            using(CancellationTokenSource cancellation = new())
             {
                 cancellation.Cancel();
 
@@ -476,10 +476,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
             Dictionary<string, byte[]> before = this.CacheContents();
-            using(CancellationTokenSource cancellation = new CancellationTokenSource())
+            using(CancellationTokenSource cancellation = new())
             {
                 // canceled at the second check, once the marker is in and before the backup is read
-                FakeCacheInUseChecker checker = new FakeCacheInUseChecker(check =>
+                FakeCacheInUseChecker checker = new(check =>
                 {
                     if(check == 2)
                     {
@@ -500,7 +500,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
             Dictionary<string, byte[]> before = this.CacheContents();
-            FakeCacheInUseChecker checker = new FakeCacheInUseChecker(check => check == 2 ? throw new TimeoutException("The service did not answer.") : false);
+            FakeCacheInUseChecker checker = new(check => check == 2 ? throw new TimeoutException("The service did not answer.") : false);
 
             await Assert.ThrowsExceptionAsync<TimeoutException>(() => this.CreateRestore(checker).RestoreAsync(Name));
 
@@ -516,7 +516,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             // the name would become a folder name in the staging and dry run folders
             this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
             Dictionary<string, byte[]> before = this.CacheContents();
-            FakeBackupStore store = new FakeBackupStore(new LocalDirectoryBackupStore(this.StoreFolder))
+            FakeBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder))
             {
                 ExtraNames = new[] { name },
             };
@@ -564,7 +564,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
             Dictionary<string, byte[]> before = this.CacheContents();
-            FakeCacheInUseChecker checker = new FakeCacheInUseChecker(_ => true);
+            FakeCacheInUseChecker checker = new(_ => true);
 
             // a dry run changes nothing in the cache, so it may be in use and no marker is written
             CacheRestoreReport report = await this.CreateRestore(checker, dryRun: true).RestoreAsync(Name);
@@ -735,7 +735,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private DatabentoCacheRestore CreateRestore(ICacheInUseChecker checker = null, bool dryRun = false, Action<CacheRestoreOptions> change = null)
         {
-            CacheRestoreOptions options = new CacheRestoreOptions
+            CacheRestoreOptions options = new()
             {
                 CacheRoot = this.cache.Root,
                 Store = new LocalDirectoryBackupStore(this.StoreFolder),

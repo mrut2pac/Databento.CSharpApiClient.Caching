@@ -24,7 +24,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_EveryDayCached_IsServedWithoutAskingDatabento()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1), Cbbo(Call, Day, 2));
@@ -40,7 +40,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_SomeDaysMissing_ThrowsNamingEachMissingSymbolDay_AndAsksNothing()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -61,7 +61,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_EmptyDayCached_IsServedEmpty()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.SaveDayFile<CbboRecordJson>(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day);
@@ -76,7 +76,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void GetCbbo1m_ThroughTheInterfacesSyncExtension_ThrowsTheSame()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 RefuseEveryRequest(fixture);
@@ -91,7 +91,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void NotCachedException_ManyDays_NamesTheFirstTenAndCountsTheRest()
         {
-            NotCachedException ex = new NotCachedException(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Enumerable.Range(0, 12).Select(offset => new KeyValuePair<string, DateTime>(Call, Day.AddDays(offset))));
+            NotCachedException ex = new(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Enumerable.Range(0, 12).Select(offset => new KeyValuePair<string, DateTime>(Call, Day.AddDays(offset))));
 
             Assert.AreEqual(12, ex.MissingDayCount);
             StringAssert.Contains(ex.Message, "and 2 more");

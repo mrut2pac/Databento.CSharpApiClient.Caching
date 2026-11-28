@@ -80,7 +80,7 @@ namespace Databento.CSharpApiClient.Caching
         /// </remarks>
         public async Task<CacheBackupReport> BackUpAsync(bool force = false, CancellationToken cancellationToken = default)
         {
-            LoggedRefusal refusal = new LoggedRefusal();
+            LoggedRefusal refusal = new();
             try
             {
                 this.options.Logger.BackupStarted(this.options.CacheRoot, this.options.Store);
@@ -104,8 +104,8 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>The tar's SHA-256</returns>
         private static async Task<string> CheckAsync(string tarPath, CancellationToken cancellationToken)
         {
-            FileStream tar = new FileStream(tarPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            HashingReadStream hashing = new HashingReadStream(tar);
+            FileStream tar = new(tarPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            HashingReadStream hashing = new(tar);
             await using(hashing.ConfigureAwait(false))
             {
                 await BackupTar.ReadAsync(hashing, extractFolder: null, cancellationToken).ConfigureAwait(false);

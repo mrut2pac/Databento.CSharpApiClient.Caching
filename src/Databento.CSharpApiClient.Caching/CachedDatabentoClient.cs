@@ -73,7 +73,7 @@ namespace Databento.CSharpApiClient.Caching
             this.dbnClient = settings.Transport == DatabentoTransport.Dbn ? new DatabentoClient(settings.Databento, transport) : null;
             this.catalog = new ArchiveCatalog(settings.TimeProvider, this.OnArchiveFileUnreadable, settings.Logger);
             this.store = new SymbolDayStore(settings.CacheRoot, CacheMetadata.UtcCutoff, this.catalog, settings.Logger);
-            DatasetAvailability availability = new DatasetAvailability();
+            DatasetAvailability availability = new();
             this.timeseries = new CachedTimeseries(settings, this.jsonClient, this.dbnClient, this.store, availability);
             this.batchJobs = new BatchJobs(settings, this.jsonClient, this.store, availability, new BatchIngestion(settings, this.jsonClient, this.store));
         }

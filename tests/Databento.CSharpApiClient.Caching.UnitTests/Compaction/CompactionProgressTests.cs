@@ -21,7 +21,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         [TestMethod]
         public void StartGroup_FirstGroup_IsEstimating()
         {
-            CompactionProgress progress = new CompactionProgress(3, 1_000);
+            CompactionProgress progress = new(3, 1_000);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
 
@@ -39,7 +39,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         [TestMethod]
         public void StartGroup_HalfTheDayFilesDone_ProjectsTheRestAtThePaceSoFar()
         {
-            CompactionProgress progress = new CompactionProgress(3, 1_000);
+            CompactionProgress progress = new(3, 1_000);
             progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
             progress.EndGroup(500);
 
@@ -54,7 +54,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         [TestMethod]
         public void StartGroup_ATenthDone_ProjectsNineTimesTheTimeSoFar()
         {
-            CompactionProgress progress = new CompactionProgress(2, 1_000);
+            CompactionProgress progress = new(2, 1_000);
             progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
             progress.EndGroup(100);
 
@@ -67,7 +67,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         public void StartGroup_FinishedGroupWithoutDayFiles_IsStillEstimating()
         {
             // a group with no day files, such as one only cleaned, says nothing of the pace
-            CompactionProgress progress = new CompactionProgress(2, 1_000);
+            CompactionProgress progress = new(2, 1_000);
             progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
             progress.EndGroup(0);
 
@@ -78,7 +78,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         public void StartGroup_MoreWorkThanPlanned_NeverShowsANegativeWait()
         {
             // day files saved while the run goes on make the month folders hold more than the planning pass counted
-            CompactionProgress progress = new CompactionProgress(1, 100);
+            CompactionProgress progress = new(1, 100);
             progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
             progress.EndGroup(150);
 
@@ -93,7 +93,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         [TestMethod]
         public void StartGroup_NothingPlanned_StillCounts()
         {
-            CompactionProgress progress = new CompactionProgress(0, 0);
+            CompactionProgress progress = new(0, 0);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
 
@@ -105,7 +105,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         [TestMethod]
         public void StartGroup_GroupsCompactedAtOnce_CountsEveryGroupAndDayFile()
         {
-            CompactionProgress progress = new CompactionProgress(10_001, 1_600_000);
+            CompactionProgress progress = new(10_001, 1_600_000);
 
             Parallel.For(0, 10_000, new ParallelOptions { MaxDegreeOfParallelism = 8 }, group =>
             {

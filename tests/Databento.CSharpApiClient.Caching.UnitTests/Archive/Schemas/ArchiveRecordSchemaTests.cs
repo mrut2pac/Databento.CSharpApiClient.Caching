@@ -21,7 +21,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
     [TestClass]
     public class ArchiveRecordSchemaTests
     {
-        private static readonly DateTime TsEvent = new DateTime(2026, 10, 16, 14, 30, 0, DateTimeKind.Utc);
+        private static readonly DateTime TsEvent = new(2026, 10, 16, 14, 30, 0, DateTimeKind.Utc);
 
         [TestMethod]
         public async Task Cbbo_FullyPopulatedRecords_RoundTripExactly()
@@ -63,7 +63,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         public async Task Cbbo_JsonRecordsOfADayFile_RoundTrip()
         {
             // a day file holds JSON records, which name their symbol only when the request covered more than one
-            CbboRecordJson record = new CbboRecordJson
+            CbboRecordJson record = new()
             {
                 Header = new RecordHeaderJson
                 {
@@ -98,7 +98,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         [TestMethod]
         public async Task Statistics_JsonRecordsOfADayFile_RoundTrip()
         {
-            StatisticsRecordJson record = new StatisticsRecordJson
+            StatisticsRecordJson record = new()
             {
                 Header = Header(RType.Statistics),
                 TsReceivedUtc = TsEvent.AddTicks(1234567),
@@ -119,7 +119,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         [TestMethod]
         public async Task Bbo_JsonRecordsOfADayFile_RoundTrip()
         {
-            BboRecordJson record = new BboRecordJson
+            BboRecordJson record = new()
             {
                 Header = Header(RType.Bbo1S),
                 Price = 21000.25,
@@ -148,7 +148,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         [TestMethod]
         public async Task Tcbbo_JsonRecordsOfADayFile_RoundTrip()
         {
-            TcbboRecordJson record = new TcbboRecordJson
+            TcbboRecordJson record = new()
             {
                 Header = Header(RType.Tcbbo),
                 Price = 4.05,
@@ -178,7 +178,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         [TestMethod]
         public async Task Trades_JsonRecordsOfADayFile_RoundTrip()
         {
-            TradeRecordJson record = new TradeRecordJson
+            TradeRecordJson record = new()
             {
                 Header = Header(RType.Mbp0),
                 Price = 6600.25,
@@ -198,7 +198,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         [TestMethod]
         public async Task Ohlcv_JsonRecordsOfADayFile_RoundTrip()
         {
-            OhlcvRecordJson record = new OhlcvRecordJson
+            OhlcvRecordJson record = new()
             {
                 Header = Header(RType.Ohlcv1M),
                 Open = 600.1,
@@ -290,7 +290,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         public async Task Cbbo_JsonRecordWithoutHeader_IsRefused()
         {
             // a record without a header reads as record type 0, which no quote schema holds
-            CbboRecordJson record = new CbboRecordJson
+            CbboRecordJson record = new()
             {
                 TsReceivedUtc = TsEvent,
                 Levels = new[] { new CbboLevel1RecordJson() },
@@ -323,7 +323,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         [TestMethod]
         public void ParquetSchema_Cbbo_StartsWithTheRawSymbolAndDateOfEachRow()
         {
-            CbboArchiveSchema schema = new CbboArchiveSchema(RType.Cbbo1M);
+            CbboArchiveSchema schema = new(RType.Cbbo1M);
 
             CollectionAssert.AreEqual(
                 new[] { "raw_symbol", "date", "ts_event", "rtype", "publisher_id", "instrument_id", "ts_recv", "side", "price", "size", "flags", "bid_px", "ask_px", "bid_sz", "ask_sz", "bid_pb", "ask_pb" },
@@ -334,7 +334,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         [TestMethod]
         public void FindDifferentColumn_RecordsDifferingInOneValue_NamesItsColumn()
         {
-            CbboArchiveSchema schema = new CbboArchiveSchema(RType.Cbbo1M);
+            CbboArchiveSchema schema = new(RType.Cbbo1M);
             CbboRecordDbn expected = ArchiveTestRecords.CreateFullyPopulated<CbboRecordDbn>(1);
             CbboRecordDbn actual = ArchiveTestRecords.CreateFullyPopulated<CbboRecordDbn>(1);
 
@@ -351,15 +351,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         public void FindDifferentColumn_UndefinedPriceAsNullOrNaN_IsTheSameValue()
         {
             // a JSON record holds a missing trade price as null, a DBN record as NaN
-            CbboArchiveSchema schema = new CbboArchiveSchema(RType.Cbbo1M);
-            CbboRecordJson json = new CbboRecordJson
+            CbboArchiveSchema schema = new(RType.Cbbo1M);
+            CbboRecordJson json = new()
             {
                 Header = Header(RType.Cbbo1M),
                 Price = null,
                 Side = TradeAggressor.None,
                 Levels = new[] { new CbboLevel1RecordJson { BidPrice = double.NaN, AskPrice = 0.05 } },
             };
-            CbboRecordDbn dbn = new CbboRecordDbn
+            CbboRecordDbn dbn = new()
             {
                 RecordType = RType.Cbbo1M,
                 PublisherId = 30,
@@ -377,7 +377,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         [TestMethod]
         public void FindUnwritableValue_RecordTheSchemaCannotHold_SaysWhy()
         {
-            CbboArchiveSchema schema = new CbboArchiveSchema(RType.Cbbo1M);
+            CbboArchiveSchema schema = new(RType.Cbbo1M);
             CbboRecordDbn record = ArchiveTestRecords.CreateFullyPopulated<CbboRecordDbn>(1);
 
             Assert.IsNull(schema.FindUnwritableValue(record));
@@ -393,8 +393,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         public void FindUnwritableValue_ValueTheRecordInterfaceCannotGive_SaysWhy()
         {
             // TcbboRecordJson holds ts_in_delta as a long and gives it as the interface's int by a checked cast
-            TcbboArchiveSchema schema = new TcbboArchiveSchema(RType.Tcbbo);
-            TcbboRecordJson record = new TcbboRecordJson
+            TcbboArchiveSchema schema = new(RType.Tcbbo);
+            TcbboRecordJson record = new()
             {
                 Header = Header(RType.Tcbbo),
                 Side = TradeAggressor.Buyer,

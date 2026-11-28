@@ -73,7 +73,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         [TestMethod]
         public async Task DayBeforeListing_IsSavedEmpty_AndNotAskedForAgain()
         {
-            DateTimeOffset beforeListing = new DateTimeOffset(2025, 1, 2, 0, 0, 0, TimeSpan.Zero);
+            DateTimeOffset beforeListing = new(2025, 1, 2, 0, 0, 0, TimeSpan.Zero);
             await LiveBudget.ChargeAsync(this.Reference, Datasets.OpraPillar, "cbbo-1m", new[] { SpxwCall }, beforeListing, beforeListing.AddDays(1)).ConfigureAwait(false);
             string root = this.NewFolder();
             CachedDatabentoClient client = this.OpenClient(root, DatabentoTransport.Json, out CountingTransport requests);
@@ -111,7 +111,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         [DataRow(Datasets.GlbxMdp3, "MNQ.FUT", MicroNasdaqDecember)]
         public async Task ParentSymbol_EveryOutrightDatabentoListsUnderIt_IsInTheParentsArchiveGroup(string dataset, string parent, string member)
         {
-            SymbologyRequest request = new SymbologyRequest
+            SymbologyRequest request = new()
             {
                 Dataset = dataset,
                 Symbols = new[] { parent },
@@ -135,7 +135,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         public async Task BatchJob_SavesTheSameDaysTheTimeseriesCallsDo()
         {
             string[] symbols = { "SPY", "QQQM" };
-            DateTimeOffset start = new DateTimeOffset(2025, 9, 2, 0, 0, 0, TimeSpan.Zero);
+            DateTimeOffset start = new(2025, 9, 2, 0, 0, 0, TimeSpan.Zero);
             DateTimeOffset end = Day.AddDays(1);
             await LiveBudget.ChargeAsync(this.Reference, Datasets.XnasItch, "ohlcv-1d", symbols, start, end, times: 2).ConfigureAwait(false);
             CachedDatabentoClient batched = this.OpenClient(this.NewFolder(), DatabentoTransport.Json, out CountingTransport batchRequests, options =>
@@ -146,7 +146,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
             CachedDatabentoClient direct = this.OpenClient(this.NewFolder(), DatabentoTransport.Json, out _);
 
             BatchReport report;
-            using(CancellationTokenSource timeLimit = new CancellationTokenSource(TimeSpan.FromMinutes(15)))
+            using(CancellationTokenSource timeLimit = new(TimeSpan.FromMinutes(15)))
             {
                 report = await batched.RunBatchJobAsync(Datasets.XnasItch, "ohlcv-1d", symbols, start, end, maxCostUsd: 0.01m, timeLimit.Token).ConfigureAwait(false);
             }
@@ -177,7 +177,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
                 .ToArray();
 
             ArchiveCompactionReport compaction = await new DatabentoArchiveCompactor(new ArchiveCompactorOptions { CacheRoot = root }).CompactAsync().ConfigureAwait(false);
-            LocalDirectoryBackupStore store = new LocalDirectoryBackupStore(this.NewFolder());
+            LocalDirectoryBackupStore store = new(this.NewFolder());
             CacheBackupReport backup = await new DatabentoCacheBackup(new CacheBackupOptions
             {
                 CacheRoot = root,

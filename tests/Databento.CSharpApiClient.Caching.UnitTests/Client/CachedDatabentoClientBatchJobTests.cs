@@ -23,14 +23,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
     {
         private static readonly DateTime First = Day.AddDays(-1);
 
-        private static readonly DateTimeOffset RangeStart = new DateTimeOffset(First);
+        private static readonly DateTimeOffset RangeStart = new(First);
 
         private static readonly DateTimeOffset RangeEnd = DayEnd;
 
         [TestMethod]
         public async Task RunBatchJobAsync_NothingCached_SubmitsOneDbnJobOfTheWholeDaysAndSavesItsFiles()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 BatchReport report = await client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart.AddHours(14), RangeEnd.AddHours(-3), 1m);
@@ -56,7 +56,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_JobQueuedThenProcessing_AsksForItsStateAtThePollInterval()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.BatchPollInterval = TimeSpan.FromSeconds(7)))
             {
                 await client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m);
@@ -68,7 +68,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_SomeSymbolDaysCached_AsksOnlyForTheSymbolsMissingThem()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, First, Cbbo(Call, First, 1));
@@ -86,7 +86,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_EverythingCached_SubmitsNothingAndPricesNothing()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 foreach(string symbol in new[] { Call, Put })
@@ -109,7 +109,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_PricedAboveTheCeiling_ThrowsAndSubmitsNothing()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Cost = 7.40m;
@@ -125,7 +125,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_SameQuerySubmittedBefore_DownloadsThatJobAgainWithoutPaying()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Jobs.Add(EarlierJob("EARLIER-1", fixture.Clock.GetUtcNow().UtcDateTime.AddDays(20)));
@@ -144,7 +144,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_JobSubmittedBeforeExpiresWithinTheHour_IsNotReused()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Jobs.Add(EarlierJob("EARLIER-1", fixture.Clock.GetUtcNow().UtcDateTime.AddMinutes(30)));
@@ -160,7 +160,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_JobSubmittedBeforeNotCoveringTheQuery_IsNotReused()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 DateTime expires = fixture.Clock.GetUtcNow().UtcDateTime.AddDays(20);
@@ -184,7 +184,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_JobSubmittedBeforeCoveringMore_IsReused()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 FakeBatchJob wider = EarlierJob("EARLIER-WIDER", fixture.Clock.GetUtcNow().UtcDateTime.AddDays(20));
@@ -205,7 +205,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_CachedDayBetweenMissingOnes_AsksForEachRunApart()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, First, Cbbo(Call, First, 1));
@@ -221,7 +221,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_SymbolsInAnyOrder_AreChunkedInOrdinalOrder()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.MaxSymbolsPerRequest = 1))
             {
                 await client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Put, Call }, RangeStart, RangeEnd, 1m);
@@ -233,7 +233,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_ArchiveFileUnreadable_ThrowsRatherThanBuyingItsMonth()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new Caching.Archive.ArchiveSymbolDay<DataModel.ICbboRecord>(Call, First, new DataModel.ICbboRecord[] { Cbbo(Call, First, 1) }));
@@ -248,7 +248,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_OneJobFails_TheOthersAreStillSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.MaxSymbolsPerRequest = 1))
             {
                 fixture.Databento.WrongHashes.Add("opra-pillar-20261016.cbbo-1m.dbn.zst");
@@ -264,7 +264,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_DownloadFolderGiven_DownloadsThereAndClearsIt()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
                 string downloads = Path.Combine(fixture.Cache.Folder, "Downloads");
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.BatchDownloadFolder = downloads))
@@ -281,7 +281,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_DayNotFinal_IsLeftOutOfTheJob()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Conditions[Day] = "pending";
@@ -296,7 +296,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_NoDayFinal_SubmitsNothing()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.AvailableEndUtc = First;
@@ -311,7 +311,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_JobExpires_Throws()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.JobStates = new[] { "queued", "expired" };
@@ -325,7 +325,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_FileNotMatchingItsHash_ThrowsAndSavesNothing()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.WrongHashes.Add("opra-pillar-20261016.cbbo-1m.dbn.zst");
@@ -339,7 +339,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void RunBatchJob_Sync_SavesWhatTheAsyncCallSaves()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 BatchReport report = client.RunBatchJob(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m);
@@ -351,7 +351,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_ArgumentsOutOfRange_AreRefusedBeforeAnyRequest()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 await Assert.ThrowsExceptionAsync<ArgumentException>(() => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.Mbo, new[] { Call }, RangeStart, RangeEnd, 1m));

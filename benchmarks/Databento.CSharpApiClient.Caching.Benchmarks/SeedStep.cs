@@ -32,8 +32,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             long kept = 0;
             long records = 0;
             long bytes = 0;
-            using ResourceSampler sampler = new ResourceSampler();
-            using Timer progress = new Timer(
+            using ResourceSampler sampler = new();
+            using Timer progress = new(
                 _ => ProgressLine.Report("seed", Interlocked.Read(ref written) + Interlocked.Read(ref kept), planned, sampler),
                 null,
                 TimeSpan.FromSeconds(10),
@@ -43,7 +43,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 from day in market.TradingDays
                 from instrument in settings.Instruments
                 select (instrument, day);
-            ParallelOptions options = new ParallelOptions { MaxDegreeOfParallelism = settings.Parallelism, CancellationToken = cancellationToken };
+            ParallelOptions options = new() { MaxDegreeOfParallelism = settings.Parallelism, CancellationToken = cancellationToken };
             await Parallel.ForEachAsync(instrumentDays, options, async (instrumentDay, ct) =>
             {
                 string dataset = SyntheticMarket.GetDataset(instrumentDay.Instrument);
@@ -76,7 +76,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             }).ConfigureAwait(false);
 
             ResourceUse use = sampler.Stop();
-            StepResult result = new StepResult { Name = "seed", Resources = use };
+            StepResult result = new() { Name = "seed", Resources = use };
             result.Values["DayFilesPlanned"] = planned;
             result.Values["DayFilesWritten"] = written;
             result.Values["DayFilesKept"] = kept;

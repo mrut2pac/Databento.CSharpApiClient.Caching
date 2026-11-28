@@ -86,7 +86,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="IOException">A version 1 cache's <c>metadata.json</c> cannot be marked version 2, so no day file is written into it</exception>
         public async Task<ArchiveUnpackReport> UnpackAsync(CancellationToken cancellationToken = default)
         {
-            LoggedRefusal refusal = new LoggedRefusal();
+            LoggedRefusal refusal = new();
             try
             {
                 return await this.RunUnpackAsync(refusal, cancellationToken).ConfigureAwait(false);
@@ -148,7 +148,7 @@ namespace Databento.CSharpApiClient.Caching
                 throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
             }
 
-            ArchiveUnpackReport report = new ArchiveUnpackReport(this.options.DryRun, ReadFreeBytes(this.options.CacheRoot));
+            ArchiveUnpackReport report = new(this.options.DryRun, ReadFreeBytes(this.options.CacheRoot));
             CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, mark: false);
             if(metadata == null)
             {
@@ -200,7 +200,7 @@ namespace Databento.CSharpApiClient.Caching
 
         private async Task RunAsync(UnpackRun run, CancellationToken cancellationToken)
         {
-            ParallelOptions parallelOptions = new ParallelOptions
+            ParallelOptions parallelOptions = new()
             {
                 MaxDegreeOfParallelism = this.options.MaxParallelGroups,
                 CancellationToken = cancellationToken,
@@ -271,7 +271,7 @@ namespace Databento.CSharpApiClient.Caching
         {
             string[] files = Directory.GetFiles(monthDirectory, "*" + ArchiveFileName.Extension);
             string[] temporaryCandidates = Directory.GetFiles(monthDirectory, "*" + ArchiveFileName.TemporaryFileExtension);
-            HashSet<string> groups = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> groups = new(StringComparer.Ordinal);
             foreach(string file in files)
             {
                 if(ArchiveFileName.TryParseGroup(Path.GetFileName(file), dataset, schema, month.Year, month.Month, cutoff, out string group) && (this.options.Group == null || string.Equals(group, this.options.Group, StringComparison.Ordinal)))

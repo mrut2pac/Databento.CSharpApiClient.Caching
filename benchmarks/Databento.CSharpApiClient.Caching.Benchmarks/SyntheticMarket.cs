@@ -37,7 +37,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// <summary>
         /// The underlying's closing price each calendar day, by root
         /// </summary>
-        private readonly Dictionary<string, Dictionary<DateTime, double>> closes = new Dictionary<string, Dictionary<DateTime, double>>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Dictionary<DateTime, double>> closes = new(StringComparer.Ordinal);
 
         public SyntheticMarket(BenchmarkSettings settings)
         {
@@ -55,8 +55,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             this.tradingDays = this.calendar.Where(day => day <= settings.EndDate).ToList();
             foreach(InstrumentSettings instrument in settings.Instruments)
             {
-                Random random = new Random(Hash(settings.Seed, instrument.Root));
-                Dictionary<DateTime, double> rootCloses = new Dictionary<DateTime, double>();
+                Random random = new(Hash(settings.Seed, instrument.Root));
+                Dictionary<DateTime, double> rootCloses = new();
                 double price = instrument.Price;
                 foreach(DateTime day in this.calendar)
                 {
@@ -103,7 +103,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public object[] CreateRecords(SyntheticContract contract, DateTime day)
         {
             InstrumentSettings instrument = contract.Instrument;
-            Random random = new Random(Hash(this.settings.Seed, contract.Symbol + day.ToString("yyyyMMdd", CultureInfo.InvariantCulture)));
+            Random random = new(Hash(this.settings.Seed, contract.Symbol + day.ToString("yyyyMMdd", CultureInfo.InvariantCulture)));
             double underlying = this.GetOpen(instrument.Root, day);
             uint instrumentId = (uint)Hash(0, contract.Symbol);
             double daysToExpiration = Math.Max(0.0, (contract.Expiration - day).TotalDays);
@@ -197,8 +197,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         private static IReadOnlyList<SyntheticContract> ListFutures(InstrumentSettings instrument, DateTime day)
         {
-            List<SyntheticContract> contracts = new List<SyntheticContract>();
-            DateTime month = new DateTime(day.Year, day.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            List<SyntheticContract> contracts = new();
+            DateTime month = new(day.Year, day.Month, 1, 0, 0, 0, DateTimeKind.Utc);
             while(contracts.Count < instrument.Expirations)
             {
                 if(month.Month % 3 == 0 && ThirdFriday(month) >= day)
@@ -215,7 +215,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         private static DateTime ThirdFriday(DateTime month)
         {
-            DateTime first = new DateTime(month.Year, month.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            DateTime first = new(month.Year, month.Month, 1, 0, 0, 0, DateTimeKind.Utc);
             int toFriday = ((int)DayOfWeek.Friday - (int)first.DayOfWeek + 7) % 7;
             return first.AddDays(toFriday + 14);
         }
@@ -246,7 +246,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         private IReadOnlyList<SyntheticContract> ListOptions(InstrumentSettings instrument, DateTime day)
         {
-            List<SyntheticContract> contracts = new List<SyntheticContract>(instrument.ContractsPerDay);
+            List<SyntheticContract> contracts = new(instrument.ContractsPerDay);
             int first = this.calendar.BinarySearch(day);
             for(int expiration = 0; expiration < instrument.Expirations; ++expiration)
             {

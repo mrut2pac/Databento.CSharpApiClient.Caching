@@ -31,9 +31,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EnsureCachedAsync_DaysCached_ReadsNoRecordAndAsksNothing()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     // a read of either would fail: the day file holds no gzip, the archive's would be logged as served
@@ -55,7 +55,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EnsureCachedAsync_DaysMissing_DownloadsThemInChunksAndATimeseriesCallThenServesThemFromTheCache()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.MaxSymbolsPerRequest = 2))
             {
                 fixture.Databento.List(Third);
@@ -78,7 +78,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EnsureCachedAsync_SomeDaysCached_AsksOnlyForTheOthers()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -95,13 +95,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EnsureCachedAsync_DayAnotherRequestIsDownloading_WaitsForItAndReadsNoRecord()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
-                    TaskCompletionSource gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     fixture.Databento.BeforeTimeseries = () => gate.Task;
 
                     Task<ICbboRecord[]> downloading = client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
@@ -124,7 +124,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EnsureCachedAsync_DayNotSettled_IsReportedNotCachedAndNotSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Clock.SetUtcNow(Day.AddDays(1).AddMinutes(5));
@@ -144,7 +144,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EnsureCachedAsync_DaysPastTheAvailableEnd_SavesTheDaysBeforeAndReportsThem()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 DateTime today = Day.AddDays(2);
@@ -164,7 +164,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EnsureCachedAsync_DaysPastTheAvailableEndWithThrow_SavesTheDaysBeforeAndThrows()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.AvailableEndRefusal = AvailableEndRefusal.Throw))
             {
                 DateTime today = Day.AddDays(2);
@@ -182,7 +182,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EnsureCachedAsync_EmptyDays_SavesTheNotListedOneAndReportsTheListedOne()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 // no records for Put or Third: Put is listed, so its empty day is not saved; Third is not listed, so its empty day is
@@ -201,7 +201,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EnsureCachedAsync_SchemaNotCached_IsRefused()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 ArgumentException refused = await Assert.ThrowsExceptionAsync<ArgumentException>(() => client.EnsureCachedAsync(Datasets.OpraPillar, "mbo", new[] { Call }, DayStart, DayEnd));
@@ -234,7 +234,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void EnsureCached_ThroughTheExtension_IsTheAsyncCallsAnswer()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));

@@ -51,7 +51,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual("abc123", await store.GetSha256Async(Name));
             Assert.AreEqual("abc123  " + Name + ".tar\n", File.ReadAllText(Path.Combine(this.StoreFolder, Name + ".tar.sha256")), "as sha256sum writes it");
             using(Stream tar = await store.OpenReadAsync(Name))
-            using(MemoryStream bytes = new MemoryStream())
+            using(MemoryStream bytes = new())
             {
                 await tar.CopyToAsync(bytes);
                 CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, bytes.ToArray());

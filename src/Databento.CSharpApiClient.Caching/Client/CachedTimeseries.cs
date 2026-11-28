@@ -47,14 +47,14 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// The available ends read after Databento refused a download as past them, and when each is to be read again: until then later
         /// requests are cut at it before they are sent. Used only without <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/>.
         /// </summary>
-        private readonly ConcurrentDictionary<(string Dataset, string Schema), (DateTime End, DateTimeOffset RefreshUtc)> availableEnds = new ConcurrentDictionary<(string Dataset, string Schema), (DateTime End, DateTimeOffset RefreshUtc)>();
+        private readonly ConcurrentDictionary<(string Dataset, string Schema), (DateTime End, DateTimeOffset RefreshUtc)> availableEnds = new();
 
         private readonly ILogger logger;
 
         /// <summary>
         /// Shared by every client of the process, so two clients on one cache root download a symbol-day once between them
         /// </summary>
-        private static readonly DownloadClaims Claims = new DownloadClaims();
+        private static readonly DownloadClaims Claims = new();
 
         /// <summary>
         /// The cache root's full path, which every claim key starts with
@@ -95,8 +95,8 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             this.logger.TimeseriesRequested(schema.Name, dataset, distinctSymbols, startUtc, endUtc, cacheMode);
             List<DateTime> days = GetDays(startUtc, endUtc);
-            Dictionary<SymbolDay, TSource[]> served = new Dictionary<SymbolDay, TSource[]>();
-            HashSet<SymbolDay> pending = new HashSet<SymbolDay>(distinctSymbols.SelectMany(symbol => days.Select(day => new SymbolDay(symbol, day))));
+            Dictionary<SymbolDay, TSource[]> served = new();
+            HashSet<SymbolDay> pending = new(distinctSymbols.SelectMany(symbol => days.Select(day => new SymbolDay(symbol, day))));
             if(cacheMode != CacheMode.Bypass)
             {
                 await this.ReadCachedAsync(schema, dataset, pending, served, cancellationToken).ConfigureAwait(false);
@@ -129,13 +129,13 @@ namespace Databento.CSharpApiClient.Caching.Client
             List<string> distinctSymbols = CheckRange(dataset, symbols, startUtc, endUtc);
             List<DateTime> days = GetDays(startUtc, endUtc);
             List<SymbolDay> asked = distinctSymbols.SelectMany(symbol => days.Select(day => new SymbolDay(symbol, day))).ToList();
-            HashSet<SymbolDay> pending = new HashSet<SymbolDay>(asked);
+            HashSet<SymbolDay> pending = new(asked);
             await this.ReadCachedAsync(schema, dataset, pending, null, cancellationToken).ConfigureAwait(false);
             List<SymbolDay> missing = asked.Where(pending.Contains).ToList();
             DateTime? cutAtUtc = await this.DownloadPendingAsync(schema, dataset, pending, CacheMode.Use, null, cancellationToken).ConfigureAwait(false);
 
             // what the download left uncached is found as the cached days were: by name and index
-            HashSet<SymbolDay> notCached = new HashSet<SymbolDay>(missing);
+            HashSet<SymbolDay> notCached = new(missing);
             await this.ReadCachedAsync(schema, dataset, notCached, null, cancellationToken).ConfigureAwait(false);
             DateTimeOffset nowUtc = this.options.TimeProvider.GetUtcNow();
             int pastEnd = notCached.Count(symbolDay => GetDayEnd(symbolDay.Day) > cutAtUtc);
@@ -184,9 +184,9 @@ namespace Databento.CSharpApiClient.Caching.Client
             while(pending.Count > 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                List<SymbolDay> claimed = new List<SymbolDay>();
-                List<SymbolDay> waited = new List<SymbolDay>();
-                List<Task> releases = new List<Task>();
+                List<SymbolDay> claimed = new();
+                List<SymbolDay> waited = new();
+                List<Task> releases = new();
                 foreach(SymbolDay symbolDay in pending)
                 {
                     if(Claims.TryClaim(this.GetClaimKey(dataset, schema.Name, symbolDay), out Task released))
@@ -237,7 +237,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         private static List<DateTime> GetDays(DateTimeOffset startUtc, DateTimeOffset endUtc)
         {
-            List<DateTime> days = new List<DateTime>();
+            List<DateTime> days = new();
             DateTime last = endUtc.UtcDateTime.AddTicks(-1).Date;
             for(DateTime day = startUtc.UtcDateTime.Date; day <= last; day = day.AddDays(1))
             {
@@ -259,7 +259,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            List<TSource> records = new List<TSource>();
+            List<TSource> records = new();
             foreach(string symbol in symbols)
             {
                 foreach(DateTime day in days)
@@ -512,7 +512,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             }
 
             long step = this.options.AvailableEndRefreshInterval.Ticks;
-            DateTimeOffset refreshUtc = new DateTimeOffset(((readUtc.UtcTicks / step) + 1) * step, TimeSpan.Zero);
+            DateTimeOffset refreshUtc = new(((readUtc.UtcTicks / step) + 1) * step, TimeSpan.Zero);
             this.availableEnds[(dataset, schema)] = (availableEndUtc, refreshUtc);
             this.logger.AvailableEndRemembered(schema, dataset, availableEndUtc, refreshUtc.UtcDateTime);
             return availableEndUtc;
@@ -529,7 +529,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TRecord : class, TSource
         {
             TRecord[] records;
-            HashSet<string> notListed = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> notListed = new(StringComparer.Ordinal);
             long startTimestamp = this.options.TimeProvider.GetTimestamp();
 
             // the symbols of the request answered or failed, and when it was sent: the retry's after a refusal
@@ -577,8 +577,8 @@ namespace Databento.CSharpApiClient.Caching.Client
                 throw;
             }
 
-            HashSet<string> requested = new HashSet<string>(chunk, StringComparer.Ordinal);
-            Dictionary<SymbolDay, List<TRecord>> bySymbolDay = new Dictionary<SymbolDay, List<TRecord>>();
+            HashSet<string> requested = new(chunk, StringComparer.Ordinal);
+            Dictionary<SymbolDay, List<TRecord>> bySymbolDay = new();
             foreach(TRecord record in records)
             {
                 // the clients set every record's symbol: from the request for one symbol, from the answer's mapping for several
@@ -589,7 +589,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                     continue;
                 }
 
-                SymbolDay symbolDay = new SymbolDay(symbol, DateTime.SpecifyKind(time.Value.Date, DateTimeKind.Utc));
+                SymbolDay symbolDay = new(symbol, DateTime.SpecifyKind(time.Value.Date, DateTimeKind.Utc));
                 if(!bySymbolDay.TryGetValue(symbolDay, out List<TRecord> dayRecords))
                 {
                     dayRecords = new List<TRecord>();
@@ -620,13 +620,13 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TRecord : class, TSource
         {
             bool bypass = cacheMode == CacheMode.Bypass;
-            List<SymbolDay> unconfirmedEmpty = new List<SymbolDay>();
-            List<GuardedSave<TRecord>> guarded = new List<GuardedSave<TRecord>>();
+            List<SymbolDay> unconfirmedEmpty = new();
+            List<GuardedSave<TRecord>> guarded = new();
             foreach(string symbol in chunk)
             {
                 foreach(DateTime day in daysBySymbol[symbol].OrderBy(day => day))
                 {
-                    SymbolDay symbolDay = new SymbolDay(symbol, day);
+                    SymbolDay symbolDay = new(symbol, day);
                     bool final = finality.IsFinal(day);
                     answer.Records.TryGetValue(symbolDay, out List<TRecord> records);
 
@@ -791,7 +791,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         private async Task<List<SymbolDay>> ConfirmNotListedAsync(string dataset, string schema, List<SymbolDay> emptyDays, CancellationToken cancellationToken)
         {
-            List<SymbolDay> confirmed = new List<SymbolDay>();
+            List<SymbolDay> confirmed = new();
             SymbolListing listing;
             try
             {
@@ -826,7 +826,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TRecord : class, TSource
         {
             this.logger.Requesting(schema.Name, dataset, symbols, startUtc.Date, endUtc.AddTicks(-1).Date, startUtc, endUtc);
-            RangeRequest request = new RangeRequest(dataset, symbols, startUtc, endUtc, cancellationToken);
+            RangeRequest request = new(dataset, symbols, startUtc, endUtc, cancellationToken);
             return this.options.Transport == DatabentoTransport.Dbn ? schema.DownloadDbn(this.dbnClient, request) : schema.DownloadJson(this.jsonClient, request);
         }
 

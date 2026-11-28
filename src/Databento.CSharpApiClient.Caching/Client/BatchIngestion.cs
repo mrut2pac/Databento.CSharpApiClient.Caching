@@ -40,7 +40,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            BatchCounts counts = new BatchCounts();
+            BatchCounts counts = new();
             List<DateTime> finalDays = folder.GetFinalDays(out List<DateTime> leftOut);
             counts.DaysLeftOut.UnionWith(leftOut);
             if(finalDays.Count == 0)
@@ -48,11 +48,11 @@ namespace Databento.CSharpApiClient.Caching.Client
                 return counts;
             }
 
-            SymbolDayRun run = new SymbolDayRun(folder, finalDays);
+            SymbolDayRun run = new(folder, finalDays);
             IEnumerable<IReadOnlyList<string>> groups = folder.SplitBySize ? new[] { folder.DataFiles } : folder.DataFiles.Select(file => (IReadOnlyList<string>)new[] { file });
             foreach(IReadOnlyList<string> group in groups)
             {
-                Dictionary<SymbolDay, List<TRecord>> buckets = new Dictionary<SymbolDay, List<TRecord>>();
+                Dictionary<SymbolDay, List<TRecord>> buckets = new();
                 foreach(string file in group)
                 {
                     await this.ReadFileAsync(schema, run, file, buckets, cancellationToken).ConfigureAwait(false);
@@ -92,7 +92,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            FileStream file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+            FileStream file = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
             await using(file.ConfigureAwait(false))
             {
                 Stream data = BatchFolder.IsZstd(path) ? new DecompressionStream(file) : file;
@@ -131,7 +131,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                             continue;
                         }
 
-                        SymbolDay symbolDay = new SymbolDay(symbol, day);
+                        SymbolDay symbolDay = new(symbol, day);
                         if(!buckets.TryGetValue(symbolDay, out List<TRecord> records))
                         {
                             records = new List<TRecord>();
@@ -181,7 +181,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             {
                 foreach(string symbol in run.Folder.Symbols)
                 {
-                    SymbolDay symbolDay = new SymbolDay(symbol, day);
+                    SymbolDay symbolDay = new(symbol, day);
                     if(run.Handled.Contains(symbolDay))
                     {
                         continue;
@@ -253,7 +253,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         private sealed class SymbolDayRun
         {
-            private readonly Dictionary<DateTime, CacheMonthFolder> months = new Dictionary<DateTime, CacheMonthFolder>();
+            private readonly Dictionary<DateTime, CacheMonthFolder> months = new();
 
             public SymbolDayRun(BatchFolder folder, List<DateTime> finalDays)
             {
@@ -274,7 +274,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             public CacheMonthFolder GetMonth(SymbolDayStore store, string schema, DateTime day)
             {
-                DateTime month = new DateTime(day.Year, day.Month, 1);
+                DateTime month = new(day.Year, day.Month, 1);
                 if(!this.months.TryGetValue(month, out CacheMonthFolder folder))
                 {
                     folder = store.GetMonth(this.Folder.Dataset, schema, day);

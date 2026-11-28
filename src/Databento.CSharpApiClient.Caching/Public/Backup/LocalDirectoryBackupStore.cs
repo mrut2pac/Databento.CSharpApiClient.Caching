@@ -138,11 +138,11 @@ namespace Databento.CSharpApiClient.Caching
 
         private static async Task ThrowIfCopyDiffersAsync(string path, string sha256, CancellationToken cancellationToken)
         {
-            FileStream file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            FileStream file = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
             await using(file.ConfigureAwait(false))
             {
                 string copied;
-                using(HashingReadStream hashing = new HashingReadStream(file, leaveOpen: true))
+                using(HashingReadStream hashing = new(file, leaveOpen: true))
                 {
                     await hashing.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
                     copied = hashing.GetHashHex();
@@ -163,7 +163,7 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         private static async Task WriteHashAsync(string path, string sha256, string tarFileName, CancellationToken cancellationToken)
         {
-            FileStream file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true);
+            FileStream file = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true);
             await using(file.ConfigureAwait(false))
             {
                 await file.WriteAsync(Encoding.ASCII.GetBytes(Invariant($"{sha256.ToLowerInvariant()}  {tarFileName}\n")), cancellationToken).ConfigureAwait(false);

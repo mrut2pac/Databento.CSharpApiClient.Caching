@@ -32,13 +32,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private const string PreviousFullFile = "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet";
 
-        private static readonly DateTime October15 = new DateTime(2026, 10, 15);
+        private static readonly DateTime October15 = new(2026, 10, 15);
 
-        private static readonly DateTime October16 = new DateTime(2026, 10, 16);
+        private static readonly DateTime October16 = new(2026, 10, 16);
 
-        private static readonly DateTime PreviousBuiltUtc = new DateTime(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc);
+        private static readonly DateTime PreviousBuiltUtc = new(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc);
 
-        private static readonly DateTime NowUtc = new DateTime(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
+        private static readonly DateTime NowUtc = new(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
 
         private CacheFixture cache;
 
@@ -192,7 +192,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public void Constructor_SettingsAtTheirLimitsAndAMissingRoot_AreAccepted()
         {
-            ArchiveCompactorOptions options = new ArchiveCompactorOptions
+            ArchiveCompactorOptions options = new()
             {
                 CacheRoot = Path.Combine(this.cache.Folder, "Missing"),
                 MaxParallelGroups = 1,
@@ -212,13 +212,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.cache.WriteCbboFile(PreviousBuiltUtc, 0, CacheFixture.CbboDay(OtherCall, 1));
             string dayFile = this.cache.SaveCbbo(Call, October16, 6600.5);
-            FakeArchiveDayCheck kept = new FakeArchiveDayCheck();
-            FakeArchiveDayCheck added = new FakeArchiveDayCheck();
-            FakeArchiveDayCheck replacing = new FakeArchiveDayCheck();
-            List<IArchiveDayCheck> checks = new List<IArchiveDayCheck> { kept };
+            FakeArchiveDayCheck kept = new();
+            FakeArchiveDayCheck added = new();
+            FakeArchiveDayCheck replacing = new();
+            List<IArchiveDayCheck> checks = new() { kept };
             ArchiveCompactorOptions options = this.cache.CreateOptions(this.clock);
             options.DayChecks = checks;
-            DatabentoArchiveCompactor compactor = new DatabentoArchiveCompactor(options);
+            DatabentoArchiveCompactor compactor = new(options);
 
             string otherRoot = Path.Combine(this.cache.Folder, "Other");
             options.CacheRoot = otherRoot;
@@ -445,7 +445,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 // a whole file of the same version, holding a record more than was written
                 using(FileStream stream = File.Create(path))
                 {
-                    ArchiveFileIdentity identity = new ArchiveFileIdentity(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", 2026, 10, "UTC", NowUtc);
+                    ArchiveFileIdentity identity = new(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", 2026, 10, "UTC", NowUtc);
                     ArchiveFile.WriteAsync(stream, new CbboArchiveSchema(RType.Cbbo1M), identity, new[] { CacheFixture.CbboDay(Call, 2) }).GetAwaiter().GetResult();
                 }
             };
@@ -480,7 +480,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.cache.SaveCbbo(Call, October16, 1);
             this.cache.SaveCbbo(Put, October16, 2);
             this.cache.SaveCbbo("SPY   261016C00600000", October16, 3);
-            FakeProgress<ArchiveCompactionProgress> progress = new FakeProgress<ArchiveCompactionProgress>();
+            FakeProgress<ArchiveCompactionProgress> progress = new();
             DatabentoArchiveCompactor compactor = this.CreateCompactor(options => options.Progress = progress);
 
             // each group takes ten minutes of the run's clock
@@ -517,7 +517,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.cache.SaveCbbo(Call, October16, 1);
             this.cache.SaveCbbo("SPY   261016C00600000", October16, 3);
-            FakeProgress<ArchiveCompactionProgress> progress = new FakeProgress<ArchiveCompactionProgress>
+            FakeProgress<ArchiveCompactionProgress> progress = new()
             {
                 Failure = new InvalidOperationException("The progress handler failed."),
             };

@@ -84,7 +84,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="InvalidDataException">The root's <c>metadata.json</c> is not one this package accepts</exception>
         public async Task<ArchiveCompactionReport> CompactAsync(CancellationToken cancellationToken = default)
         {
-            LoggedRefusal refusal = new LoggedRefusal();
+            LoggedRefusal refusal = new();
             try
             {
                 return await this.RunCompactionAsync(refusal, cancellationToken).ConfigureAwait(false);
@@ -133,7 +133,7 @@ namespace Databento.CSharpApiClient.Caching
                 throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
             }
 
-            ArchiveCompactionReport report = new ArchiveCompactionReport(this.options.DryRun);
+            ArchiveCompactionReport report = new(this.options.DryRun);
             CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, mark: !this.options.DryRun);
             if(metadata == null)
             {
@@ -283,12 +283,12 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cancellationToken">Cancellation token</param>
         private async Task RunAsync(string cutoff, ArchiveCompactionReport report, CancellationToken cancellationToken)
         {
-            CompactionRun run = new CompactionRun(this.options, cutoff, report, this.TemporaryFileWritten, this.DeleteFile);
+            CompactionRun run = new(this.options, cutoff, report, this.TemporaryFileWritten, this.DeleteFile);
             this.options.Logger.CompactionPlanning(this.options.CacheRoot);
             List<MonthFolder> monthFolders = this.EnumerateMonthFolders(report).ToList();
             CompactionProgress progress = this.PlanRun(monthFolders, run);
             long startTimestamp = this.options.TimeProvider.GetTimestamp();
-            ParallelOptions parallelOptions = new ParallelOptions
+            ParallelOptions parallelOptions = new()
             {
                 MaxDegreeOfParallelism = this.options.MaxParallelGroups,
                 CancellationToken = cancellationToken,
@@ -356,7 +356,7 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         private CompactionProgress PlanRun(List<MonthFolder> monthFolders, CompactionRun run)
         {
-            ArchiveCompactionReport planningReport = new ArchiveCompactionReport(this.options.DryRun);
+            ArchiveCompactionReport planningReport = new(this.options.DryRun);
             int groups = 0;
             long dayFiles = 0;
             foreach(MonthFolder monthFolder in monthFolders)
@@ -393,9 +393,9 @@ namespace Databento.CSharpApiClient.Caching
             int month = monthFolder.Month.Month;
             string schema = monthFolder.Handler.Schema;
             DateTime newestEligibleDay = this.options.TimeProvider.GetUtcNow().UtcDateTime.Date.AddDays(-this.options.MinDayAgeDays);
-            Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> groups = new Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>>(StringComparer.Ordinal);
-            Dictionary<string, List<string>> archiveFiles = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-            DirectoryInfo directory = new DirectoryInfo(monthFolder.Directory);
+            Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> groups = new(StringComparer.Ordinal);
+            Dictionary<string, List<string>> archiveFiles = new(StringComparer.Ordinal);
+            DirectoryInfo directory = new(monthFolder.Directory);
             foreach(FileInfo file in directory.EnumerateFiles("*", SearchOption.TopDirectoryOnly).OrderBy(file => file.Name, StringComparer.Ordinal))
             {
                 if(ArchiveFileName.TryParseGroup(file.Name, monthFolder.Dataset, schema, year, month, cutoff, out string archiveGroup))
@@ -465,7 +465,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             // a name stands for one symbol-day only, so each folder holds at most one day file of each; the legacy ones are listed first
-            FoundDayFile found = new FoundDayFile(file.FullName, rawSymbol, date, file.Length, file.LastWriteTimeUtc);
+            FoundDayFile found = new(file.FullName, rawSymbol, date, file.Length, file.LastWriteTimeUtc);
             dayFiles[(rawSymbol, date.Day)] = dayFiles.TryGetValue((rawSymbol, date.Day), out FoundDayFile legacy) ? found.Superseding(legacy) : found;
         }
 

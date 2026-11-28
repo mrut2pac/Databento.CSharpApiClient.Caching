@@ -22,16 +22,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
     /// </summary>
     internal static class ArchiveTestRecords
     {
-        public static readonly DateTime BuiltUtc = new DateTime(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc);
+        public static readonly DateTime BuiltUtc = new(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc);
 
-        public static readonly ArchiveFileIdentity Identity = new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc);
+        public static readonly ArchiveFileIdentity Identity = new(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc);
 
-        private static readonly DateTime BaseTimeUtc = new DateTime(2026, 10, 16, 13, 30, 0, DateTimeKind.Utc);
+        private static readonly DateTime BaseTimeUtc = new(2026, 10, 16, 13, 30, 0, DateTimeKind.Utc);
 
         /// <summary>
         /// A record type each record class's schema holds, since the writer refuses any other
         /// </summary>
-        private static readonly Dictionary<Type, RType> RecordTypes = new Dictionary<Type, RType>
+        private static readonly Dictionary<Type, RType> RecordTypes = new()
         {
             [typeof(BboRecordDbn)] = RType.Bbo1S,
             [typeof(CbboRecordDbn)] = RType.Cbbo1M,
@@ -46,7 +46,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         /// </summary>
         public static T CreateFullyPopulated<T>(int seed) where T : new()
         {
-            T record = new T();
+            T record = new();
             Populate(record, seed);
             typeof(T).GetProperty(nameof(IRecord.RecordType)).SetValue(record, RecordTypes[typeof(T)]);
 
@@ -112,9 +112,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             where TRecord : class, TSource
         {
             SchemaTarget target = TargetOf(schema);
-            ArchiveFileIdentity identity = new ArchiveFileIdentity(target.Dataset, target.Schema, target.Group, 2026, 10, "UTC", BuiltUtc);
+            ArchiveFileIdentity identity = new(target.Dataset, target.Schema, target.Group, 2026, 10, "UTC", BuiltUtc);
 
-            using(MemoryStream stream = new MemoryStream())
+            using(MemoryStream stream = new())
             {
                 await ArchiveFile.WriteAsync(stream, schema, identity, new[] { new ArchiveSymbolDay<TSource>(target.RawSymbol, new DateTime(2026, 10, 16), records) });
 

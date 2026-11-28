@@ -47,7 +47,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             Dictionary<string, uint> instrumentIds = symbols.Select((symbol, i) => new KeyValuePair<string, uint>(symbol, (uint)(1001 + i))).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
             DateTime firstDay = request.StartUtc.UtcDateTime.Date;
             DateTime endDay = request.EndUtc.UtcDateTime.AddTicks(-1).Date.AddDays(1);
-            DbnMetadata metadata = new DbnMetadata
+            DbnMetadata metadata = new()
             {
                 Version = 2,
                 Dataset = request.Fields["dataset"],
@@ -62,7 +62,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     RawSymbol = symbol,
                     Intervals = new List<DbnMappingInterval>
                     {
-                        new DbnMappingInterval
+                        new()
                         {
                             StartDate = ToYyyyMmDd(firstDay),
                             EndDate = ToYyyyMmDd(endDay),
@@ -85,7 +85,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 return copy;
             }).ToArray();
 
-            using(MemoryStream stream = new MemoryStream())
+            using(MemoryStream stream = new())
             {
                 format.WriteDbn(stream, metadata, ToAsyncEnumerable(converted), default).GetAwaiter().GetResult();
                 return stream.ToArray();

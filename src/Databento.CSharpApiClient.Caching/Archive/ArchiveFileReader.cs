@@ -35,7 +35,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <summary>
         /// Lets one read at a time use the file handle and <see cref="decoded"/>; disposing takes it too, so it waits for a read in progress
         /// </summary>
-        private readonly SemaphoreSlim readLock = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim readLock = new(1, 1);
 
         /// <summary>
         /// The row group the last read decoded, or <c>null</c> before the first read

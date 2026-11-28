@@ -10,7 +10,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     /// </summary>
     internal sealed class StepResult
     {
-        private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions { WriteIndented = true };
+        private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
         /// <summary>
         /// Gets or sets the step's name, e.g. <c>seed</c> or <c>query-archive</c>.
@@ -42,7 +42,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// </summary>
         public static Dictionary<string, StepResult> ReadAll(string folder)
         {
-            Dictionary<string, StepResult> results = new Dictionary<string, StepResult>(StringComparer.Ordinal);
+            Dictionary<string, StepResult> results = new(StringComparer.Ordinal);
             if(Directory.Exists(folder))
             {
                 foreach(string path in Directory.GetFiles(folder, "*.json"))

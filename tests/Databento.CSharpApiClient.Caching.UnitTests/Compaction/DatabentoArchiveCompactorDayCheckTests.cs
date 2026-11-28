@@ -30,16 +30,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private const int SessionMinutes = 60;
 
-        private static readonly DateTime October16 = new DateTime(2026, 10, 16);
+        private static readonly DateTime October16 = new(2026, 10, 16);
 
-        private static readonly DateTime PreviousBuiltUtc = new DateTime(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc);
+        private static readonly DateTime PreviousBuiltUtc = new(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc);
 
-        private static readonly DateTime NowUtc = new DateTime(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
+        private static readonly DateTime NowUtc = new(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
 
         /// <summary>
         /// The strikes <see cref="SaveVersionAndDayFiles"/> writes, by the letter the tests name them by
         /// </summary>
-        private static readonly Dictionary<string, string> Letters = new Dictionary<string, string>
+        private static readonly Dictionary<string, string> Letters = new()
         {
             [Strike(6601)] = "A",
             [Strike(6602)] = "B",
@@ -145,7 +145,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             // the records go on to be written, so a check must not replace one
             this.cache.SaveCbbo(Call, October16, 6600.5, 6600.75);
-            FakeArchiveDayCheck check = new FakeArchiveDayCheck();
+            FakeArchiveDayCheck check = new();
 
             await this.CompactAsync(check);
 
@@ -157,11 +157,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public async Task Compact_Check_IsShownOnlyTheSchemasItAppliesTo()
         {
-            DateTime received = new DateTime(2026, 10, 16, 13, 30, 0, DateTimeKind.Utc);
+            DateTime received = new(2026, 10, 16, 13, 30, 0, DateTimeKind.Utc);
             this.cache.SaveCbbo(Call, October16, 6600.5);
             this.cache.SaveDayFile(CacheFixture.Opra, Schema.Tcbbo, Call, October16, new TcbboRecordJson { Header = Header(RType.Tcbbo), Price = 12.5, Side = TradeAggressor.Buyer, TsReceivedUtc = received });
             this.cache.SaveDayFile(Datasets.GlbxMdp3, Schema.Bbo1Min, "MNQZ6", October16, new BboRecordJson { Header = Header(RType.Bbo1M), Side = TradeAggressor.None, TsReceivedUtc = received, Levels = new[] { new Mbp1LevelJson { BidPrice = 21000.25 } } });
-            FakeArchiveDayCheck check = new FakeArchiveDayCheck
+            FakeArchiveDayCheck check = new()
             {
                 Judges = (dataset, schema) => schema == Schema.Tcbbo || dataset == Datasets.GlbxMdp3,
                 Suspects = days => days.DayFileDays.Select(day => new ArchiveDaySuspect(day, "any", 0, null)),
@@ -188,7 +188,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             // a check may name any day; only those the run takes from day files are its to report
             this.cache.WriteCbboFile(PreviousBuiltUtc, 0, CacheFixture.CbboDay(OtherCall, 5));
             this.cache.SaveCbbo(Call, October16, 6600.5);
-            FakeArchiveDayCheck check = new FakeArchiveDayCheck
+            FakeArchiveDayCheck check = new()
             {
                 Suspects = days => days.ServedDays.Select(day => new ArchiveDaySuspect(day, "served", 0, null))
                     .Append(new ArchiveDaySuspect(new ArchiveDay(Call, new DateOnly(2026, 11, 2), 1), "another month", 0, null))
@@ -211,7 +211,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             // a rebuild copies the archived day into its new file, but the day is not the run's to report
             this.cache.WriteCbboFile(PreviousBuiltUtc, 0, CacheFixture.CbboDay(OtherCall, 5));
             this.cache.SaveCbbo(Call, October16, 6600.5);
-            FakeArchiveDayCheck check = new FakeArchiveDayCheck
+            FakeArchiveDayCheck check = new()
             {
                 Suspects = days => days.ServedDays.Select(day => new ArchiveDaySuspect(day, "served", 0, null)),
             };
@@ -228,7 +228,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public async Task Compact_CheckFindingNothing_MayAnswerNull()
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
-            FakeArchiveDayCheck check = new FakeArchiveDayCheck
+            FakeArchiveDayCheck check = new()
             {
                 Suspects = days => null,
             };
@@ -243,8 +243,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public async Task Compact_TwoChecksFindingTheSameDay_ListItOnce()
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
-            FakeArchiveDayCheck first = new FakeArchiveDayCheck { Suspects = days => days.DayFileDays.Select(day => new ArchiveDaySuspect(day, "first", 0, null)) };
-            FakeArchiveDayCheck second = new FakeArchiveDayCheck { Suspects = days => days.DayFileDays.Select(day => new ArchiveDaySuspect(day, "second", 0, null)) };
+            FakeArchiveDayCheck first = new() { Suspects = days => days.DayFileDays.Select(day => new ArchiveDaySuspect(day, "first", 0, null)) };
+            FakeArchiveDayCheck second = new() { Suspects = days => days.DayFileDays.Select(day => new ArchiveDaySuspect(day, "second", 0, null)) };
 
             ArchiveCompactionReport report = await this.CompactAsync(new IArchiveDayCheck[] { first, second });
 
@@ -262,7 +262,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.cache.WriteCbboFile(PreviousBuiltUtc, 0, CacheFixture.CbboDay(OtherCall, 1));
             this.cache.SaveCbbo(Call, October16, 6600.5);
             string[] before = this.cache.CacheFiles();
-            FakeArchiveDayCheck failing = new FakeArchiveDayCheck();
+            FakeArchiveDayCheck failing = new();
             if(failingCall == "Summarize")
             {
                 failing.Summary = (day, records) => throw new InvalidOperationException("The check failed.");

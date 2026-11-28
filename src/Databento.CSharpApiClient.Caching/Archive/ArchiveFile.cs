@@ -28,13 +28,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <summary>
         /// Zstd at its default level.
         /// </summary>
-        private static readonly ParquetOptions WriterOptions = new ParquetOptions
+        private static readonly ParquetOptions WriterOptions = new()
         {
             CompressionMethod = CompressionMethod.Zstd,
             CompressionLevel = CompressionLevel.Optimal,
         };
 
-        private static readonly ParquetOptions ReaderOptions = new ParquetOptions
+        private static readonly ParquetOptions ReaderOptions = new()
         {
             UseDateOnlyTypeForDates = true,
         };
@@ -61,7 +61,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             ThrowIfBadRowGroupSize(rowGroupSize);
 
             // every symbol-day is checked before a byte is written
-            Dictionary<(string Symbol, int Day), ArchiveSymbolDay<TSource>> symbolDaysByDay = new Dictionary<(string Symbol, int Day), ArchiveSymbolDay<TSource>>();
+            Dictionary<(string Symbol, int Day), ArchiveSymbolDay<TSource>> symbolDaysByDay = new();
             foreach(ArchiveSymbolDay<TSource> symbolDay in symbolDays)
             {
                 Validate(schema, identity, symbolDay, nameof(symbolDays));
@@ -100,13 +100,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
             ArgumentNullException.ThrowIfNull(symbolDays);
             ThrowIfBadRowGroupSize(rowGroupSize);
 
-            List<ArchiveIndexEntry> entries = new List<ArchiveIndexEntry>();
+            List<ArchiveIndexEntry> entries = new();
             ArchiveIndex index;
             ParquetWriter writer = await ParquetWriter.CreateAsync(schema.ParquetSchema, stream, WriterOptions, false).ConfigureAwait(false);
             await using(writer.ConfigureAwait(false))
             {
                 // rows go in the index's order, which is what makes its first rows true
-                RowGroupBuffer<TSource> buffer = new RowGroupBuffer<TSource>(rowGroupSize);
+                RowGroupBuffer<TSource> buffer = new(rowGroupSize);
                 ArchiveSymbolDay<TSource> previous = null;
                 await foreach(ArchiveSymbolDay<TSource> symbolDay in symbolDays.ConfigureAwait(false))
                 {
@@ -160,7 +160,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             ArgumentException.ThrowIfNullOrEmpty(path);
 
             // a reader is kept open between reads, so it lets a compaction retire the file
-            FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             try
             {
                 ArchiveFileReader<TSource, TRecord> reader = await OpenCoreAsync(stream, schema, leaveStreamOpen: false).ConfigureAwait(false);

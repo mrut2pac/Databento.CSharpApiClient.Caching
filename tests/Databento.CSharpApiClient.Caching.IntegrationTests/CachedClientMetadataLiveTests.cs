@@ -74,7 +74,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
             CachedDatabentoClient client = this.OpenClient(this.NewFolder(), DatabentoTransport.Json, out CountingTransport requests);
             requests.ForbidDownloads();
             DateTimeOffset end = Day.AddDays(1);
-            SymbologyRequest request = new SymbologyRequest
+            SymbologyRequest request = new()
             {
                 Dataset = Datasets.OpraPillar,
                 Symbols = Symbols,

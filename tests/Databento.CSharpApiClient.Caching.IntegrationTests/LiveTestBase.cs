@@ -22,9 +22,9 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         /// </summary>
         protected const string SpxwCall = "SPXW  250908C06475000";
 
-        private readonly List<string> folders = new List<string>();
+        private readonly List<string> folders = new();
 
-        private readonly List<IDisposable> disposables = new List<IDisposable>();
+        private readonly List<IDisposable> disposables = new();
 
         /// <summary>
         /// Gets a UTC day that every dataset the tests use holds as final
@@ -101,7 +101,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         {
             DatabentoOptions databento = this.Options();
             requests = this.Track(new CountingTransport(databento));
-            CachedDatabentoClientOptions options = new CachedDatabentoClientOptions
+            CachedDatabentoClientOptions options = new()
             {
                 Databento = databento,
                 CacheRoot = cacheRoot,

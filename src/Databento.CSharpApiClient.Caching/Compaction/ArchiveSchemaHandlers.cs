@@ -44,7 +44,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 new ArchiveSchemaHandler<IStatisticsRecord, StatisticsRecordDbn>(DayFileFormats.Statistics),
             };
 
-            Dictionary<string, IArchiveSchemaHandler> byName = new Dictionary<string, IArchiveSchemaHandler>(StringComparer.Ordinal);
+            Dictionary<string, IArchiveSchemaHandler> byName = new(StringComparer.Ordinal);
             foreach(IArchiveSchemaHandler handler in handlers)
             {
                 byName.Add(handler.Schema, handler);

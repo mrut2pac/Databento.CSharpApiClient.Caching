@@ -38,7 +38,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
         private readonly ReadOnlyCollection<ArchiveIndexEntry> readOnlyEntries;
 
-        private readonly Dictionary<string, Dictionary<int, ArchiveDayLocation>> locations = new Dictionary<string, Dictionary<int, ArchiveDayLocation>>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Dictionary<int, ArchiveDayLocation>> locations = new(StringComparer.Ordinal);
 
         public ArchiveIndex(ArchiveFileIdentity identity, IEnumerable<ArchiveIndexEntry> entries)
         {
@@ -116,10 +116,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
                         throw new InvalidDataException(Invariant($"An archive file of kind '{kind}' cannot be generation {generation}: a full file is 0, a delta 1 and up."));
                     }
 
-                    ArchiveFileIdentity identity = new ArchiveFileIdentity(root.GetProperty("dataset").GetString(), root.GetProperty("schema").GetString(), root.GetProperty("group").GetString(), month.Year, month.Month, root.GetProperty("cutoff").GetString(), builtUtc, generation);
+                    ArchiveFileIdentity identity = new(root.GetProperty("dataset").GetString(), root.GetProperty("schema").GetString(), root.GetProperty("group").GetString(), month.Year, month.Month, root.GetProperty("cutoff").GetString(), builtUtc, generation);
 
-                    List<ArchiveIndexEntry> entries = new List<ArchiveIndexEntry>();
-                    List<long> storedFirstRows = new List<long>();
+                    List<ArchiveIndexEntry> entries = new();
+                    List<long> storedFirstRows = new();
                     foreach(JsonProperty symbol in root.GetProperty("symbols").EnumerateObject())
                     {
                         foreach(JsonElement day in symbol.Value.EnumerateArray())
@@ -134,7 +134,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                         }
                     }
 
-                    ArchiveIndex index = new ArchiveIndex(identity, entries);
+                    ArchiveIndex index = new(identity, entries);
 
                     // the stored first rows are what a reader jumps to, so they must be the layout the writer used
                     for(int i = 0; i < entries.Count; ++i)
@@ -192,9 +192,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <returns>The JSON</returns>
         public string ToJson()
         {
-            using(MemoryStream stream = new MemoryStream())
+            using(MemoryStream stream = new())
             {
-                using(Utf8JsonWriter writer = new Utf8JsonWriter(stream))
+                using(Utf8JsonWriter writer = new(stream))
                 {
                     writer.WriteStartObject();
                     writer.WriteNumber("format_version", FormatVersion);

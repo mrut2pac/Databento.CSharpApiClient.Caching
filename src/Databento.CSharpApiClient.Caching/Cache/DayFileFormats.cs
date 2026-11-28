@@ -19,7 +19,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
         public static readonly DayFileFormat<IBboRecord, BboRecordDbn> Bbo1Min = Bbo(Schema.Bbo1Min, DbnSchema.Bbo1M, RType.Bbo1M);
 
-        public static readonly DayFileFormat<ITcbboRecord, TcbboRecordDbn> Tcbbo = new DayFileFormat<ITcbboRecord, TcbboRecordDbn>(
+        public static readonly DayFileFormat<ITcbboRecord, TcbboRecordDbn> Tcbbo = new(
             Schema.Tcbbo,
             DbnSchema.Tcbbo,
             new TcbboArchiveSchema(RType.Tcbbo),
@@ -27,7 +27,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             DbnReader.ReadTcbboAsync,
             DbnWriter.WriteTcbboAsync);
 
-        public static readonly DayFileFormat<ITradeRecord, TradeRecordDbn> Trades = new DayFileFormat<ITradeRecord, TradeRecordDbn>(
+        public static readonly DayFileFormat<ITradeRecord, TradeRecordDbn> Trades = new(
             Schema.Trades,
             DbnSchema.Trades,
             new TradeArchiveSchema(RType.Mbp0),
@@ -45,7 +45,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
         public static readonly DayFileFormat<IOhlcvRecord, OhlcvRecordDbn> OhlcvEod = Ohlcv(Schema.OhlcvEod, DbnSchema.OhlcvEod, RType.OhlcvEod);
 
-        public static readonly DayFileFormat<IStatisticsRecord, StatisticsRecordDbn> Statistics = new DayFileFormat<IStatisticsRecord, StatisticsRecordDbn>(
+        public static readonly DayFileFormat<IStatisticsRecord, StatisticsRecordDbn> Statistics = new(
             Schema.Statistics,
             DbnSchema.Statistics,
             new StatisticsArchiveSchema(RType.Statistics),

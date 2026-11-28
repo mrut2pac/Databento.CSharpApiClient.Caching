@@ -23,7 +23,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
 
         private readonly HttpClient httpClient;
 
-        private readonly List<string> answered = new List<string>();
+        private readonly List<string> answered = new();
 
         private volatile bool downloadsForbidden;
 

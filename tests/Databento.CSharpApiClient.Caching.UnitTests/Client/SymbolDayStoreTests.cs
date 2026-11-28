@@ -29,15 +29,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
     [TestClass]
     public sealed class SymbolDayStoreTests
     {
-        private static readonly DateTime NovemberBuild = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
+        private static readonly DateTime NovemberBuild = new(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
 
         [TestMethod]
         public async Task ReadAsync_DayFileCompactedIntoADeltaAfterTheCallListedTheArchive_ServesTheDayFromTheDelta()
         {
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 string putDayFile = cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Put, Day, Cbbo(Put, Day, 2));
                 CacheMonthFolder folder = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
@@ -56,10 +56,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task ReadAsync_DayUnpackedAfterTheCallMissedItsDayFile_ServesItsNewDayFile()
         {
             // what an unpack does: the day file first, then the archive it came from goes
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 string archive = cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
                 CacheMonthFolder folder = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
 
@@ -79,10 +79,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task ContainsAsync_DayFileCompactedIntoADeltaAfterTheCallListedTheArchive_FindsTheDay()
         {
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 string putDayFile = cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Put, Day, Cbbo(Put, Day, 2));
                 CacheMonthFolder folder = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
@@ -98,10 +98,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task ReadAsync_DayNotCachedInAFolderUnchangedSinceItWasListed_ListsItOnce()
         {
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 Directory.SetLastWriteTimeUtc(cache.CbboDirectory, DateTime.UtcNow.AddHours(-1));
                 CacheMonthFolder folder = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
@@ -115,10 +115,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task ReadAsync_MonthFolderCannotBeListed_Throws()
         {
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 // Windows: a file where the month folder should be fails its listing; elsewhere that reads as no folder, so the folder's
                 // permissions are taken away instead, as for a folder this process is denied
                 if(OperatingSystem.IsWindows())
@@ -170,10 +170,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task SaveAsync_Day_WritesADbnDayFileInItsDayFolder()
         {
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
 
                 Assert.IsTrue(await store.SaveAsync(DayFileFormats.Cbbo1Min, CacheFixture.Opra, Call, Day, ToDbn(Cbbo(Call, Day, 1)), false, CancellationToken.None));
 
@@ -186,10 +186,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task ReadAsync_LegacyDayFileOnly_ServesIt()
         {
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.SaveLegacyDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
                 CacheMonthFolder folder = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
 
@@ -205,10 +205,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task ReadAsync_DayFileAndLegacyDayFile_ServesTheDayFile()
         {
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.SaveLegacyDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
                 cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 2), Cbbo(Call, Day, 3));
 
@@ -221,10 +221,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task ReadAsync_UnreadableDayFileOverALegacyDayFile_DeletesItAndServesTheLegacyOne()
         {
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.SaveLegacyDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
                 string unreadable = cache.WriteUnreadableCbbo(Call, Day);
 
@@ -238,10 +238,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task SaveAsync_LegacyDayFileThereWithoutOverwrite_KeepsItAndWritesNothing()
         {
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 string legacy = cache.SaveLegacyDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
 
                 Assert.IsFalse(await store.SaveAsync(DayFileFormats.Cbbo1Min, CacheFixture.Opra, Call, Day, ToDbn(Cbbo(Call, Day, 2)), false, CancellationToken.None));
@@ -254,10 +254,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task SaveAsync_LegacyDayFileThereWithOverwrite_WritesTheDayFileAndDeletesTheLegacyOne()
         {
             // a bypass replacing a day of a version 1 cache
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.SaveLegacyDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
 
                 Assert.IsTrue(await store.SaveAsync(DayFileFormats.Cbbo1Min, CacheFixture.Opra, Call, Day, ToDbn(Cbbo(Call, Day, 2)), true, CancellationToken.None));
@@ -271,11 +271,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task SaveAsync_RecordDbnCannotHold_SavesNothingAndLogsAWarning()
         {
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                FakeLogger logger = new FakeLogger();
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, logger);
+                FakeLogger logger = new();
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, logger);
                 CbboRecordDbn record = ToDbn(Cbbo(Call, Day, 1))[0];
                 record.Price = double.PositiveInfinity;
 
@@ -290,12 +290,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task ReadAsync_LegacyDayFileOfAValueTheRecordInterfaceCannotGive_KeepsItAndReadsTheDayAsNotCached()
         {
             // whole, only not convertible to DBN records: kept, as the compactor keeps it, rather than deleted as unreadable
-            using(CacheFixture cache = new CacheFixture())
-            using(ArchiveCatalog catalog = new ArchiveCatalog(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance))
             {
-                FakeLogger logger = new FakeLogger();
-                SymbolDayStore store = new SymbolDayStore(cache.Root, CacheMetadata.UtcCutoff, catalog, logger);
-                TcbboRecordJson overflowing = new TcbboRecordJson
+                FakeLogger logger = new();
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, logger);
+                TcbboRecordJson overflowing = new()
                 {
                     Header = new RecordHeaderJson { RecordType = RType.Tcbbo, PublisherId = 30, InstrumentId = 1234567, TsEventUtc = Day.AddHours(14) },
                     TsReceivedUtc = Day.AddHours(14),

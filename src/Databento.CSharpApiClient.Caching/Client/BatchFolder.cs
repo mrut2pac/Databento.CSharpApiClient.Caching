@@ -22,7 +22,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <summary>
         /// The folder's own files, which hold no records
         /// </summary>
-        private static readonly HashSet<string> FolderFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { MetadataFileName, ConditionFileName, "manifest.json", "symbology.json" };
+        private static readonly HashSet<string> FolderFiles = new(StringComparer.OrdinalIgnoreCase) { MetadataFileName, ConditionFileName, "manifest.json", "symbology.json" };
 
         private BatchFolder()
         {
@@ -160,7 +160,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <returns>The final whole days</returns>
         public List<DateTime> GetFinalDays(out List<DateTime> leftOut)
         {
-            List<DateTime> final = new List<DateTime>();
+            List<DateTime> final = new();
             leftOut = new List<DateTime>();
             DateTime last = this.EndUtc.AddTicks(-1).Date;
             for(DateTime day = this.StartUtc.Date; day <= last; day = day.AddDays(1))
@@ -196,7 +196,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                         continue;
                     }
 
-                    FileInfo info = new FileInfo(System.IO.Path.Combine(path, System.IO.Path.GetFileName(name)));
+                    FileInfo info = new(System.IO.Path.Combine(path, System.IO.Path.GetFileName(name)));
                     long size = file.GetProperty("size").GetInt64();
                     if(!info.Exists || info.Length != size)
                     {
@@ -213,7 +213,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         private static Dictionary<DateTime, string> ReadConditions(string path)
         {
-            Dictionary<DateTime, string> conditions = new Dictionary<DateTime, string>();
+            Dictionary<DateTime, string> conditions = new();
             using(JsonDocument document = JsonDocument.Parse(File.ReadAllText(path)))
             {
                 foreach(JsonElement day in document.RootElement.EnumerateArray())
@@ -231,7 +231,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         private static List<string> ListDataFiles(string path, string encoding)
         {
-            List<string> dataFiles = new List<string>();
+            List<string> dataFiles = new();
             foreach(string file in Directory.GetFiles(path).OrderBy(file => file, StringComparer.Ordinal))
             {
                 string name = System.IO.Path.GetFileName(file);

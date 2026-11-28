@@ -25,15 +25,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
         private const string Put = "SPXW  261016P06600000";
 
-        private static readonly DateTime October15 = new DateTime(2026, 10, 15);
+        private static readonly DateTime October15 = new(2026, 10, 15);
 
-        private static readonly DateTime October16 = new DateTime(2026, 10, 16);
+        private static readonly DateTime October16 = new(2026, 10, 16);
 
         [TestMethod]
         public async Task ReadSymbolDay_ManyDaysAcrossSmallRowGroups_EachDayComesBackWhole()
         {
             // row groups of 3 rows, so days start mid-group and span several groups
-            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new Dictionary<(string, DateTime), CbboRecordDbn[]>
+            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new()
             {
                 [(Put, October16)] = CreateRecords(4, 10),
                 [(Call, October16)] = CreateRecords(5, 20),
@@ -108,7 +108,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public async Task ReadSymbolDay_ConcurrentReadsOfOneReader_EachGetsItsOwnDay()
         {
             // a reader of the cache keeps one reader open per file and serves requests from several threads through it
-            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new Dictionary<(string, DateTime), CbboRecordDbn[]>
+            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new()
             {
                 [(Put, October15)] = CreateRecords(7, 10),
                 [(Put, October16)] = CreateRecords(4, 20),
@@ -147,7 +147,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public async Task ReadSymbolDay_IndexPointingAtAnotherDaysRows_Throws()
         {
             // the rows hold the put first, while the index, sorted by symbol, puts the call there
-            ArchiveIndex index = new ArchiveIndex(ArchiveTestRecords.Identity, new[]
+            ArchiveIndex index = new(ArchiveTestRecords.Identity, new[]
             {
                 new ArchiveIndexEntry(Call, 16, 3),
                 new ArchiveIndexEntry(Put, 16, 2),
@@ -167,7 +167,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public async Task ReadSymbolDay_IndexPointingAtRowsOfAnotherDate_Throws()
         {
             // the row's date column is checked as well as its symbol
-            ArchiveIndex index = new ArchiveIndex(ArchiveTestRecords.Identity, new[] { new ArchiveIndexEntry(Call, 16, 2) });
+            ArchiveIndex index = new(ArchiveTestRecords.Identity, new[] { new ArchiveIndexEntry(Call, 16, 2) });
             DateOnly date = DateOnly.FromDateTime(October15);
 
             using(MemoryStream stream = await WriteRawAsync(index, new[] { Call, Call }, new[] { date, date }, CreateRecords(2, 10)))
@@ -182,7 +182,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public async Task Open_RowCountDifferentFromTheIndex_IsRefused()
         {
-            ArchiveIndex index = new ArchiveIndex(ArchiveTestRecords.Identity, new[] { new ArchiveIndexEntry(Call, 16, 3) });
+            ArchiveIndex index = new(ArchiveTestRecords.Identity, new[] { new ArchiveIndexEntry(Call, 16, 3) });
             DateOnly date = DateOnly.FromDateTime(October16);
 
             using(MemoryStream stream = await WriteRawAsync(index, new[] { Call, Call }, new[] { date, date }, CreateRecords(2, 10)))
@@ -195,7 +195,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public async Task ReadSymbolDay_EmptyDay_ComesBackEmptyNotMissing()
         {
             // an empty day is final: answering "not cached" would make the reader pay the vendor for it again
-            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new Dictionary<(string, DateTime), CbboRecordDbn[]>
+            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new()
             {
                 [(Call, October15)] = Array.Empty<CbboRecordDbn>(),
                 [(Call, October16)] = CreateRecords(2, 10),
@@ -216,7 +216,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public async Task ReadSymbolDay_OnlyEmptyDays_FileStillAnswers()
         {
-            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new Dictionary<(string, DateTime), CbboRecordDbn[]>
+            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new()
             {
                 [(Call, October15)] = Array.Empty<CbboRecordDbn>(),
             };
@@ -234,7 +234,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public async Task ReadSymbolDay_DayNotListed_IsNotCached()
         {
-            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new Dictionary<(string, DateTime), CbboRecordDbn[]>
+            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new()
             {
                 [(Call, October16)] = CreateRecords(2, 10),
             };
@@ -252,7 +252,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public async Task ReadSymbolDay_DateOutsideTheFilesMonth_Throws()
         {
-            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new Dictionary<(string, DateTime), CbboRecordDbn[]>
+            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new()
             {
                 [(Call, October16)] = CreateRecords(2, 10),
             };
@@ -269,7 +269,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public async Task Write_DayOutsideTheFilesMonth_Throws()
         {
-            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new Dictionary<(string, DateTime), CbboRecordDbn[]>
+            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new()
             {
                 [(Call, new DateTime(2026, 11, 16))] = CreateRecords(2, 10),
             };
@@ -284,7 +284,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public async Task Write_SymbolThatIsNotOfTheFilesGroup_Throws(string rawSymbol)
         {
             // the group comes from Databento's raw symbol, so a symbol of another group is refused rather than filed under a wrong one
-            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new Dictionary<(string, DateTime), CbboRecordDbn[]>
+            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new()
             {
                 [(rawSymbol, October16)] = CreateRecords(2, 10),
             };
@@ -323,7 +323,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 new ArchiveSymbolDay<ICbboRecord>(Call, October16, CreateRecords(1, 20)),
             };
 
-            using(MemoryStream stream = new MemoryStream())
+            using(MemoryStream stream = new())
             {
                 await Assert.ThrowsExceptionAsync<ArgumentException>(() => ArchiveFile.WriteAsync(stream, Schema(), ArchiveTestRecords.Identity, symbolDays));
             }
@@ -339,7 +339,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 new ArchiveSymbolDay<ICbboRecord>(Put, October16, CreateRecords(2, 20)),
             };
 
-            using(MemoryStream stream = new MemoryStream())
+            using(MemoryStream stream = new())
             {
                 ArchiveIndex written = await ArchiveFile.WriteInOrderAsync(stream, Schema(), ArchiveTestRecords.Identity, ToAsyncEnumerable(symbolDays), rowGroupSize: 2);
 
@@ -364,7 +364,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 new ArchiveSymbolDay<ICbboRecord>(Call, October15, CreateRecords(1, 20)),
             };
 
-            using(MemoryStream stream = new MemoryStream())
+            using(MemoryStream stream = new())
             {
                 await Assert.ThrowsExceptionAsync<ArgumentException>(() => ArchiveFile.WriteInOrderAsync(stream, Schema(), ArchiveTestRecords.Identity, ToAsyncEnumerable(symbolDays)));
             }
@@ -373,7 +373,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public async Task Write_NullSymbolDay_Throws()
         {
-            using(MemoryStream stream = new MemoryStream())
+            using(MemoryStream stream = new())
             {
                 await Assert.ThrowsExceptionAsync<ArgumentException>(() => ArchiveFile.WriteAsync(stream, Schema(), ArchiveTestRecords.Identity, new ArchiveSymbolDay<ICbboRecord>[] { null }));
             }
@@ -423,13 +423,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public async Task Write_SymbolDays_ReturnsTheIndexItStored()
         {
-            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new Dictionary<(string, DateTime), CbboRecordDbn[]>
+            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new()
             {
                 [(Call, October16)] = CreateRecords(2, 10),
                 [(Call, October15)] = Array.Empty<CbboRecordDbn>(),
             };
 
-            using(MemoryStream stream = new MemoryStream())
+            using(MemoryStream stream = new())
             {
                 ArchiveIndex written = await ArchiveFile.WriteAsync(stream, Schema(), ArchiveTestRecords.Identity, ToSymbolDays(days));
 
@@ -445,9 +445,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public async Task Open_FileOfAnotherSchema_IsRefused()
         {
             OhlcvRecordDbn[] bars = new[] { ArchiveTestRecords.CreateFullyPopulated<OhlcvRecordDbn>(1) };
-            ArchiveFileIdentity identity = new ArchiveFileIdentity(Datasets.XnasItch, DataModel.Schema.Ohlcv1Min, "QQQ", 2026, 10, "UTC", ArchiveTestRecords.BuiltUtc);
+            ArchiveFileIdentity identity = new(Datasets.XnasItch, DataModel.Schema.Ohlcv1Min, "QQQ", 2026, 10, "UTC", ArchiveTestRecords.BuiltUtc);
 
-            using(MemoryStream stream = new MemoryStream())
+            using(MemoryStream stream = new())
             {
                 await ArchiveFile.WriteAsync(stream, new OhlcvArchiveSchema(RType.Ohlcv1M), identity, new[] { new ArchiveSymbolDay<IOhlcvRecord>("QQQ", October16, bars) });
 
@@ -459,7 +459,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public async Task Open_NotAParquetFile_IsRefused()
         {
-            using(MemoryStream stream = new MemoryStream(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }))
+            using(MemoryStream stream = new(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }))
             {
                 await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ArchiveFile.OpenAsync(stream, Schema()));
             }
@@ -468,9 +468,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public async Task Open_ParquetFileWithoutAnIndex_IsRefused()
         {
-            using(MemoryStream stream = new MemoryStream())
+            using(MemoryStream stream = new())
             {
-                DataField<int> field = new DataField<int>("n");
+                DataField<int> field = new("n");
                 await using(ParquetWriter writer = await ParquetWriter.CreateAsync(new ParquetSchema(field), stream, null, false))
                 {
                     using(ParquetRowGroupWriter rowGroup = writer.CreateRowGroup())
@@ -566,7 +566,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         private static async Task<MemoryStream> WriteRawAsync(ArchiveIndex index, string[] rawSymbols, DateOnly[] dates, CbboRecordDbn[] records)
         {
             CbboArchiveSchema schema = Schema();
-            MemoryStream stream = new MemoryStream();
+            MemoryStream stream = new();
             await using(ParquetWriter writer = await ParquetWriter.CreateAsync(schema.ParquetSchema, stream, null, false))
             {
                 writer.CustomMetadata = new Dictionary<string, string>
@@ -602,7 +602,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
         private static async Task<MemoryStream> WriteAsync(Dictionary<(string, DateTime), CbboRecordDbn[]> days, int rowGroupSize = ArchiveFile.DefaultRowGroupSize)
         {
-            MemoryStream stream = new MemoryStream();
+            MemoryStream stream = new();
             await ArchiveFile.WriteAsync(stream, Schema(), ArchiveTestRecords.Identity, ToSymbolDays(days), rowGroupSize);
             stream.Position = 0;
 
