@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -40,10 +41,23 @@ namespace Databento.CSharpApiClient.Caching.Archive.Columns
 
         internal override async Task<object> ReadValuesAsync(ParquetRowGroupReader reader)
         {
-            TValue[] values = new TValue[reader.RowCount];
-            await reader.ReadAsync<TValue>(this.field, values).ConfigureAwait(false);
+            TValue[] values = ArrayPool<TValue>.Shared.Rent((int)reader.RowCount);
+            try
+            {
+                await reader.ReadAsync<TValue>(this.field, values.AsMemory(0, (int)reader.RowCount)).ConfigureAwait(false);
+            }
+            catch
+            {
+                ArrayPool<TValue>.Shared.Return(values);
+                throw;
+            }
 
             return values;
+        }
+
+        internal override void ReturnValues(object values)
+        {
+            ArrayPool<TValue>.Shared.Return((TValue[])values);
         }
 
         internal override void Fill(object values, int firstRow, TRecord[] target, int targetOffset, int count)

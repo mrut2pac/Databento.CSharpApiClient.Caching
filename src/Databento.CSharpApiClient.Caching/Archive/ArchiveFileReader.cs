@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -14,8 +15,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
     /// Reads symbol-days from an open archive file (see <see cref="ArchiveFile.OpenAsync{TSource, TRecord}(string, ArchiveRecordSchema{TSource, TRecord})"/>).
-    /// A read checks every row it returns belongs to the symbol-day asked for. Reads take turns on the one file handle, so
-    /// concurrent callers can share a reader; the last row group decoded is kept, so reading days in index order decodes each once.
+    /// A read checks every row it returns is of the day asked for; it does not decode the symbol column, as a compaction's default
+    /// verification compares every record read back with its source, which rows of another symbol fail (a file compacted with
+    /// <see cref="ArchiveVerification.CountsOnly"/> or <see cref="ArchiveVerification.None"/> has no such check). Reads take turns on the one
+    /// file handle, so concurrent callers can share a reader; the last row group decoded is kept, in arrays rented from the pool, so
+    /// reading days in index order decodes each once.
     /// </summary>
     /// <typeparam name="TSource">Record interface the file was written from</typeparam>
     /// <typeparam name="TRecord">Record type a read returns</typeparam>
@@ -68,7 +72,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="symbol">Databento raw symbol</param>
         /// <param name="date">UTC day, in the file's month</param>
         /// <returns>The day's records, each carrying <paramref name="symbol"/>; empty for a day cached as empty, or <c>null</c> when the file does not hold the day</returns>
-        /// <exception cref="InvalidDataException">The rows the index points at belong to another symbol-day</exception>
+        /// <exception cref="InvalidDataException">The rows the index points at belong to another day</exception>
         public async Task<TRecord[]> ReadSymbolDayAsync(string symbol, DateTime date)
         {
             ArchiveFileIdentity identity = this.Index.Identity;
@@ -148,7 +152,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 if(!this.disposed)
                 {
                     this.disposed = true;
-                    this.decoded = null;
+                    this.ReturnDecoded();
                     await this.reader.DisposeAsync().ConfigureAwait(false);
                 }
             }
@@ -162,7 +166,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// Decodes every column of a row group, unless it is the row group the last read decoded
         /// </summary>
         /// <param name="rowGroup">Row group's number</param>
-        /// <returns>The row group's raw symbols, days and column values</returns>
+        /// <returns>The row group's days and column values</returns>
         private async Task<DecodedRowGroup> DecodeAsync(int rowGroup)
         {
             if(this.decoded != null && this.decoded.RowGroup == rowGroup)
@@ -171,22 +175,55 @@ namespace Databento.CSharpApiClient.Caching.Archive
             }
 
             // dropped first, so a decode that fails leaves no row group to be taken for another
-            this.decoded = null;
+            this.ReturnDecoded();
             ++this.RowGroupsDecoded;
             using(ParquetRowGroupReader rowGroupReader = this.reader.OpenRowGroupReader(rowGroup))
             {
-                string[] rawSymbols = new string[rowGroupReader.RowCount];
-                await rowGroupReader.ReadAsync(this.schema.RawSymbolField, rawSymbols).ConfigureAwait(false);
-                DateOnly[] days = new DateOnly[rowGroupReader.RowCount];
-                await rowGroupReader.ReadAsync<DateOnly>(this.schema.DateField, days).ConfigureAwait(false);
-                object[] columnValues = new object[this.schema.Columns.Count];
-                for(int i = 0; i < columnValues.Length; ++i)
+                int rowCount = (int)rowGroupReader.RowCount;
+                DecodedRowGroup decodedRowGroup = new(rowGroup, ArrayPool<DateOnly>.Shared.Rent(rowCount), new object[this.schema.Columns.Count]);
+                try
                 {
-                    columnValues[i] = await this.schema.Columns[i].ReadValuesAsync(rowGroupReader).ConfigureAwait(false);
+                    // cleared first: a rented array holds an earlier row group's days, which a short read would leave to pass the date check
+                    decodedRowGroup.Days.AsSpan(0, rowCount).Clear();
+                    await rowGroupReader.ReadAsync<DateOnly>(this.schema.DateField, decodedRowGroup.Days.AsMemory(0, rowCount)).ConfigureAwait(false);
+                    for(int i = 0; i < decodedRowGroup.ColumnValues.Length; ++i)
+                    {
+                        decodedRowGroup.ColumnValues[i] = await this.schema.Columns[i].ReadValuesAsync(rowGroupReader).ConfigureAwait(false);
+                    }
+                }
+                catch
+                {
+                    this.Return(decodedRowGroup);
+                    throw;
                 }
 
-                this.decoded = new DecodedRowGroup(rowGroup, rawSymbols, days, columnValues);
+                this.decoded = decodedRowGroup;
                 return this.decoded;
+            }
+        }
+
+        /// <summary>
+        /// Gives the arrays of the row group the last read decoded back to the pool, as no read uses them once the lock is released
+        /// </summary>
+        private void ReturnDecoded()
+        {
+            DecodedRowGroup dropped = this.decoded;
+            this.decoded = null;
+            if(dropped != null)
+            {
+                this.Return(dropped);
+            }
+        }
+
+        private void Return(DecodedRowGroup rowGroup)
+        {
+            ArrayPool<DateOnly>.Shared.Return(rowGroup.Days);
+            for(int i = 0; i < rowGroup.ColumnValues.Length; ++i)
+            {
+                if(rowGroup.ColumnValues[i] != null)
+                {
+                    this.schema.Columns[i].ReturnValues(rowGroup.ColumnValues[i]);
+                }
             }
         }
 
@@ -198,16 +235,16 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="target">Records of the day being read</param>
         /// <param name="targetOffset">Index in <paramref name="target"/> the run's first row goes to</param>
         /// <param name="count">Number of rows in the run</param>
-        /// <param name="rawSymbol">Raw symbol the rows must belong to</param>
+        /// <param name="rawSymbol">Raw symbol the records carry</param>
         /// <param name="day">UTC day the rows must belong to</param>
-        /// <exception cref="InvalidDataException">A row belongs to another symbol-day: the index does not match the rows</exception>
+        /// <exception cref="InvalidDataException">A row belongs to another day: the index does not match the rows</exception>
         private void FillRows(DecodedRowGroup rowGroup, int firstRow, TRecord[] target, int targetOffset, int count, string rawSymbol, DateOnly day)
         {
             for(int i = firstRow; i < firstRow + count; ++i)
             {
-                if(!string.Equals(rowGroup.RawSymbols[i], rawSymbol, StringComparison.Ordinal) || rowGroup.Days[i] != day)
+                if(rowGroup.Days[i] != day)
                 {
-                    throw new InvalidDataException(Invariant($"The index puts {rawSymbol} {day:yyyy-MM-dd} on a row that holds {rowGroup.RawSymbols[i]} {rowGroup.Days[i]:yyyy-MM-dd}."));
+                    throw new InvalidDataException(Invariant($"The index puts {rawSymbol} {day:yyyy-MM-dd} on a row of {rowGroup.Days[i]:yyyy-MM-dd}."));
                 }
 
                 target[targetOffset + i - firstRow] = this.schema.CreateRecord(rawSymbol);
@@ -221,8 +258,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// A row group's rows as decoded: each row's raw symbol and day, and each record column's values in the schema's column order
+        /// A row group's rows as decoded, in arrays rented from the pool: each row's day, and each record column's values in the schema's column order
         /// </summary>
-        private sealed record DecodedRowGroup(int RowGroup, string[] RawSymbols, DateOnly[] Days, object[] ColumnValues);
+        private sealed record DecodedRowGroup(int RowGroup, DateOnly[] Days, object[] ColumnValues);
     }
 }

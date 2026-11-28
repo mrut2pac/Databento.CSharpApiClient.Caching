@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace Databento.CSharpApiClient.Caching.Benchmarks
@@ -67,8 +68,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     return 0;
                 }
 
-                this.process.Refresh();
-                return this.process.WorkingSet64;
+                return this.ReadMemory().WorkingSetBytes;
             }
         }
 
@@ -84,8 +84,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     return 0;
                 }
 
-                this.process.Refresh();
-                return this.process.PrivateMemorySize64;
+                return this.ReadMemory().PrivateBytes;
             }
         }
 
@@ -147,10 +146,53 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     return;
                 }
 
-                this.process.Refresh();
-                RaisePeak(ref this.peakPrivateBytes, this.process.PrivateMemorySize64);
-                RaisePeak(ref this.peakWorkingSetBytes, this.process.WorkingSet64);
+                (long privateBytes, long workingSetBytes) = this.ReadMemory();
+                RaisePeak(ref this.peakPrivateBytes, privateBytes);
+                RaisePeak(ref this.peakWorkingSetBytes, workingSetBytes);
             }
+        }
+
+        /// <summary>
+        /// Reads the process's private bytes and working set. On Windows it asks for this process's counters alone: <see cref="Process.Refresh"/>
+        /// takes a snapshot of every process on the machine, which a profile showed costing about a tenth of the app's CPU time at one
+        /// sample every half second.
+        /// </summary>
+        private (long PrivateBytes, long WorkingSetBytes) ReadMemory()
+        {
+            if(OperatingSystem.IsWindows())
+            {
+                ProcessMemoryCounters counters = new() { Size = (uint)Marshal.SizeOf<ProcessMemoryCounters>() };
+                if(GetProcessMemoryInfo(this.process.Handle, ref counters, counters.Size))
+                {
+                    return ((long)counters.PrivateUsage, (long)counters.WorkingSetSize);
+                }
+            }
+
+            this.process.Refresh();
+            return (this.process.PrivateMemorySize64, this.process.WorkingSet64);
+        }
+
+        [DllImport("psapi.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetProcessMemoryInfo(IntPtr process, ref ProcessMemoryCounters counters, uint size);
+
+        /// <summary>
+        /// PROCESS_MEMORY_COUNTERS_EX of the Windows API
+        /// </summary>
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ProcessMemoryCounters
+        {
+            public uint Size;
+            public uint PageFaultCount;
+            public UIntPtr PeakWorkingSetSize;
+            public UIntPtr WorkingSetSize;
+            public UIntPtr QuotaPeakPagedPoolUsage;
+            public UIntPtr QuotaPagedPoolUsage;
+            public UIntPtr QuotaPeakNonPagedPoolUsage;
+            public UIntPtr QuotaNonPagedPoolUsage;
+            public UIntPtr PagefileUsage;
+            public UIntPtr PeakPagefileUsage;
+            public UIntPtr PrivateUsage;
         }
     }
 }

@@ -39,6 +39,12 @@ namespace Databento.CSharpApiClient.Caching.Archive.Columns
         internal abstract Task<object> ReadValuesAsync(ParquetRowGroupReader reader);
 
         /// <summary>
+        /// Gives back to the pool the values <see cref="ReadValuesAsync"/> rented, once no read uses them
+        /// </summary>
+        /// <param name="values">The row group's values, from <see cref="ReadValuesAsync"/></param>
+        internal abstract void ReturnValues(object values);
+
+        /// <summary>
         /// Sets a run of a row group's decoded values on the records of a day being read
         /// </summary>
         /// <param name="values">The row group's values, from <see cref="ReadValuesAsync"/></param>
