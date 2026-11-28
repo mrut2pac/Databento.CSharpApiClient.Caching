@@ -105,6 +105,35 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
+        public async Task ReadSymbolDay_TwoReadersAlternatingAcrossRowGroups_DaysStayWhole()
+        {
+            // the readers rent their decoded columns from one shared pool, so an array used after its return would show another file's values
+            Dictionary<(string, DateTime), CbboRecordDbn[]> firstDays = Enumerable.Range(0, 10).ToDictionary(strike => (Strike(6600 + strike), October16), strike => CreateRecords(1 + (strike % 3), 10 * (strike + 1)));
+            Dictionary<(string, DateTime), CbboRecordDbn[]> secondDays = Enumerable.Range(0, 10).ToDictionary(strike => (Strike(6600 + strike), October16), strike => CreateRecords(1 + (strike % 3), 1000 + (10 * strike)));
+            List<(CbboRecordDbn[] Expected, CbboRecordDbn[] Actual, string Symbol)> reads = new();
+
+            using(MemoryStream firstStream = await WriteAsync(firstDays, rowGroupSize: 3))
+            using(MemoryStream secondStream = await WriteAsync(secondDays, rowGroupSize: 3))
+            {
+                await using(ArchiveFileReader<ICbboRecord, CbboRecordDbn> first = await ArchiveFile.OpenAsync(firstStream, Schema()))
+                await using(ArchiveFileReader<ICbboRecord, CbboRecordDbn> second = await ArchiveFile.OpenAsync(secondStream, Schema()))
+                {
+                    foreach(ArchiveIndexEntry entry in first.Index.Entries.Reverse().Concat(first.Index.Entries))
+                    {
+                        reads.Add((firstDays[(entry.Symbol, October16)], await first.ReadSymbolDayAsync(entry.Symbol, October16), entry.Symbol));
+                        reads.Add((secondDays[(entry.Symbol, October16)], await second.ReadSymbolDayAsync(entry.Symbol, October16), entry.Symbol));
+                    }
+                }
+            }
+
+            // checked once both readers are done; a read served from a cached row group whose arrays went back to the pool would have copied the other file's values
+            foreach((CbboRecordDbn[] expected, CbboRecordDbn[] actual, string symbol) in reads)
+            {
+                ArchiveTestRecords.AssertSameValues<ICbboRecord>(expected, actual, symbol);
+            }
+        }
+
+        [TestMethod]
         public async Task ReadSymbolDay_ConcurrentReadsOfOneReader_EachGetsItsOwnDay()
         {
             // a reader of the cache keeps one reader open per file and serves requests from several threads through it
@@ -144,29 +173,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
-        public async Task ReadSymbolDay_IndexPointingAtAnotherDaysRows_Throws()
-        {
-            // the rows hold the put first, while the index, sorted by symbol, puts the call there
-            ArchiveIndex index = new(ArchiveTestRecords.Identity, new[]
-            {
-                new ArchiveIndexEntry(Call, 16, 3),
-                new ArchiveIndexEntry(Put, 16, 2),
-            });
-            DateOnly date = DateOnly.FromDateTime(October16);
-
-            using(MemoryStream stream = await WriteRawAsync(index, new[] { Put, Put, Call, Call, Call }, Enumerable.Repeat(date, 5).ToArray(), CreateRecords(5, 10)))
-            {
-                await using(ArchiveFileReader<ICbboRecord, CbboRecordDbn> reader = await ArchiveFile.OpenAsync(stream, Schema()))
-                {
-                    await Assert.ThrowsExceptionAsync<InvalidDataException>(() => reader.ReadSymbolDayAsync(Call, October16));
-                }
-            }
-        }
-
-        [TestMethod]
         public async Task ReadSymbolDay_IndexPointingAtRowsOfAnotherDate_Throws()
         {
-            // the row's date column is checked as well as its symbol
+            // a read checks the row's date column; rows of another symbol are left to the compaction's verification of every record
             ArchiveIndex index = new(ArchiveTestRecords.Identity, new[] { new ArchiveIndexEntry(Call, 16, 2) });
             DateOnly date = DateOnly.FromDateTime(October15);
 
