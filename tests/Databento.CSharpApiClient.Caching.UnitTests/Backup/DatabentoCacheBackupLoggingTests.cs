@@ -20,7 +20,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
     {
         private const string Name = "20261119T021530";
 
-        private static readonly DateTime NowUtc = new DateTime(2026, 11, 19, 2, 15, 30, 500, DateTimeKind.Utc);
+        private static readonly DateTime NowUtc = new(2026, 11, 19, 2, 15, 30, 500, DateTimeKind.Utc);
 
         private CacheFixture cache;
 
@@ -87,7 +87,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public async Task BackUp_RetentionCannotDelete_LogsAWarning()
         {
             this.WriteFakeBackup("20261101T000000");
-            FakeBackupStore store = new FakeBackupStore(new LocalDirectoryBackupStore(this.StoreFolder))
+            FakeBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder))
             {
                 RetentionFailure = new IOException("The store is read-only."),
             };
@@ -100,7 +100,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public async Task BackUp_StoreRefusingThePut_LogsAnError()
         {
-            FakeBackupStore store = new FakeBackupStore(new LocalDirectoryBackupStore(this.StoreFolder))
+            FakeBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder))
             {
                 FailPuts = true,
             };
@@ -147,8 +147,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public async Task BackUp_InvalidOperationThatIsNoRefusal_LogsAnError()
         {
-            InvalidOperationException fault = new InvalidOperationException("The store's session was closed.");
-            FakeBackupStore store = new FakeBackupStore(new LocalDirectoryBackupStore(this.StoreFolder))
+            InvalidOperationException fault = new("The store's session was closed.");
+            FakeBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder))
             {
                 Putting = () => throw fault,
             };
@@ -162,7 +162,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public async Task BackUp_Canceled_LogsTheCancelAtInformation()
         {
-            using(CancellationTokenSource cancellation = new CancellationTokenSource())
+            using(CancellationTokenSource cancellation = new())
             {
                 cancellation.Cancel();
 
@@ -176,7 +176,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public async Task BackUp_StoreWhoseLocationThrows_BacksUpAsWithoutALogger()
         {
-            FakeBackupStore store = new FakeBackupStore(new LocalDirectoryBackupStore(this.StoreFolder))
+            FakeBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder))
             {
                 LocationFailure = new InvalidOperationException("The store has no location yet."),
             };

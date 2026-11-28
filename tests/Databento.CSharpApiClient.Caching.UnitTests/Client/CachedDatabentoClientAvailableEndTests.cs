@@ -39,9 +39,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
         private static readonly DateTime AvailableEnd = Today.AddHours(6);
 
-        private static DateTimeOffset TodayStart => new DateTimeOffset(Today);
+        private static DateTimeOffset TodayStart => new(Today);
 
-        private static DateTimeOffset TodayEnd => new DateTimeOffset(Today.AddDays(1));
+        private static DateTimeOffset TodayEnd => new(Today.AddDays(1));
 
         private static CbboRecordJson OneSecond(string symbol, DateTime receivedUtc)
         {
@@ -88,7 +88,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [DataRow(DatabentoTransport.Json)]
         public async Task GetCbbo1sAsync_RefusedPastTheAvailableEnd_ReadsTheRangeOnceAndAsksOnceMoreCutAtIt(DatabentoTransport transport)
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture, change: options => options.Transport = transport))
             {
                 ICbboRecord[] served = await client.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, TodayEnd);
@@ -108,9 +108,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_ServeEmptySettledDayPastTheEnd_IsServedEmptyNotSavedAndLoggedAtInformation()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = CreateClient(fixture, change: options =>
                 {
                     options.EmptyDays = EmptyDayPolicy.CacheAlways;
@@ -136,9 +136,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_ServeEmptyTodayPastTheEnd_IsNotLoggedAtInformation()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = CreateClient(fixture, change: options => options.Logger = logger))
                 {
                     ICbboRecord[] served = await client.GetCbbo1sAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
@@ -152,7 +152,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_TodayStartingAtOrPastTheEnd_IsServedEmptyWithoutAnotherRequest()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture))
             {
                 // 00:20, and the data still ends at 23:50 of yesterday: today's request starts past it, so the cut one is empty
@@ -172,7 +172,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_ThrowRefusedPastTheEnd_SavesTheDaysBeforeItAndThrowsDatabentosRefusal()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture, AvailableEndRefusal.Throw))
             {
                 DatabentoHttpException thrown = await AssertRefusedAsync(() => client.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, TodayEnd));
@@ -189,7 +189,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_ThrowOneSpanRefused_SavesTheOtherSpanAndThrowsOnceAllAreServed()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.AvailableEndRefusal = AvailableEndRefusal.Throw))
             {
                 // 00:20 of the tenth day, the data ending at 23:50 of yesterday; the call misses only yesterday, the put only the first day
@@ -220,7 +220,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [DataRow(AvailableEndRefusal.Throw)]
         public async Task GetCbbo1sAsync_RetryRefusedAgain_PropagatesThatRefusalWithoutAnotherRead(AvailableEndRefusal refusal)
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture, refusal))
             {
                 fixture.Databento.Respond = request => request.Path == TimeseriesPath && fixture.Databento.TimeseriesRequests.Count == 2 ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_start_after_available_end") : null;
@@ -239,9 +239,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [DataRow(AvailableEndRefusal.Throw)]
         public async Task GetCbbo1sAsync_RangeReadFails_PropagatesDatabentosRefusalAndRemembersNothing(AvailableEndRefusal refusal)
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = CreateClient(fixture, refusal, options => options.Logger = logger))
                 {
                     fixture.Databento.Respond = request => request.Path == RangePath ? FakeDatabento.Error(HttpStatusCode.InternalServerError, "internal_error") : null;
@@ -265,10 +265,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [DataRow(AvailableEndRefusal.Throw)]
         public async Task GetCbbo1sAsync_CancelledDuringTheRangeRead_ThrowsOperationCanceled(AvailableEndRefusal refusal)
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
-            using(CancellationTokenSource cancellation = new CancellationTokenSource())
+            using(CachedClientFixture fixture = new())
+            using(CancellationTokenSource cancellation = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = CreateClient(fixture, refusal, options => options.Logger = logger))
                 {
                     fixture.Databento.Respond = request =>
@@ -307,7 +307,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [DataRow(AvailableEndRefusal.ServeEmpty, HttpStatusCode.UnprocessableEntity, "data_schema_not_fully_available", DatabentoErrorCase.DataSchemaNotFullyAvailable)]
         public async Task GetCbbo1sAsync_OtherRefusals_ThrowReadNoRangeAndAreAskedEachTime(AvailableEndRefusal refusal, HttpStatusCode status, string errorCase, DatabentoErrorCase code)
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture, refusal))
             {
                 fixture.Databento.Respond = request => request.Path == TimeseriesPath ? FakeDatabento.Error(status, errorCase) : null;
@@ -325,7 +325,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_RememberedEndWithinTheInterval_CutsTheRequestBeforeItIsSent()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture))
             {
                 await client.GetCbbo1sAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
@@ -344,7 +344,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_ThrowRememberedEndWithinTheInterval_ThrowsARefusalNamingIt()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture, AvailableEndRefusal.Throw))
             {
                 await AssertRefusedAsync(() => client.GetCbbo1sAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd));
@@ -364,7 +364,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_ThrowRememberedEndAtOrBeforeTheStart_ThrowsARefusalForTheStartWithoutARequest()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture, AvailableEndRefusal.Throw))
             {
                 fixture.Clock.SetUtcNow(Today.AddMinutes(20));
@@ -382,7 +382,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_RememberedEndDueByTheGrid_SendsTheRequestUncut()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture))
             {
                 await client.GetCbbo1sAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
@@ -399,7 +399,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_EndReadOffTheGrid_IsUsedUntilTheNextGridLineOnly()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture))
             {
                 // read at 00:20 with the 15-minute default: used until 00:30, not 00:35
@@ -422,7 +422,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_ShorterRefreshInterval_SendsUncutSooner()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture, change: options => options.AvailableEndRefreshInterval = TimeSpan.FromMinutes(5)))
             {
                 await client.GetCbbo1sAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
@@ -438,7 +438,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_RequestEndingExactlyAtTheRememberedEnd_GoesUncut()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture))
             {
                 // the data ends at midnight, so the end of yesterday's request is the remembered end itself
@@ -457,7 +457,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_AnotherSchemaOrDataset_IsNotCutByTheRememberedEnd()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture))
             {
                 await client.GetCbbo1sAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
@@ -474,7 +474,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_ConcurrentCallsWithinTheInterval_AreAllCutWithoutAnotherRead()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture))
             {
                 await client.GetCbbo1sAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
@@ -497,9 +497,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [DataRow("00:20:00", 1440, "2026-10-19T00:00:00Z")]
         public async Task GetCbbo1sAsync_RefusedPastTheEnd_LogsTheEndReadAndTheNextGridLineAtDebug(string readTime, int intervalMinutes, string refreshUtc)
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = CreateClient(fixture, change: options =>
                 {
                     options.Logger = logger;
@@ -519,9 +519,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_RefusedPastTheEnd_LogsNoWarningForTheRefusal()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = CreateClient(fixture, change: options => options.Logger = logger))
                 {
                     await client.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, TodayEnd);
@@ -535,9 +535,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_RetryRefusedAgain_LogsTheFailedDownloadOnce()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = CreateClient(fixture, change: options => options.Logger = logger))
                 {
                     fixture.Databento.Respond = request => request.Path == TimeseriesPath && fixture.Databento.TimeseriesRequests.Count == 2 ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_start_after_available_end") : null;
@@ -560,7 +560,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void Constructor_AvailableEndRefreshIntervalZeroOrNegative_IsRefused()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
                 ArgumentException zero = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.AvailableEndRefreshInterval = TimeSpan.Zero));
                 ArgumentException negative = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.AvailableEndRefreshInterval = TimeSpan.FromTicks(-1)));
@@ -574,7 +574,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void Constructor_AvailableEndRefreshIntervalNotDividingADay_IsRefused()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
                 ArgumentException sevenMinutes = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.AvailableEndRefreshInterval = TimeSpan.FromMinutes(7)));
                 ArgumentException twoDays = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.AvailableEndRefreshInterval = TimeSpan.FromDays(2)));
@@ -595,7 +595,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void Constructor_AvailableEndRefusalUndefined_IsRefused()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
                 ArgumentException thrown = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.AvailableEndRefusal = (AvailableEndRefusal)5));
 

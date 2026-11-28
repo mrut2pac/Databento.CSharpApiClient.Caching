@@ -33,9 +33,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayNotCached_LogsTheDownloadBeforeAndAfterAtInformation()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Call, Day, 2));
@@ -58,9 +58,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_TwoDaysNotCached_LogsTheFirstAndLastDayAndTheHalfOpenWindow()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
@@ -75,9 +75,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayCachedByAnEarlierCall_LogsTheDayFileAndNoDownload()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
@@ -97,9 +97,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayInTheArchive_LogsTheArchiveFileItWasServedFrom()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1), Cbbo(Call, Day, 2) }));
@@ -115,9 +115,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_CacheOnlyMiss_LogsTheDayNotCached()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     await Assert.ThrowsExceptionAsync<NotCachedException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.CacheOnly));
@@ -131,9 +131,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayNotFinal_LogsItServedAndNotSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Clock.SetUtcNow(Day.AddHours(20));
@@ -150,9 +150,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayWithinTheSettleDelay_LogsTheDelay()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options =>
                 {
                     options.Logger = logger;
@@ -172,9 +172,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_CheckAvailabilityFirstDayNotFinal_LogsTheAvailableEnd()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options =>
                 {
                     options.Logger = logger;
@@ -195,9 +195,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_NothingAvailableYet_LogsTheSpanServedEmpty()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options =>
                 {
                     options.Logger = logger;
@@ -217,9 +217,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_EmptyDayOfAnUnlistedSymbol_LogsItSavedAsEmpty()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     await client.GetCbbo1mAsync(Datasets.OpraPillar, Unlisted, DayStart, DayEnd);
@@ -234,9 +234,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_EmptyDayOfAListedSymbol_LogsItNotSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
@@ -249,9 +249,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_EmptyDaysNever_LogsTheDayNotSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options =>
                 {
                     options.Logger = logger;
@@ -268,9 +268,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_SymbologyLookupFails_LogsAWarningAndTheEmptyDayNotSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Respond = request => request.Path == "symbology.resolve" ? FakeDatabento.Error(HttpStatusCode.InternalServerError, "internal_error") : null;
@@ -285,9 +285,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_RefusedForAnUnlistedSymbol_LogsTheRetryWithTheListedOnesAsAWarning()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Put, Day, 2));
@@ -310,9 +310,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_RefusalTheLookupCannotExplain_LogsAWarningThatNothingIsSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Respond = request => request.Path == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.BadRequest, "symbology_invalid_request") : null;
@@ -327,9 +327,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_BypassAnsweredEmpty_LogsTheCachedDayKept()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -344,9 +344,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_BypassAnsweredEmptyWithReplace_LogsTheCachedDayReplaced()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options =>
                 {
                     options.Logger = logger;
@@ -366,9 +366,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayFileCannotBeParsed_LogsAWarningThatItIsDeleted()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     string dayFile = fixture.Cache.WriteUnreadableCbbo(Call, Day);
@@ -384,9 +384,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_ArchiveFileUnreadableAndTheHandlerThrows_LogsAnError()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
@@ -405,13 +405,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_TwoCallsForTheSameDayAtOnce_LogsTheWaitForTheOther()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
-                    TaskCompletionSource gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     fixture.Databento.BeforeTimeseries = () => gate.Task;
 
                     Task<ICbboRecord[]> first = client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
@@ -430,9 +430,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_LoggerAtInformation_FormatsNoDebugLine()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger { MinimumLevel = LogLevel.Information };
+                FakeLogger logger = new() { MinimumLevel = LogLevel.Information };
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
@@ -449,7 +449,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_LoggerSetToNull_ServesAsWithNoLogger()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = null))
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
@@ -469,9 +469,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 // the Thai Buddhist calendar would write 2026 as 2569
                 CultureInfo.CurrentCulture = new CultureInfo("th-TH");
-                using(CachedClientFixture fixture = new CachedClientFixture())
+                using(CachedClientFixture fixture = new())
                 {
-                    FakeLogger logger = new FakeLogger();
+                    FakeLogger logger = new();
                     using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                     {
                         fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
@@ -502,9 +502,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_NothingCached_LogsTheSubmittedJobAndWhatItSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     BatchReport report = await client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, DayStart.AddDays(-1), DayEnd, 1m);
@@ -520,9 +520,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_SameQuerySubmittedBefore_LogsTheReusedJob()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Jobs.Add(new FakeBatchJob
@@ -553,9 +553,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_OneUnlistedSymbol_LogsTheRefusalWithNoneListedAndNoDownloadResult()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     await client.GetCbbo1mAsync(Datasets.OpraPillar, Unlisted, DayStart, DayEnd);
@@ -570,9 +570,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_Bypass_LogsNoCacheReadForItsCheckOfTheCachedDay()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -589,9 +589,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DownloadFails_LogsAWarningWithTheException()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Respond = request => request.Path == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.Forbidden, "license_not_found_unauthorized") : null;
@@ -607,9 +607,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_RetryWithTheListedSymbolsFails_LogsAWarningWithTheException()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     int requests = 0;
@@ -626,10 +626,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_CanceledByTheCaller_LogsNoFailure()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
-            using(CancellationTokenSource cancellation = new CancellationTokenSource())
+            using(CachedClientFixture fixture = new())
+            using(CancellationTokenSource cancellation = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.BeforeTimeseries = () =>
@@ -648,9 +648,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayFileSavedByAnotherWriterDuringTheDownload_LogsItKept()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Call, Day, 2));
@@ -676,9 +676,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.Inconclusive("Only Windows refuses to open a file another handle holds open.");
             }
 
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     string dayFile = fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -701,9 +701,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.Inconclusive("Only Windows refuses to delete a file another handle holds open.");
             }
 
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     string dayFile = fixture.Cache.WriteUnreadableCbbo(Call, Day);
@@ -725,14 +725,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [DataRow(2)]
         public async Task GetCbbo1mAsync_LoggerThrows_ServesTheDayFileAndTheArchiveAndDownloadsAsWithout(int mode)
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
                 FakeLogger logger = FakeLogger.Failing(mode);
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     string dayFile = fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
                     fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2), Cbbo(Put, Day, 3) }));
-                    List<ArchiveFileUnreadableEventArgs> raised = new List<ArchiveFileUnreadableEventArgs>();
+                    List<ArchiveFileUnreadableEventArgs> raised = new();
                     client.ArchiveFileUnreadable += (sender, args) => raised.Add(args);
                     fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day.AddDays(1), 4));
 
@@ -756,9 +756,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             try
             {
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");
-                using(CachedClientFixture fixture = new CachedClientFixture())
+                using(CachedClientFixture fixture = new())
                 {
-                    FakeLogger logger = new FakeLogger();
+                    FakeLogger logger = new();
                     using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                     {
                         fixture.Databento.Cost = 0.5m;
@@ -787,9 +787,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_PricedAboveTheCeiling_LogsAWarning()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.Cost = 7.40m;
@@ -805,9 +805,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task RunBatchJobAsync_JobExpires_LogsAWarningWithTheException()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
-                FakeLogger logger = new FakeLogger();
+                FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     fixture.Databento.JobStates = new[] { "queued", "expired" };

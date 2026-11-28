@@ -9,7 +9,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
     [TestClass]
     public sealed class CachedTimeseriesIsSettledTests
     {
-        private static readonly DateTime Day = new DateTime(2026, 10, 16, 0, 0, 0, DateTimeKind.Utc);
+        private static readonly DateTime Day = new(2026, 10, 16, 0, 0, 0, DateTimeKind.Utc);
 
         private static DateTimeOffset Utc(DateTime time)
         {

@@ -45,22 +45,22 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// <summary>
         /// Where each symbol-day of the new file comes from: its day file, or <c>null</c> for the current version's copy
         /// </summary>
-        private readonly SortedDictionary<(string Symbol, int Day), FoundDayFile> sources = new SortedDictionary<(string Symbol, int Day), FoundDayFile>(IndexOrder);
+        private readonly SortedDictionary<(string Symbol, int Day), FoundDayFile> sources = new(IndexOrder);
 
         /// <summary>
         /// The current version's files, the full file first, then its current delta; opened on every run, so one that cannot be read fails the group
         /// </summary>
-        private readonly List<ArchiveFileReader<TSource, TRecord>> currentFiles = new List<ArchiveFileReader<TSource, TRecord>>();
+        private readonly List<ArchiveFileReader<TSource, TRecord>> currentFiles = new();
 
         /// <summary>
         /// The day files left out of a delta because they hold exactly what the version already serves for their day; retired like the absorbed ones
         /// </summary>
-        private readonly List<FoundDayFile> matchingDayFiles = new List<FoundDayFile>();
+        private readonly List<FoundDayFile> matchingDayFiles = new();
 
         /// <summary>
         /// The empty day files left out under <see cref="EmptyDayArchiving.Drop"/>; retired whether or not a file is published
         /// </summary>
-        private readonly List<FoundDayFile> droppedDayFiles = new List<FoundDayFile>();
+        private readonly List<FoundDayFile> droppedDayFiles = new();
 
         /// <summary>
         /// Each check's summaries of the days the new file holds, in the order of <see cref="checks"/>
@@ -133,8 +133,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             if(!this.options.DryRun)
             {
                 // the version as it stands now: a new full file alone, a new delta generation over the full file, or the version unchanged
-                HashSet<string> kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                List<ArchiveIndex> currentVersion = new List<ArchiveIndex>();
+                HashSet<string> kept = new(StringComparer.OrdinalIgnoreCase);
+                List<ArchiveIndex> currentVersion = new();
                 if(published != null)
                 {
                     kept.Add(published.Path);
@@ -153,7 +153,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 }
 
                 // the indexes of the files the run opened, the files a new one replaces among them, so those are not opened again
-                Dictionary<string, ArchiveIndex> openedIndexes = new Dictionary<string, ArchiveIndex>(StringComparer.OrdinalIgnoreCase);
+                Dictionary<string, ArchiveIndex> openedIndexes = new(StringComparer.OrdinalIgnoreCase);
                 for(int i = 0; i < this.currentFiles.Count; ++i)
                 {
                     openedIndexes[version.Paths[i]] = this.currentFiles[i].Index;
@@ -191,7 +191,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         private DateTime GetBuildTime(DateTime? latestBuildUtc)
         {
             DateTime now = this.options.TimeProvider.GetUtcNow().UtcDateTime;
-            DateTime builtUtc = new DateTime(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
+            DateTime builtUtc = new(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
             if(latestBuildUtc.HasValue && builtUtc <= latestBuildUtc.Value)
             {
                 builtUtc = latestBuildUtc.Value.AddSeconds(1);
@@ -271,14 +271,14 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// <returns>The day files the suspect days came from, each once</returns>
         private List<SuspectDayFile> FindSuspects(ArchiveIndex index)
         {
-            List<SuspectDayFile> found = new List<SuspectDayFile>();
+            List<SuspectDayFile> found = new();
             if(this.checks.Count == 0)
             {
                 return found;
             }
 
             // a new delta generation is served over the full file, in place of the previous one; a new full file alone
-            Dictionary<(string Symbol, int Day), ArchiveIndexEntry> served = new Dictionary<(string Symbol, int Day), ArchiveIndexEntry>();
+            Dictionary<(string Symbol, int Day), ArchiveIndexEntry> served = new();
             foreach(ArchiveIndexEntry entry in (this.rebuild ? Enumerable.Empty<ArchiveFileReader<TSource, TRecord>>() : this.currentFiles.Take(1)).SelectMany(file => file.Index.Entries).Concat(index.Entries))
             {
                 served[(entry.Symbol, entry.Day)] = entry;
@@ -286,10 +286,10 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
             List<ArchiveDay> servedDays = served.Values.Select(this.ToArchiveDay).ToList();
             List<ArchiveDay> dayFileDays = index.Entries.Where(entry => this.sources[(entry.Symbol, entry.Day)] != null).Select(this.ToArchiveDay).ToList();
-            HashSet<(string Symbol, int Day)> reported = new HashSet<(string Symbol, int Day)>();
+            HashSet<(string Symbol, int Day)> reported = new();
             for(int i = 0; i < this.checks.Count; ++i)
             {
-                ArchiveGroupDays days = new ArchiveGroupDays(this.request.Dataset, this.request.Schema, this.request.Group, this.request.Year, this.request.Month, servedDays, dayFileDays, this.summaries[i]);
+                ArchiveGroupDays days = new(this.request.Dataset, this.request.Schema, this.request.Group, this.request.Year, this.request.Month, servedDays, dayFileDays, this.summaries[i]);
                 foreach(ArchiveDaySuspect suspect in this.checks[i].FindSuspects(days) ?? Enumerable.Empty<ArchiveDaySuspect>())
                 {
                     if(suspect == null || suspect.Day.Date.Year != this.request.Year || suspect.Day.Date.Month != this.request.Month)
@@ -491,7 +491,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         private async Task<ArchiveIndex> WriteAsync(string temporaryPath, ArchiveFileIdentity identity, CancellationToken cancellationToken)
         {
-            FileStream stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+            FileStream stream = new(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
             await using(stream.ConfigureAwait(false))
             {
                 ArchiveIndex index = await ArchiveFile.WriteInOrderAsync(stream, this.schema, identity, this.LoadSymbolDaysAsync(cancellationToken)).ConfigureAwait(false);
@@ -514,7 +514,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                DateTime date = new DateTime(this.request.Year, this.request.Month, source.Key.Day);
+                DateTime date = new(this.request.Year, this.request.Month, source.Key.Day);
                 if(source.Value != null)
                 {
                     ArchiveSymbolDay<TSource> dayFileDay = await this.TryReadDayFileAsync(source.Value, cancellationToken).ConfigureAwait(false);
@@ -547,7 +547,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                     continue;
                 }
 
-                ArchiveSymbolDay<TSource> copiedDay = new ArchiveSymbolDay<TSource>(source.Key.Symbol, date, copiedRecords);
+                ArchiveSymbolDay<TSource> copiedDay = new(source.Key.Symbol, date, copiedRecords);
                 this.Summarize(copiedDay);
                 yield return copiedDay;
             }
@@ -561,7 +561,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             }
 
             // the records go on to be written, so a check gets them read-only
-            ArchiveDay day = new ArchiveDay(symbolDay.Symbol, DateOnly.FromDateTime(symbolDay.Date), symbolDay.Records.Length);
+            ArchiveDay day = new(symbolDay.Symbol, DateOnly.FromDateTime(symbolDay.Date), symbolDay.Records.Length);
             IReadOnlyList<IRecord> records = Array.AsReadOnly(symbolDay.Records);
             for(int i = 0; i < this.checks.Count; ++i)
             {
@@ -610,7 +610,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 return;
             }
 
-            FileStream stream = new FileStream(temporaryPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            FileStream stream = new(temporaryPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             await using(stream.ConfigureAwait(false))
             {
                 ArchiveFileReader<TSource, TRecord> written = await ArchiveFile.OpenAsync(stream, this.schema).ConfigureAwait(false);
@@ -635,7 +635,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                     {
                         cancellationToken.ThrowIfCancellationRequested();
 
-                        DateTime date = new DateTime(this.request.Year, this.request.Month, entry.Day);
+                        DateTime date = new(this.request.Year, this.request.Month, entry.Day);
                         FoundDayFile dayFile = this.sources[(entry.Symbol, entry.Day)];
                         TSource[] expected = dayFile != null
                             ? await DayFile.ReadAsync(dayFile.Path, this.handler.Format, cancellationToken).ConfigureAwait(false)
@@ -736,7 +736,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// </summary>
         private static bool IsAsFound(FoundDayFile dayFile)
         {
-            FileInfo file = new FileInfo(dayFile.Path);
+            FileInfo file = new(dayFile.Path);
             return file.Exists && file.Length == dayFile.Length && file.LastWriteTimeUtc == dayFile.LastWriteUtc;
         }
 

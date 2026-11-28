@@ -14,9 +14,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
     /// </summary>
     internal sealed class FakeLogger : ILogger
     {
-        private readonly object entriesLock = new object();
+        private readonly object entriesLock = new();
 
-        private readonly List<FakeLogEntry> entries = new List<FakeLogEntry>();
+        private readonly List<FakeLogEntry> entries = new();
 
         /// <summary>
         /// Gets or sets the lowest level <see cref="IsEnabled"/> reports enabled. Default <see cref="LogLevel.Trace"/>: every level.
@@ -81,7 +81,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter)
         {
-            FakeLogEntry entry = new FakeLogEntry(logLevel, eventId, formatter(state, exception), exception);
+            FakeLogEntry entry = new(logLevel, eventId, formatter(state, exception), exception);
             lock(this.entriesLock)
             {
                 this.entries.Add(entry);

@@ -19,7 +19,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Backup
         /// <summary>
         /// The start of the backups these tars stand for, which names them
         /// </summary>
-        public static readonly DateTime StartUtc = new DateTime(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
+        public static readonly DateTime StartUtc = new(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
 
         /// <summary>
         /// The <c>metadata.json</c> a cache this package wrote holds
@@ -44,7 +44,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Backup
         /// </summary>
         public static BackupManifest CreateManifest(IEnumerable<KeyValuePair<string, byte[]>> files)
         {
-            BackupManifest manifest = new BackupManifest
+            BackupManifest manifest = new()
             {
                 FormatVersion = 1,
                 RunStartUtc = StartUtc,
@@ -70,9 +70,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Backup
         /// </summary>
         public static byte[] CreateTar(IEnumerable<KeyValuePair<string, byte[]>> entries, BackupManifest manifest)
         {
-            using(MemoryStream tar = new MemoryStream())
+            using(MemoryStream tar = new())
             {
-                using(TarWriter writer = new TarWriter(tar, TarEntryFormat.Pax, leaveOpen: true))
+                using(TarWriter writer = new(tar, TarEntryFormat.Pax, leaveOpen: true))
                 {
                     foreach(KeyValuePair<string, byte[]> entry in entries)
                     {
@@ -111,13 +111,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Backup
         /// </summary>
         public static List<KeyValuePair<string, byte[]>> ReadEntries(string tarPath)
         {
-            List<KeyValuePair<string, byte[]>> entries = new List<KeyValuePair<string, byte[]>>();
-            using(TarReader reader = new TarReader(File.OpenRead(tarPath)))
+            List<KeyValuePair<string, byte[]>> entries = new();
+            using(TarReader reader = new(File.OpenRead(tarPath)))
             {
                 TarEntry entry;
                 while((entry = reader.GetNextEntry()) != null)
                 {
-                    using(MemoryStream bytes = new MemoryStream())
+                    using(MemoryStream bytes = new())
                     {
                         entry.DataStream?.CopyTo(bytes);
                         entries.Add(new KeyValuePair<string, byte[]>(entry.Name, bytes.ToArray()));
@@ -130,9 +130,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Backup
 
         private static void WriteEntry(TarWriter writer, string name, byte[] bytes)
         {
-            using(MemoryStream data = new MemoryStream(bytes))
+            using(MemoryStream data = new(bytes))
             {
-                PaxTarEntry entry = new PaxTarEntry(TarEntryType.RegularFile, name)
+                PaxTarEntry entry = new(TarEntryType.RegularFile, name)
                 {
                     DataStream = data,
                 };

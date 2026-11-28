@@ -22,7 +22,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         [TestMethod]
         public async Task ReadAsync_WhitespaceBeforeTheArray_OneByteAtATime_StartsAtTheArray()
         {
-            using(JsonArrayStartStream stream = new JsonArrayStartStream(new FakeOneByteStream(" \t\r\n " + Array)))
+            using(JsonArrayStartStream stream = new(new FakeOneByteStream(" \t\r\n " + Array)))
             {
                 Assert.AreEqual(Array, await ReadAllAsync(stream));
             }
@@ -31,7 +31,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         [TestMethod]
         public void Read_WhitespaceBeforeTheArray_OneByteAtATime_StartsAtTheArray()
         {
-            using(JsonArrayStartStream stream = new JsonArrayStartStream(new FakeOneByteStream(" \t\r\n " + Array)))
+            using(JsonArrayStartStream stream = new(new FakeOneByteStream(" \t\r\n " + Array)))
             {
                 Assert.AreEqual(Array, ReadAll(stream));
             }
@@ -40,7 +40,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         [TestMethod]
         public void Read_WhitespaceBeforeTheArray_AllAtOnce_StartsAtTheArray()
         {
-            using(JsonArrayStartStream stream = new JsonArrayStartStream(new MemoryStream(Encoding.UTF8.GetBytes("\n\n" + Array))))
+            using(JsonArrayStartStream stream = new(new MemoryStream(Encoding.UTF8.GetBytes("\n\n" + Array))))
             {
                 Assert.AreEqual(Array, ReadAll(stream));
             }
@@ -54,7 +54,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         [DataRow("\uFEFF[]", DisplayName = "a byte order mark")]
         public void Read_NoArray_Throws(string json)
         {
-            using(JsonArrayStartStream stream = new JsonArrayStartStream(new FakeOneByteStream(json)))
+            using(JsonArrayStartStream stream = new(new FakeOneByteStream(json)))
             {
                 Assert.ThrowsException<InvalidDataException>(() => ReadAll(stream));
             }
@@ -68,7 +68,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         [DataRow("\uFEFF[]", DisplayName = "a byte order mark")]
         public async Task ReadAsync_NoArray_Throws(string json)
         {
-            using(JsonArrayStartStream stream = new JsonArrayStartStream(new FakeOneByteStream(json)))
+            using(JsonArrayStartStream stream = new(new FakeOneByteStream(json)))
             {
                 await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ReadAllAsync(stream));
             }
@@ -77,7 +77,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         [TestMethod]
         public void Read_NoBuffer_Throws()
         {
-            using(JsonArrayStartStream stream = new JsonArrayStartStream(new MemoryStream(Encoding.UTF8.GetBytes(Array))))
+            using(JsonArrayStartStream stream = new(new MemoryStream(Encoding.UTF8.GetBytes(Array))))
             {
                 Assert.ThrowsException<ArgumentNullException>(() => stream.Read(null, 0, 0));
             }
@@ -85,7 +85,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 
         private static async Task<string> ReadAllAsync(Stream stream)
         {
-            using(MemoryStream output = new MemoryStream())
+            using(MemoryStream output = new())
             {
                 byte[] buffer = new byte[3];
                 int read;
@@ -100,7 +100,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 
         private static string ReadAll(Stream stream)
         {
-            using(MemoryStream output = new MemoryStream())
+            using(MemoryStream output = new())
             {
                 byte[] buffer = new byte[3];
                 int read;

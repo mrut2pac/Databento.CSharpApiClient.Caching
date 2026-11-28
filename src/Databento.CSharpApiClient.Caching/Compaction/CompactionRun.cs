@@ -47,7 +47,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// </summary>
         public IReadOnlyList<IArchiveDayCheck> GetChecks(string dataset, string schema)
         {
-            List<IArchiveDayCheck> checks = new List<IArchiveDayCheck>();
+            List<IArchiveDayCheck> checks = new();
             foreach(IArchiveDayCheck check in this.Options.DayChecks)
             {
                 if(check.AppliesTo(dataset, schema))

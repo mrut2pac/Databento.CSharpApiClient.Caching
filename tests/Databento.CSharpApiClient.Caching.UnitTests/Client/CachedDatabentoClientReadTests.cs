@@ -23,7 +23,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayNotCached_DownloadsTheWholeDayAndServesTheRange()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, CbboAt(Call, Day.AddHours(10)), CbboAt(Call, Day.AddHours(14)), CbboAt(Call, Day.AddHours(14.5)), CbboAt(Call, Day.AddHours(15)), CbboAt(Call, Day.AddHours(20)));
@@ -41,7 +41,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DaySavedBefore_IsServedFromTheDayFile()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, CbboAt(Call, Day.AddHours(14.5)));
                 using(CachedDatabentoClient client = fixture.CreateClient())
@@ -63,7 +63,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayArchived_IsServedFromTheArchiveWithoutDownloading()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1), Cbbo(Call, Day, 2) }));
@@ -78,7 +78,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_CompactionRetiresAFileTheClientKeepsOpen_DeletesItAndServesTheNewVersion()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 string old = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
@@ -105,7 +105,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.Inconclusive("Only Windows refuses an open that shares nothing while another handle holds the file.");
             }
 
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
                 string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 CachedDatabentoClient client = fixture.CreateClient();
@@ -121,7 +121,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayInTheDayFileAndTheArchive_IsServedFromTheDayFile()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
@@ -136,7 +136,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_OneOfTwoSymbolsCached_DownloadsOnlyTheOther()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -153,7 +153,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_SeveralSymbols_ServedInTimeOrderAcrossSymbols()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Put, Day, 0), Cbbo(Put, Day, 2), Cbbo(Call, Day, 3));
@@ -169,7 +169,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_MoreSymbolsThanARequestTakes_DownloadsInChunks()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.MaxSymbolsPerRequest = 2))
             {
                 string[] symbols = Enumerable.Range(1, 5).Select(strike => Invariant($"SPXW  261016C0{6600 + strike}000")).ToArray();
@@ -187,7 +187,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_RangeOverThreeDays_SplitsTheAnswerByTheUtcDateOfTsRecv()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 DateTime second = Day.AddDays(1);
@@ -207,7 +207,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_RecordReceivedAfterTheRangeOfItsEvent_BelongsToTheDayItWasReceived()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 CbboRecordJson record = CbboAt(Call, Day.AddDays(1).AddSeconds(1));
@@ -225,7 +225,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetOhlcv1mAsync_Bars_AreDayedByTsEvent()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.List("AAPL");
@@ -243,7 +243,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void GetCbbo1m_Sync_ServesWhatTheAsyncCallServes()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Put, Day, 2));
@@ -259,7 +259,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_JsonTransport_DownloadsWithNoDbnClient()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.Transport = DatabentoTransport.Json))
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Sec, OneSecond(Call, 1));
@@ -276,7 +276,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_DefaultTransport_DownloadsDbn()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Sec, OneSecond(Call, 1));
@@ -292,7 +292,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void Constructor_DbnTransport_CreatesTheDbnClient()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.Transport = DatabentoTransport.Dbn))
             {
                 Assert.IsNotNull(client.DbnClient);
@@ -304,7 +304,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         {
             CbboRecordDbn[] viaJson;
             CbboRecordDbn[] viaDbn;
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.Transport = DatabentoTransport.Json))
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Sec, OneSecond(Call, 1), OneSecond(Put, 2));
@@ -312,7 +312,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 viaJson = fixture.ReadCbboDayFile(Call, Day, Schema.ConsolidatedBBO1Sec);
             }
 
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.Transport = DatabentoTransport.Dbn))
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Sec, OneSecond(Call, 1), OneSecond(Put, 2));
@@ -334,7 +334,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayFileCannotBeParsed_IsDeletedAndDownloadedAgain()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.WriteUnreadableCbbo(Call, Day);
@@ -351,14 +351,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_ArchiveFileUnreadable_RaisesTheEventOnceADayAndDownloads()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 File.WriteAllBytes(archive, new byte[] { 1, 2, 3 });
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 2));
                 fixture.Clock.SetUtcNow(Day.AddHours(12));
-                List<ArchiveFileUnreadableEventArgs> raised = new List<ArchiveFileUnreadableEventArgs>();
+                List<ArchiveFileUnreadableEventArgs> raised = new();
                 client.ArchiveFileUnreadable += (sender, args) => raised.Add(args);
 
                 // today's day is not saved, so each call reads the archive again: the second past the 10 minutes, the file read again
@@ -378,7 +378,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_EventHandlerThrows_TheReadStillDownloads()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
@@ -395,11 +395,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_TwoCallsForTheSameDayAtOnce_DownloadOnce()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
-                TaskCompletionSource gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 fixture.Databento.BeforeTimeseries = () => gate.Task;
 
                 Task<ICbboRecord[]> first = client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
@@ -417,12 +417,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_TwoClientsOnOneRootAtOnce_DownloadOnce()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient firstClient = fixture.CreateClient())
             using(CachedDatabentoClient secondClient = fixture.CreateClient())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
-                TaskCompletionSource gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 fixture.Databento.BeforeTimeseries = () => gate.Task;
 
                 Task<ICbboRecord[]> first = firstClient.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
@@ -440,11 +440,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_TheDownloadWaitedOnFails_TheWaitingCallDownloadsItself()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
-                TaskCompletionSource gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 int timeseriesCalls = 0;
 
                 // the first download fails, but only once the second call is waiting on it

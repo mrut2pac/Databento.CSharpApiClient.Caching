@@ -111,7 +111,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// <exception cref="InvalidDataException">A setting is missing or out of range</exception>
         public static BenchmarkSettings Read(string path)
         {
-            JsonSerializerOptions options = new JsonSerializerOptions
+            JsonSerializerOptions options = new()
             {
                 ReadCommentHandling = JsonCommentHandling.Skip,
                 UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,

@@ -138,7 +138,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public async Task Restore_CheckerThrowingOnceTheMarkerIsIn_LogsAnError()
         {
             this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
-            FakeCacheInUseChecker checker = new FakeCacheInUseChecker(check => check == 2 ? throw new TimeoutException("The service did not answer.") : false);
+            FakeCacheInUseChecker checker = new(check => check == 2 ? throw new TimeoutException("The service did not answer.") : false);
 
             await Assert.ThrowsExceptionAsync<TimeoutException>(() => this.CreateRestore(checker).RestoreAsync(Name));
 
@@ -150,7 +150,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public async Task Restore_Canceled_LogsTheCancelAtInformation()
         {
             this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
-            using(CancellationTokenSource cancellation = new CancellationTokenSource())
+            using(CancellationTokenSource cancellation = new())
             {
                 cancellation.Cancel();
 

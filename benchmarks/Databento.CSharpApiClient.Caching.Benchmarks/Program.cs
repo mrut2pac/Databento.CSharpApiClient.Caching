@@ -51,7 +51,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             }
 
             Console.WriteLine(Invariant($"Run {settings.RunName}: results in {settings.ResultsFolder}"));
-            SyntheticMarket market = new SyntheticMarket(settings);
+            SyntheticMarket market = new(settings);
 
             // a benchmark should not take the machine from its owner
             using(Process current = Process.GetCurrentProcess())
@@ -59,7 +59,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 current.PriorityClass = ProcessPriorityClass.BelowNormal;
             }
 
-            using CancellationTokenSource cancel = new CancellationTokenSource();
+            using CancellationTokenSource cancel = new();
             Console.CancelKeyPress += (_, e) =>
             {
                 e.Cancel = true;

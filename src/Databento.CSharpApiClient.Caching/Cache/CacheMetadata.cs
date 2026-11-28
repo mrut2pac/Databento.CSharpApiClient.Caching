@@ -200,9 +200,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
         private static string ToJson(int formatVersion, string dayCutoff)
         {
-            using(MemoryStream stream = new MemoryStream())
+            using(MemoryStream stream = new())
             {
-                using(Utf8JsonWriter writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+                using(Utf8JsonWriter writer = new(stream, new JsonWriterOptions { Indented = true }))
                 {
                     writer.WriteStartObject();
                     writer.WriteNumber("format_version", formatVersion);

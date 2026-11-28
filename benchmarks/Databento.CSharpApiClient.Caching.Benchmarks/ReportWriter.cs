@@ -22,7 +22,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         public static string Write(BenchmarkSettings settings, SyntheticMarket market, IReadOnlyDictionary<string, StepResult> results)
         {
-            StringBuilder text = new StringBuilder();
+            StringBuilder text = new();
             text.AppendLine("# Databento.CSharpApiClient.Caching benchmark");
             text.AppendLine();
             text.AppendLine("Made by the benchmark app in this repository's `benchmarks/` folder, on synthetic data it generates from `benchmark.json`: no market data is downloaded and Databento is never called. Run it to get this report for your own machine and settings.");
@@ -79,7 +79,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         private static void AppendSummary(StringBuilder text, IReadOnlyDictionary<string, StepResult> results)
         {
-            List<(string Cache, QueryPassResult Pass)> passes = new List<(string, QueryPassResult)>();
+            List<(string Cache, QueryPassResult Pass)> passes = new();
             foreach(string cache in new[] { "dayfiles", "archive", "unpacked" })
             {
                 if(results.TryGetValue("query-" + cache, out StepResult step))

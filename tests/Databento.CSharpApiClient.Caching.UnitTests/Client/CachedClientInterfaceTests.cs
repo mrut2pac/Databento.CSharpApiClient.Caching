@@ -61,10 +61,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EveryOfferedCall_AsksForItsSchemaAndSymbols_WithTheCacheModeItIsGiven()
         {
-            List<string> wrong = new List<string>();
+            List<string> wrong = new();
             foreach(MethodInfo call in OfferedCachedCalls())
             {
-                using(CachedClientFixture fixture = new CachedClientFixture())
+                using(CachedClientFixture fixture = new())
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
                 {
                     await InvokeAsync(call, client, CacheMode.Use, CancellationToken.None);
@@ -88,10 +88,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EveryCallAsTheClientsOwnInterface_ReadsTheCache()
         {
-            List<string> wrong = new List<string>();
+            List<string> wrong = new();
             foreach(MethodInfo call in OfferedClientCalls())
             {
-                using(CachedClientFixture fixture = new CachedClientFixture())
+                using(CachedClientFixture fixture = new())
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
                 {
                     await InvokeAsync(call, client, CacheMode.Use, CancellationToken.None);
@@ -111,13 +111,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EveryOfferedAsyncCall_PassesItsCancellationTokenOn()
         {
-            List<string> notCanceled = new List<string>();
-            using(CancellationTokenSource canceled = new CancellationTokenSource())
+            List<string> notCanceled = new();
+            using(CancellationTokenSource canceled = new())
             {
                 canceled.Cancel();
                 foreach(MethodInfo call in OfferedCachedCalls().Concat(OfferedClientCalls()).Where(call => call.Name.EndsWith("Async", StringComparison.Ordinal)))
                 {
-                    using(CachedClientFixture fixture = new CachedClientFixture())
+                    using(CachedClientFixture fixture = new())
                     using(CachedDatabentoClient client = fixture.CreateClient())
                     {
                         try
@@ -139,7 +139,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_AsTheClientsOwnInterface_ReturnsANewArrayEachCall()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Put, Day, 2));
@@ -158,7 +158,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task CallsWrittenAgainstTheInterface_WithoutACacheMode_ReadTheCache()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Put, Day, 2));
@@ -185,7 +185,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void RunBatchJob_ThroughTheExtension_PassesItsRangeAndCeilingOn()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 ICachedDatabentoClient cached = client;
@@ -205,7 +205,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void IngestBatchFolder_ThroughTheExtension_IsTheClientsOwn()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 string folder = Path.Combine(Path.GetTempPath(), "no-such-batch-folder-" + Guid.NewGuid().ToString("N"));
@@ -222,7 +222,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void RunBatchJob_ThroughTheExtension_IsTheClientsOwn()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 Exception own = Catch(() => client.RunBatchJob(Datasets.OpraPillar, "no-such-schema", Symbols, DayStart, DayEnd, 1m));
@@ -273,7 +273,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
         private static async Task InvokeAsync(MethodInfo call, CachedDatabentoClient client, CacheMode cacheMode, CancellationToken cancellationToken)
         {
-            List<object> arguments = new List<object>();
+            List<object> arguments = new();
             foreach(Type parameter in OwnParameters(call))
             {
                 arguments.Add(parameter == typeof(string) && arguments.Count == 0 ? Datasets.OpraPillar

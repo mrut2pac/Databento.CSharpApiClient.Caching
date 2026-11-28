@@ -29,11 +29,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
         private const string Put = "SPXW  261016P06600000";
 
-        private static readonly DateTime October16 = new DateTime(2026, 10, 16);
+        private static readonly DateTime October16 = new(2026, 10, 16);
 
-        private static readonly DateTime FullBuiltUtc = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
+        private static readonly DateTime FullBuiltUtc = new(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
 
-        private static readonly CbboArchiveSchema Schema = new CbboArchiveSchema(RType.Cbbo1M);
+        private static readonly CbboArchiveSchema Schema = new(RType.Cbbo1M);
 
         private CacheFixture cache;
 
@@ -98,11 +98,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public async Task ReadSymbolDayAsync_MoreGroupMonthsThanKept_ClosesTheLeastRecentlyUsed()
         {
-            List<string> files = new List<string>();
+            List<string> files = new();
             for(int i = 0; i <= ArchiveCatalog.MaxCachedVersions; ++i)
             {
-                DateTime date = new DateTime(2020 + (i / 12), (i % 12) + 1, 16, 0, 0, 0, DateTimeKind.Utc);
-                ArchiveFileIdentity identity = new ArchiveFileIdentity(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", date.Year, date.Month, "UTC", date.AddMonths(1));
+                DateTime date = new(2020 + (i / 12), (i % 12) + 1, 16, 0, 0, 0, DateTimeKind.Utc);
+                ArchiveFileIdentity identity = new(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", date.Year, date.Month, "UTC", date.AddMonths(1));
                 files.Add(ArchiveTestRecords.WriteFile(Schema, this.cache.MonthDirectory(CacheFixture.Opra, CacheFixture.Cbbo, date.Year, date.Month), identity, new ArchiveSymbolDay<ICbboRecord>(Call, date, CacheFixture.CreateCbboRecords(1))));
                 Assert.AreEqual(1, (await this.ReadAsync(Call, date)).Length);
             }

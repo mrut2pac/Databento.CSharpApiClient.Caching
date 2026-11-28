@@ -92,10 +92,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Logging
             try
             {
                 CultureInfo.CurrentCulture = culture;
-                Dictionary<string, string> rendered = new Dictionary<string, string>(StringComparer.Ordinal);
+                Dictionary<string, string> rendered = new(StringComparer.Ordinal);
                 foreach(MethodInfo method in methods)
                 {
-                    FakeLogger logger = new FakeLogger();
+                    FakeLogger logger = new();
                     method.Invoke(null, method.GetParameters().Select(parameter => SampleOf(parameter.ParameterType, logger)).ToArray());
                     rendered.Add(method.Name + "/" + method.GetParameters().Length, logger.Entries.Single().Message);
                 }
@@ -130,7 +130,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Logging
                 return Enum.GetValues(type).GetValue(0);
             }
 
-            Dictionary<Type, object> samples = new Dictionary<Type, object>
+            Dictionary<Type, object> samples = new()
             {
                 [typeof(string)] = "sample",
                 [typeof(int)] = -1234567,

@@ -21,7 +21,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         {
             ArgumentException.ThrowIfNullOrEmpty(symbol);
 
-            StringBuilder escaped = new StringBuilder(symbol.Length);
+            StringBuilder escaped = new(symbol.Length);
             foreach(byte character in Encoding.UTF8.GetBytes(symbol))
             {
                 if(IsKept((char)character))

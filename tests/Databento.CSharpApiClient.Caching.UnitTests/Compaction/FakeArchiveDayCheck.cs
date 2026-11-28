@@ -11,11 +11,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
     /// </summary>
     internal sealed class FakeArchiveDayCheck : IArchiveDayCheck
     {
-        private readonly object callLock = new object();
+        private readonly object callLock = new();
 
-        private readonly List<(ArchiveDay Day, IReadOnlyList<IRecord> Records)> summarizedDays = new List<(ArchiveDay Day, IReadOnlyList<IRecord> Records)>();
+        private readonly List<(ArchiveDay Day, IReadOnlyList<IRecord> Records)> summarizedDays = new();
 
-        private readonly List<ArchiveGroupDays> judgedGroups = new List<ArchiveGroupDays>();
+        private readonly List<ArchiveGroupDays> judgedGroups = new();
 
         /// <summary>
         /// Gets or sets which dataset and schema the check judges; all of them by default.

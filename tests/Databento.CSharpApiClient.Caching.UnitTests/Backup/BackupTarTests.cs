@@ -228,7 +228,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Backup
 
         private static async Task<BackupManifest> Read(byte[] tar, string extractFolder)
         {
-            using(MemoryStream stream = new MemoryStream(tar))
+            using(MemoryStream stream = new(tar))
             {
                 return await BackupTar.ReadAsync(stream, extractFolder, CancellationToken.None);
             }

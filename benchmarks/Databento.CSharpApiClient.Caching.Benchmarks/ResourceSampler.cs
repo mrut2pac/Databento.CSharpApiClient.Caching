@@ -16,7 +16,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// Lets one thread at a time refresh <see cref="process"/> and read it: the sampling timer, progress lines and <see cref="Stop"/>
         /// share it, and <see cref="Process"/> is not safe to use from several threads at once
         /// </summary>
-        private readonly object gate = new object();
+        private readonly object gate = new();
 
         private readonly Stopwatch clock = Stopwatch.StartNew();
 

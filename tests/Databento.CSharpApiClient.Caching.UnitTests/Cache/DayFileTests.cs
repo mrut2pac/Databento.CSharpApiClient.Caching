@@ -33,9 +33,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
     {
         private const string Option = "SPXW  261016C06600000";
 
-        private static readonly DateTime Day = new DateTime(2026, 10, 16);
+        private static readonly DateTime Day = new(2026, 10, 16);
 
-        private static readonly DateTime TsEvent = new DateTime(2026, 10, 16, 14, 30, 0, DateTimeKind.Utc);
+        private static readonly DateTime TsEvent = new(2026, 10, 16, 14, 30, 0, DateTimeKind.Utc);
 
         private string directory;
 
@@ -70,7 +70,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         {
             BboRecordJson[] records =
             {
-                new BboRecordJson
+                new()
                 {
                     Header = Header(RType.Bbo1M, 0),
                     Price = 21000.25,
@@ -92,7 +92,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         {
             TcbboRecordJson[] records =
             {
-                new TcbboRecordJson
+                new()
                 {
                     Header = Header(RType.Tcbbo, 0),
                     Price = 4.05,
@@ -115,7 +115,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         {
             TradeRecordJson[] records =
             {
-                new TradeRecordJson
+                new()
                 {
                     Header = Header(RType.Mbp0, 0),
                     Price = 6600.25,
@@ -139,7 +139,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         {
             OhlcvRecordJson[] records =
             {
-                new OhlcvRecordJson
+                new()
                 {
                     Header = Header(RType.Ohlcv1D, 0),
                     Open = 600.1,
@@ -159,7 +159,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         {
             StatisticsRecordJson[] records =
             {
-                new StatisticsRecordJson
+                new()
                 {
                     Header = Header(RType.Statistics, 0),
                     TsReceivedUtc = TsEvent.AddTicks(1234567),
@@ -174,7 +174,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
                     StatFlags = MessageInfoBits.Last,
                     Symbol = Option,
                 },
-                new StatisticsRecordJson
+                new()
                 {
                     // a price statistic, with no quantity and no reference time
                     Header = Header(RType.Statistics, 1),
@@ -431,8 +431,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         {
             // handed over as it is decompressed, from the array's start on, rather than as the whole day decompressed into memory
             WriteGzip(this.LegacyPath, " \r\n" + JsonSerializer.Serialize(new[] { CbboJson(4.05), CbboJson(4.10), CbboJson(4.15) }));
-            List<string> seen = new List<string>();
-            DayFileFormat<ICbboRecord, CbboRecordDbn> noting = new DayFileFormat<ICbboRecord, CbboRecordDbn>(
+            List<string> seen = new();
+            DayFileFormat<ICbboRecord, CbboRecordDbn> noting = new(
                 Schema.ConsolidatedBBO1Min,
                 DbnSchema.Cbbo1M,
                 new CbboArchiveSchema(RType.Cbbo1M),
@@ -579,7 +579,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             int read = await stream.ReadAsync(first, cancellationToken);
             seen.Add(read == 1 && first[0] == '[' ? "starts with [" : "starts elsewhere");
 
-            using(MemoryStream rest = new MemoryStream())
+            using(MemoryStream rest = new())
             {
                 rest.Write(first, 0, read);
                 await stream.CopyToAsync(rest, cancellationToken);
@@ -593,8 +593,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 
         private static DbnMetadata ReadMetadata(string path)
         {
-            using(MemoryStream dbn = new MemoryStream(ReadDecompressed(path)))
-            using(BinaryReader reader = new BinaryReader(dbn))
+            using(MemoryStream dbn = new(ReadDecompressed(path)))
+            using(BinaryReader reader = new(dbn))
             {
                 return DbnMetadata.FromBinaryReader(reader);
             }
@@ -603,8 +603,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         private static byte[] ReadDecompressed(string path)
         {
             using(FileStream file = File.OpenRead(path))
-            using(DecompressionStream zstd = new DecompressionStream(file))
-            using(MemoryStream bytes = new MemoryStream())
+            using(DecompressionStream zstd = new(file))
+            using(MemoryStream bytes = new())
             {
                 zstd.CopyTo(bytes);
                 return bytes.ToArray();
@@ -614,7 +614,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         private static void WriteZstd(string path, byte[] bytes)
         {
             using(FileStream file = File.Create(path))
-            using(CompressionStream zstd = new CompressionStream(file))
+            using(CompressionStream zstd = new(file))
             {
                 zstd.Write(bytes, 0, bytes.Length);
             }
@@ -623,7 +623,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         private static void WriteGzip(string path, string text)
         {
             using(FileStream file = File.Create(path))
-            using(GZipStream json = new GZipStream(file, CompressionLevel.Optimal))
+            using(GZipStream json = new(file, CompressionLevel.Optimal))
             {
                 byte[] bytes = Encoding.UTF8.GetBytes(text);
                 json.Write(bytes, 0, bytes.Length);

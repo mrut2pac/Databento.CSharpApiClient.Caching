@@ -30,7 +30,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private const string OhlcvDayFile = "XNAS.ITCH/ohlcv-1d/2026/10/16/SPY_2026-10-16.UTC.dbn.zst";
 
-        private static readonly DateTime NowUtc = new DateTime(2026, 11, 19, 2, 15, 30, 500, DateTimeKind.Utc);
+        private static readonly DateTime NowUtc = new(2026, 11, 19, 2, 15, 30, 500, DateTimeKind.Utc);
 
         private CacheFixture cache;
 
@@ -91,9 +91,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public async Task BackUp_CompactedCacheRestoredLater_ServesTheBackedUpDays()
         {
-            DateTime october16 = new DateTime(2026, 10, 16);
+            DateTime october16 = new(2026, 10, 16);
             this.cache.SaveCbbo("SPXW  261016C06600000", october16, 6600.5, 6601.5);
-            FakeTimeProvider clock = new FakeTimeProvider(NowUtc);
+            FakeTimeProvider clock = new(NowUtc);
             await new DatabentoArchiveCompactor(this.cache.CreateOptions(clock)).CompactAsync();
             CbboRecordDbn[] served = await this.cache.ReadServedCbboAsync("SPXW  261016C06600000", october16);
             Assert.AreEqual(2, served.Length);
@@ -118,7 +118,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public async Task BackUp_CacheOfDayFilesAndLegacyDayFilesRestoredLater_ServesBoth()
         {
-            DateTime october16 = new DateTime(2026, 10, 16);
+            DateTime october16 = new(2026, 10, 16);
             string legacy = this.cache.SaveLegacyCbbo("SPXW  261016C06600000", october16, 6600.5);
             string dayFile = this.cache.SaveCbbo("SPXW  261016P06600000", october16, 12.5);
             await this.CreateBackup().BackUpAsync();
@@ -155,7 +155,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.WriteCacheFiles();
             this.WriteFakeBackup("20261101T000000");
-            FakeBackupStore store = new FakeBackupStore(new LocalDirectoryBackupStore(this.StoreFolder))
+            FakeBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder))
             {
                 FailPuts = true,
             };
@@ -346,8 +346,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public async Task Compact_WhileABackupHoldsTheLock_IsRefused()
         {
             this.cache.SaveCbbo("SPXW  261016C06600000", new DateTime(2026, 10, 16), 6600.5);
-            FakeBackupStore store = new FakeBackupStore(new LocalDirectoryBackupStore(this.StoreFolder));
-            DatabentoArchiveCompactor compactor = new DatabentoArchiveCompactor(this.cache.CreateOptions(new FakeTimeProvider(NowUtc)));
+            FakeBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder));
+            DatabentoArchiveCompactor compactor = new(this.cache.CreateOptions(new FakeTimeProvider(NowUtc)));
             Exception refused = null;
             store.Putting = () => refused = Assert.ThrowsExceptionAsync<InvalidOperationException>(() => compactor.CompactAsync()).GetAwaiter().GetResult();
 
@@ -365,7 +365,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.WriteFakeBackup("20261101T000000");
             this.WriteCacheFiles();
-            FakeBackupStore store = new FakeBackupStore(new LocalDirectoryBackupStore(this.StoreFolder))
+            FakeBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder))
             {
                 RetentionFailure = failure switch
                 {
@@ -385,7 +385,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public async Task BackUp_StoreThatCopiesTheTar_LeavesNothingInStaging()
         {
             this.WriteCacheFiles();
-            FakeBackupStore store = new FakeBackupStore(new LocalDirectoryBackupStore(this.StoreFolder))
+            FakeBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder))
             {
                 CopyPuts = true,
             };
@@ -422,7 +422,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.WriteCacheFiles();
             CacheBackupOptions options = this.CreateOptions(BackupRetention.KeepLast(5), 10_000, null, this.StagingFolder);
-            DatabentoCacheBackup backup = new DatabentoCacheBackup(options);
+            DatabentoCacheBackup backup = new(options);
             options.MaxBackupDayFiles = 0;
 
             CacheBackupReport report = await backup.BackUpAsync();

@@ -38,13 +38,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private const string PreviousFullFile = "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet";
 
-        private static readonly DateTime October15 = new DateTime(2026, 10, 15);
+        private static readonly DateTime October15 = new(2026, 10, 15);
 
-        private static readonly DateTime October16 = new DateTime(2026, 10, 16);
+        private static readonly DateTime October16 = new(2026, 10, 16);
 
-        private static readonly DateTime PreviousBuiltUtc = new DateTime(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc);
+        private static readonly DateTime PreviousBuiltUtc = new(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc);
 
-        private static readonly DateTime NowUtc = new DateTime(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
+        private static readonly DateTime NowUtc = new(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
 
         private static readonly string GroupName = Path.Combine(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "10") + " SPXW.OPT";
 
@@ -553,7 +553,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public async Task Compact_FutureAndIndexTradeDayFiles_AreArchivedUnderTheirGroups()
         {
-            BboRecordJson bbo = new BboRecordJson
+            BboRecordJson bbo = new()
             {
                 Header = new RecordHeaderJson
                 {
@@ -564,7 +564,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 TsReceivedUtc = new DateTime(2026, 10, 16, 13, 30, 1, DateTimeKind.Utc),
                 Levels = new[] { new Mbp1LevelJson { BidPrice = 21000.25, AskPrice = 21000.5 } },
             };
-            TradeRecordJson trade = new TradeRecordJson
+            TradeRecordJson trade = new()
             {
                 Header = new RecordHeaderJson
                 {
@@ -590,7 +590,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public async Task Compact_EveryOptionAndStockSchema_IsServedAfterwards()
         {
-            DateTime received = new DateTime(2026, 10, 16, 13, 30, 0, DateTimeKind.Utc);
+            DateTime received = new(2026, 10, 16, 13, 30, 0, DateTimeKind.Utc);
             this.cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, SpyCall, October16, CacheFixture.CbboRecord(October16, 1.25, 0));
             this.cache.SaveDayFile(CacheFixture.Opra, Schema.Tcbbo, Call, October16, new TcbboRecordJson { Header = Header(RType.Tcbbo), Price = 12.5, Side = TradeAggressor.Buyer, TsReceivedUtc = received });
             this.cache.SaveDayFile(CacheFixture.Opra, Schema.Statistics, Call, October16, new StatisticsRecordJson { Header = Header(RType.Statistics), Price = double.NaN, Quantity = 321, TsReceivedUtc = received });
@@ -661,7 +661,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public async Task Compact_LegacyDayFileOfAValueItsRecordInterfaceCannotGive_IsReportedUnreadableAndKept(bool archived)
         {
             // TcbboRecordJson holds ts_in_delta as a long and gives it as the interface's int by a checked cast
-            TcbboArchiveSchema schema = new TcbboArchiveSchema(RType.Tcbbo);
+            TcbboArchiveSchema schema = new(RType.Tcbbo);
             if(archived)
             {
                 // every column before ts_in_delta the same as the day file's, so comparing the two reaches it
@@ -804,7 +804,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public async Task Compact_ParallelGroups_CompactsEveryGroupAndTheArchiveServesThemAll()
         {
             string[] symbols = { Call, "NDXP  261016C25000000", SpyCall, "QQQ   261016C00500000" };
-            DateTime[] dates = { new DateTime(2026, 8, 14), new DateTime(2026, 9, 16), October16 };
+            DateTime[] dates = { new(2026, 8, 14), new(2026, 9, 16), October16 };
             for(int symbol = 0; symbol < symbols.Length; ++symbol)
             {
                 for(int date = 0; date < dates.Length; ++date)
@@ -835,7 +835,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.cache.SaveCbbo(SpyCall, October16, 1.25);
             DatabentoArchiveCompactor compactor = this.CreateCompactor(options => options.MaxParallelGroups = 2);
             int groupsThatSawTheOther = 0;
-            using(CountdownEvent bothWritten = new CountdownEvent(2))
+            using(CountdownEvent bothWritten = new(2))
             {
                 compactor.TemporaryFileWritten = path =>
                 {
@@ -862,7 +862,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             string spy = this.cache.SaveCbbo(SpyCall, October16, 1.25);
             DatabentoArchiveCompactor compactor = this.CreateCompactor();
             ArchiveCompactionReport report;
-            using(CancellationTokenSource cancellation = new CancellationTokenSource())
+            using(CancellationTokenSource cancellation = new())
             {
                 compactor.TemporaryFileWritten = path => cancellation.Cancel();
                 report = await compactor.CompactAsync(cancellation.Token);
@@ -884,7 +884,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             string spy = this.cache.SaveCbbo(SpyCall, October16, 1.25);
             DatabentoArchiveCompactor compactor = this.CreateCompactor();
             ArchiveCompactionReport report;
-            using(CancellationTokenSource cancellation = new CancellationTokenSource())
+            using(CancellationTokenSource cancellation = new())
             {
                 // SPXW.OPT comes before SPY.OPT; the cancel comes as the second group's file is written
                 int written = 0;

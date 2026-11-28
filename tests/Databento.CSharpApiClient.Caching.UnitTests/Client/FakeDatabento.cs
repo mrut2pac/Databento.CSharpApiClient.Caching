@@ -26,11 +26,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
     {
         private const string DateFormat = "yyyy-MM-dd";
 
-        private readonly object sync = new object();
+        private readonly object sync = new();
 
-        private readonly List<FakeRecord> records = new List<FakeRecord>();
+        private readonly List<FakeRecord> records = new();
 
-        private readonly List<FakeRequest> requests = new List<FakeRequest>();
+        private readonly List<FakeRequest> requests = new();
 
         /// <summary>
         /// Gets or sets the end of the available data, UTC.
@@ -280,7 +280,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
             // a one-symbol answer is not mapped: its records carry no symbol
             bool mapped = request.Fields.TryGetValue("map_symbols", out string mapSymbols) && mapSymbols == "true";
-            StringBuilder lines = new StringBuilder();
+            StringBuilder lines = new();
             foreach(IRecord record in answer)
             {
                 string json = JsonSerializer.Serialize(record, record.GetType());
@@ -314,7 +314,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 last = asked < last ? asked : last;
             }
 
-            List<string> days = new List<string>();
+            List<string> days = new();
             for(DateTime day = first; day <= last; day = day.AddDays(1))
             {
                 if(this.OmittedConditions.Contains(day))
@@ -333,8 +333,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         {
             DateTime start = DateTime.ParseExact(request.Fields["start_date"], DateFormat, CultureInfo.InvariantCulture);
             DateTime end = DateTime.ParseExact(request.Fields["end_date"], DateFormat, CultureInfo.InvariantCulture);
-            List<string> result = new List<string>();
-            List<string> notFound = new List<string>();
+            List<string> result = new();
+            List<string> notFound = new();
             int instrumentId = 1000;
             foreach(string symbol in request.Symbols)
             {
@@ -399,7 +399,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
         private HttpResponseMessage ListFiles(FakeBatchJob job)
         {
-            List<string> files = new List<string>();
+            List<string> files = new();
             foreach(string path in System.IO.Directory.GetFiles(System.IO.Path.Combine(SamplesFolder, job.Sample)).OrderBy(path => path, StringComparer.Ordinal))
             {
                 string name = System.IO.Path.GetFileName(path);

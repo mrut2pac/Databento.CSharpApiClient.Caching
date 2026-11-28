@@ -14,7 +14,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
     {
         private const string Prefix = "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_";
 
-        private static readonly DateTime BuiltUtc = new DateTime(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc);
+        private static readonly DateTime BuiltUtc = new(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc);
 
         private string directory;
 

@@ -10,7 +10,7 @@ namespace Databento.CSharpApiClient.Caching.Client
     /// </summary>
     internal sealed class DownloadClaims
     {
-        private readonly ConcurrentDictionary<string, TaskCompletionSource> claims = new ConcurrentDictionary<string, TaskCompletionSource>(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, TaskCompletionSource> claims = new(StringComparer.Ordinal);
 
         /// <summary>
         /// Claims a key
@@ -20,7 +20,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <returns><c>true</c> when the key is now this caller's, to <see cref="Release"/> once done</returns>
         public bool TryClaim(string key, out Task released)
         {
-            TaskCompletionSource claim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource claim = new(TaskCreationOptions.RunContinuationsAsynchronously);
             if(this.claims.TryAdd(key, claim))
             {
                 released = null;

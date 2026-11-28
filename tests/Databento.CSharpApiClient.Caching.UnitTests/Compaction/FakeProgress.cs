@@ -10,9 +10,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
     /// <typeparam name="T">What is reported</typeparam>
     internal sealed class FakeProgress<T> : IProgress<T>
     {
-        private readonly object reportLock = new object();
+        private readonly object reportLock = new();
 
-        private readonly List<T> reports = new List<T>();
+        private readonly List<T> reports = new();
 
         /// <summary>
         /// Gets the reports so far.

@@ -20,9 +20,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private const string Put = "SPXW  261016P06600000";
 
-        private static readonly DateTime October16 = new DateTime(2026, 10, 16);
+        private static readonly DateTime October16 = new(2026, 10, 16);
 
-        private static readonly DateTime NowUtc = new DateTime(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
+        private static readonly DateTime NowUtc = new(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
 
         private CacheFixture cache;
 
@@ -124,7 +124,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.cache.SaveCbbo(Call, October16, 6600.5);
             DatabentoArchiveCompactor compactor = this.CreateCompactor();
             ArchiveCompactionReport report;
-            using(CancellationTokenSource cancellation = new CancellationTokenSource())
+            using(CancellationTokenSource cancellation = new())
             {
                 compactor.TemporaryFileWritten = _ => cancellation.Cancel();
                 report = await compactor.CompactAsync(cancellation.Token);

@@ -87,7 +87,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="IOException">The store cannot be read, or a file cannot be moved into the cache; during the swap the marker stays</exception>
         public async Task<CacheRestoreReport> RestoreAsync(string backupName, CancellationToken cancellationToken = default)
         {
-            LoggedRefusal refusal = new LoggedRefusal();
+            LoggedRefusal refusal = new();
             try
             {
                 this.options.Logger.RestoreStarted(this.options.CacheRoot, backupName, this.options.Store, this.options.ExistingFiles, this.options.DryRun);
@@ -297,7 +297,7 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         private List<string> ListHeldArchiveFiles()
         {
-            List<string> held = new List<string>();
+            List<string> held = new();
             if(!Directory.Exists(this.options.CacheRoot))
             {
                 return held;
@@ -356,7 +356,7 @@ namespace Databento.CSharpApiClient.Caching
             string expectedSha256 = await this.options.Store.GetSha256Async(backupName, cancellationToken).ConfigureAwait(false);
             Stream tar = await this.options.Store.OpenReadAsync(backupName, cancellationToken).ConfigureAwait(false);
             BackupManifest manifest;
-            HashingReadStream hashing = new HashingReadStream(tar);
+            HashingReadStream hashing = new(tar);
             await using(hashing.ConfigureAwait(false))
             {
                 manifest = await BackupTar.ReadAsync(hashing, restoreDirectory, cancellationToken).ConfigureAwait(false);

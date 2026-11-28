@@ -30,11 +30,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private const string SpyCall = "SPY   261016C00600000";
 
-        private static readonly DateTime October15 = new DateTime(2026, 10, 15);
+        private static readonly DateTime October15 = new(2026, 10, 15);
 
-        private static readonly DateTime October16 = new DateTime(2026, 10, 16);
+        private static readonly DateTime October16 = new(2026, 10, 16);
 
-        private static readonly DateTime NowUtc = new DateTime(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
+        private static readonly DateTime NowUtc = new(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
 
         private CacheFixture cache;
 
@@ -121,7 +121,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.cache.SaveCbbo(Put, October16, 12.5);
             await this.CompactAsync();
             string[] archive = this.cache.CbboArchiveFileNames();
-            using(CancellationTokenSource stop = new CancellationTokenSource())
+            using(CancellationTokenSource stop = new())
             {
                 DatabentoArchiveUnpacker stopped = this.CreateUnpacker();
                 stopped.DayFileWritten = _ => stop.Cancel();
@@ -305,7 +305,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
             await this.CompactAsync();
-            FakeLogger logger = new FakeLogger();
+            FakeLogger logger = new();
             DatabentoArchiveUnpacker unpacker = this.CreateUnpacker(options => options.Logger = logger);
             unpacker.TimeProvider = new FakeTimeProvider(NowUtc);
             unpacker.DeleteFile = _ => throw new IOException("The file is in use.");
@@ -400,7 +400,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private DatabentoArchiveUnpacker CreateUnpacker(Action<ArchiveUnpackerOptions> configure = null)
         {
-            ArchiveUnpackerOptions options = new ArchiveUnpackerOptions
+            ArchiveUnpackerOptions options = new()
             {
                 CacheRoot = this.cache.Root,
             };

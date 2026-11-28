@@ -39,7 +39,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_CheckAvailabilityFirstDayNotFinal_IsServedAndNotSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.CheckAvailabilityFirst = true))
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
@@ -59,7 +59,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_CheckAvailabilityFirstDayPastTheAvailableEnd_AsksOnlyUpToItAndSavesNothing()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.CheckAvailabilityFirst = true))
             {
                 fixture.Databento.AvailableEndUtc = Day.AddHours(18);
@@ -76,7 +76,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1sAsync_CheckAvailabilityFirstDayAnotherSchemaFoundFinal_IsNotSavedPastThisSchemasEnd()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options =>
             {
                 options.EmptyDays = EmptyDayPolicy.CacheAlways;
@@ -101,7 +101,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_CheckAvailabilityFirstNothingAvailableYet_ServesNothingWithoutAsking()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.CheckAvailabilityFirst = true))
             {
                 fixture.Databento.AvailableEndUtc = Day;
@@ -117,7 +117,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_CheckAvailabilityFirst_AsksTheRangeAndTheConditions()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.CheckAvailabilityFirst = true))
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
@@ -133,7 +133,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_CheckAvailabilityFirstTodaysDay_IsNotSavedThoughAvailable()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.CheckAvailabilityFirst = true))
             {
                 // the data ends past the day and its condition is available, but the day has not ended
@@ -150,7 +150,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_EndedDay_IsSavedWithoutAMetadataRequest()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
@@ -167,7 +167,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_TodaysDay_IsServedAndNotSavedWithoutAMetadataRequest()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Clock.SetUtcNow(Day.AddHours(20));
@@ -187,7 +187,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayEndedOnceTheClockPassesMidnight_IsSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.SettleDelay = TimeSpan.Zero))
             {
                 fixture.Clock.SetUtcNow(Day.AddHours(20));
@@ -204,7 +204,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayEndedWithinTheSettleDelay_IsServedAndNotSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.SettleDelay = TimeSpan.FromHours(1)))
             {
                 fixture.Clock.SetUtcNow(Day.AddDays(1).AddMinutes(30));
@@ -225,7 +225,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DegradedDay_IsSavedWithoutAConditionCheck()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
@@ -243,7 +243,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_RefusedAsNotFullyAvailable_ThrowsAndSavesNothingWithoutAMetadataRequest()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
             {
                 fixture.Databento.Respond = request => request.Path == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_schema_not_fully_available") : null;
@@ -261,7 +261,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_CheckAvailabilityFirstEndedDaysAndToday_AsksOnceUpToTheAvailableEnd()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.CheckAvailabilityFirst = true))
             {
                 DateTime today = Day.AddDays(2);
@@ -283,7 +283,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task GetCbbo1mAsync_LaterChunkRefused_KeepsTheEarlierChunksSavedAndSavesNothingOfTheRefusedOne()
         {
             const string Third = "SPXW  261016C06700000";
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options =>
             {
                 options.MaxSymbolsPerRequest = 1;
@@ -309,7 +309,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_BypassCachedSettledDayAndToday_ReplacesTheSettledDayAndSavesNothingOfToday()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 DateTime today = Day.AddDays(1);
@@ -331,7 +331,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_BypassWithReplaceCachedTodayAnsweredEmpty_KeepsAndServesTheCachedDay()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.BypassMissAction = BypassMissAction.Replace))
             {
                 // a day file for a day not yet ended, as one saved before the clock was set back
@@ -349,7 +349,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_EmptyDayBeforeTheSymbolWasListed_IsSavedAsEmptyAndTheListedDayIsNot()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Listings[Call] = new[] { Day.AddDays(1), Day.AddDays(10) };
@@ -368,7 +368,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_EmptyDayOfAListedSymbol_IsNotSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
@@ -381,7 +381,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_SymbologyLookupFails_EmptyDayIsServedAndNotSaved()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Listings[Call] = new[] { Day.AddDays(1), Day.AddDays(10) };
@@ -397,7 +397,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_CacheAlways_SavesAnEmptyDayWithoutALookup()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
             {
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
@@ -410,7 +410,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_Never_SavesNoEmptyDayEvenOfAnUnlistedSymbol()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.Never))
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
@@ -426,7 +426,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_RefusedForAnUnlistedSymbol_AsksAgainWithTheListedOnesAndSavesTheUnlistedAsEmpty()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Put, Day, 2));
@@ -444,7 +444,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_OneUnlistedSymbol_IsSavedAsEmptyWithoutAskingAgain()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, Unlisted, DayStart, DayEnd);
@@ -458,7 +458,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_RefusalTheLookupCannotExplain_Throws()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Respond = request => request.Path == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.BadRequest, "symbology_invalid_request") : null;
@@ -473,7 +473,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_RefusalWithASymbolTheLookupLeavesUnanswered_ThrowsAndSavesNothing()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
             {
                 // the lookup names Unlisted not found and says nothing of Put
@@ -491,7 +491,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DownloadFails_ThrowsAndSavesNothing()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Respond = request => request.Path == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.Forbidden, "license_not_found_unauthorized") : null;
@@ -505,7 +505,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_Bypass_DownloadsACachedDayAgainAndReplacesIt()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -521,7 +521,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_BypassSkipsTheArchive_AndItsDayFileWinsAfterwards()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
@@ -538,7 +538,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_BypassAnsweredEmpty_KeepsAndServesTheCachedDay()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -553,7 +553,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_BypassAnsweredEmptyWithReplace_ReplacesTheCachedDayWithAnEmptyOne()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.BypassMissAction = BypassMissAction.Replace))
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -568,7 +568,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_BypassFails_KeepsTheCachedDay()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.BypassMissAction = BypassMissAction.Replace))
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -583,7 +583,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_FirstSaveIntoAnEmptyRoot_WritesItsMetadata()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
                 File.Delete(Path.Combine(fixture.Cache.Root, CacheMetadata.FileName));
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
@@ -599,7 +599,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void Constructor_RestoreInProgress_IsRefused()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
                 CacheRestoreMarker.Write(fixture.Cache.Root, "backup.tar", fixture.Clock.GetUtcNow().UtcDateTime);
 
@@ -610,7 +610,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void Constructor_MetadataOfAnotherFormat_IsRefused()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
                 File.WriteAllText(Path.Combine(fixture.Cache.Root, CacheMetadata.FileName), "{\"format_version\":3,\"day_cutoff\":\"UTC\"}");
 
@@ -621,7 +621,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void Constructor_SettingsOutOfRange_AreRefused()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.MaxSymbolsPerRequest = 2001));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.MaxSymbolsPerRequest = 0));
@@ -639,7 +639,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void Constructor_SettleDelayAtEitherEndOfItsRange_IsTaken()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             {
                 fixture.CreateClient(options => options.SettleDelay = TimeSpan.Zero).Dispose();
                 fixture.CreateClient(options => options.SettleDelay = TimeSpan.FromDays(1)).Dispose();
@@ -655,7 +655,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_ArgumentsOutOfRange_AreRefusedBeforeAnyRequest()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 await Assert.ThrowsExceptionAsync<ArgumentException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, "ALL_SYMBOLS", DayStart, DayEnd));

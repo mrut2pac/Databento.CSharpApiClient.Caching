@@ -53,17 +53,17 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// The indexes of the version last found for each folder and file name prefix; a version with other files, a new delta generation
         /// among them, replaces it
         /// </summary>
-        private readonly ConcurrentDictionary<string, LoadedVersion> versionsByPrefix = new ConcurrentDictionary<string, LoadedVersion>(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, LoadedVersion> versionsByPrefix = new(StringComparer.Ordinal);
 
         /// <summary>
         /// Taken to change <see cref="versionsByPrefix"/>, so each file a change drops is closed once
         /// </summary>
-        private readonly object versionsLock = new object();
+        private readonly object versionsLock = new();
 
         /// <summary>
         /// Each unreadable file as it was found, when it was last found so, and the UTC day it was reported on
         /// </summary>
-        private readonly ConcurrentDictionary<string, UnreadableFile> unreadableFiles = new ConcurrentDictionary<string, UnreadableFile>(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, UnreadableFile> unreadableFiles = new(StringComparer.Ordinal);
 
         /// <summary>
         /// Counts version uses, so the least recently used one can be told apart
@@ -294,7 +294,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <exception cref="FileNotFoundException">The file is gone</exception>
         private static FileStamp GetStamp(string path)
         {
-            FileInfo file = new FileInfo(path);
+            FileInfo file = new(path);
             return new FileStamp(file.Length, file.LastWriteTimeUtc);
         }
 
@@ -317,8 +317,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
             string key = Path.Combine(folder.Directory, prefix);
             this.versionsByPrefix.TryGetValue(key, out LoadedVersion cached);
-            List<LoadedIndex> files = new List<LoadedIndex>();
-            List<LoadedIndex> opened = new List<LoadedIndex>();
+            List<LoadedIndex> files = new();
+            List<LoadedIndex> opened = new();
             bool unchanged = cached != null && cached.Files.Count == version.Paths.Count;
             try
             {
@@ -400,7 +400,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <returns>The files no longer held, to close</returns>
         private List<LoadedIndex> Store(string key, LoadedVersion version, IReadOnlyList<LoadedIndex> opened)
         {
-            List<LoadedIndex> dropped = new List<LoadedIndex>();
+            List<LoadedIndex> dropped = new();
             lock(this.versionsLock)
             {
                 if(this.disposed)
@@ -457,7 +457,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
             // set atomically, so two reads failing on the same file at once report it once between them
             DateTime now = this.clock.GetUtcNow().UtcDateTime;
-            UnreadableFile marked = new UnreadableFile(stamp, now.Date, now);
+            UnreadableFile marked = new(stamp, now.Date, now);
             while(true)
             {
                 if(this.unreadableFiles.TryGetValue(path, out UnreadableFile existing))

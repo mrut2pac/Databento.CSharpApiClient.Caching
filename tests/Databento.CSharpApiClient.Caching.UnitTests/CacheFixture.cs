@@ -330,9 +330,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private static byte[] Gzip(string text)
         {
-            using(MemoryStream compressed = new MemoryStream())
+            using(MemoryStream compressed = new())
             {
-                using(GZipStream gzip = new GZipStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
+                using(GZipStream gzip = new(compressed, CompressionLevel.Optimal, leaveOpen: true))
                 {
                     byte[] bytes = Encoding.UTF8.GetBytes(text);
                     gzip.Write(bytes, 0, bytes.Length);

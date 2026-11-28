@@ -67,9 +67,9 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             BackupName.TryParse(newBackup, out DateTime newStartUtc);
-            DateTime currentMonth = new DateTime(newStartUtc.Year, newStartUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            DateTime currentMonth = new(newStartUtc.Year, newStartUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
             DateTime firstKeptMonth = currentMonth.AddMonths(-this.months);
-            HashSet<string> kept = new HashSet<string>(StringComparer.Ordinal);
+            HashSet<string> kept = new(StringComparer.Ordinal);
             foreach(IGrouping<DateTime, string> month in older.GroupBy(backup => MonthOf(backup)))
             {
                 if(month.Key >= currentMonth)

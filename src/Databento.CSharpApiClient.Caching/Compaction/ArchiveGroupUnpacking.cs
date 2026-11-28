@@ -52,8 +52,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 try
                 {
                     // the delta's days, then the full file's it does not list, each file in its index's order, so each row group is decoded once
-                    List<(ArchiveFileReader<TSource, TRecord> Reader, ArchiveIndexEntry Entry)> served = new List<(ArchiveFileReader<TSource, TRecord> Reader, ArchiveIndexEntry Entry)>();
-                    HashSet<(string Symbol, int Day)> inDelta = new HashSet<(string Symbol, int Day)>();
+                    List<(ArchiveFileReader<TSource, TRecord> Reader, ArchiveIndexEntry Entry)> served = new();
+                    HashSet<(string Symbol, int Day)> inDelta = new();
                     if(delta != null)
                     {
                         foreach(ArchiveIndexEntry entry in delta.Index.Entries)
@@ -138,7 +138,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// <returns><c>true</c> when written, or for a dry run measured; <c>false</c> when one already there was kept</returns>
         private async Task<bool> UnpackDayAsync(ArchiveFileReader<TSource, TRecord> reader, ArchiveIndexEntry entry, CancellationToken cancellationToken)
         {
-            DateTime date = new DateTime(this.request.Year, this.request.Month, entry.Day);
+            DateTime date = new(this.request.Year, this.request.Month, entry.Day);
             string path = DayFileName.GetPath(this.request.Directory, entry.Symbol, date, this.run.Cutoff);
             string legacyPath = DayFileName.GetLegacyPath(this.request.Directory, entry.Symbol, date, this.run.Cutoff);
             bool dayFileThere = File.Exists(path);
@@ -164,7 +164,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 return false;
             }
 
-            FileInfo writtenFile = new FileInfo(path);
+            FileInfo writtenFile = new(path);
             long length = writtenFile.Length;
             DateTime lastWriteUtc = writtenFile.LastWriteTimeUtc;
             string problem;
@@ -196,7 +196,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         private static bool IsAsWritten(string path, long length, DateTime lastWriteUtc)
         {
-            FileInfo file = new FileInfo(path);
+            FileInfo file = new(path);
             return file.Exists && file.Length == length && file.LastWriteTimeUtc == lastWriteUtc;
         }
 
@@ -256,7 +256,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         private bool HasDayFile(ArchiveIndexEntry entry)
         {
-            DateTime date = new DateTime(this.request.Year, this.request.Month, entry.Day);
+            DateTime date = new(this.request.Year, this.request.Month, entry.Day);
             return File.Exists(DayFileName.GetPath(this.request.Directory, entry.Symbol, date, this.run.Cutoff))
                 || File.Exists(DayFileName.GetLegacyPath(this.request.Directory, entry.Symbol, date, this.run.Cutoff));
         }

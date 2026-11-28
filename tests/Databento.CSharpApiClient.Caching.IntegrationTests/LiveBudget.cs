@@ -19,7 +19,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         /// </summary>
         public static readonly decimal CapUsd = ReadCap();
 
-        private static readonly object Gate = new object();
+        private static readonly object Gate = new();
 
         private static decimal spentUsd;
 

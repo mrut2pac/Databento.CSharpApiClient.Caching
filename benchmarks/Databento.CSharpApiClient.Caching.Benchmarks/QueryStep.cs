@@ -35,8 +35,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public static async Task RunAsync(BenchmarkSettings settings, SyntheticMarket market, string cacheRoot, string label, CancellationToken cancellationToken)
         {
             Console.WriteLine(Invariant($"Querying {cacheRoot} ({label})"));
-            using ResourceSampler sampler = new ResourceSampler();
-            StepResult result = new StepResult { Name = "query-" + label };
+            using ResourceSampler sampler = new();
+            StepResult result = new() { Name = "query-" + label };
             long mismatches = 0;
             foreach(int readers in settings.QueryParallelism)
             {
@@ -93,15 +93,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             long records = 0;
             long mismatches = 0;
             long allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
-            using ResourceSampler sampler = new ResourceSampler();
+            using ResourceSampler sampler = new();
             Stopwatch wall = Stopwatch.StartNew();
-            ParallelOptions options = new ParallelOptions { MaxDegreeOfParallelism = readers, CancellationToken = cancellationToken };
+            ParallelOptions options = new() { MaxDegreeOfParallelism = readers, CancellationToken = cancellationToken };
             await Parallel.ForEachAsync(Enumerable.Range(0, queries.Count), options, async (index, ct) =>
             {
                 (SyntheticContract contract, DateTime day) = queries[index];
                 string dataset = SyntheticMarket.GetDataset(contract.Instrument);
                 string[] symbols = { contract.Symbol };
-                DateTimeOffset start = new DateTimeOffset(day, TimeSpan.Zero);
+                DateTimeOffset start = new(day, TimeSpan.Zero);
                 long started = Stopwatch.GetTimestamp();
                 IRecord[] read = contract.Instrument.Kind == InstrumentKind.Option
                     ? await client.GetCbbo1mAsync(dataset, symbols, start, start.AddDays(1), CacheMode.CacheOnly, ct).ConfigureAwait(false)
@@ -122,7 +122,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             double retainedHeapMB = GC.GetTotalMemory(forceFullCollection: true) / 1024.0 / 1024.0;
 
             Array.Sort(latencies);
-            QueryPassResult pass = new QueryPassResult
+            QueryPassResult pass = new()
             {
                 Readers = readers,
                 Queries = queries.Count,
@@ -200,8 +200,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         private static List<(SyntheticContract Contract, DateTime Day)> PickRandom(BenchmarkSettings settings, SyntheticMarket market, int count, int seed)
         {
-            Random random = new Random(seed);
-            List<(SyntheticContract Contract, DateTime Day)> queries = new List<(SyntheticContract Contract, DateTime Day)>(count);
+            Random random = new(seed);
+            List<(SyntheticContract Contract, DateTime Day)> queries = new(count);
             while(queries.Count < count)
             {
                 (InstrumentSettings instrument, DateTime day) = PickInstrumentDay(settings, market, random);
@@ -214,8 +214,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         private static List<(SyntheticContract Contract, DateTime Day)> PickSequential(BenchmarkSettings settings, SyntheticMarket market, int count, int seed)
         {
-            Random random = new Random(seed);
-            List<(SyntheticContract Contract, DateTime Day)> queries = new List<(SyntheticContract Contract, DateTime Day)>(count);
+            Random random = new(seed);
+            List<(SyntheticContract Contract, DateTime Day)> queries = new(count);
             while(queries.Count < count)
             {
                 (InstrumentSettings instrument, DateTime day) = PickInstrumentDay(settings, market, random);

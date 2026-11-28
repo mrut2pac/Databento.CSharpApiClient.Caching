@@ -15,9 +15,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         {
             Console.WriteLine(Invariant($"Compacting {settings.CacheRoot} with MaxParallelGroups {settings.MaxParallelGroups}"));
             long bytesBefore = FolderBytes(settings.CacheRoot);
-            using ResourceSampler sampler = new ResourceSampler();
+            using ResourceSampler sampler = new();
             ArchiveCompactionProgress last = null;
-            using Timer progress = new Timer(
+            using Timer progress = new(
                 _ =>
                 {
                     ArchiveCompactionProgress seen = Volatile.Read(ref last);
@@ -29,7 +29,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 null,
                 TimeSpan.FromSeconds(10),
                 TimeSpan.FromSeconds(10));
-            DatabentoArchiveCompactor compactor = new DatabentoArchiveCompactor(new ArchiveCompactorOptions
+            DatabentoArchiveCompactor compactor = new(new ArchiveCompactorOptions
             {
                 CacheRoot = settings.CacheRoot,
                 MaxParallelGroups = settings.MaxParallelGroups,
@@ -38,7 +38,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             ArchiveCompactionReport report = await compactor.CompactAsync(cancellationToken).ConfigureAwait(false);
 
             ResourceUse use = sampler.Stop();
-            StepResult result = new StepResult { Name = "compact", Resources = use };
+            StepResult result = new() { Name = "compact", Resources = use };
             result.Values["GroupsCompacted"] = report.GroupsCompacted;
             result.Values["FullFilesWritten"] = report.FullFilesWritten;
             result.Values["DayFilesAbsorbed"] = report.DayFilesAbsorbed;
@@ -60,8 +60,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public static async Task BackUpAsync(BenchmarkSettings settings, CancellationToken cancellationToken)
         {
             Console.WriteLine(Invariant($"Backing up {settings.CacheRoot} to {settings.BackupFolder}"));
-            using ResourceSampler sampler = new ResourceSampler();
-            DatabentoCacheBackup backup = new DatabentoCacheBackup(new CacheBackupOptions
+            using ResourceSampler sampler = new();
+            DatabentoCacheBackup backup = new(new CacheBackupOptions
             {
                 CacheRoot = settings.CacheRoot,
                 Store = new LocalDirectoryBackupStore(settings.BackupFolder),
@@ -71,7 +71,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             CacheBackupReport report = await backup.BackUpAsync(force: true, cancellationToken).ConfigureAwait(false);
 
             ResourceUse use = sampler.Stop();
-            StepResult result = new StepResult { Name = "backup", Resources = use };
+            StepResult result = new() { Name = "backup", Resources = use };
             result.Values["Files"] = report.FileCount;
             result.Values["Bytes"] = report.TotalBytes;
             result.Values["BackupBytes"] = FolderBytes(settings.BackupFolder);
@@ -90,8 +90,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             }
 
             Console.WriteLine(Invariant($"Restoring {backupName} into {settings.RestoredRoot}"));
-            using ResourceSampler sampler = new ResourceSampler();
-            DatabentoCacheRestore restore = new DatabentoCacheRestore(new CacheRestoreOptions
+            using ResourceSampler sampler = new();
+            DatabentoCacheRestore restore = new(new CacheRestoreOptions
             {
                 CacheRoot = settings.RestoredRoot,
                 Store = new LocalDirectoryBackupStore(settings.BackupFolder),
@@ -101,7 +101,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             CacheRestoreReport report = await restore.RestoreAsync(backupName, cancellationToken).ConfigureAwait(false);
 
             ResourceUse use = sampler.Stop();
-            StepResult result = new StepResult { Name = "restore", Resources = use };
+            StepResult result = new() { Name = "restore", Resources = use };
             result.Values["Files"] = report.FileCount;
             result.Values["Bytes"] = report.TotalBytes;
             result.Values["MBPerSecond"] = report.TotalBytes / 1024.0 / 1024.0 / Math.Max(0.001, use.ElapsedSeconds);
@@ -116,8 +116,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         {
             Console.WriteLine(Invariant($"Unpacking {settings.RestoredRoot} with MaxParallelGroups {settings.MaxParallelGroups}"));
             long bytesBefore = FolderBytes(settings.RestoredRoot);
-            using ResourceSampler sampler = new ResourceSampler();
-            DatabentoArchiveUnpacker unpacker = new DatabentoArchiveUnpacker(new ArchiveUnpackerOptions
+            using ResourceSampler sampler = new();
+            DatabentoArchiveUnpacker unpacker = new(new ArchiveUnpackerOptions
             {
                 CacheRoot = settings.RestoredRoot,
                 MaxParallelGroups = settings.MaxParallelGroups,
@@ -125,7 +125,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             ArchiveUnpackReport report = await unpacker.UnpackAsync(cancellationToken).ConfigureAwait(false);
 
             ResourceUse use = sampler.Stop();
-            StepResult result = new StepResult { Name = "unpack", Resources = use };
+            StepResult result = new() { Name = "unpack", Resources = use };
             result.Values["GroupsUnpacked"] = report.GroupsUnpacked;
             result.Values["DayFilesWritten"] = report.DayFilesWritten;
             result.Values["ArchiveFilesDeleted"] = report.ArchiveFilesDeleted;

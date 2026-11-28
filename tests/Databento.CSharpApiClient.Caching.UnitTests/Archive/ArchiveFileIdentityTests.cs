@@ -10,12 +10,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
     [TestClass]
     public class ArchiveFileIdentityTests
     {
-        private static readonly DateTime BuiltUtc = new DateTime(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc);
+        private static readonly DateTime BuiltUtc = new(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc);
 
         [TestMethod]
         public void FileName_FullFile_NamesDatasetSchemaGroupMonthCutoffAndBuildTime()
         {
-            ArchiveFileIdentity identity = new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc);
+            ArchiveFileIdentity identity = new(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc);
 
             Assert.AreEqual("OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet", identity.FileName);
             Assert.AreEqual(ArchiveFileKind.Full, identity.Kind);
@@ -25,7 +25,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void FileName_Delta_EndsInItsGeneration()
         {
-            ArchiveFileIdentity identity = new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc, 12);
+            ArchiveFileIdentity identity = new(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc, 12);
 
             Assert.AreEqual("OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.delta.12.parquet", identity.FileName);
             Assert.AreEqual(ArchiveFileKind.Delta, identity.Kind);
@@ -35,7 +35,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void FileName_EarlyMonth_IsPaddedToTwoDigits()
         {
-            ArchiveFileIdentity identity = new ArchiveFileIdentity(Datasets.GlbxMdp3, Schema.Bbo1Min, "MNQ.FUT", 2026, 3, "UTC", BuiltUtc);
+            ArchiveFileIdentity identity = new(Datasets.GlbxMdp3, Schema.Bbo1Min, "MNQ.FUT", 2026, 3, "UTC", BuiltUtc);
 
             Assert.AreEqual("GLBX.MDP3_bbo-1m_MNQ.FUT_2026-03.UTC_20261118T021500.full.parquet", identity.FileName);
         }
@@ -47,7 +47,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public void FileName_GroupOutsideANamePart_IsEscaped(string group, string expectedFileName)
         {
             // a group is the symbol itself for a stock, so it may hold anything a symbol does
-            ArchiveFileIdentity identity = new ArchiveFileIdentity(Datasets.XnasItch, Schema.Ohlcv1Day, group, 2026, 10, "UTC", BuiltUtc);
+            ArchiveFileIdentity identity = new(Datasets.XnasItch, Schema.Ohlcv1Day, group, 2026, 10, "UTC", BuiltUtc);
 
             Assert.AreEqual(expectedFileName, identity.FileName);
             Assert.AreEqual(group, identity.Group);
@@ -63,7 +63,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public void BuiltUtc_TimeWithFractionsOfASecond_IsCutToWholeSeconds()
         {
             // the file name keeps whole seconds, and the index must name the same version as the file it sits in
-            ArchiveFileIdentity identity = new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc.AddTicks(9_999_999));
+            ArchiveFileIdentity identity = new(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc.AddTicks(9_999_999));
 
             Assert.AreEqual(BuiltUtc, identity.BuiltUtc);
             Assert.AreEqual(DateTimeKind.Utc, identity.BuiltUtc.Kind);

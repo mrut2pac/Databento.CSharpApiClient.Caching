@@ -24,7 +24,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         /// <summary>
         /// Each call, async and sync, for one symbol and for several, by the schema it serves
         /// </summary>
-        private static readonly Dictionary<string, Func<CachedDatabentoClient, Task>[]> Calls = new Dictionary<string, Func<CachedDatabentoClient, Task>[]>
+        private static readonly Dictionary<string, Func<CachedDatabentoClient, Task>[]> Calls = new()
         {
             [Schema.ConsolidatedBBO1Sec] = Of(c => c.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetCbbo1sAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetCbbo1s(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetCbbo1s(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
             [Schema.ConsolidatedBBO1Min] = Of(c => c.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetCbbo1mAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetCbbo1m(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetCbbo1m(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
@@ -46,7 +46,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 foreach(Func<CachedDatabentoClient, Task> call in schema.Value)
                 {
-                    using(CachedClientFixture fixture = new CachedClientFixture())
+                    using(CachedClientFixture fixture = new())
                     using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
                     {
                         await call(client);
@@ -70,7 +70,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_SymbolsMissingOtherDays_AskForEachSpanApart()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -91,7 +91,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_AnswerHoldsASymbolNotAskedFor_ItsRecordsAreLeftOut()
         {
-            using(CachedClientFixture fixture = new CachedClientFixture())
+            using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.Transport = DatabentoTransport.Json))
             {
                 string other = "SPXW  261016C06700000";

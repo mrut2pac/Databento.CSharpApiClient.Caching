@@ -18,7 +18,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// </summary>
         private static readonly TimeSpan TimestampResolution = TimeSpan.FromSeconds(2);
 
-        private readonly object sync = new object();
+        private readonly object sync = new();
 
         private readonly Action listed;
 

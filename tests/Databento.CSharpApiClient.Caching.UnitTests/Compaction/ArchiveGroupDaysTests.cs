@@ -18,19 +18,19 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private const string Put = "SPXW  261016P06600000";
 
-        private static readonly ArchiveDay CallDay = new ArchiveDay(Call, new DateOnly(2026, 10, 16), 60);
+        private static readonly ArchiveDay CallDay = new(Call, new DateOnly(2026, 10, 16), 60);
 
-        private static readonly ArchiveDay PutDay = new ArchiveDay(Put, new DateOnly(2026, 10, 16), 2);
+        private static readonly ArchiveDay PutDay = new(Put, new DateOnly(2026, 10, 16), 2);
 
         [TestMethod]
         public void Constructor_Days_AreWhatACheckIsShown()
         {
-            Dictionary<(string Symbol, DateOnly Date), object> summaries = new Dictionary<(string Symbol, DateOnly Date), object>
+            Dictionary<(string Symbol, DateOnly Date), object> summaries = new()
             {
                 [(Put, new DateOnly(2026, 10, 16))] = "2 quotes",
             };
 
-            ArchiveGroupDays days = new ArchiveGroupDays(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, new[] { CallDay, PutDay }, new[] { PutDay }, summaries);
+            ArchiveGroupDays days = new(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, new[] { CallDay, PutDay }, new[] { PutDay }, summaries);
 
             Assert.AreEqual("OPRA.PILLAR", days.Dataset);
             Assert.AreEqual("cbbo-1m", days.Schema);
@@ -47,9 +47,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public void Constructor_CollectionsChangedAfterwards_DoNotChangeTheDays()
         {
             ArchiveDay[] servedDays = { CallDay, PutDay };
-            List<ArchiveDay> dayFileDays = new List<ArchiveDay> { PutDay };
-            Dictionary<(string Symbol, DateOnly Date), object> summaries = new Dictionary<(string Symbol, DateOnly Date), object>();
-            ArchiveGroupDays days = new ArchiveGroupDays(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, servedDays, dayFileDays, summaries);
+            List<ArchiveDay> dayFileDays = new() { PutDay };
+            Dictionary<(string Symbol, DateOnly Date), object> summaries = new();
+            ArchiveGroupDays days = new(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, servedDays, dayFileDays, summaries);
 
             servedDays[0] = PutDay;
             dayFileDays.Add(CallDay);
