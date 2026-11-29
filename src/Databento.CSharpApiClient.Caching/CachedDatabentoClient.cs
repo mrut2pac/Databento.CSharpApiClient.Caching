@@ -71,7 +71,7 @@ namespace Databento.CSharpApiClient.Caching
             this.logger = settings.Logger;
             this.jsonClient = new DatabentoJsonClient(settings.Databento, transport);
             this.dbnClient = settings.Transport == DatabentoTransport.Dbn ? new DatabentoClient(settings.Databento, transport) : null;
-            this.catalog = new ArchiveCatalog(settings.TimeProvider, this.OnArchiveFileUnreadable, settings.Logger);
+            this.catalog = new ArchiveCatalog(settings.TimeProvider, this.OnArchiveFileUnreadable, settings.Logger, settings.ArchiveMemoryBudget);
             this.store = new SymbolDayStore(settings.CacheRoot, CacheMetadata.UtcCutoff, this.catalog, settings.Logger);
             DatasetAvailability availability = new();
             this.timeseries = new CachedTimeseries(settings, this.jsonClient, this.dbnClient, this.store, availability);
@@ -133,6 +133,11 @@ namespace Databento.CSharpApiClient.Caching
                 throw new ArgumentException(Invariant($"BatchPollInterval {options.BatchPollInterval} must be above zero."), nameof(options));
             }
 
+            if(options.ArchiveMemoryBudget <= 0)
+            {
+                throw new ArgumentException(Invariant($"ArchiveMemoryBudget {options.ArchiveMemoryBudget} must be above zero."), nameof(options));
+            }
+
             if(options.TimeProvider == null)
             {
                 throw new ArgumentException("A TimeProvider is needed.", nameof(options));
@@ -168,6 +173,7 @@ namespace Databento.CSharpApiClient.Caching
                 AvailableEndRefusal = options.AvailableEndRefusal,
                 BatchPollInterval = options.BatchPollInterval,
                 BatchDownloadFolder = options.BatchDownloadFolder,
+                ArchiveMemoryBudget = options.ArchiveMemoryBudget,
                 TimeProvider = options.TimeProvider,
                 Logger = NonThrowingLogger.Wrap(options.Logger),
             };

@@ -61,9 +61,31 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
+        public async Task OpenAsync_EstimatedMemory_CountsColumnChunksAndIndexedDays()
+        {
+            Dictionary<(string, DateTime), CbboRecordDbn[]> days = new()
+            {
+                [(Put, October16)] = CreateRecords(4, 10),
+                [(Call, October16)] = CreateRecords(5, 20),
+                [(Call, October15)] = CreateRecords(2, 30),
+            };
+
+            // 11 rows in row groups of 3: 4 row groups, each with a chunk per column, the largest of 3 rows
+            using(MemoryStream stream = await WriteAsync(days, rowGroupSize: 3))
+            {
+                await using(ArchiveFileReader<ICbboRecord, CbboRecordDbn> reader = await ArchiveFile.OpenAsync(stream, Schema()))
+                {
+                    int columns = Schema().ParquetSchema.GetDataFields().Length;
+                    long expected = (4L * columns * ArchiveFile.BytesPerColumnChunk) + (3L * ArchiveFile.BytesPerIndexedDay) + (3L * ArchiveFile.BytesPerDecodedRow);
+                    Assert.AreEqual(expected, reader.EstimatedMemory);
+                }
+            }
+        }
+
+        [TestMethod]
         public async Task ReadSymbolDay_DaysSharingARowGroupReadInIndexOrder_DecodeItOnce()
         {
-            // 100 days of one record each fill 100 rows of the first row group of 4,096
+            // 100 days of one record each fill 100 rows of the first row group
             Dictionary<(string, DateTime), CbboRecordDbn[]> days = Enumerable.Range(0, 100).ToDictionary(strike => (Strike(6600 + strike), October16), strike => CreateRecords(1, strike + 1));
 
             using(MemoryStream stream = await WriteAsync(days))

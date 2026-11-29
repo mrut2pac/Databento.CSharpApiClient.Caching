@@ -150,7 +150,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             if(random != null && sequential != null && random.MeanMs > 5 * sequential.MeanMs)
             {
                 string files = compact != null && compact.Values.TryGetValue("FullFilesWritten", out double written) ? Invariant($"; the archive here has {written:N0} full files") : string.Empty;
-                text.AppendLine(Invariant($"- Random reads over the archive took {random.MeanMs:N1} ms on average with 1 reader (p99 {random.P99Ms:N0} ms), sequential ones {sequential.MeanMs:N1} ms. The client keeps at most {ArchiveCatalog.MaxCachedVersions} archive versions open with their indexes, one for each dataset, schema, root and month, a full file with its delta{files}. A read beyond them closes the least recently used and opens its file again, parsing its footer, while sequential reads stay in one file and reuse its index."));
+                text.AppendLine(Invariant($"- Random reads over the archive took {random.MeanMs:N1} ms on average with 1 reader (p99 {random.P99Ms:N0} ms), sequential ones {sequential.MeanMs:N1} ms. The client keeps the archive versions it reads open with their indexes, one for each dataset, schema, root and month, a full file with its delta{files}, up to {CachedDatabentoClientOptions.DefaultArchiveMemoryBudget / (1024 * 1024 * 1024):N0} GiB of heap by its estimate, the default budget. A read beyond them closes the least recently used and opens its file again, parsing its footer, while sequential reads stay in one file and reuse its index."));
             }
 
             QueryPassResult sequentialMany = archive.Queries.Where(pass => pass.Order == "sequential" && !pass.Repeat && pass.Readers > 1).OrderByDescending(pass => pass.Readers).FirstOrDefault();
