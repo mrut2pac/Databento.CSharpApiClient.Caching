@@ -83,6 +83,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 
         [TestMethod]
         [DataRow("{\"format_version\":4,\"day_cutoff\":\"UTC\"}", DisplayName = "another format version")]
+        [DataRow("{\"format_version\":0,\"day_cutoff\":\"UTC\"}", DisplayName = "a format version no release writes")]
         [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\"}", DisplayName = "version 3 with no archive format")]
         [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"orc\"}", DisplayName = "an archive format of no build")]
         [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"DbnPack\"}", DisplayName = "the archive format in another case")]
@@ -103,6 +104,34 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             Assert.ThrowsException<InvalidDataException>(() => CacheMetadata.Read(this.Root));
             Assert.ThrowsException<InvalidDataException>(() => CacheMetadata.EnsureCreated(this.Root));
             Assert.AreEqual(json, File.ReadAllText(this.MetadataPath), "a file this build does not accept is never replaced");
+        }
+
+        [TestMethod]
+        [DataRow("{\"format_version\":4,\"day_cutoff\":\"UTC\"}", "format version 4", DisplayName = "a newer format version")]
+        [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"orc\"}", "archive format 'orc'", DisplayName = "a newer archive format")]
+        [DataRow("{\"format_version\":2,\"day_cutoff\":\"ET\"}", "day cutoff 'ET'", DisplayName = "a newer day cutoff")]
+        public void Read_CacheANewerVersionWrote_SaysToUpgrade(string json, string what)
+        {
+            Directory.CreateDirectory(this.Root);
+            File.WriteAllText(this.MetadataPath, json);
+
+            InvalidDataException exception = Assert.ThrowsException<InvalidDataException>(() => CacheMetadata.Read(this.Root));
+
+            StringAssert.Contains(exception.Message, what);
+            StringAssert.Contains(exception.Message, "a newer version of Databento.CSharpApiClient.Caching");
+            StringAssert.Contains(exception.Message, "Upgrade the package to open this cache");
+        }
+
+        [TestMethod]
+        public void Read_FormatVersionNoReleaseWrites_DoesNotSayToUpgrade()
+        {
+            Directory.CreateDirectory(this.Root);
+            File.WriteAllText(this.MetadataPath, "{\"format_version\":0,\"day_cutoff\":\"UTC\"}");
+
+            InvalidDataException exception = Assert.ThrowsException<InvalidDataException>(() => CacheMetadata.Read(this.Root));
+
+            StringAssert.Contains(exception.Message, "which no version of Databento.CSharpApiClient.Caching writes");
+            Assert.IsFalse(exception.Message.Contains("Upgrade", StringComparison.Ordinal));
         }
 
         [TestMethod]

@@ -16,6 +16,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Format
 - `metadata.json` format version 3, written once a compaction records an archive format, adds `archive_format` (`parquet` or `dbnpack`). A cache stays version 3 when converted back to Parquet, as it may still hold `.dbnpack` files a stopped run left. 1.7 and earlier refuse it rather than take a `.dbnpack` file's days for missing and download them again.
+- A `metadata.json` this build cannot read says why and what to do: a format version, archive format or day cutoff from a newer version of the package is refused with a message to upgrade the package, the cache left unchanged; a format version no release writes is refused as no cache's metadata.
 - A DbnPack file's index keeps the file's identity as the Parquet index's JSON, with `"format": "dbnpack"`; a Parquet file's index is unchanged.
 
 ## [1.7.0] - 2026-11-29

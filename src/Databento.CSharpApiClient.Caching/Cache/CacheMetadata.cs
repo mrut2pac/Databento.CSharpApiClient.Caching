@@ -43,6 +43,16 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
         private const string ParquetName = "parquet";
 
+        /// <summary>
+        /// The package, as a refusal names it
+        /// </summary>
+        private const string PackageName = "Databento.CSharpApiClient.Caching";
+
+        /// <summary>
+        /// What a refusal of a newer cache tells the caller to do
+        /// </summary>
+        private const string Upgrade = "Upgrade the package to open this cache; nothing in it was changed.";
+
         private const string DbnPackName = "dbnpack";
 
         private CacheMetadata(int formatVersion, string dayCutoff, ArchiveFormat archiveFormat)
@@ -226,21 +236,26 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 throw new InvalidDataException(Invariant($"{path} is not the metadata of a Databento cache: {ex.Message}"), ex);
             }
 
-            if(formatVersion != CurrentFormatVersion && formatVersion != LegacyFormatVersion && formatVersion != ArchiveFormatVersion)
+            if(formatVersion > ArchiveFormatVersion)
             {
-                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}; this build reads versions {LegacyFormatVersion} to {ArchiveFormatVersion} only."));
+                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, so a newer version of {PackageName} wrote this cache; this build reads versions {LegacyFormatVersion} to {ArchiveFormatVersion}. {Upgrade}"));
+            }
+
+            if(formatVersion < LegacyFormatVersion)
+            {
+                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, which no version of {PackageName} writes, so it is not the metadata of a cache this package wrote."));
             }
 
             ArchiveFormat archiveFormat = archiveFormatName switch
             {
                 null or ParquetName => ArchiveFormat.Parquet,
                 DbnPackName => ArchiveFormat.DbnPack,
-                _ => throw new InvalidDataException(Invariant($"{path} says archive format '{archiveFormatName}'; this build reads '{ParquetName}' and '{DbnPackName}' only.")),
+                _ => throw new InvalidDataException(Invariant($"{path} says archive format '{archiveFormatName}', which this build does not know, so a newer version of {PackageName} may have written this cache; this build reads '{ParquetName}' and '{DbnPackName}'. {Upgrade}")),
             };
 
             if(!string.Equals(dayCutoff, UtcCutoff, StringComparison.Ordinal))
             {
-                throw new InvalidDataException(Invariant($"{path} says day cutoff '{dayCutoff}'; this build reads '{UtcCutoff}' only."));
+                throw new InvalidDataException(Invariant($"{path} says day cutoff '{dayCutoff}', which this build does not know, so a newer version of {PackageName} may have written this cache; this build reads '{UtcCutoff}'. {Upgrade}"));
             }
 
             return new CacheMetadata(formatVersion, dayCutoff, archiveFormat);
