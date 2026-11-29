@@ -32,6 +32,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             DatabentoArchiveCompactor compactor = new(new ArchiveCompactorOptions
             {
                 CacheRoot = settings.CacheRoot,
+                ArchiveFormat = settings.ArchiveFormat,
                 MaxParallelGroups = settings.MaxParallelGroups,
                 Progress = new SynchronousProgress<ArchiveCompactionProgress>(report => Volatile.Write(ref last, report)),
             });

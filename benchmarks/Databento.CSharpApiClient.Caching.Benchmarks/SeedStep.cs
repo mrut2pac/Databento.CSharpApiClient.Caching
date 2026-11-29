@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
 
@@ -18,7 +19,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     {
         public static async Task RunAsync(BenchmarkSettings settings, SyntheticMarket market, CancellationToken cancellationToken)
         {
-            if(Directory.Exists(settings.CacheRoot) && Directory.EnumerateFiles(settings.CacheRoot, "*.parquet", SearchOption.AllDirectories).Any())
+            if(Directory.Exists(settings.CacheRoot) && ArchiveFileName.ListArchiveFiles(settings.CacheRoot, SearchOption.AllDirectories).Length > 0)
             {
                 // day files written over an archive would be served first, and the next query would time them as the archive
                 throw new InvalidOperationException(Invariant($"{settings.CacheRoot} is already compacted: seed into a new WorkFolder."));

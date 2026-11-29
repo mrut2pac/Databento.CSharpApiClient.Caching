@@ -91,18 +91,19 @@ For ranges too large for the time-series calls: it saves the final symbol-days t
 
 ```
 <cache root>\
-  metadata.json                                         format version and day cutoff (UTC)
+  metadata.json                                         format version, day cutoff (UTC), archive format
   OPRA.PILLAR\cbbo-1m\2026\10\
     16\
       SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst  day file: one symbol, one UTC day
     OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet
     OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.delta.3.parquet
+    OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.dbnblk   in a cache set to DbnBlocks, in place of the two
 ```
 
 - **Day files.** Each holds one symbol's records for one UTC day as DBN, zstd-compressed, in a folder per day, so a month folder holds at most 31 day folders and its archive files. The file's metadata names its dataset, schema, day and symbol, so Databento's own tools (the `dbn` CLI, the Python `databento` package) and the client's `DbnReader` read it as it is. A file of no records means the day was asked for and holds no data.
 - **Caches of earlier versions.** Before 1.7.0 day files were Databento's JSON records, gzip-compressed (`.json.gz`), in the month folder. They are still read, from where they are, after the day file of the same day if there is one; the compactor absorbs them like any day file, and a backup of such a cache restores as it is. Opening a cache of format version 1 marks it version 2 in `metadata.json`, rewriting no day file, so an older build refuses it rather than taking its DBN day files for missing days. Going back to an older build is not supported.
-- **Archive files.** The compactor folds day files into Parquet, one archive per dataset, schema, group and month: a full file and at most one delta. The group is the parent symbol for OPRA options (`SPXW.OPT`) and CME futures (`MNQ.FUT`), and the symbol itself otherwise.
-- **Reading the archive.** The Parquet files have one column per record field, plus `raw_symbol` and `date`, so DuckDB, pandas or any Parquet reader can query them directly.
+- **Archive files.** The compactor folds day files into an archive, one per dataset, schema, group and month: in Parquet, the default, a full file and at most one delta; in [DbnBlocks](#archive-formats), one file. The group is the parent symbol for OPRA options (`SPXW.OPT`) and CME futures (`MNQ.FUT`), and the symbol itself otherwise.
+- **Reading the archive.** The Parquet files have one column per record field, plus `raw_symbol` and `date`, so DuckDB, pandas or any Parquet reader can query them directly. DbnBlocks files are read by the cached client and unpacked by the unpacker.
 
 ## Compaction
 
@@ -121,6 +122,23 @@ ArchiveCompactionReport report = await compactor.CompactAsync(cancellationToken)
 Each new file is written under a temporary name, checked against its sources (record by record, by default) and published by a rename. Only then are the files it replaces and its day files deleted, so a reader always finds the previous version or the new one. A run holds `cache.lock` in the cache root, so two runs never overlap.
 
 The options also choose how empty days are kept, how new files are verified, and how old a day must be before it is archived. Optional `IArchiveDayCheck`s flag suspect days in the run's report.
+
+### Archive formats
+
+`ArchiveFormat` chooses what the archive files are written in, one format per cache:
+
+- **`Parquet`**, the default: a column per field, for analytics with DuckDB, pandas or any Parquet reader, and for the client.
+- **`DbnBlocks`**: each symbol-day kept as a block of its DBN, shuffled and delta-encoded before zstd, with an index that finds a block in one positional read, for a cache read by contract-day. A month is one `.dbnblk` file, rebuilt whole, with its new days in their place, by each compaction that adds days; `CompactionMode` and the delta limits apply to Parquet only. `DbnBlockOrder` keeps a file's symbol-days by symbol then day (the default, which suits reading one contract over consecutive days) or by day then symbol. The format is described in [docs/dbnblocks-format.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/dbnblocks-format.md).
+
+```csharp
+DatabentoArchiveCompactor compactor = new DatabentoArchiveCompactor(new ArchiveCompactorOptions
+{
+    CacheRoot = @"D:\MarketData\Databento",
+    ArchiveFormat = ArchiveFormat.DbnBlocks,   // recorded in metadata.json; later runs keep it unless set
+});
+```
+
+The format is recorded in `metadata.json` when a run that is no dry run starts, so later runs keep it with the option left unset. A run set to the other format converts each group-month it reaches, with or without new day files, and the client reads both formats meanwhile. Unpacking, backup and restore handle both. A cache that records a format is format version 3, which versions before 1.8.0 refuse rather than take its `.dbnblk` files' days for missing; it stays version 3 when converted back to Parquet.
 
 **Run the compactor with Server GC.** With several groups compacted at once (`MaxParallelGroups`) the compactor allocates fast, and the default Workstation GC stops every thread for each collection, so more groups can end up slower, not faster. Set `<ServerGarbageCollection>true</ServerGarbageCollection>` in the host's project file and check that its `.runtimeconfig.json` has `"System.GC.Server": true`; a misspelled property name is ignored without a warning. Compacting about 4 million day files with 16 groups at once, on a real cache with an earlier version, Server GC took the estimate from about 15 hours to 37 minutes and CPU use from about 20% to 64%, with memory staying under 2.5 GB.
 
@@ -234,7 +252,7 @@ using CachedDatabentoClient client = new CachedDatabentoClient(new CachedDataben
 });
 ```
 
-- **Information:** each download request to Databento (schema, dataset, the symbol or how many, the UTC days and window) and what came back (records, how many of the symbols had any, how long it took); a cached day a bypass replaced, with the cached and the new record counts; settled days served only up to the available end; batch jobs reused, priced, submitted, done and saved; a compaction's start and end, and the temporary files a stopped run left that it deleted; an unpack's start and end; each step of a backup and a restore; a compaction, unpack, backup or restore the caller canceled.
+- **Information:** each download request to Databento (schema, dataset, the symbol or how many, the UTC days and window) and what came back (records, how many of the symbols had any, how long it took); a cached day a bypass replaced, with the cached and the new record counts; settled days served only up to the available end; batch jobs reused, priced, submitted, done and saved; a compaction's start and end, the archive format it recorded (3021), and the temporary files a stopped run left that it deleted; an unpack's start and end; each step of a backup and a restore; a compaction, unpack, backup or restore the caller canceled.
 - **Debug:** each request served (symbols, range, cache mode); each symbol-day served from its day file or the archive (the file, the record count) or not cached; each save, a day file kept, a day served but not saved (not final, and why), empty days saved or not and why; a cached day a bypass kept, and why; an available end read after a refusal past it, and when it is read again; a wait for another request downloading the same days; each compacted group's files written, verified and published, or nothing to publish; a compaction delete tried again; each unpacked group's day files written and kept.
 - **Warning:** a download from Databento that failed (with the exception), a symbology refusal and the request sent again with the listed symbols, or a refusal that cannot be resolved; a failed dataset range read for the available end; a failed condition read for the days about to be saved empty or replaced; a failed symbology lookup for empty days; a day file that cannot be parsed (deleted, or not deleted) or read; a batch job that could not be saved; a compaction refused (a restore in progress, `cache.lock` held, no `metadata.json`), a compaction file left for the next run, an orphan archive file kept, an unreadable day file, suspect days; an unpack refused, archive files an unpack could not delete; a backup or restore refused, left staging files deleted, old backups that cannot be deleted; a day served but not saved, as its records cannot be written as DBN (1031); a client opened with the obsolete JSON transport (1032).
 - **Error:** an unreadable archive file (also raised as `ArchiveFileUnreadable`), a compacted group that failed or did not verify, a group that failed to unpack, a compaction, unpack, backup or restore that failed (with the exception).
