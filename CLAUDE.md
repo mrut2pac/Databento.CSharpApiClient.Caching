@@ -62,13 +62,14 @@ The unit tests write into temporary folders and never touch the network. A test 
 **Code changes and version bumps are separate PRs**, so the history shows each release as its own step. A feature or fix PR adds its entry under CHANGELOG `[Unreleased]` and never touches `<Version>` or `<PackageReleaseNotes>`; the version bump is a `chore:` PR of its own, opened once every PR of the release is merged.
 
 1. Decide whether the live tests must run first. Diff from the last `v*` tag to the commit that will be tagged: a run is needed when anything touches downloads, the day files, the archive or a restore, or when the last full run predates such a change. Price it and agree the cost first (see "Live tests cost money"), run it on that commit, and record the passed count, or "not needed" and why, in the bump PR's Testing section.
-2. Bump `<Version>` in the library's csproj, add its `<PackageReleaseNotes>` entry, and cut CHANGELOG `[Unreleased]` into a dated section with its compare link.
-3. Merge the bump PR, then tag `main` and push the tag:
+2. Sweep the docs for the version being released, before the bump PR: `README.md` (packed into the package, so it is the NuGet page of the version, fixed until the next release) and everything under `benchmarks/`. Read them whole, not only the lines a release touched. Every number, default, option name, behavior and file layout must hold for this version. A figure or report from an older version stays only as a comparison that names its version ("Against 1.6 on the same data, ..."); a table, row or report measured with an older version is measured again with this one or removed, never left beside current numbers as if current. A doc fix found here is a `docs:` PR merged before the bump PR, which itself only carries the version, the release notes, the CHANGELOG section and the release's own benchmark numbers.
+3. Bump `<Version>` in the library's csproj, add its `<PackageReleaseNotes>` entry, and cut CHANGELOG `[Unreleased]` into a dated section with its compare link.
+4. Merge the bump PR, then tag `main` and push the tag:
    ```bash
    git tag v1.2.3
    git push origin v1.2.3
    ```
-4. `publish.yml` builds Release, packs the `.nupkg` and `.snupkg`, and pushes them to NuGet.org through NuGet Trusted Publishing: no API key is stored, but nuget.org needs a Trusted Publishing policy for this repository and `publish.yml`. `--skip-duplicate` makes a tag for a version already on NuGet.org a no-op.
+5. `publish.yml` builds Release, packs the `.nupkg` and `.snupkg`, and pushes them to NuGet.org through NuGet Trusted Publishing: no API key is stored, but nuget.org needs a Trusted Publishing policy for this repository and `publish.yml`. `--skip-duplicate` makes a tag for a version already on NuGet.org a no-op.
 
 ---
 
