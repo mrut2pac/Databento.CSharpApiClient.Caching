@@ -19,11 +19,11 @@ cd benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/bin/Release/net8.0
 ./Databento.CSharpApiClient.Caching.Benchmarks all --settings benchmark.json
 ```
 
-Set `WorkFolder` first: everything is written under it. With the shipped settings, `all` took about two hours with 1.7.0 on the machine in [report.md](../report.md), and at its end the work folder held the compacted cache and the backup, 10 GB each, beside the unpacked copy, 18 GB of day files and more on disk, as each file takes at least a cluster. Excluding the folder from antivirus scanning makes the day-file steps much faster, since every file written or read is otherwise scanned.
+Set `WorkFolder` first: everything is written under it. With the shipped settings, `all` took about two hours with 1.7.0 on the machine in [its report](../results/1.7.0.md), and at its end the work folder held the compacted cache and the backup, 10 GB each, beside the unpacked copy, 18 GB of day files and more on disk, as each file takes at least a cluster. Excluding the folder from antivirus scanning makes the day-file steps much faster, since every file written or read is otherwise scanned.
 
 ### The mini suite
 
-`benchmark-mini.json` measures the same things in about 20 minutes, for a before-and-after of a change while it is worked on; the full suite is for the numbers a release states. It keeps the three instruments and the queries but covers 12 months, with SPXW on 60 strikes a side instead of 100: about 521,000 contract-days, a quarter of the full suite's. It has 36 group-months, all of which the default `ArchiveMemoryBudget` keeps open. With 1.7.0 it took 16 to 18 minutes on the machine in [report.md](../report.md), and at its end the work folder held the compacted cache and the backup, 2.6 GB each, beside the unpacked copy, 4.6 GB of day files and more on disk.
+`benchmark-mini.json` measures the same things in about 20 minutes, for a before-and-after of a change while it is worked on; the full suite is for the numbers a release states. It keeps the three instruments and the queries but covers 12 months, with SPXW on 60 strikes a side instead of 100: about 521,000 contract-days, a quarter of the full suite's. It has 36 group-months, all of which the default `ArchiveMemoryBudget` keeps open. With 1.7.0 it took 16 to 18 minutes on the machine in [its report](../results/1.7.0.md), and at its end the work folder held the compacted cache and the backup, 2.6 GB each, beside the unpacked copy, 4.6 GB of day files and more on disk.
 
 ```bash
 ./Databento.CSharpApiClient.Caching.Benchmarks all --settings benchmark-mini.json
@@ -53,7 +53,7 @@ Each run keeps its results and report in a folder of its own, `WorkFolder/result
 
 The cache, backups, staging and restored copy are one run's data, not kept: `all` refuses a `WorkFolder` that holds them, so an earlier run's data is never measured as this one's, and `all --clean` deletes them first, keeping every run's results. A `WorkFolder` used before runs were kept has its results directly in `results`, which no run reads.
 
-To measure a cache kept as day files instead, run `seed`, `query`, `backup`, `restore`, `verify` and `report` one at a time in a new `WorkFolder`, leaving out `compact`. The day files, the backup's tar and the restored copy then take about three times the day files' 18 GB at the peak, and backing up and restoring 2 million day files takes hours, as each is a tar entry of its own. [report.md](../report.md) in [`benchmarks/`](..) is the full suite's run of the version last released.
+To measure a cache kept as day files instead, run `seed`, `query`, `backup`, `restore`, `verify` and `report` one at a time in a new `WorkFolder`, leaving out `compact`. The day files, the backup's tar and the restored copy then take about three times the day files' 18 GB at the peak, and backing up and restoring 2 million day files takes hours, as each is a tar entry of its own. [`benchmarks/results/`](../results) holds the full suite's report for each release, one page per version, and [docs/performance.md](../../docs/performance.md) shows the current one and compares it with the release before.
 
 Every query step also checks every field of each read against the records the generator makes for it, in a pass outside the timing, and fails if any differ. The data and the queries come from `Seed`, so two runs with the same settings generate and read the same records.
 
