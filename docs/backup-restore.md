@@ -131,23 +131,17 @@ public sealed class WindowsServiceInUseChecker : ICacheInUseChecker
 }
 ```
 
-Any other host can be checked by its process name, which also works on Linux, where the restore's open-file check does not:
+Any other host can be checked by its process name, which also works on Linux, where the restore's open-file check does not. This one refuses the restore while `MarketDataService.exe` runs:
 
 ```csharp
 using System.Diagnostics;
 
-public sealed class ProcessInUseChecker : ICacheInUseChecker
+public sealed class MarketDataServiceChecker : ICacheInUseChecker
 {
-    private readonly string processName;
-
-    public ProcessInUseChecker(string processName)
-    {
-        this.processName = processName;
-    }
-
     public bool IsInUse()
     {
-        Process[] running = Process.GetProcessesByName(this.processName);
+        // the process name without ".exe"
+        Process[] running = Process.GetProcessesByName("MarketDataService");
         foreach(Process process in running)
         {
             process.Dispose();
@@ -156,6 +150,16 @@ public sealed class ProcessInUseChecker : ICacheInUseChecker
         return running.Length > 0;
     }
 }
+```
+
+```csharp
+CacheRestoreReport restore = await new DatabentoCacheRestore(new CacheRestoreOptions
+{
+    CacheRoot = @"D:\MarketData\Databento",
+    Store = store,
+    StagingFolder = @"D:\Restore",
+    InUseChecker = new MarketDataServiceChecker(),
+}).RestoreAsync(backupName, cancellationToken);
 ```
 
 Several hosts on one cache can be checked with one checker that asks each in turn.
