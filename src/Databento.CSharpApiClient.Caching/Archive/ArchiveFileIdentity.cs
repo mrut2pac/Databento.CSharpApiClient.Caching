@@ -13,7 +13,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
     /// </summary>
     internal sealed class ArchiveFileIdentity
     {
-        public ArchiveFileIdentity(string dataset, string schema, string group, int year, int month, string cutoff, DateTime builtUtc, int generation = 0)
+        public ArchiveFileIdentity(string dataset, string schema, string group, int year, int month, string cutoff, DateTime builtUtc, int generation = 0, ArchiveFormat format = ArchiveFormat.Parquet)
         {
             ThrowIfNotNamePart(dataset, nameof(dataset));
             ThrowIfNotNamePart(schema, nameof(schema));
@@ -34,6 +34,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 throw new ArgumentOutOfRangeException(nameof(generation), Invariant($"A generation is 0 for the full file or 1 and up for a delta, got {generation}."));
             }
 
+            if(!Enum.IsDefined(format))
+            {
+                throw new ArgumentOutOfRangeException(nameof(format), format, "No such archive format.");
+            }
+
             this.Dataset = dataset;
             this.Schema = schema;
             this.Group = group;
@@ -41,6 +46,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             this.Month = month;
             this.Cutoff = cutoff;
             this.Generation = generation;
+            this.Format = format;
 
             // the name keeps whole seconds, so the identity does too: one read back from a name equals the one it was built from
             this.BuiltUtc = new DateTime(builtUtc.Ticks - (builtUtc.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
@@ -87,6 +93,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         public int Generation { get; }
 
         /// <summary>
+        /// Gets the format the file is written in, which its extension names.
+        /// </summary>
+        public ArchiveFormat Format { get; }
+
+        /// <summary>
         /// Gets whether this is the full file or its delta, which follows from <see cref="Generation"/>.
         /// </summary>
         public ArchiveFileKind Kind => this.Generation == 0 ? ArchiveFileKind.Full : ArchiveFileKind.Delta;
@@ -98,7 +109,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         public string FileName => ArchiveFileName.GetSearchPrefix(this.Dataset, this.Schema, this.Group, this.Year, this.Month, this.Cutoff)
             + this.BuiltUtc.ToString(ArchiveFileName.BuildTimeFormat, CultureInfo.InvariantCulture)
             + (this.Kind == ArchiveFileKind.Full ? ArchiveFileName.FullSuffix : Invariant($"{ArchiveFileName.DeltaSuffix}{this.Generation}"))
-            + ArchiveFileName.Extension;
+            + ArchiveFileName.ExtensionOf(this.Format);
 
         /// <summary>
         /// A dataset, schema or cutoff goes into the file name as it is, so it may hold no <c>_</c>, which separates the name's parts

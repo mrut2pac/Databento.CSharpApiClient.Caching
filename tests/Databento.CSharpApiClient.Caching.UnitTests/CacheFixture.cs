@@ -300,7 +300,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public string[] ArchiveFileNames(string directory)
         {
             return Directory.Exists(directory)
-                ? Directory.GetFiles(directory, "*" + ArchiveFileName.Extension).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray()
+                ? ArchiveFileName.ListArchiveFiles(directory).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray()
                 : Array.Empty<string>();
         }
 

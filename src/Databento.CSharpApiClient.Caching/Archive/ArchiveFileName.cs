@@ -10,13 +10,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
     /// Names the archive files of the cache and finds the current version among a folder's files. A full file is named
-    /// <c>&lt;dataset&gt;_&lt;schema&gt;_&lt;group&gt;_&lt;yyyy-MM&gt;.&lt;cutoff&gt;_&lt;yyyyMMddTHHmmss&gt;.full.parquet</c> (the group escaped, see
+    /// <c>&lt;dataset&gt;_&lt;schema&gt;_&lt;group&gt;_&lt;yyyy-MM&gt;.&lt;cutoff&gt;_&lt;yyyyMMddTHHmmss&gt;.full&lt;extension&gt;</c> (the group escaped, see
     /// <see cref="SymbolEscaping"/>) and its delta the same with <c>.delta.&lt;N&gt;</c>, N its generation and the build time its full file's.
-    /// The newest full file and the highest generation of its delta are the current version.
+    /// The extension names the file's <see cref="ArchiveFormat"/>, <c>.parquet</c> for Parquet. The newest full file, whatever its format, and
+    /// the highest generation of its delta in that format are the current version.
     /// </summary>
     internal static class ArchiveFileName
     {
-        public const string Extension = ".parquet";
+        public const string ParquetExtension = ".parquet";
 
         public const string BuildTimeFormat = "yyyyMMdd'T'HHmmss";
 
@@ -25,6 +26,74 @@ namespace Databento.CSharpApiClient.Caching.Archive
         public const string DeltaSuffix = ".delta.";
 
         public const string TemporaryFileExtension = ".tmp";
+
+        /// <summary>
+        /// Each format's extension; none is the end of another, so a file name ends in one at most
+        /// </summary>
+        private static readonly (ArchiveFormat Format, string Extension)[] Extensions =
+        {
+            (ArchiveFormat.Parquet, ParquetExtension),
+        };
+
+        /// <summary>
+        /// Gets the extension of a format's archive files
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">No such format</exception>
+        public static string ExtensionOf(ArchiveFormat format)
+        {
+            foreach((ArchiveFormat known, string extension) in Extensions)
+            {
+                if(known == format)
+                {
+                    return extension;
+                }
+            }
+
+            throw new ArgumentOutOfRangeException(nameof(format), format, "No such archive format.");
+        }
+
+        /// <summary>
+        /// Gets the format a file name's extension names
+        /// </summary>
+        /// <param name="fileName">File name, with or without its folder</param>
+        /// <param name="format">The format, when the extension is one</param>
+        /// <returns><c>false</c> when the extension is no archive format's, such as a day file's or a temporary file's</returns>
+        public static bool TryGetFormat(string fileName, out ArchiveFormat format)
+        {
+            foreach((ArchiveFormat known, string extension) in Extensions)
+            {
+                if(fileName.EndsWith(extension, StringComparison.Ordinal))
+                {
+                    format = known;
+                    return true;
+                }
+            }
+
+            format = default;
+            return false;
+        }
+
+        /// <summary>
+        /// Tells whether a file name's extension is an archive format's
+        /// </summary>
+        /// <param name="fileName">File name, with or without its folder</param>
+        public static bool IsArchiveFile(string fileName)
+        {
+            return TryGetFormat(fileName, out _);
+        }
+
+        /// <summary>
+        /// Lists the files of a folder whose extension is an archive format's
+        /// </summary>
+        /// <param name="directory">The folder</param>
+        /// <param name="searchOption">Whether its subfolders are listed too</param>
+        /// <returns>Full paths</returns>
+        public static string[] ListArchiveFiles(string directory, SearchOption searchOption = SearchOption.TopDirectoryOnly)
+        {
+            // each extension's pattern leaves out the day files before a path is made for them; the pattern also matches longer extensions
+            // on some file systems, so each name is checked again
+            return Extensions.SelectMany(known => Directory.EnumerateFiles(directory, "*" + known.Extension, searchOption)).Where(IsArchiveFile).ToArray();
+        }
 
         /// <summary>
         /// Gets the name a file is written under while it is built, which <see cref="FindCurrentVersion"/> never picks up
@@ -46,8 +115,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
         /// <summary>
         /// Finds the current version among the files named by a prefix from <see cref="GetSearchPrefix"/>: the full file with the newest
-        /// build time in its name, and the highest generation of that build's delta. A delta of an older full file, or of none, is not part
-        /// of it.
+        /// build time in its name, of any format, and the highest generation of that build's delta in the same format. A delta of an older
+        /// full file, or of none, is not part of it.
         /// </summary>
         /// <param name="paths">Files of a month folder, such as its listing; those of other names are passed over</param>
         /// <param name="prefix">File name up to the build time</param>
@@ -60,15 +129,17 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 return null;
             }
 
-            NamedFile full = files.Where(file => file.Generation == 0).MaxBy(file => file.BuiltUtc);
-            List<NamedFile> deltas = files.Where(file => file.Generation > 0 && file.BuiltUtc == full.BuiltUtc).ToList();
+            // two full files of one build time are never written, since a build follows the newest of the folder; for two copied in, the order
+            // of the formats decides
+            NamedFile full = files.Where(file => file.Generation == 0).OrderBy(file => file.BuiltUtc).ThenBy(file => file.Format).Last();
+            List<NamedFile> deltas = files.Where(file => file.Generation > 0 && file.BuiltUtc == full.BuiltUtc && file.Format == full.Format).ToList();
             if(deltas.Count == 0)
             {
-                return new ArchiveVersion(full.BuiltUtc, full.Path, null, 0);
+                return new ArchiveVersion(full.Format, full.BuiltUtc, full.Path, null, 0);
             }
 
             NamedFile delta = deltas.MaxBy(file => file.Generation);
-            return new ArchiveVersion(full.BuiltUtc, full.Path, delta.Path, delta.Generation);
+            return new ArchiveVersion(full.Format, full.BuiltUtc, full.Path, delta.Path, delta.Generation);
         }
 
         /// <summary>
@@ -119,7 +190,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 || !string.Equals(parts[0], dataset, StringComparison.Ordinal)
                 || !string.Equals(parts[1], schema, StringComparison.Ordinal)
                 || !SymbolEscaping.TryUnescape(parts[2], out string parsedGroup)
-                || !TryParse(name, GetSearchPrefix(dataset, schema, parsedGroup, year, month, cutoff), out _, out _))
+                || !TryParse(name, GetSearchPrefix(dataset, schema, parsedGroup, year, month, cutoff), out _, out _, out _))
             {
                 return false;
             }
@@ -136,7 +207,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="prefix">File name up to the build time, from <see cref="GetSearchPrefix"/></param>
         public static bool IsTemporaryFileOf(string fileName, string prefix)
         {
-            return TryGetFinalName(fileName, out string finalName) && TryParse(finalName, prefix, out _, out _);
+            return TryGetFinalName(fileName, out string finalName) && TryParse(finalName, prefix, out _, out _, out _);
         }
 
         /// <summary>
@@ -165,31 +236,36 @@ namespace Databento.CSharpApiClient.Caching.Archive
         {
             foreach(string path in paths)
             {
-                if(TryParse(Path.GetFileName(path), prefix, out DateTime builtUtc, out int generation))
+                if(TryParse(Path.GetFileName(path), prefix, out ArchiveFormat format, out DateTime builtUtc, out int generation))
                 {
-                    yield return new NamedFile(path, builtUtc, generation);
+                    yield return new NamedFile(path, format, builtUtc, generation);
                 }
             }
         }
 
         /// <summary>
         /// Reads the build time and generation from a file name. Anything that is not exactly prefix + build time + <c>.full</c> or
-        /// <c>.delta.N</c> + extension is not ours, and N must be written as the writer writes it, so no two names stand for one file.
+        /// <c>.delta.N</c> + a format's extension is not ours, and N must be written as the writer writes it, so no two names stand for one
+        /// file.
         /// </summary>
-        private static bool TryParse(string fileName, string prefix, out DateTime builtUtc, out int generation)
+        private static bool TryParse(string fileName, string prefix, out ArchiveFormat format, out DateTime builtUtc, out int generation)
         {
             builtUtc = default;
             generation = 0;
             int buildTimeLength = BuildTimeFormat.Length - 2;
-            if(fileName.Length < prefix.Length + buildTimeLength + Extension.Length
-                || !fileName.StartsWith(prefix, StringComparison.Ordinal)
-                || !fileName.EndsWith(Extension, StringComparison.Ordinal))
+            if(!TryGetFormat(fileName, out format))
+            {
+                return false;
+            }
+
+            int extensionLength = ExtensionOf(format).Length;
+            if(fileName.Length < prefix.Length + buildTimeLength + extensionLength || !fileName.StartsWith(prefix, StringComparison.Ordinal))
             {
                 return false;
             }
 
             ReadOnlySpan<char> buildTime = fileName.AsSpan(prefix.Length, buildTimeLength);
-            ReadOnlySpan<char> kind = fileName.AsSpan(prefix.Length + buildTimeLength, fileName.Length - prefix.Length - buildTimeLength - Extension.Length);
+            ReadOnlySpan<char> kind = fileName.AsSpan(prefix.Length + buildTimeLength, fileName.Length - prefix.Length - buildTimeLength - extensionLength);
             if(!DateTime.TryParseExact(buildTime, BuildTimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out builtUtc))
             {
                 return false;
@@ -212,8 +288,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// A file of an archive file: its path, its full file's build time and its generation, 0 for the full file
+        /// A file of an archive file: its path, its format, its full file's build time and its generation, 0 for the full file
         /// </summary>
-        private readonly record struct NamedFile(string Path, DateTime BuiltUtc, int Generation);
+        private readonly record struct NamedFile(string Path, ArchiveFormat Format, DateTime BuiltUtc, int Generation);
     }
 }

@@ -874,7 +874,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.IsTrue(File.Exists(spxw), "the canceled group published nothing and deleted nothing");
             Assert.IsTrue(File.Exists(spy), "the group after the cancel was not started");
             Assert.AreEqual(0, Directory.GetFiles(this.cache.Root, "*.tmp", SearchOption.AllDirectories).Length);
-            Assert.AreEqual(0, Directory.GetFiles(this.cache.Root, "*" + ArchiveFileName.Extension, SearchOption.AllDirectories).Length);
+            Assert.AreEqual(0, ArchiveFileName.ListArchiveFiles(this.cache.Root, SearchOption.AllDirectories).Length);
         }
 
         [TestMethod]

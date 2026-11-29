@@ -272,6 +272,58 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Assert.IsNull(group);
         }
 
+        [TestMethod]
+        public void TryGetFormat_ParquetFile_IsParquet()
+        {
+            string fileName = Identity(BuiltUtc).FileName;
+
+            Assert.IsTrue(ArchiveFileName.TryGetFormat(fileName, out ArchiveFormat format));
+            Assert.AreEqual(ArchiveFormat.Parquet, format);
+            Assert.AreEqual(ArchiveFileName.ParquetExtension, ArchiveFileName.ExtensionOf(format));
+            StringAssert.EndsWith(fileName, ArchiveFileName.ParquetExtension);
+        }
+
+        [TestMethod]
+        [DataRow("SPXW  261016C06600000.dbn.zst", DisplayName = "a day file")]
+        [DataRow("OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet.0123.tmp", DisplayName = "a temporary file")]
+        [DataRow("metadata.json", DisplayName = "the cache's metadata")]
+        [DataRow("x.PARQUET", DisplayName = "an extension in another case")]
+        public void TryGetFormat_NoArchiveFile_ReturnsFalse(string fileName)
+        {
+            Assert.IsFalse(ArchiveFileName.TryGetFormat(fileName, out _));
+            Assert.IsFalse(ArchiveFileName.IsArchiveFile(fileName));
+        }
+
+        [TestMethod]
+        public void ExtensionOf_NoSuchFormat_Throws()
+        {
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => ArchiveFileName.ExtensionOf((ArchiveFormat)99));
+        }
+
+        [TestMethod]
+        public void ListArchiveFiles_FolderOfSeveralKinds_ListsTheArchiveFilesOnly()
+        {
+            string full = this.Touch(Identity(BuiltUtc).FileName);
+            string delta = this.Touch(Identity(BuiltUtc, 2).FileName);
+            this.Touch(ArchiveFileName.GetTemporaryFileName(Identity(BuiltUtc).FileName));
+            this.Touch("SPXW  261016C06600000.dbn.zst");
+            Directory.CreateDirectory(Path.Combine(this.directory, "16"));
+            string nested = Path.Combine(this.directory, "16", Identity(BuiltUtc.AddDays(1)).FileName);
+            File.WriteAllBytes(nested, Array.Empty<byte>());
+
+            CollectionAssert.AreEquivalent(new[] { full, delta }, ArchiveFileName.ListArchiveFiles(this.directory));
+            CollectionAssert.AreEquivalent(new[] { full, delta, nested }, ArchiveFileName.ListArchiveFiles(this.directory, SearchOption.AllDirectories));
+        }
+
+        [TestMethod]
+        public void FindCurrentVersion_ParquetFiles_IsOfTheirFormat()
+        {
+            this.Touch(Identity(BuiltUtc).FileName);
+            this.Touch(Identity(BuiltUtc, 1).FileName);
+
+            Assert.AreEqual(ArchiveFormat.Parquet, ArchiveFileName.FindCurrentVersion(this.ListFiles(), Prefix).Format);
+        }
+
         private static ArchiveFileIdentity Identity(DateTime builtUtc, int generation = 0)
         {
             return new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", builtUtc, generation);
