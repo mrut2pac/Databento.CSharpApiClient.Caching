@@ -115,12 +115,12 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 {
                     await this.SetAsideMatchingDayFilesAsync(cancellationToken).ConfigureAwait(false);
                 }
-                else if(version != null && this.run.ArchiveFormat == ArchiveFormat.DbnPack && !this.Converts(version))
+                else if(version != null && this.run.ArchiveFormat == ArchiveFormat.DbnPack && version.Format == ArchiveFormat.DbnPack)
                 {
                     await this.LeaveOutUnreadableDayFilesAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                if(this.sources.Values.Any(dayFile => dayFile != null) || this.FoldsDelta(version) || this.Converts(version))
+                if(this.sources.Values.Any(dayFile => dayFile != null) || this.FoldsDelta(version) || this.Rewrites(version))
                 {
                     published = await this.WriteAndPublishAsync(prefix, version, cancellationToken).ConfigureAwait(false);
                 }
@@ -234,7 +234,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 }
 
                 dayFilesAbsorbed = this.sources.Values.Count(dayFile => dayFile != null);
-                if(dayFilesAbsorbed == 0 && !this.FoldsDelta(version) && !this.Converts(version))
+                if(dayFilesAbsorbed == 0 && !this.FoldsDelta(version) && !this.Rewrites(version))
                 {
                     // every day file was unreadable or dropped, so the new file would add nothing to the current version
                     this.options.Logger.NothingToPublish(this.request.RelativeDirectory, this.request.Group);
@@ -332,13 +332,13 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         /// <summary>
         /// Decides between a rebuild and the next delta generation: always a rebuild for a DbnPack file, which has no delta, and for a
-        /// version in another format than the run's; else by the compaction mode, <see cref="CompactionMode.Auto"/> rebuilding once the next
+        /// version the run rewrites (<see cref="Rewrites"/>); else by the compaction mode, <see cref="CompactionMode.Auto"/> rebuilding once the next
         /// generation would reach <see cref="ArchiveCompactorOptions.MaxDeltaGeneration"/> or the delta outgrew its share of the full file
         /// </summary>
         /// <returns><c>false</c> when there is no full file, so the run writes one of the day files</returns>
         private bool ChooseRebuild(ArchiveVersion version)
         {
-            if(version != null && (this.Converts(version) || this.run.ArchiveFormat == ArchiveFormat.DbnPack))
+            if(version != null && (this.Rewrites(version) || this.run.ArchiveFormat == ArchiveFormat.DbnPack))
             {
                 return true;
             }
@@ -348,7 +348,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 return false;
             }
 
-            if(this.options.CompactionMode == CompactionMode.Full || version.DeltaGeneration + 1 >= this.options.MaxDeltaGeneration)
+            if(this.options.CompactionMode is CompactionMode.Full or CompactionMode.Rebuild || version.DeltaGeneration + 1 >= this.options.MaxDeltaGeneration)
             {
                 return true;
             }
@@ -364,20 +364,21 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Gets whether the run rewrites the version in the run's format, even with no day file to add
+        /// Gets whether the run rewrites the version with the run's settings even with no day file to add: a version in another format than
+        /// the run's, and in <see cref="CompactionMode.Rebuild"/> every version
         /// </summary>
-        private bool Converts(ArchiveVersion version)
+        private bool Rewrites(ArchiveVersion version)
         {
-            return version != null && version.Format != this.run.ArchiveFormat;
+            return version != null && (version.Format != this.run.ArchiveFormat || this.options.CompactionMode == CompactionMode.Rebuild);
         }
 
         /// <summary>
         /// Gets whether the run folds a delta into a new full file even with no day file to add, which only <see cref="CompactionMode.Full"/>
-        /// does; <see cref="CompactionMode.Auto"/> rebuilds only to take new day files
+        /// and <see cref="CompactionMode.Rebuild"/> do; <see cref="CompactionMode.Auto"/> rebuilds only to take new day files
         /// </summary>
         private bool FoldsDelta(ArchiveVersion version)
         {
-            return this.rebuild && this.options.CompactionMode == CompactionMode.Full && version?.DeltaPath != null;
+            return this.rebuild && this.options.CompactionMode is CompactionMode.Full or CompactionMode.Rebuild && version?.DeltaPath != null;
         }
 
         /// <summary>

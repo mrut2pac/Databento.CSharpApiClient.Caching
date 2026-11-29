@@ -123,6 +123,22 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Compact_RebuildModeDbnPackVersionAlone_IsRewrittenAsDbnPack()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            CollectionAssert.AreEqual(new[] { FirstFile }, this.cache.CbboArchiveFileNames());
+            this.clock.Advance(TimeSpan.FromHours(1));
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Rebuild);
+
+            Assert.AreEqual(1, report.GroupsCompacted);
+            Assert.AreEqual(0L, report.DayFilesAbsorbed);
+            CollectionAssert.AreEqual(new[] { LaterFile }, this.cache.CbboArchiveFileNames(), "the format recorded is kept");
+            CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
+        }
+
+        [TestMethod]
         public async Task Compact_ParquetVersionAndDbnPackSet_ConvertsItWithNoDayFiles()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);

@@ -1090,6 +1090,120 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Compact_RebuildModeFullFileAlone_IsRewrittenWithTheCurrentRowGroups()
+        {
+            this.cache.WriteCbboFullFileWithRowGroups(PreviousBuiltUtc, 4096, CacheFixture.CbboDay(OtherCall, 6000));
+            CollectionAssert.AreEqual(new[] { 4096L, 1904L }, await this.cache.RowGroupRowsAsync(PreviousFullFile), "as an earlier version wrote it");
+
+            ArchiveCompactionReport report = await this.CompactAsync(CompactionMode.Rebuild);
+
+            Assert.AreEqual(1, report.GroupsCompacted);
+            Assert.AreEqual(1, report.FullFilesWritten);
+            Assert.AreEqual(0L, report.DayFilesAbsorbed);
+            Assert.AreEqual(0, report.DeltasFolded);
+            CollectionAssert.AreEqual(new[] { NewFullFile }, this.cache.CbboArchiveFileNames(), "the previous full file is retired");
+            CollectionAssert.AreEqual(new[] { 6000L }, await this.cache.RowGroupRowsAsync(NewFullFile));
+            Assert.AreEqual(6000, (await this.cache.ReadServedCbboAsync(OtherCall, October16)).Length);
+        }
+
+        [TestMethod]
+        public async Task Compact_RebuildModeGroupWithADeltaAndNoDayFiles_IsRebuilt()
+        {
+            this.cache.WriteCbboFile(PreviousBuiltUtc, 0, CacheFixture.CbboDay(OtherCall, 1));
+            this.cache.WriteCbboFile(PreviousBuiltUtc, 1, CacheFixture.CbboDay(Put, 2));
+
+            ArchiveCompactionReport report = await this.CompactAsync(CompactionMode.Rebuild);
+
+            Assert.AreEqual(1, report.GroupsCompacted);
+            Assert.AreEqual(0L, report.DayFilesAbsorbed);
+            Assert.AreEqual(1, report.DeltasFolded);
+            Assert.AreEqual(2L, report.SymbolDaysWritten);
+            CollectionAssert.AreEqual(new[] { NewFullFile }, this.cache.CbboArchiveFileNames());
+            Assert.AreEqual(2, (await this.cache.ReadServedCbboAsync(Put, October16)).Length);
+        }
+
+        [TestMethod]
+        public async Task Compact_RebuildModeWithDayFiles_RebuildsAsFull()
+        {
+            this.cache.SaveCbbo(Call, October16, 1);
+            await this.CompactAsync(CompactionMode.Full);
+            this.clock.SetUtcNow(NowUtc.AddDays(1));
+            this.cache.SaveCbbo(Put, October16, 20);
+
+            ArchiveCompactionReport report = await this.CompactAsync(CompactionMode.Rebuild);
+
+            Assert.AreEqual(1L, report.DayFilesAbsorbed);
+            Assert.AreEqual(2L, report.SymbolDaysWritten);
+            Assert.AreEqual(0, report.DeltasWritten);
+            CollectionAssert.AreEqual(new[] { "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261120T021530.full.parquet" }, this.cache.CbboArchiveFileNames());
+            Assert.AreEqual(20, (await this.cache.ReadServedCbboAsync(Put, October16)).Single().Price);
+        }
+
+        [TestMethod]
+        public async Task Compact_RebuildModeSecondRun_RewritesAgain()
+        {
+            this.cache.WriteCbboFile(PreviousBuiltUtc, 0, CacheFixture.CbboDay(OtherCall, 1));
+            await this.CompactAsync(CompactionMode.Rebuild);
+            this.clock.SetUtcNow(NowUtc.AddHours(1));
+
+            ArchiveCompactionReport report = await this.CompactAsync(CompactionMode.Rebuild);
+
+            Assert.AreEqual(1, report.GroupsCompacted, "a rebuild rewrites a file the previous rebuild wrote");
+            CollectionAssert.AreEqual(new[] { "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261119T031530.full.parquet" }, this.cache.CbboArchiveFileNames());
+        }
+
+        [TestMethod]
+        public async Task Compact_RebuildModeDryRun_WritesOnlyIntoTheDryRunFolder()
+        {
+            this.cache.WriteCbboFile(PreviousBuiltUtc, 0, CacheFixture.CbboDay(OtherCall, 1));
+            string[] before = this.cache.CacheFiles();
+
+            ArchiveCompactionReport report = await this.CompactAsync(options =>
+            {
+                options.DryRun = true;
+                options.CompactionMode = CompactionMode.Rebuild;
+            });
+
+            Assert.AreEqual(1, report.FullFilesWritten);
+            CollectionAssert.AreEqual(before, this.cache.CacheFiles());
+            CollectionAssert.AreEqual(new[] { NewFullFile }, this.cache.ArchiveFileNames(Path.Combine(this.cache.DryRunFolder, Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "10")));
+        }
+
+        [TestMethod]
+        public async Task Compact_RebuildModeCanceledAfterTheFirstGroup_LeavesEachMonthOldOrNew()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            this.cache.SaveCbbo(SpyCall, October16, 1.25);
+            await this.CompactAsync(CompactionMode.Full);
+            string[] previous = this.cache.CbboArchiveFileNames();
+            this.clock.SetUtcNow(NowUtc.AddHours(1));
+            DatabentoArchiveCompactor compactor = this.CreateCompactor(options => options.CompactionMode = CompactionMode.Rebuild);
+            ArchiveCompactionReport report;
+            using(CancellationTokenSource cancellation = new())
+            {
+                // SPXW.OPT comes before SPY.OPT; the cancel comes as the second group's file is written
+                int written = 0;
+                compactor.TemporaryFileWritten = path =>
+                {
+                    if(++written == 2)
+                    {
+                        cancellation.Cancel();
+                    }
+                };
+                report = await compactor.CompactAsync(cancellation.Token);
+            }
+
+            Assert.IsTrue(report.Canceled);
+            Assert.AreEqual(1, report.GroupsCompacted);
+            CollectionAssert.AreEqual(
+                new[] { "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261119T031530.full.parquet", previous.Single(name => name.Contains("_SPY.OPT_", StringComparison.Ordinal)) },
+                this.cache.CbboArchiveFileNames(),
+                "SPXW rebuilt, SPY as it was");
+            Assert.AreEqual(0, Directory.GetFiles(this.cache.Root, "*.tmp", SearchOption.AllDirectories).Length);
+            Assert.AreEqual(6600.5, (await this.cache.ReadServedCbboAsync(Call, October16)).Single().Price);
+        }
+
+        [TestMethod]
         [DataRow(7, false, DisplayName = "the next generation stays under the maximum")]
         [DataRow(8, true, DisplayName = "the next generation reaches the maximum")]
         public async Task Compact_AutoMode_RebuildsWhenTheNextGenerationReachesTheMaximum(int generation, bool rebuilds)
