@@ -1,3 +1,5 @@
+using System;
+
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
@@ -7,8 +9,10 @@ namespace Databento.CSharpApiClient.Caching
     public enum DatabentoTransport
     {
         /// <summary>
-        /// JSON records, through <see cref="DatabentoJsonClient"/>, converted to DBN records before they are saved.
+        /// JSON records, through <see cref="DatabentoJsonClient"/>, converted to DBN records before they are saved. Obsolete: DBN serves the
+        /// same records, faster and with no conversion, and this transport is to be removed in a later major version.
         /// </summary>
+        [Obsolete("Use DatabentoTransport.Dbn, the default, which serves the same records. The JSON transport is to be removed in a later major version.")]
         Json = 0,
 
         /// <summary>

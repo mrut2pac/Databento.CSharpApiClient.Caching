@@ -33,6 +33,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine();
             text.AppendLine(Invariant($"Data: synthetic, {market.TradingDays.Count:N0} trading days from {settings.StartDate:yyyy-MM-dd} to {settings.EndDate:yyyy-MM-dd}, seed {settings.Seed}."));
             text.AppendLine();
+            // what the query steps ran with, as they recorded it; a result saved before they recorded it names neither
+            StepResult[] queried = results.Values.Where(step => step.Name.StartsWith("query-", StringComparison.Ordinal)).ToArray();
+            string versions = string.Join(", ", queried.Select(step => step.PackageVersion).Where(version => version != null).Distinct(StringComparer.Ordinal));
+            string budgets = string.Join(", ", queried.Where(step => step.Values.ContainsKey("ArchiveMemoryBudgetMiB")).Select(step => Invariant($"{step.Values["ArchiveMemoryBudgetMiB"]:N0} MiB")).Distinct(StringComparer.Ordinal));
+            text.AppendLine(Invariant($"Package: Databento.CSharpApiClient.Caching {(versions.Length > 0 ? versions : "not recorded")}; the client's `ArchiveMemoryBudget` {(budgets.Length > 0 ? budgets : "not recorded")}, as the query steps ran."));
+            text.AppendLine();
             text.AppendLine("| Root | Schema | Contracts a day | Records a contract-day | Symbol-days |");
             text.AppendLine("|---|---|--:|--:|--:|");
             foreach(InstrumentSettings instrument in settings.Instruments)
@@ -73,7 +79,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             }
 
             AppendNotMeasuredNote(text, queriesTable);
-            AppendCaveats(text, results);
+            AppendCaveats(text, settings, results);
             return text.ToString();
         }
 
@@ -129,7 +135,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             }
         }
 
-        private static void AppendCaveats(StringBuilder text, IReadOnlyDictionary<string, StepResult> results)
+        private static void AppendCaveats(StringBuilder text, BenchmarkSettings settings, IReadOnlyDictionary<string, StepResult> results)
         {
             text.AppendLine();
             text.AppendLine("## Reading these numbers");
@@ -150,7 +156,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             if(random != null && sequential != null && random.MeanMs > 5 * sequential.MeanMs)
             {
                 string files = compact != null && compact.Values.TryGetValue("FullFilesWritten", out double written) ? Invariant($"; the archive here has {written:N0} full files") : string.Empty;
-                text.AppendLine(Invariant($"- Random reads over the archive took {random.MeanMs:N1} ms on average with 1 reader (p99 {random.P99Ms:N0} ms), sequential ones {sequential.MeanMs:N1} ms. The client keeps the archive versions it reads open with their indexes, one for each dataset, schema, root and month, a full file with its delta{files}, up to {CachedDatabentoClientOptions.DefaultArchiveMemoryBudget / (1024 * 1024 * 1024):N0} GiB of heap by its estimate, the default budget. A read beyond them closes the least recently used and opens its file again, parsing its footer, while sequential reads stay in one file and reuse its index."));
+                text.AppendLine(Invariant($"- Random reads over the archive took {random.MeanMs:N1} ms on average with 1 reader (p99 {random.P99Ms:N0} ms), sequential ones {sequential.MeanMs:N1} ms. The client keeps the archive versions it reads open with their indexes, one for each dataset, schema, root and month, a full file with its delta{files}, up to the `ArchiveMemoryBudget` above. A read beyond them closes the least recently used and opens its file again, parsing its footer, while sequential reads stay in one file and reuse its index."));
             }
 
             QueryPassResult sequentialMany = archive.Queries.Where(pass => pass.Order == "sequential" && !pass.Repeat && pass.Readers > 1).OrderByDescending(pass => pass.Readers).FirstOrDefault();

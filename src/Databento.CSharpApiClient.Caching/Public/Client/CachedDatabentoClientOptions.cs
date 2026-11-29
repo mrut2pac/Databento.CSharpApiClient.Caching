@@ -31,9 +31,9 @@ namespace Databento.CSharpApiClient.Caching
         internal static readonly TimeSpan DefaultAvailableEndRefreshInterval = TimeSpan.FromMinutes(15);
 
         /// <summary>
-        /// The default <see cref="ArchiveMemoryBudget"/>, 1 GiB
+        /// The default <see cref="ArchiveMemoryBudget"/>, 2 GiB, which kept every month of the full benchmark archive open
         /// </summary>
-        internal const long DefaultArchiveMemoryBudget = 1L << 30;
+        internal const long DefaultArchiveMemoryBudget = 2L << 30;
 
         private ILogger logger = NullLogger.Instance;
 
@@ -114,7 +114,7 @@ namespace Databento.CSharpApiClient.Caching
         /// groups and index: the group-months read longest ago are closed beyond it, and opened again when next read. The group-month read
         /// last stays open even when it alone takes more, and at most 256 stay open whatever their size, as each holds a file handle or two.
         /// A month of SPXW options takes about 50 MB with the 8,192-row row groups compactions now write, and about 75 MB with the 4,096 of
-        /// files compacted before. Above zero; default 1 GiB.
+        /// files compacted before. Above zero; default 2 GiB.
         /// </summary>
         public long ArchiveMemoryBudget { get; set; } = DefaultArchiveMemoryBudget;
 

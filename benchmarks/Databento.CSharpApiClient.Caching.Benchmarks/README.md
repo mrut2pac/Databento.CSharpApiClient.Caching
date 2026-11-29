@@ -36,7 +36,7 @@ Its numbers compare with another run of the mini suite on the same machine, not 
 | Step | What it does |
 |---|---|
 | `seed` | Writes every contract-day as a day file, the way the cache saves a download. A day file already there is kept, so an interrupted seed resumes. |
-| `query` | Reads symbol-days through `CachedDatabentoClient` in `CacheMode.CacheOnly`, one call per contract-day: in random order, then in runs of up to 200 neighboring contracts of one day (calls and puts in strike order, expiration by expiration), with each of `QueryParallelism` concurrent readers. Run before `compact` it reads day files; run after, the archive. |
+| `query` | Reads symbol-days through `CachedDatabentoClient` in `CacheMode.CacheOnly`, one call per contract-day: in random order, then in runs of up to 200 neighboring contracts of one day (calls and puts in strike order, expiration by expiration), with each of `QueryParallelism` concurrent readers. Run before `compact` it reads day files; run after, the archive. `ArchiveMemoryBudgetMiB`, when set, is the client's `ArchiveMemoryBudget`, in MiB. |
 | `compact` | Runs `DatabentoArchiveCompactor` with `MaxParallelGroups`. |
 | `backup` | Backs the cache up with `DatabentoCacheBackup` to `WorkFolder/backups`. |
 | `restore` | Restores that backup into `WorkFolder/restored`, which must be empty. |

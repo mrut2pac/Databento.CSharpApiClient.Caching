@@ -36,7 +36,14 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         {
             Console.WriteLine(Invariant($"Querying {cacheRoot} ({label})"));
             using ResourceSampler sampler = new();
-            StepResult result = new() { Name = "query-" + label };
+            StepResult result = new()
+            {
+                Name = "query-" + label,
+                PackageVersion = PackageVersion(),
+            };
+
+            // recorded as the step ran, so a report written later names the budget its reads had
+            result.Values["ArchiveMemoryBudgetMiB"] = settings.ArchiveMemoryBudgetMiB ?? (CachedDatabentoClientOptions.DefaultArchiveMemoryBudget / (1024 * 1024));
             long mismatches = 0;
             foreach(int readers in settings.QueryParallelism)
             {
@@ -46,7 +53,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     List<(SyntheticContract Contract, DateTime Day)> queries = order == "random"
                         ? PickRandom(settings, market, settings.RandomQueries, seed)
                         : PickSequential(settings, market, settings.SequentialQueries, seed);
-                    using CachedDatabentoClient client = OpenClient(cacheRoot);
+                    using CachedDatabentoClient client = OpenClient(cacheRoot, settings.ArchiveMemoryBudgetMiB);
                     foreach(bool repeat in new[] { false, true })
                     {
                         (QueryPassResult pass, _) = await RunPassAsync(client, market, queries, readers, false, cancellationToken).ConfigureAwait(false);
@@ -75,11 +82,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// <summary>
         /// Opens a cached client that can only read the cache: <see cref="CacheMode.CacheOnly"/> never reaches Databento, so the key is a placeholder
         /// </summary>
-        private static CachedDatabentoClient OpenClient(string cacheRoot)
+        private static CachedDatabentoClient OpenClient(string cacheRoot, int? archiveMemoryBudgetMiB)
         {
             return new CachedDatabentoClient(new CachedDatabentoClientOptions
             {
                 CacheRoot = cacheRoot,
+                ArchiveMemoryBudget = archiveMemoryBudgetMiB.HasValue ? archiveMemoryBudgetMiB.Value * 1024L * 1024L : CachedDatabentoClientOptions.DefaultArchiveMemoryBudget,
                 Databento = new DatabentoOptions
                 {
                     ApiKey = "db-benchmark-never-sent",
@@ -191,6 +199,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 .Concat(recordInterface.GetInterfaces().SelectMany(baseInterface => baseInterface.GetProperties()))
                 .Where(property => property.Name != nameof(IRecord.Symbol))
                 .ToArray();
+        }
+
+        /// <summary>
+        /// Gets the package's informational version, with the commit it was built from
+        /// </summary>
+        internal static string PackageVersion()
+        {
+            return typeof(CachedDatabentoClient).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                ?? typeof(CachedDatabentoClient).Assembly.GetName().Version.ToString(3);
         }
 
         private static double Percentile(double[] sorted, double fraction)

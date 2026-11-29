@@ -9,6 +9,9 @@ using Databento.CSharpApiClient.DataModel.Symbology;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+// DatabentoTransport.Json is obsolete, and tested until it is removed
+#pragma warning disable CS0618
+
 namespace Databento.CSharpApiClient.Caching.IntegrationTests
 {
     /// <summary>

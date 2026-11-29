@@ -71,6 +71,12 @@ namespace Databento.CSharpApiClient.Caching
             this.logger = settings.Logger;
             this.jsonClient = new DatabentoJsonClient(settings.Databento, transport);
             this.dbnClient = settings.Transport == DatabentoTransport.Dbn ? new DatabentoClient(settings.Databento, transport) : null;
+            if(settings.Transport != DatabentoTransport.Dbn)
+            {
+                // the attribute warns only code that names the value; a host binding its options from configuration learns of it here
+                this.logger.JsonTransportObsolete();
+            }
+
             this.catalog = new ArchiveCatalog(settings.TimeProvider, this.OnArchiveFileUnreadable, settings.Logger, settings.ArchiveMemoryBudget);
             this.store = new SymbolDayStore(settings.CacheRoot, CacheMetadata.UtcCutoff, this.catalog, settings.Logger);
             DatasetAvailability availability = new();
