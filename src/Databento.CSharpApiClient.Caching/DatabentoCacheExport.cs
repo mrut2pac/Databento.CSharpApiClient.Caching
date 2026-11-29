@@ -1,0 +1,517 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Databento.CSharpApiClient.Caching.Cache;
+using Databento.CSharpApiClient.Caching.Export;
+using Databento.CSharpApiClient.Caching.Logging;
+
+namespace Databento.CSharpApiClient.Caching
+{
+    /// <summary>
+    /// Exports a range of a cache to a folder as a Parquet dataset in Hive partition folders, which DuckDB, Spark and pandas read as a
+    /// partitioned table. Each export is fresh and whole: it takes a snapshot of the cache when it starts and reads every symbol-day as the
+    /// cached client serves it, from day files and archive files of either format. It takes no lock, so the cached client, compaction and
+    /// backup carry on, and it never changes the cache. It deletes only files it can prove an export wrote. The cached client never reads
+    /// an export.
+    /// </summary>
+    public sealed class DatabentoCacheExport
+    {
+        private static readonly Regex TimestampedName = new(@"^(?:.+_)?\d{8}T\d{6}$", RegexOptions.CultureInvariant);
+
+        private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+        private readonly CacheExportOptions options;
+
+        /// <summary>
+        /// Creates an export
+        /// </summary>
+        /// <param name="options">Run settings, copied: a later change to them does not reach the export</param>
+        /// <exception cref="ArgumentNullException"><paramref name="options"/> is <c>null</c></exception>
+        /// <exception cref="ArgumentException">A setting is missing or out of range; the message names it</exception>
+        public DatabentoCacheExport(CacheExportOptions options)
+        {
+            ArgumentNullException.ThrowIfNull(options);
+
+            this.options = new CacheExportOptions
+            {
+                CacheRoot = options.CacheRoot,
+                Directory = options.Directory,
+                OutputDirectoryMode = options.OutputDirectoryMode,
+                Label = options.Label,
+                Datasets = options.Datasets?.ToArray(),
+                Schemas = options.Schemas?.ToArray(),
+                Groups = options.Groups?.ToArray(),
+                FirstDay = options.FirstDay,
+                LastDay = options.LastDay,
+                Partitioning = options.Partitioning,
+                RowGroupSize = options.RowGroupSize,
+                Compression = options.Compression,
+                CompressionLevel = options.CompressionLevel,
+                TimeProvider = options.TimeProvider,
+                Logger = options.Logger == null ? null : NonThrowingLogger.Wrap(options.Logger),
+            };
+            this.options.Validate();
+        }
+
+        /// <summary>
+        /// Gets or sets what is told once each group-month is exported, so a test can act between them.
+        /// </summary>
+        internal Action GroupMonthExported { get; set; }
+
+        /// <summary>
+        /// Exports the range into a folder of <see cref="CacheExportOptions.Directory"/> chosen by
+        /// <see cref="CacheExportOptions.OutputDirectoryMode"/>. A file whose cache files are gone, changed since the start or unreadable is
+        /// left out, named in the report and the manifest, and the rest is published. A failed or canceled export deletes the files it wrote.
+        /// </summary>
+        /// <param name="cancellationToken">Cancellation token; checked between symbol-days</param>
+        /// <returns>What the export wrote and left out, and where</returns>
+        /// <exception cref="DirectoryNotFoundException">The cache root, or <see cref="CacheExportOptions.Directory"/>, does not exist</exception>
+        /// <exception cref="ArgumentException">The export's folder would be the cache root, hold it or sit inside it</exception>
+        /// <exception cref="InvalidOperationException">A restore of the cache is in progress, was stopped before it finished, or started
+        /// during the export; the root holds files but no <c>metadata.json</c>; or a <see cref="OutputDirectoryMode.Fixed"/> folder holds a
+        /// file no export of this version wrote</exception>
+        /// <exception cref="IOException">Another export is writing the <see cref="OutputDirectoryMode.Fixed"/> folder, or a file of its
+        /// previous export cannot be deleted, such as one held open; its manifest is kept, so a later run finishes the cleanup</exception>
+        /// <exception cref="InvalidDataException">The root's <c>metadata.json</c> is not one this package accepts</exception>
+        public async Task<CacheExportReport> ExportAsync(CancellationToken cancellationToken = default)
+        {
+            LoggedRefusal refusal = new();
+            try
+            {
+                return await this.RunExportAsync(refusal, cancellationToken).ConfigureAwait(false);
+            }
+            catch(Exception ex) when(!refusal.Is(ex) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+            {
+                this.options.Logger.ExportFailed(this.options.CacheRoot, this.options.Directory, ex.Message, ex);
+                throw;
+            }
+        }
+
+        private static string ToManifestPath(string relativePath)
+        {
+            return relativePath.Replace(Path.DirectorySeparatorChar, '/');
+        }
+
+        /// <summary>
+        /// Deletes a stopped run's own files, never failing: what a failure leaves, the next run's cleanup finds by the journal
+        /// </summary>
+        private static void TryDeleteOwnFiles(ExportJournal journal, bool deleteFolder)
+        {
+            try
+            {
+                ExportJournal.DeleteFiles(journal.Folder, journal.Written.Append(ExportPaths.ManifestFileName));
+                journal.CloseAndDelete();
+                if(deleteFolder && !Directory.EnumerateFileSystemEntries(journal.Folder).Any())
+                {
+                    Directory.Delete(journal.Folder);
+                }
+            }
+            catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException)
+            {
+                // the failure being reported matters more; the journal is left for the next run
+            }
+        }
+
+        /// <summary>
+        /// Reads the files a manifest of this format version lists, with the manifest itself
+        /// </summary>
+        /// <returns>The files, or none when there is no manifest, or it is of another version, unreadable, or lists a path that is not
+        /// a file inside the folder, which no export writes</returns>
+        private static IEnumerable<string> ReadManifestFiles(string folder)
+        {
+            string path = Path.Combine(folder, ExportPaths.ManifestFileName);
+            if(!File.Exists(path))
+            {
+                return Array.Empty<string>();
+            }
+
+            try
+            {
+                ExportManifest manifest = JsonSerializer.Deserialize<ExportManifest>(File.ReadAllBytes(path));
+                if(manifest?.FormatVersion != ExportManifest.CurrentFormatVersion || manifest.Files == null || manifest.Files.Any(file => file?.Path == null || !ExportJournal.IsInside(folder, file.Path)))
+                {
+                    return Array.Empty<string>();
+                }
+
+                return manifest.Files.Select(file => file.Path).Append(ExportPaths.ManifestFileName).ToList();
+            }
+            catch(Exception ex) when(ex is JsonException || ex is NotSupportedException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return Array.Empty<string>();
+            }
+        }
+
+        /// <summary>
+        /// Creates this run's folder, <c>&lt;Label&gt;_&lt;start&gt;</c>, a second later while the name is taken, and takes it with a new
+        /// journal, which only one run can create
+        /// </summary>
+        private static ExportJournal ClaimTimestampedFolder(string directory, string label, DateTime startUtc)
+        {
+            for(DateTime time = startUtc; ; time = time.AddSeconds(1))
+            {
+                string folder = Path.Combine(directory, (label == null ? string.Empty : label + "_") + Invariant($"{time:yyyyMMddTHHmmss}"));
+                if(Directory.Exists(folder) || File.Exists(folder))
+                {
+                    continue;
+                }
+
+                Directory.CreateDirectory(folder);
+                try
+                {
+                    return ExportJournal.Open(folder, createNew: true);
+                }
+                catch(IOException) when(File.Exists(Path.Combine(folder, ExportJournal.FileName)))
+                {
+                    // another run claimed the folder between the check and the journal
+                }
+                catch
+                {
+                    TryDeleteEmptyFolder(folder);
+                    throw;
+                }
+            }
+        }
+
+        private static void TryDeleteEmptyFolder(string folder)
+        {
+            try
+            {
+                if(Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+                {
+                    Directory.Delete(folder);
+                }
+            }
+            catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // an empty folder left harms nothing
+            }
+        }
+
+        private async Task<CacheExportReport> RunExportAsync(LoggedRefusal refusal, CancellationToken cancellationToken)
+        {
+            TimeProvider clock = this.options.TimeProvider;
+            long startTimestamp = clock.GetTimestamp();
+            DateTime startUtc = clock.GetUtcNow().UtcDateTime;
+            this.ThrowIfRestoring(refusal);
+            if(!Directory.Exists(this.options.CacheRoot))
+            {
+                throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
+            }
+
+            if(!Directory.Exists(this.options.Directory))
+            {
+                throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The export directory {this.options.Directory} does not exist.")));
+            }
+
+            string directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(this.options.Directory));
+            this.ThrowIfOverlapsTheCache(refusal, directory);
+            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, mark: false);
+            if(metadata == null && Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry)))
+            {
+                throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds files but no {CacheMetadata.FileName}, so it is no cache this package wrote.")));
+            }
+
+            CacheExportReport report = new();
+            bool timestamped = this.options.OutputDirectoryMode == OutputDirectoryMode.Timestamped;
+            if(timestamped)
+            {
+                this.CleanIncompleteExports(directory, report);
+            }
+
+            using ExportJournal journal = timestamped ? ClaimTimestampedFolder(directory, this.options.Label, startUtc) : this.ClaimFixedFolder(refusal, directory);
+            report.WrittenTo(journal.Folder);
+            ExportRun run = new(journal.Folder, this.options.Partitioning, new ExportParquetSettings(this.options.RowGroupSize, this.options.Compression, this.options.CompressionLevel), this.options.Logger)
+            {
+                FileStarting = journal.Add,
+            };
+
+            try
+            {
+                IReadOnlyList<ExportGroupMonth> groupMonths = ExportListing.List(this.options, metadata?.DayCutoff ?? CacheMetadata.UtcCutoff);
+                this.options.Logger.ExportStarted(this.options.CacheRoot, journal.Folder, this.options.Partitioning, groupMonths.Count);
+                foreach(ExportGroupMonth groupMonth in groupMonths)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    this.ThrowIfRestoreStarted();
+                    await groupMonth.Handler.ExportAsync(groupMonth, run, cancellationToken).ConfigureAwait(false);
+                    this.GroupMonthExported?.Invoke();
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                this.ThrowIfRestoreStarted();
+                foreach(ExportedFile file in run.Files)
+                {
+                    report.FileWritten(ToManifestPath(file.Path), file.SymbolDays, file.Rows, file.Bytes);
+                }
+
+                foreach(ExportLeftOutFile file in run.LeftOutFiles)
+                {
+                    report.FileLeftOut(ToManifestPath(file.Path), file.Reason);
+                }
+
+                // the manifest goes last: an export folder with one is complete
+                journal.Add(ExportPaths.ManifestFileName);
+                report.ManifestWritten(this.WriteManifest(journal.Folder, run, startUtc, clock.GetUtcNow().UtcDateTime));
+            }
+            catch(Exception)
+            {
+                TryDeleteOwnFiles(journal, deleteFolder: timestamped);
+                throw;
+            }
+
+            try
+            {
+                journal.CloseAndDelete();
+            }
+            catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // the export is complete, as its manifest says; a journal left beside a manifest is passed over by later runs
+            }
+
+            report.Finished(clock.GetElapsedTime(startTimestamp));
+            this.options.Logger.ExportDone(this.options.CacheRoot, journal.Folder, report.FilesWritten.Count, report.RowsWritten, report.LeftOut.Count, report.Elapsed);
+            return report;
+        }
+
+        /// <summary>
+        /// Takes <c>&lt;Directory&gt;\&lt;Label&gt;</c> for this run and deletes its previous export, when everything in it is an export's:
+        /// a file listed by its manifest of this format version or by the journal of a run that was stopped, and the folders those files
+        /// are in. Anything else, a link or an empty folder included, stops the run before anything is deleted. The manifest is deleted
+        /// last, so a delete that fails leaves it to a later run.
+        /// </summary>
+        private ExportJournal ClaimFixedFolder(LoggedRefusal refusal, string directory)
+        {
+            string folder = Path.Combine(directory, this.options.Label);
+            bool folderThere = Directory.Exists(folder);
+            Directory.CreateDirectory(folder);
+            bool journalThere = File.Exists(Path.Combine(folder, ExportJournal.FileName));
+            ExportJournal journal;
+            try
+            {
+                journal = ExportJournal.Open(folder, createNew: false);
+            }
+            catch(IOException ex)
+            {
+                throw new IOException(Invariant($"{folder} is being written by another export: {ex.Message}"), ex);
+            }
+
+            try
+            {
+                List<string> recognized = journal.Previous.Concat(ReadManifestFiles(folder)).Distinct(PathComparer).ToList();
+                List<string> foreign = ExportJournal.FindForeign(folder, recognized, PathComparer);
+                if(foreign.Count > 0)
+                {
+                    string others = foreign.Count > 1 ? Invariant($", and {foreign.Count - 1} other item(s) no export wrote") : string.Empty;
+                    throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{folder} holds {ExportJournal.PathOf(folder, foreign[0])}, which no export of this version wrote{others}. An export deletes only what an export wrote, so clean the folder by hand, or give another Label.")));
+                }
+
+                try
+                {
+                    ExportJournal.DeleteFiles(folder, recognized.Where(path => !PathComparer.Equals(path, ExportPaths.ManifestFileName)));
+                    ExportJournal.DeleteFiles(folder, new[] { ExportPaths.ManifestFileName });
+                }
+                catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    throw new IOException(Invariant($"The previous export in {folder} could not be deleted: {ex.Message} Its manifest is kept, so a later run finishes deleting it once the file is free."), ex);
+                }
+
+                journal.Clear();
+                return journal;
+            }
+            catch
+            {
+                // a refused run leaves the folder as it found it
+                if(journalThere)
+                {
+                    journal.Dispose();
+                }
+                else
+                {
+                    journal.CloseAndDelete();
+                }
+
+                if(!folderThere)
+                {
+                    TryDeleteEmptyFolder(folder);
+                }
+
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Deletes the incomplete exports earlier runs left in the directory: a folder named as a <see cref="OutputDirectoryMode.Timestamped"/>
+        /// export is, of any label, with a journal and no manifest, whose journal no running export holds. Only the files its journal lists
+        /// are deleted, then the folders they leave empty; a folder that also holds anything else, or whose journal lists a path outside it,
+        /// is kept and reported.
+        /// </summary>
+        private void CleanIncompleteExports(string directory, CacheExportReport report)
+        {
+            List<string> deleted = new();
+            List<string> kept = new();
+            foreach(string folder in Directory.EnumerateDirectories(directory).Where(folder => TimestampedName.IsMatch(Path.GetFileName(folder))).Order(StringComparer.Ordinal))
+            {
+                if(!File.Exists(Path.Combine(folder, ExportJournal.FileName)) || File.Exists(Path.Combine(folder, ExportPaths.ManifestFileName)))
+                {
+                    continue;
+                }
+
+                ExportJournal journal;
+                try
+                {
+                    journal = ExportJournal.Open(folder, createNew: false);
+                }
+                catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // a running export holds its journal
+                    continue;
+                }
+
+                string keptFor;
+                try
+                {
+                    List<string> foreign = ExportJournal.FindForeign(folder, journal.Previous, PathComparer);
+                    ExportJournal.DeleteFiles(folder, journal.Previous);
+                    keptFor = foreign.Count > 0
+                        ? Invariant($"it also holds {ExportJournal.PathOf(folder, foreign[0])}, which the export did not write")
+                        : journal.PreviousHadBadLines ? "its journal lists a path that is no file inside it, which the export does not write" : null;
+                    // its own files are gone, so the journal has done its work, and the folder is no longer an export's
+                    journal.CloseAndDelete();
+                    if(keptFor == null)
+                    {
+                        Directory.Delete(folder);
+                        deleted.Add(folder);
+                        this.options.Logger.ExportIncompleteDeleted(folder);
+                        continue;
+                    }
+                }
+                catch(Exception ex) when(ex is not OperationCanceledException)
+                {
+                    keptFor = ex.Message;
+                }
+                finally
+                {
+                    journal.Dispose();
+                }
+
+                kept.Add(folder);
+                this.options.Logger.ExportIncompleteKept(folder, keptFor);
+            }
+
+            report.IncompleteExports(deleted, kept);
+        }
+
+        /// <summary>
+        /// Refuses an export folder that would be the cache root, hold it or sit inside it, so an export never writes into the cache: the
+        /// directory must not be or sit inside the root, and a <see cref="OutputDirectoryMode.Fixed"/> folder must not be or hold it
+        /// </summary>
+        private void ThrowIfOverlapsTheCache(LoggedRefusal refusal, string directory)
+        {
+            string root = Path.GetFullPath(this.options.CacheRoot);
+            string folder = this.options.OutputDirectoryMode == OutputDirectoryMode.Fixed ? Path.Combine(directory, this.options.Label) : null;
+            if(CacheFolders.IsInside(directory, root) || (folder != null && CacheFolders.IsInside(root, folder)))
+            {
+                throw this.Refuse(refusal, new ArgumentException(Invariant($"The export folder in {directory} must neither be, hold nor sit inside the cache root {root}; set {nameof(CacheExportOptions)}.{nameof(CacheExportOptions.Directory)} elsewhere.")));
+            }
+        }
+
+        /// <summary>
+        /// Writes the manifest into the export folder, under a temporary name first, so it is there whole or not at all
+        /// </summary>
+        /// <returns>Its size in bytes</returns>
+        private long WriteManifest(string folder, ExportRun run, DateTime startUtc, DateTime endUtc)
+        {
+            ExportManifest manifest = new()
+            {
+                FormatVersion = ExportManifest.CurrentFormatVersion,
+                StartedUtc = startUtc,
+                EndedUtc = endUtc,
+                PackageVersion = typeof(DatabentoCacheExport).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
+                CacheRoot = Path.GetFullPath(this.options.CacheRoot),
+                Options = new ExportManifestOptions
+                {
+                    Datasets = this.options.Datasets,
+                    Schemas = this.options.Schemas,
+                    Groups = this.options.Groups,
+                    FirstDay = this.options.FirstDay,
+                    LastDay = this.options.LastDay,
+                    Partitioning = this.options.Partitioning.ToString(),
+                    RowGroupSize = this.options.RowGroupSize,
+                    Compression = this.options.Compression.ToString(),
+                    CompressionLevel = this.options.CompressionLevel.ToString(),
+                },
+                Files = run.Files.Select(file => new ExportManifestFile
+                {
+                    Path = ToManifestPath(file.Path),
+                    FirstDay = file.FirstDay,
+                    LastDay = file.LastDay,
+                    SymbolDays = file.SymbolDays,
+                    Rows = file.Rows,
+                    Bytes = file.Bytes,
+                }).ToList(),
+                LeftOut = run.LeftOutFiles.Select(file => new ExportManifestLeftOut
+                {
+                    Path = ToManifestPath(file.Path),
+                    Reason = file.Reason,
+                }).ToList(),
+            };
+
+            string path = Path.Combine(folder, ExportPaths.ManifestFileName);
+            string temporaryPath = path + ExportJournal.TemporarySuffix;
+            using(FileStream stream = new(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(JsonSerializer.SerializeToUtf8Bytes(manifest, new JsonSerializerOptions { WriteIndented = true }));
+
+                // on disk before it is published, since a manifest marks the export complete
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(temporaryPath, path);
+            return new FileInfo(path).Length;
+        }
+
+        /// <summary>
+        /// Logs a refusal about to be thrown and notes it, so it is not logged again as a failure
+        /// </summary>
+        /// <returns>The refusal, to throw</returns>
+        private Exception Refuse(LoggedRefusal refusal, Exception exception)
+        {
+            this.options.Logger.ExportRefused(this.options.CacheRoot, exception.Message);
+            return refusal.Note(exception);
+        }
+
+        /// <summary>
+        /// Refuses a cache being restored, or one a restore stopped before it finished
+        /// </summary>
+        private void ThrowIfRestoring(LoggedRefusal refusal)
+        {
+            try
+            {
+                CacheRestoreMarker.ThrowIfPresent(this.options.CacheRoot, "the export");
+            }
+            catch(InvalidOperationException ex)
+            {
+                this.Refuse(refusal, ex);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Stops an export once a restore of its cache starts: the files left to read may be the restored ones
+        /// </summary>
+        private void ThrowIfRestoreStarted()
+        {
+            if(CacheRestoreMarker.Exists(this.options.CacheRoot))
+            {
+                throw new InvalidOperationException(Invariant($"A restore of {this.options.CacheRoot} started during the export, so the export stopped; run it again once the restore is done."));
+            }
+        }
+    }
+}

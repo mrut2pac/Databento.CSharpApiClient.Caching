@@ -173,6 +173,64 @@ For each group-month in scope it writes every symbol-day the archive serves, emp
 
 A day file that cannot be read is replaced by the archive's copy, which is what the cache would serve. An older archive file of the group, which a stopped compaction left, is deleted with the version when every day it holds with records now has a day file; when one has none, the group fails and keeps its archive, since that older file would otherwise become the version served. Compact the group first, then unpack it.
 
+## Exporting to Parquet
+
+`DatabentoCacheExport` writes a range of the cache to a folder as a Parquet dataset in Hive partition folders, a file per group, for DuckDB, Spark, pandas or anyone without this package. It works on any cache, compacted or not, in either archive format, and reads every symbol-day as the cached client serves it:
+
+```
+D:\Exports\FullData_20261129T231502\       OutputDirectoryMode.Timestamped, the default: a new folder each run
+  export-manifest.json
+  dataset=OPRA.PILLAR/schema=cbbo-1m/month=2025-03/SPXW.OPT.parquet       ExportPartitioning.Month, the default
+  dataset=OPRA.PILLAR/schema=cbbo-1m/day=2025-03-06/SPXW.OPT.parquet      ExportPartitioning.Day
+```
+
+```csharp
+DatabentoCacheExport export = new DatabentoCacheExport(new CacheExportOptions
+{
+    CacheRoot = @"D:\MarketData\Databento",
+    Directory = @"D:\Exports",                 // must exist; the export's folder is made in it
+    Label = "FullData",                         // the folder's prefix; with OutputDirectoryMode.Fixed, its name
+    Schemas = new[] { "cbbo-1m" },              // optional range: Datasets, Schemas, Groups, FirstDay, LastDay
+    FirstDay = new DateOnly(2025, 1, 1),
+});
+
+CacheExportReport report = await export.ExportAsync(cancellationToken);
+```
+
+```sql
+SELECT raw_symbol, count(*)
+FROM read_parquet('D:/Exports/FullData_20261129T231502/**/*.parquet', hive_partitioning = true)
+WHERE schema = 'cbbo-1m' AND month = '2025-03'
+GROUP BY raw_symbol;
+```
+
+The columns are the archive's: `raw_symbol` and `date` first, then the schema's fields, in symbol, day and time order; the day partition key is `day`, since `date` is a column. `RowGroupSize` (8,192), `Compression` (Zstd, Snappy, Gzip or none) and `CompressionLevel` set how the files are written. `export-manifest.json` records when the export ran, with which range and settings, and every file it wrote and left out.
+
+Each export is fresh and whole. It takes a snapshot of the cache when it starts and takes no lock, so the cached client, compaction and backup carry on, and it never changes the cache. A file whose cache files are gone, changed since the start or unreadable is left out whole, named with why in the report and the manifest, and the rest is published. The manifest is written last: a folder with one holds a complete export.
+
+`OutputDirectoryMode` chooses where in `Directory` an export goes, and an export never deletes a file it cannot prove an export wrote:
+
+- **`Timestamped`**, the default: each run writes a new folder, `<Label>_<start, UTC>` or the time alone, a second later when the name is taken, so nothing is ever overwritten. Point a query at one export's folder, not at `Directory`, or it reads every run together. Removing old exports is up to you.
+- **`Fixed`**: each run writes `<Directory>\<Label>`, replacing the export there. **It deletes the folder's previous export first: point it at a folder used for nothing else, and read nothing from it while an export runs.** Every file in the folder must be one an export wrote, as its manifest lists them; a file it does not recognize, an older version's export included, stops the run before anything is deleted, naming the file, so the folder can be cleaned by hand. The manifest is deleted last, so when a file of the previous export is held open, say by DuckDB, the run stops and a later one finishes the cleanup.
+
+While it writes, an export lists each file in a journal, `.exporting`, before creating it. A failed or canceled run deletes its own files. A run a power cut stopped leaves its journal, and the next run deletes the files it lists and the folders they leave empty: in `Fixed` mode the folder's, before writing; in `Timestamped` mode those of each folder of `Directory` named like a timestamped export, of any label, that has a journal and no manifest. A folder that also holds anything the export did not write is kept and reported, and nothing outside an export folder is ever deleted: a manifest or journal entry that would reach outside the folder is not trusted, and a link or junction inside it is never followed. An export folder that is the cache root, holds it or sits inside it is refused.
+
+On three months of real OPRA cbbo-1m and GLBX bbo-1m, 195,834 symbol-days and 81 million rows, one export at a time:
+
+| From | By month | By day | One month by month |
+|---|--:|--:|--:|
+| A Parquet archive, 0.98 GB | 102 s | 174 s | 31 s |
+| Day files, 1.29 GB | 324 s | 207 s | 66 s |
+| Export size | 0.79 GB, 468 files | 0.62 GB, 2,207 files | 0.24 GB, 142 files |
+
+The two caches exported to the same bytes, file for file. On the [benchmark](#performance)'s synthetic cache, 34 months of options and futures in a 12.99 GB Parquet archive, 811 million rows:
+
+| By month | By day | One month by month |
+|--:|--:|--:|
+| 1,167 s, 10.03 GB, 102 files | 1,947 s, 8.18 GB, 2,220 files | 32 s, 0.32 GB, 3 files |
+
+An export reads and writes one file at a time, on one to two cores, with a peak of about 1.3 GB of memory.
+
 ## Backup and restore
 
 ```csharp

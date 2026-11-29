@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive.Schemas;
 using Databento.CSharpApiClient.Caching.Cache;
+using Databento.CSharpApiClient.Caching.Export;
 using Databento.CSharpApiClient.DataModel;
 
 namespace Databento.CSharpApiClient.Caching.Compaction
@@ -41,6 +42,11 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         public Task UnpackAsync(ArchiveUnpackRequest request, UnpackRun run, CancellationToken cancellationToken)
         {
             return new ArchiveGroupUnpacking<TSource, TRecord>(this, request, run).RunAsync(cancellationToken);
+        }
+
+        public Task ExportAsync(ExportGroupMonth groupMonth, ExportRun run, CancellationToken cancellationToken)
+        {
+            return new ArchiveGroupExport<TSource, TRecord>(this, groupMonth, run).RunAsync(cancellationToken);
         }
     }
 }

@@ -9,7 +9,7 @@ namespace Databento.CSharpApiClient.Caching.Logging
     /// <summary>
     /// Every line the package logs, written through the <see cref="LoggerMessageAttribute"/> source generator, so nothing is formatted
     /// while its level is off. Event ids: 1000s the cached client, 2000s its batch jobs, 3000s the compactor, 4000s the backup, 5000s the
-    /// restore. Market data values (prices, sizes) are never logged.
+    /// restore, 6000s the unpacker, 7000s the export. Market data values (prices, sizes) are never logged.
     /// </summary>
     /// <remarks>
     /// Each method keeps at most 6 template arguments, in the order the template names them, so the generator writes it with
@@ -317,6 +317,29 @@ namespace Databento.CSharpApiClient.Caching.Logging
 
         [LoggerMessage(EventId = 6008, Level = LogLevel.Warning, Message = "Unpacking {CacheRoot} left {FilesLeft:N0} archive file(s) it could not delete, listed in the report; their days are day files, which are served first")]
         public static partial void UnpackFilesLeft(this ILogger logger, string cacheRoot, int filesLeft);
+
+        // the export
+
+        [LoggerMessage(EventId = 7001, Level = LogLevel.Information, Message = "Exporting {CacheRoot} to {Folder} by {Partitioning}: {GroupMonths:N0} group-month(s) listed ...")]
+        public static partial void ExportStarted(this ILogger logger, string cacheRoot, string folder, ExportPartitioning partitioning, int groupMonths);
+
+        [LoggerMessage(EventId = 7002, Level = LogLevel.Information, Message = "Exported {CacheRoot} to {Folder}: {FilesWritten:N0} file(s), {RowsWritten:N0} row(s), {FilesLeftOut:N0} file(s) left out, in {Elapsed}")]
+        public static partial void ExportDone(this ILogger logger, string cacheRoot, string folder, int filesWritten, long rowsWritten, int filesLeftOut, TimeSpan elapsed);
+
+        [LoggerMessage(EventId = 7003, Level = LogLevel.Warning, Message = "Left {File} out of the export: {Reason}")]
+        public static partial void ExportFileLeftOut(this ILogger logger, string file, string reason);
+
+        [LoggerMessage(EventId = 7004, Level = LogLevel.Warning, Message = "Exporting {CacheRoot} refused: {Reason}")]
+        public static partial void ExportRefused(this ILogger logger, string cacheRoot, string reason);
+
+        [LoggerMessage(EventId = 7005, Level = LogLevel.Error, Message = "Exporting {CacheRoot} into {Directory} failed: {Error}")]
+        public static partial void ExportFailed(this ILogger logger, string cacheRoot, string directory, string error, Exception exception);
+
+        [LoggerMessage(EventId = 7006, Level = LogLevel.Information, Message = "Deleted {Folder}, an export a stopped run left incomplete")]
+        public static partial void ExportIncompleteDeleted(this ILogger logger, string folder);
+
+        [LoggerMessage(EventId = 7007, Level = LogLevel.Warning, Message = "Kept {Folder}, an export a stopped run left incomplete, after deleting the files its journal lists: {Reason}")]
+        public static partial void ExportIncompleteKept(this ILogger logger, string folder, string reason);
 
         /// <summary>
         /// Logs the start of a time-series request
