@@ -153,7 +153,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// Checks the records read are the ones generated, field by field: every property of the record's interface but the symbol, which
         /// must be the one asked for or none, as a day file of a download without <c>map_symbols</c> holds none and the archive sets it
         /// </summary>
-        private static bool Matches(IRecord[] read, object[] generated, string symbol)
+        internal static bool Matches(IRecord[] read, object[] generated, string symbol)
         {
             if(read.Length != generated.Length)
             {
@@ -210,12 +210,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 ?? typeof(CachedDatabentoClient).Assembly.GetName().Version.ToString(3);
         }
 
-        private static double Percentile(double[] sorted, double fraction)
+        internal static double Percentile(double[] sorted, double fraction)
         {
             return sorted[Math.Min(sorted.Length - 1, (int)Math.Ceiling(fraction * sorted.Length) - 1)];
         }
 
-        private static List<(SyntheticContract Contract, DateTime Day)> PickRandom(BenchmarkSettings settings, SyntheticMarket market, int count, int seed)
+        internal static List<(SyntheticContract Contract, DateTime Day)> PickRandom(BenchmarkSettings settings, SyntheticMarket market, int count, int seed)
         {
             Random random = new(seed);
             List<(SyntheticContract Contract, DateTime Day)> queries = new(count);
@@ -229,7 +229,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             return queries;
         }
 
-        private static List<(SyntheticContract Contract, DateTime Day)> PickSequential(BenchmarkSettings settings, SyntheticMarket market, int count, int seed)
+        internal static List<(SyntheticContract Contract, DateTime Day)> PickSequential(BenchmarkSettings settings, SyntheticMarket market, int count, int seed)
         {
             Random random = new(seed);
             List<(SyntheticContract Contract, DateTime Day)> queries = new(count);

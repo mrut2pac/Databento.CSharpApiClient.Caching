@@ -15,7 +15,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     /// </summary>
     internal static class Program
     {
-        private const string Usage = "Usage: Databento.CSharpApiClient.Caching.Benchmarks <seed|query|compact|backup|restore|verify|unpack|unpacked|report|all> [--settings benchmark.json] [--run <name>] [--clean]";
+        private const string Usage = "Usage: Databento.CSharpApiClient.Caching.Benchmarks <seed|query|compact|backup|restore|verify|unpack|unpacked|report|all|dbnprobe> [--settings benchmark.json] [--run <name>] [--clean]";
 
         /// <summary>
         /// Name of a run started without <c>--run</c>: its UTC start time, so runs sort in the order they started
@@ -166,6 +166,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     break;
                 case "unpacked":
                     await QueryStep.RunAsync(settings, market, settings.RestoredRoot, "unpacked", cancellationToken).ConfigureAwait(false);
+                    break;
+                case "dbnprobe":
+                    await DbnArchiveProbe.RunAsync(settings, market, cancellationToken).ConfigureAwait(false);
                     break;
                 case "report":
                     string report = ReportWriter.Write(settings, market, StepResult.ReadAll(settings.ResultsFolder));
