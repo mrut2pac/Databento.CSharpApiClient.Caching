@@ -272,6 +272,25 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Compact_RebuildModeWithAnUnreadableDayFile_RewritesTheDbnPackMonthAndLeavesTheDayFile()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            string unreadable = this.cache.WriteUnreadableCbbo(Put, October16);
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Rebuild);
+
+            Assert.AreEqual(0, report.FailedGroups.Count);
+            Assert.AreEqual(1, report.FullFilesWritten, "a rebuild rewrites the month without the unreadable day");
+            Assert.AreEqual(0L, report.DayFilesAbsorbed);
+            Assert.AreEqual(1, report.UnreadableDayFiles.Count, "reported once");
+            CollectionAssert.AreEqual(new[] { LaterFile }, this.cache.CbboArchiveFileNames());
+            Assert.IsTrue(File.Exists(unreadable));
+            Assert.AreEqual(6600.25, (await this.cache.ReadServedCbboAsync(Call, October16)).Single().Price);
+        }
+
+        [TestMethod]
         public async Task ReadSymbolDayAsync_CorruptDbnPackFile_IsReportedUnreadableAndNotCached()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25);

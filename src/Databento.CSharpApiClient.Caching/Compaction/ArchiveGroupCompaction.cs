@@ -348,7 +348,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 return false;
             }
 
-            if(this.options.CompactionMode is CompactionMode.Full or CompactionMode.Rebuild || version.DeltaGeneration + 1 >= this.options.MaxDeltaGeneration)
+            if(this.options.CompactionMode == CompactionMode.Full || version.DeltaGeneration + 1 >= this.options.MaxDeltaGeneration)
             {
                 return true;
             }
@@ -374,11 +374,11 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         /// <summary>
         /// Gets whether the run folds a delta into a new full file even with no day file to add, which only <see cref="CompactionMode.Full"/>
-        /// and <see cref="CompactionMode.Rebuild"/> do; <see cref="CompactionMode.Auto"/> rebuilds only to take new day files
+        /// does (<see cref="CompactionMode.Rebuild"/> rewrites every version anyway); <see cref="CompactionMode.Auto"/> rebuilds only to take new day files
         /// </summary>
         private bool FoldsDelta(ArchiveVersion version)
         {
-            return this.rebuild && this.options.CompactionMode is CompactionMode.Full or CompactionMode.Rebuild && version?.DeltaPath != null;
+            return this.rebuild && this.options.CompactionMode == CompactionMode.Full && version?.DeltaPath != null;
         }
 
         /// <summary>
