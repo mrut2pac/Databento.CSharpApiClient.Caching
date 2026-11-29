@@ -136,7 +136,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                     options.DayChecks = new IArchiveDayCheck[] { new FakeArchiveDayCheck(), null };
                     break;
                 case "an undefined compaction mode":
-                    options.CompactionMode = (CompactionMode)3;
+                    options.CompactionMode = (CompactionMode)99;
                     break;
                 case "an undefined empty-day choice":
                     options.EmptyDays = (EmptyDayArchiving)2;

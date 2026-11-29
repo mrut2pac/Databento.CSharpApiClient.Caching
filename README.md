@@ -121,6 +121,8 @@ ArchiveCompactionReport report = await compactor.CompactAsync(cancellationToken)
 
 Each new file is written under a temporary name, checked against its sources (record by record, by default) and published by a rename. Only then are the files it replaces and its day files deleted, so a reader always finds the previous version or the new one. A run holds `cache.lock` in the cache root, so two runs never overlap.
 
+`CompactionMode` chooses what a run writes for a group-month that already has a full file: `Auto`, the default, a new delta generation until a delta grows past its limits, then a rebuild; `Delta`, always a delta; `Full`, always a rebuild of the months with new day files or a delta. `Rebuild` rewrites every group-month, also one with only a full file, with the run's settings: run it once after an upgrade that changed how files are written, such as 1.7.0's 8,192-row groups, which months compacted by 1.6 do not have. It rewrites the whole archive every time, and a stopped run starts over.
+
 The options also choose how empty days are kept, how new files are verified, and how old a day must be before it is archived. Optional `IArchiveDayCheck`s flag suspect days in the run's report.
 
 ### Archive formats
@@ -128,7 +130,7 @@ The options also choose how empty days are kept, how new files are verified, and
 `ArchiveFormat` chooses what the archive files are written in, one format per cache:
 
 - **`Parquet`**, the default: a column per field, for analytics with DuckDB, pandas or any Parquet reader, and for the client.
-- **`DbnPack`**: each symbol-day kept as a block of its DBN, shuffled and delta-encoded before zstd, with an index that finds a block in one positional read, for a cache read by contract-day. A month is one `.dbnpack` file, rebuilt whole, with its new days in their place, by each compaction that adds days; `CompactionMode` and the delta limits apply to Parquet only. `DbnBlockOrder` keeps a file's symbol-days by symbol then day (the default, which suits reading one contract over consecutive days) or by day then symbol. The format is described in [docs/dbnpack-format.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/dbnpack-format.md).
+- **`DbnPack`**: each symbol-day kept as a block of its DBN, shuffled and delta-encoded before zstd, with an index that finds a block in one positional read, for a cache read by contract-day. A month is one `.dbnpack` file, rebuilt whole, with its new days in their place, by each compaction that adds days; `CompactionMode` and the delta limits apply to Parquet only, except `Rebuild`, which rewrites every DbnPack month too. `DbnBlockOrder` keeps a file's symbol-days by symbol then day (the default, which suits reading one contract over consecutive days) or by day then symbol. The format is described in [docs/dbnpack-format.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/dbnpack-format.md).
 
 ```csharp
 DatabentoArchiveCompactor compactor = new DatabentoArchiveCompactor(new ArchiveCompactorOptions

@@ -4,7 +4,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 {
     /// <summary>
     /// Tells how far a compaction run is and how long it should still take, by the day files compacted so far against those the planning
-    /// pass found. Safe for groups compacted at once.
+    /// pass found, or by the groups finished for a run that rewrites every group. Safe for groups compacted at once.
     /// </summary>
     internal sealed class CompactionProgress
     {
@@ -14,14 +14,23 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         private readonly long plannedDayFiles;
 
+        private readonly bool paceByGroups;
+
         private int groupsStarted;
+
+        private int groupsFinished;
 
         private long dayFilesDone;
 
-        public CompactionProgress(int plannedGroups, long plannedDayFiles)
+        /// <param name="plannedGroups">The groups the planning pass found</param>
+        /// <param name="plannedDayFiles">The day files the planning pass found</param>
+        /// <param name="paceByGroups">Whether the estimate goes by groups finished rather than day files, for a rebuild, which rewrites every
+        /// group, most with no day files</param>
+        public CompactionProgress(int plannedGroups, long plannedDayFiles, bool paceByGroups = false)
         {
             this.plannedGroups = plannedGroups;
             this.plannedDayFiles = plannedDayFiles;
+            this.paceByGroups = paceByGroups;
         }
 
         /// <summary>
@@ -38,7 +47,15 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             {
                 ++this.groupsStarted;
                 TimeSpan? remaining = null;
-                if(this.dayFilesDone > 0)
+                if(this.paceByGroups)
+                {
+                    if(this.groupsFinished > 0)
+                    {
+                        long groupsLeft = Math.Max(0, this.plannedGroups - this.groupsFinished);
+                        remaining = TimeSpan.FromTicks((long)((double)elapsed.Ticks * groupsLeft / this.groupsFinished));
+                    }
+                }
+                else if(this.dayFilesDone > 0)
                 {
                     // day files saved during the run can outgrow the plan, which must not read as a negative wait
                     long dayFilesLeft = Math.Max(0, this.plannedDayFiles - this.dayFilesDone);
@@ -50,12 +67,13 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Counts a finished group's day files, compacted or failed alike
+        /// Counts a finished group and its day files, compacted or failed alike
         /// </summary>
         public void EndGroup(int dayFiles)
         {
             lock(this.updateLock)
             {
+                ++this.groupsFinished;
                 this.dayFilesDone += dayFiles;
             }
         }
