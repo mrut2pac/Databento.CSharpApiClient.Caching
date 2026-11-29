@@ -21,3 +21,141 @@ A restore unpacks the backup into the staging folder and checks every file and t
 ## Shut the application down first
 
 While a restore runs, `RESTORE_IN_PROGRESS` in the cache root keeps new cached clients, compactions, unpacks, exports and backups from starting, but a running client is not seen, and the archive files it holds open keep the restore from moving folders on Windows. So the restore refuses, with an `InvalidOperationException` and before it touches anything, while an `ICacheInUseChecker` reports the application running, or while any archive file is open (it names them). That second check works on Windows, which refuses an exclusive open of a file another process holds, but not on Linux, which does not lock files: there, shut the application down or give the restore an `ICacheInUseChecker`.
+
+## Extending
+
+Two interfaces let a host plug in its own pieces: `IBackupStore`, where backups are kept, and `ICacheInUseChecker`, how a restore tells that the cache is in use.
+
+### Your own backup store
+
+`LocalDirectoryBackupStore` keeps backups in a folder. To keep them elsewhere, in cloud storage or on a backup server, implement `IBackupStore`. A backup reaches the store as a finished, checked tar in the staging folder, with its name (its start, UTC, `yyyyMMddTHHmmss`) and its SHA-256. The store must keep to this contract:
+
+- **A backup is there whole or not at all.** On return from `PutAsync` it is complete; on a failure nothing of it is. A reader never sees one half put or half deleted.
+- **`PutAsync` refuses a name the store already holds,** and may move the tar out of the staging folder rather than copy it.
+- **`ListAsync` lists backup names only, oldest first,** and nothing else the store holds. The names sort by time, so ordinal order is oldest first.
+- **`GetSha256Async` returns the hash given to `PutAsync`,** lowercase hex. A restore checks the tar against it.
+- **`DeleteAsync` unlists the backup as soon as it starts,** even if the delete then fails part way.
+- **`Location`** names the store in messages and reports.
+
+A store on Azure Blob Storage, with each tar a blob and its hash in the blob's metadata. An upload is committed whole, so a half-put backup is never listed:
+
+```csharp
+using Azure;
+using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
+
+public sealed class AzureBlobBackupStore : IBackupStore
+{
+    private readonly BlobContainerClient container;
+
+    public AzureBlobBackupStore(BlobContainerClient container)
+    {
+        this.container = container;
+    }
+
+    public string Location => this.container.Uri.ToString();
+
+    public async Task PutAsync(string name, string tarPath, string sha256, CancellationToken cancellationToken = default)
+    {
+        BlobUploadOptions options = new()
+        {
+            Metadata = new Dictionary<string, string> { ["sha256"] = sha256 },
+            Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All },   // refuses a name already there
+        };
+        await this.Blob(name).UploadAsync(tarPath, options, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        List<string> names = new();
+        await foreach(BlobItem item in this.container.GetBlobsAsync(cancellationToken: cancellationToken))
+        {
+            if(item.Name.EndsWith(".tar", StringComparison.Ordinal))
+            {
+                names.Add(item.Name[..^".tar".Length]);
+            }
+        }
+
+        names.Sort(StringComparer.Ordinal);
+        return names;
+    }
+
+    public async Task<Stream> OpenReadAsync(string name, CancellationToken cancellationToken = default)
+    {
+        return await this.Blob(name).OpenReadAsync(cancellationToken: cancellationToken);
+    }
+
+    public async Task<string> GetSha256Async(string name, CancellationToken cancellationToken = default)
+    {
+        BlobProperties properties = await this.Blob(name).GetPropertiesAsync(cancellationToken: cancellationToken);
+        return properties.Metadata["sha256"];
+    }
+
+    public async Task DeleteAsync(string name, CancellationToken cancellationToken = default)
+    {
+        await this.Blob(name).DeleteIfExistsAsync(cancellationToken: cancellationToken);
+    }
+
+    private BlobClient Blob(string name)
+    {
+        return this.container.GetBlobClient(name + ".tar");
+    }
+}
+```
+
+Pass it as the `Store` of both `CacheBackupOptions` and `CacheRestoreOptions`. `Retention` then deletes old backups through its `DeleteAsync`, as it does in a folder.
+
+### Telling the restore the cache is in use
+
+A restore cannot see a cached client running in another process. Implement `ICacheInUseChecker` to tell it: its one method, `IsInUse()`, is asked before the restore writes its `RESTORE_IN_PROGRESS` marker, again after, and once more just before the cache changes. While it returns `true` the restore refuses with an `InvalidOperationException`, changing nothing, and an exception it throws stops the restore the same way.
+
+A host that runs as a Windows service can be checked by the service's status (the `System.ServiceProcess.ServiceController` package):
+
+```csharp
+using System.ServiceProcess;
+
+public sealed class WindowsServiceInUseChecker : ICacheInUseChecker
+{
+    private readonly string serviceName;
+
+    public WindowsServiceInUseChecker(string serviceName)
+    {
+        this.serviceName = serviceName;
+    }
+
+    public bool IsInUse()
+    {
+        using ServiceController service = new(this.serviceName);
+        return service.Status != ServiceControllerStatus.Stopped;
+    }
+}
+```
+
+Any other host can be checked by its process name, which also works on Linux, where the restore's open-file check does not:
+
+```csharp
+using System.Diagnostics;
+
+public sealed class ProcessInUseChecker : ICacheInUseChecker
+{
+    private readonly string processName;
+
+    public ProcessInUseChecker(string processName)
+    {
+        this.processName = processName;
+    }
+
+    public bool IsInUse()
+    {
+        Process[] running = Process.GetProcessesByName(this.processName);
+        foreach(Process process in running)
+        {
+            process.Dispose();
+        }
+
+        return running.Length > 0;
+    }
+}
+```
+
+Several hosts on one cache can be checked with one checker that asks each in turn.
