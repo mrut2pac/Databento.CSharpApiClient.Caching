@@ -6,6 +6,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+**Upgrading:** a compaction set to `ArchiveFormat.DbnPack` marks the cache's `metadata.json` as format version 3, which 1.7 and earlier refuse. A cache left in Parquet stays version 2 and is unchanged.
+
+### Added
+- The DbnPack archive format, chosen by `ArchiveCompactorOptions.ArchiveFormat` (`Parquet`, the default, or `DbnPack`), for a cache read by contract-day ([#44](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/44)). A group-month is one `.dbnpack` file: each symbol-day a block of its DBN, shuffled and delta-encoded before zstd so a schema's constant and evenly stepping fields cost almost nothing, found through an index kept in memory and read with one positional read, so concurrent reads take no lock. Every block decodes on its own to the exact DBN it was written from, which the cache writes as it writes a day file. On a month of real OPRA cbbo-1m and a year of GLBX bbo-1m, the files took 67.7% of the size of the same days as day files, and 105% of a Parquet archive of the same days written by this version (99% on the benchmark's synthetic data). The format is described in [docs/dbnpack-format.md](docs/dbnpack-format.md), with the DbnBlock file (`.dbnblock`), one block on its own, for day files in the block encoding, which the cache does not write yet.
+- A DbnPack file is rebuilt whole, with its new days in their place, by each compaction that adds days, and has no delta: `CompactionMode`, `MaxDeltaGeneration` and `MaxDeltaSizePercent` apply to Parquet only. It is written under a temporary name, read back against its sources by `Verification` as a Parquet file is, and published by a rename. `ArchiveCompactorOptions.DbnBlockOrder` keeps its symbol-days by symbol then day (the default) or by day then symbol.
+- One archive format per cache, recorded as `archive_format` in `metadata.json` when a run that is no dry run starts with `ArchiveFormat` set to another format than the one recorded, with event 3021 at Information; a run with `ArchiveFormat` unset keeps the recorded format, Parquet for a cache that records none. A run set to the other format converts each group-month it reaches, with or without new day files, and retires the files it replaces. The cached client reads both formats, under the same `ArchiveMemoryBudget`; an open DbnPack file is estimated at about 324 bytes a symbol-day. The unpacker unpacks both, and a restore deletes the cache's `.dbnpack` files as it does its `.parquet` files.
+- The benchmark app's `ArchiveFormat` setting chooses the format its `compact` step writes.
+
+### Format
+- `metadata.json` format version 3, written once a compaction records an archive format, adds `archive_format` (`parquet` or `dbnpack`). A cache stays version 3 when converted back to Parquet, as it may still hold `.dbnpack` files a stopped run left. 1.7 and earlier refuse it rather than take a `.dbnpack` file's days for missing and download them again.
+- A `metadata.json` this build cannot read says why and what to do: a format version, archive format or day cutoff from a newer version of the package is refused with a message to upgrade the package, the cache left unchanged; a format version no release writes is refused as no cache's metadata.
+- A DbnPack file's index keeps the file's identity as the Parquet index's JSON, with `"format": "dbnpack"`; a Parquet file's index is unchanged.
+
 ## [1.7.0] - 2026-11-29
 
 **Upgrading:** the cached client, a compaction or a restore marks a cache's `metadata.json` as format version 2, which 1.6 refuses. Upgrade every host that shares a cache together; going back is not supported.

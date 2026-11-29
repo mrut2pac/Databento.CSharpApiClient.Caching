@@ -213,6 +213,9 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 3020, Level = LogLevel.Information, Message = "Listing {CacheRoot} to plan the compaction ...")]
         public static partial void CompactionPlanning(this ILogger logger, string cacheRoot);
 
+        [LoggerMessage(EventId = 3021, Level = LogLevel.Information, Message = "Recorded archive format {ArchiveFormat} for {CacheRoot}, as format version 3; each group is converted when a compaction reaches it")]
+        public static partial void ArchiveFormatRecorded(this ILogger logger, string cacheRoot, ArchiveFormat archiveFormat);
+
         // the backup
 
         [LoggerMessage(EventId = 4001, Level = LogLevel.Information, Message = "Backing up {CacheRoot} into {Store} ...")]

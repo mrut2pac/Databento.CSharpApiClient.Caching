@@ -50,9 +50,10 @@ namespace Databento.CSharpApiClient.Caching
                 throw new ArgumentException("TimeProvider and DayChecks are required, and DayChecks holds no null check.", nameof(options));
             }
 
-            if(!Enum.IsDefined(this.options.CompactionMode) || !Enum.IsDefined(this.options.EmptyDays) || !Enum.IsDefined(this.options.Verification))
+            if(!Enum.IsDefined(this.options.CompactionMode) || !Enum.IsDefined(this.options.EmptyDays) || !Enum.IsDefined(this.options.Verification)
+                || (this.options.ArchiveFormat.HasValue && !Enum.IsDefined(this.options.ArchiveFormat.Value)) || !Enum.IsDefined(this.options.DbnBlockOrder))
             {
-                throw new ArgumentException("CompactionMode, EmptyDays and Verification take one of their enum's values.", nameof(options));
+                throw new ArgumentException("CompactionMode, EmptyDays, Verification, ArchiveFormat and DbnBlockOrder take one of their enum's values.", nameof(options));
             }
 
             if(this.options.DryRun)
@@ -102,6 +103,8 @@ namespace Databento.CSharpApiClient.Caching
             {
                 CacheRoot = options.CacheRoot,
                 CompactionMode = options.CompactionMode,
+                ArchiveFormat = options.ArchiveFormat,
+                DbnBlockOrder = options.DbnBlockOrder,
                 MaxDeltaGeneration = options.MaxDeltaGeneration,
                 MaxDeltaSizePercent = options.MaxDeltaSizePercent,
                 MinDayAgeDays = options.MinDayAgeDays,
@@ -150,9 +153,18 @@ namespace Databento.CSharpApiClient.Caching
             {
                 // a restore that started before the lock was taken
                 this.ThrowIfRestoring(refusal);
+
+                // recorded before any group is written, so a run stopped halfway is finished in the same format by the next, set or not
+                ArchiveFormat archiveFormat = this.options.ArchiveFormat ?? metadata.ArchiveFormat;
+                if(archiveFormat != metadata.ArchiveFormat && !this.options.DryRun)
+                {
+                    metadata = CacheMetadata.SetArchiveFormat(this.options.CacheRoot, archiveFormat);
+                    this.options.Logger.ArchiveFormatRecorded(this.options.CacheRoot, archiveFormat);
+                }
+
                 try
                 {
-                    await this.RunAsync(metadata.DayCutoff, report, cancellationToken).ConfigureAwait(false);
+                    await this.RunAsync(metadata.DayCutoff, archiveFormat, report, cancellationToken).ConfigureAwait(false);
                 }
                 catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested)
                 {
@@ -279,11 +291,12 @@ namespace Databento.CSharpApiClient.Caching
         /// Compacts every group of the cache, as many at once as <see cref="ArchiveCompactorOptions.MaxParallelGroups"/> allows
         /// </summary>
         /// <param name="cutoff">The cache's day cutoff tag</param>
+        /// <param name="archiveFormat">The format the run writes archive files in</param>
         /// <param name="report">The run's report</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        private async Task RunAsync(string cutoff, ArchiveCompactionReport report, CancellationToken cancellationToken)
+        private async Task RunAsync(string cutoff, ArchiveFormat archiveFormat, ArchiveCompactionReport report, CancellationToken cancellationToken)
         {
-            CompactionRun run = new(this.options, cutoff, report, this.TemporaryFileWritten, this.DeleteFile);
+            CompactionRun run = new(this.options, cutoff, archiveFormat, report, this.TemporaryFileWritten, this.DeleteFile);
             this.options.Logger.CompactionPlanning(this.options.CacheRoot);
             List<MonthFolder> monthFolders = this.EnumerateMonthFolders(report).ToList();
             CompactionProgress progress = this.PlanRun(monthFolders, run);
@@ -363,7 +376,7 @@ namespace Databento.CSharpApiClient.Caching
             {
                 try
                 {
-                    foreach(ArchiveGroupRequest request in this.FindGroups(monthFolder, run.Cutoff, planningReport))
+                    foreach(ArchiveGroupRequest request in this.FindGroups(monthFolder, run, planningReport))
                     {
                         ++groups;
                         dayFiles += request.DayFiles.Count;
@@ -387,8 +400,9 @@ namespace Databento.CSharpApiClient.Caching
         /// younger than <see cref="ArchiveCompactorOptions.MinDayAgeDays"/>. A legacy day file of a symbol-day that also has a day file is
         /// superseded by it: the day file is compacted, and the legacy one retired with it.
         /// </summary>
-        private List<ArchiveGroupRequest> FindGroups(MonthFolder monthFolder, string cutoff, ArchiveCompactionReport report)
+        private List<ArchiveGroupRequest> FindGroups(MonthFolder monthFolder, CompactionRun run, ArchiveCompactionReport report)
         {
+            string cutoff = run.Cutoff;
             int year = monthFolder.Month.Year;
             int month = monthFolder.Month.Month;
             string schema = monthFolder.Handler.Schema;
@@ -434,7 +448,7 @@ namespace Databento.CSharpApiClient.Caching
                 }
             }
 
-            foreach(KeyValuePair<string, List<string>> group in archiveFiles.Where(group => !groups.ContainsKey(group.Key) && this.HasWorkWithoutDayFiles(monthFolder, group.Key, group.Value, cutoff)))
+            foreach(KeyValuePair<string, List<string>> group in archiveFiles.Where(group => !groups.ContainsKey(group.Key) && this.HasWorkWithoutDayFiles(monthFolder, group.Key, group.Value, cutoff, run.ArchiveFormat)))
             {
                 groups.Add(group.Key, new Dictionary<(string RawSymbol, int Day), FoundDayFile>());
             }
@@ -470,18 +484,24 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Gets whether a group with no day files is worth compacting: in <see cref="CompactionMode.Full"/> to fold its delta into a rebuild,
-        /// and in a real run to clear what a killed run or a locked delete left (a temporary file, an older generation or version, an
-        /// orphan delta)
+        /// Gets whether a group with no day files is worth compacting: to convert its version to the run's archive format, in
+        /// <see cref="CompactionMode.Full"/> to fold its delta into a rebuild, and in a real run to clear what a killed run or a locked delete
+        /// left (a temporary file, an older generation or version, an orphan delta)
         /// </summary>
         /// <param name="monthFolder">The group's month folder</param>
         /// <param name="group">The group</param>
         /// <param name="archiveFiles">The group's archive and temporary files, as the month folder's listing found them</param>
         /// <param name="cutoff">The cache's day cutoff tag</param>
-        private bool HasWorkWithoutDayFiles(MonthFolder monthFolder, string group, IReadOnlyList<string> archiveFiles, string cutoff)
+        /// <param name="archiveFormat">The format the run writes archive files in</param>
+        private bool HasWorkWithoutDayFiles(MonthFolder monthFolder, string group, IReadOnlyList<string> archiveFiles, string cutoff, ArchiveFormat archiveFormat)
         {
             string prefix = ArchiveFileName.GetSearchPrefix(monthFolder.Dataset, monthFolder.Handler.Schema, group, monthFolder.Month.Year, monthFolder.Month.Month, cutoff);
             ArchiveVersion version = ArchiveFileName.FindCurrentVersion(archiveFiles, prefix);
+            if(version != null && version.Format != archiveFormat)
+            {
+                return true;
+            }
+
             if(this.options.CompactionMode == CompactionMode.Full && version?.DeltaPath != null)
             {
                 return true;
@@ -496,7 +516,7 @@ namespace Databento.CSharpApiClient.Caching
         {
             try
             {
-                return this.FindGroups(monthFolder, run.Cutoff, run.Report);
+                return this.FindGroups(monthFolder, run, run.Report);
             }
             catch(Exception ex) when(ex is not OperationCanceledException)
             {

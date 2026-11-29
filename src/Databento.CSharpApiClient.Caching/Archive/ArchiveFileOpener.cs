@@ -33,6 +33,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             return archiveFormat switch
             {
                 ArchiveFormat.Parquet => await ArchiveFile.OpenAsync(path, format.RecordSchema).ConfigureAwait(false),
+                ArchiveFormat.DbnPack => await DbnPackArchiveReader<TSource, TRecord>.OpenAsync(path, format).ConfigureAwait(false),
                 _ => throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} is of archive format {archiveFormat}, which this build does not read.")),
             };
         }

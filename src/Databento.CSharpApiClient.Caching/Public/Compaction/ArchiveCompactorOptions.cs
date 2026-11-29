@@ -25,6 +25,22 @@ namespace Databento.CSharpApiClient.Caching
         public CompactionMode CompactionMode { get; set; } = CompactionMode.Auto;
 
         /// <summary>
+        /// Gets or sets the format the archive files are written in; <c>null</c>, the default, keeps the format the cache's
+        /// <c>metadata.json</c> records, Parquet for a cache that records none. A run that is no dry run, set to another format than the one
+        /// recorded, records it there as it starts, so later runs keep it, and converts each group as it reaches it; the client reads either
+        /// format meanwhile. A cache that records a format is format version 3, which versions before 1.8 do not open.
+        /// <see cref="CompactionMode"/>, <see cref="MaxDeltaGeneration"/> and <see cref="MaxDeltaSizePercent"/> apply to Parquet only: a
+        /// DbnPack file is rebuilt whole by each run that changes it.
+        /// </summary>
+        public ArchiveFormat? ArchiveFormat { get; set; }
+
+        /// <summary>
+        /// Gets or sets the order a <see cref="Caching.ArchiveFormat.DbnPack"/> file holds its symbol-days in, by symbol then day by default;
+        /// a file keeps its order until a run rebuilds it.
+        /// </summary>
+        public DbnBlockOrder DbnBlockOrder { get; set; } = DbnBlockOrder.BySymbolThenDay;
+
+        /// <summary>
         /// Gets or sets the delta generation <see cref="CompactionMode.Auto"/> never writes, rebuilding the full file instead; 1 or more.
         /// </summary>
         public int MaxDeltaGeneration { get; set; } = 9;

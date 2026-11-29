@@ -60,6 +60,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public int? ArchiveMemoryBudgetMiB { get; set; }
 
         /// <summary>
+        /// Gets or sets the format the compact step writes, <c>Parquet</c> or <c>DbnPack</c>; optional, the compactor's default when not set.
+        /// </summary>
+        public ArchiveFormat? ArchiveFormat { get; set; }
+
+        /// <summary>
         /// Gets or sets the seed every random choice derives from, so two runs with the same settings generate and query the same data.
         /// </summary>
         public int Seed { get; set; } = 1;

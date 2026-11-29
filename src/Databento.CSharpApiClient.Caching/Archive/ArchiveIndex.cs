@@ -34,6 +34,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
         private const string DeltaKind = "delta";
 
+        /// <summary>
+        /// The <c>format</c> of a DbnPack file's index; a Parquet file's names none
+        /// </summary>
+        private const string DbnPackFormatName = "dbnpack";
+
         private readonly ArchiveIndexEntry[] entries;
 
         private readonly ReadOnlyCollection<ArchiveIndexEntry> readOnlyEntries;
@@ -116,7 +121,16 @@ namespace Databento.CSharpApiClient.Caching.Archive
                         throw new InvalidDataException(Invariant($"An archive file of kind '{kind}' cannot be generation {generation}: a full file is 0, a delta 1 and up."));
                     }
 
-                    ArchiveFileIdentity identity = new(root.GetProperty("dataset").GetString(), root.GetProperty("schema").GetString(), root.GetProperty("group").GetString(), month.Year, month.Month, root.GetProperty("cutoff").GetString(), builtUtc, generation);
+                    // a Parquet file's index names no format, as it did before there was another
+                    ArchiveFormat format = ArchiveFormat.Parquet;
+                    if(root.TryGetProperty("format", out JsonElement formatName))
+                    {
+                        format = string.Equals(formatName.GetString(), DbnPackFormatName, StringComparison.Ordinal)
+                            ? ArchiveFormat.DbnPack
+                            : throw new InvalidDataException(Invariant($"Archive format '{formatName.GetString()}' is not known."));
+                    }
+
+                    ArchiveFileIdentity identity = new(root.GetProperty("dataset").GetString(), root.GetProperty("schema").GetString(), root.GetProperty("group").GetString(), month.Year, month.Month, root.GetProperty("cutoff").GetString(), builtUtc, generation, format);
 
                     List<ArchiveIndexEntry> entries = new();
                     List<long> storedFirstRows = new();
@@ -206,6 +220,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     writer.WriteString("built_utc", this.Identity.BuiltUtc.ToString(BuiltUtcFormat, CultureInfo.InvariantCulture));
                     writer.WriteString("kind", this.Identity.Kind == ArchiveFileKind.Full ? FullKind : DeltaKind);
                     writer.WriteNumber("generation", this.Identity.Generation);
+                    if(this.Identity.Format == ArchiveFormat.DbnPack)
+                    {
+                        writer.WriteString("format", DbnPackFormatName);
+                    }
 
                     writer.WriteStartObject("symbols");
                     string currentSymbol = null;

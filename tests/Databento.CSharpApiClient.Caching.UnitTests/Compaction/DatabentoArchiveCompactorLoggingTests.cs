@@ -68,6 +68,20 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Compact_ArchiveFormatSet_LogsTheFormatRecordedOnce()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+
+            await this.CreateCompactor(options => options.ArchiveFormat = ArchiveFormat.DbnPack).CompactAsync();
+
+            this.logger.AssertLogged(LogLevel.Information, "Recorded archive format DbnPack for " + this.cache.Root, "format version 3");
+            this.logger.Clear();
+            this.cache.SaveCbbo(Put, October16, 12.5);
+            await this.CreateCompactor(options => options.ArchiveFormat = ArchiveFormat.DbnPack).CompactAsync();
+            this.logger.AssertNotLogged("Recorded archive format");
+        }
+
+        [TestMethod]
         public async Task CompactAsync_DryRun_SaysSoInItsFirstLine()
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);

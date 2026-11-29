@@ -119,6 +119,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [DataRow("an undefined compaction mode")]
         [DataRow("an undefined empty-day choice")]
         [DataRow("an undefined verification")]
+        [DataRow("an undefined archive format")]
+        [DataRow("an undefined block order")]
         public void Constructor_MissingOrUndefinedSetting_Throws(string setting)
         {
             ArchiveCompactorOptions options = this.cache.CreateOptions(this.clock);
@@ -138,6 +140,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                     break;
                 case "an undefined empty-day choice":
                     options.EmptyDays = (EmptyDayArchiving)2;
+                    break;
+                case "an undefined archive format":
+                    options.ArchiveFormat = (ArchiveFormat)2;
+                    break;
+                case "an undefined block order":
+                    options.DbnBlockOrder = (DbnBlockOrder)2;
                     break;
                 default:
                     options.Verification = (ArchiveVerification)3;

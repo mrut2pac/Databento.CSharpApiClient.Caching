@@ -115,8 +115,12 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 {
                     await this.SetAsideMatchingDayFilesAsync(cancellationToken).ConfigureAwait(false);
                 }
+                else if(version != null && this.run.ArchiveFormat == ArchiveFormat.DbnPack && !this.Converts(version))
+                {
+                    await this.LeaveOutUnreadableDayFilesAsync(cancellationToken).ConfigureAwait(false);
+                }
 
-                if(this.sources.Values.Any(dayFile => dayFile != null) || this.FoldsDelta(version))
+                if(this.sources.Values.Any(dayFile => dayFile != null) || this.FoldsDelta(version) || this.Converts(version))
                 {
                     published = await this.WriteAndPublishAsync(prefix, version, cancellationToken).ConfigureAwait(false);
                 }
@@ -207,7 +211,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         private async Task<PublishedFile> WriteAndPublishAsync(string prefix, ArchiveVersion version, CancellationToken cancellationToken)
         {
             ArchiveFileIdentity identity = version == null || this.rebuild
-                ? new ArchiveFileIdentity(this.request.Dataset, this.request.Schema, this.request.Group, this.request.Year, this.request.Month, this.run.Cutoff, this.GetBuildTime(ArchiveFileName.FindLatestBuildTime(this.request.ArchiveFiles, prefix)), 0, ArchiveFormat.Parquet)
+                ? new ArchiveFileIdentity(this.request.Dataset, this.request.Schema, this.request.Group, this.request.Year, this.request.Month, this.run.Cutoff, this.GetBuildTime(ArchiveFileName.FindLatestBuildTime(this.request.ArchiveFiles, prefix)), 0, this.run.ArchiveFormat)
                 : new ArchiveFileIdentity(this.request.Dataset, this.request.Schema, this.request.Group, this.request.Year, this.request.Month, this.run.Cutoff, version.BuiltUtc, version.DeltaGeneration + 1, version.Format);
             string outputDirectory = this.options.DryRun ? Path.Combine(this.options.DryRunFolder, this.request.RelativeDirectory) : this.request.Directory;
             Directory.CreateDirectory(outputDirectory);
@@ -230,7 +234,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 }
 
                 dayFilesAbsorbed = this.sources.Values.Count(dayFile => dayFile != null);
-                if(dayFilesAbsorbed == 0 && !this.FoldsDelta(version))
+                if(dayFilesAbsorbed == 0 && !this.FoldsDelta(version) && !this.Converts(version))
                 {
                     // every day file was unreadable or dropped, so the new file would add nothing to the current version
                     this.options.Logger.NothingToPublish(this.request.RelativeDirectory, this.request.Group);
@@ -327,12 +331,18 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Decides between a rebuild and the next delta generation by the compaction mode; <see cref="CompactionMode.Auto"/> rebuilds once the
-        /// next generation would reach <see cref="ArchiveCompactorOptions.MaxDeltaGeneration"/> or the delta outgrew its share of the full file
+        /// Decides between a rebuild and the next delta generation: always a rebuild for a DbnPack file, which has no delta, and for a
+        /// version in another format than the run's; else by the compaction mode, <see cref="CompactionMode.Auto"/> rebuilding once the next
+        /// generation would reach <see cref="ArchiveCompactorOptions.MaxDeltaGeneration"/> or the delta outgrew its share of the full file
         /// </summary>
         /// <returns><c>false</c> when there is no full file, so the run writes one of the day files</returns>
         private bool ChooseRebuild(ArchiveVersion version)
         {
+            if(version != null && (this.Converts(version) || this.run.ArchiveFormat == ArchiveFormat.DbnPack))
+            {
+                return true;
+            }
+
             if(version == null || this.options.CompactionMode == CompactionMode.Delta)
             {
                 return false;
@@ -351,6 +361,14 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             long deltaLength = new FileInfo(version.DeltaPath).Length;
             long fullLength = new FileInfo(version.FullPath).Length;
             return deltaLength * 100 > fullLength * this.options.MaxDeltaSizePercent;
+        }
+
+        /// <summary>
+        /// Gets whether the run rewrites the version in the run's format, even with no day file to add
+        /// </summary>
+        private bool Converts(ArchiveVersion version)
+        {
+            return version != null && version.Format != this.run.ArchiveFormat;
         }
 
         /// <summary>
@@ -466,6 +484,31 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             }
         }
 
+        /// <summary>
+        /// Takes the day files that cannot be read out of a DbnPack rebuild before it starts, reporting each, so a group whose only new day
+        /// files are unreadable is not rewritten whole on every run to publish nothing; each day keeps the copy the version has
+        /// </summary>
+        private async Task LeaveOutUnreadableDayFilesAsync(CancellationToken cancellationToken)
+        {
+            foreach(KeyValuePair<(string Symbol, int Day), FoundDayFile> source in this.sources.Where(planned => planned.Value != null).ToList())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if(await this.TryReadDayFileAsync(source.Value, cancellationToken).ConfigureAwait(false) != null)
+                {
+                    continue;
+                }
+
+                if(this.FindCurrentCopy(source.Key) != null)
+                {
+                    this.sources[source.Key] = null;
+                }
+                else
+                {
+                    this.sources.Remove(source.Key);
+                }
+            }
+        }
+
         private static bool IsUnreadable(Exception ex)
         {
             return ex is InvalidDataException || ex is JsonException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException;
@@ -494,7 +537,9 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             FileStream stream = new(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
             await using(stream.ConfigureAwait(false))
             {
-                ArchiveIndex index = await ArchiveFile.WriteInOrderAsync(stream, this.schema, identity, this.LoadSymbolDaysAsync(cancellationToken)).ConfigureAwait(false);
+                ArchiveIndex index = identity.Format == ArchiveFormat.DbnPack
+                    ? await DbnPackArchive.WriteAsync(stream, this.handler.Format, identity, this.options.DbnBlockOrder, this.LoadSymbolDaysAsync(cancellationToken), cancellationToken).ConfigureAwait(false)
+                    : await ArchiveFile.WriteInOrderAsync(stream, this.schema, identity, this.LoadSymbolDaysAsync(cancellationToken)).ConfigureAwait(false);
 
                 // on disk before it is published and anything it replaces is deleted, not only in the cache a power loss would empty
                 stream.Flush(flushToDisk: true);
@@ -503,14 +548,15 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Loads the new file's symbol-days one at a time, in index order, and has the checks summarize each. A day file that cannot be read
+        /// Loads the new file's symbol-days one at a time, in the order the file holds them (index order, or a DbnPack file's block order),
+        /// and has the checks summarize each. A day file that cannot be read
         /// or written is left on disk and out of the new file, which keeps the copy it would have replaced: the previous delta's for a delta,
         /// the version's for a rebuild, if any. Under <see cref="EmptyDayArchiving.Drop"/> an empty day file is left out the same way, and
         /// deleted, and an empty copy is left out of the new file.
         /// </summary>
         private async IAsyncEnumerable<ArchiveSymbolDay<TSource>> LoadSymbolDaysAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            foreach(KeyValuePair<(string Symbol, int Day), FoundDayFile> source in this.sources.ToList())
+            foreach(KeyValuePair<(string Symbol, int Day), FoundDayFile> source in this.InWriteOrder())
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -551,6 +597,21 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 this.Summarize(copiedDay);
                 yield return copiedDay;
             }
+        }
+
+        /// <summary>
+        /// Lists the sources in the order the new file holds them: index order, by symbol then day, but by day then symbol for a DbnPack file
+        /// of that block order
+        /// </summary>
+        private List<KeyValuePair<(string Symbol, int Day), FoundDayFile>> InWriteOrder()
+        {
+            List<KeyValuePair<(string Symbol, int Day), FoundDayFile>> sources = this.sources.ToList();
+            if(this.run.ArchiveFormat == ArchiveFormat.DbnPack && this.options.DbnBlockOrder == DbnBlockOrder.ByDayThenSymbol)
+            {
+                sources = sources.OrderBy(source => source.Key.Day).ThenBy(source => source.Key.Symbol, StringComparer.Ordinal).ToList();
+            }
+
+            return sources;
         }
 
         private void Summarize(ArchiveSymbolDay<TSource> symbolDay)
@@ -610,50 +671,70 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 return;
             }
 
+            // read back as the client reads it; the temporary name names no format, so the format is the written index's
+            if(index.Identity.Format == ArchiveFormat.DbnPack)
+            {
+                IArchiveFileReader<TRecord> written = await DbnPackArchiveReader<TSource, TRecord>.OpenAsync(temporaryPath, this.handler.Format).ConfigureAwait(false);
+                await using(written.ConfigureAwait(false))
+                {
+                    await this.VerifyAsync(written, index, cancellationToken).ConfigureAwait(false);
+                }
+
+                return;
+            }
+
             FileStream stream = new(temporaryPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             await using(stream.ConfigureAwait(false))
             {
                 IArchiveFileReader<TRecord> written = await ArchiveFile.OpenAsync(stream, this.schema).ConfigureAwait(false);
                 await using(written.ConfigureAwait(false))
                 {
-                    if(!string.Equals(written.Index.ToJson(), index.ToJson(), StringComparison.Ordinal))
+                    await this.VerifyAsync(written, index, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Checks a new file read back, as <see cref="VerifyAsync(string, ArchiveIndex, CancellationToken)"/> says
+        /// </summary>
+        private async Task VerifyAsync(IArchiveFileReader<TRecord> written, ArchiveIndex index, CancellationToken cancellationToken)
+        {
+            if(!string.Equals(written.Index.ToJson(), index.ToJson(), StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("The index read back is not the index written.");
+            }
+
+            if(!written.Index.Entries.Select(entry => (entry.Symbol, entry.Day)).SequenceEqual(this.sources.Keys))
+            {
+                throw new InvalidDataException("The file does not hold exactly the symbol-days merged.");
+            }
+
+            if(this.options.Verification == ArchiveVerification.CountsOnly)
+            {
+                return;
+            }
+
+            foreach(ArchiveIndexEntry entry in written.Index.Entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                DateTime date = new(this.request.Year, this.request.Month, entry.Day);
+                FoundDayFile dayFile = this.sources[(entry.Symbol, entry.Day)];
+                TSource[] expected = dayFile != null
+                    ? await DayFile.ReadAsync(dayFile.Path, this.handler.Format, cancellationToken).ConfigureAwait(false)
+                    : await this.FindCurrentCopy((entry.Symbol, entry.Day)).ReadSymbolDayAsync(entry.Symbol, date).ConfigureAwait(false);
+                TRecord[] actual = await written.ReadSymbolDayAsync(entry.Symbol, date).ConfigureAwait(false);
+                if(expected == null || actual == null || expected.Length != actual.Length)
+                {
+                    throw new InvalidDataException(Invariant($"{entry.Symbol} {date:yyyy-MM-dd} reads back {actual?.Length} records, its source holds {expected?.Length}."));
+                }
+
+                for(int i = 0; i < expected.Length; ++i)
+                {
+                    string column = this.schema.FindDifferentColumn(expected[i], actual[i]);
+                    if(column != null)
                     {
-                        throw new InvalidDataException("The index read back is not the index written.");
-                    }
-
-                    if(!written.Index.Entries.Select(entry => (entry.Symbol, entry.Day)).SequenceEqual(this.sources.Keys))
-                    {
-                        throw new InvalidDataException("The file does not hold exactly the symbol-days merged.");
-                    }
-
-                    if(this.options.Verification == ArchiveVerification.CountsOnly)
-                    {
-                        return;
-                    }
-
-                    foreach(ArchiveIndexEntry entry in written.Index.Entries)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-
-                        DateTime date = new(this.request.Year, this.request.Month, entry.Day);
-                        FoundDayFile dayFile = this.sources[(entry.Symbol, entry.Day)];
-                        TSource[] expected = dayFile != null
-                            ? await DayFile.ReadAsync(dayFile.Path, this.handler.Format, cancellationToken).ConfigureAwait(false)
-                            : await this.FindCurrentCopy((entry.Symbol, entry.Day)).ReadSymbolDayAsync(entry.Symbol, date).ConfigureAwait(false);
-                        TRecord[] actual = await written.ReadSymbolDayAsync(entry.Symbol, date).ConfigureAwait(false);
-                        if(expected == null || actual == null || expected.Length != actual.Length)
-                        {
-                            throw new InvalidDataException(Invariant($"{entry.Symbol} {date:yyyy-MM-dd} reads back {actual?.Length} records, its source holds {expected?.Length}."));
-                        }
-
-                        for(int i = 0; i < expected.Length; ++i)
-                        {
-                            string column = this.schema.FindDifferentColumn(expected[i], actual[i]);
-                            if(column != null)
-                            {
-                                throw new InvalidDataException(Invariant($"{entry.Symbol} {date:yyyy-MM-dd} record {i} reads back a different {column} than its source."));
-                            }
-                        }
+                        throw new InvalidDataException(Invariant($"{entry.Symbol} {date:yyyy-MM-dd} record {i} reads back a different {column} than its source."));
                     }
                 }
             }

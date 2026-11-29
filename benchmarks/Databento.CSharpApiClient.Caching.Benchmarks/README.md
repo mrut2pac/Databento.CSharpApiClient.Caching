@@ -1,6 +1,6 @@
 # Benchmarks
 
-A console app that measures the cache on your own machine: writing day files, reading a contract's day from day files and from the Parquet archive, compaction, backup, restore and unpacking the archive back into day files. It runs on **synthetic data only**. Every quote is generated from a seed in `benchmark.json`, nothing is downloaded, and no step calls Databento, so it costs nothing and needs no API key.
+A console app that measures the cache on your own machine: writing day files, reading a contract's day from day files and from the archive, in Parquet or DbnPack, compaction, backup, restore and unpacking the archive back into day files. It runs on **synthetic data only**. Every quote is generated from a seed in `benchmark.json`, nothing is downloaded, and no step calls Databento, so it costs nothing and needs no API key.
 
 ## What it generates
 
@@ -37,7 +37,7 @@ Its numbers compare with another run of the mini suite on the same machine, not 
 |---|---|
 | `seed` | Writes every contract-day as a day file, the way the cache saves a download. A day file already there is kept, so an interrupted seed resumes. |
 | `query` | Reads symbol-days through `CachedDatabentoClient` in `CacheMode.CacheOnly`, one call per contract-day: in random order, then in runs of up to 200 neighboring contracts of one day (calls and puts in strike order, expiration by expiration), with each of `QueryParallelism` concurrent readers. Run before `compact` it reads day files; run after, the archive. `ArchiveMemoryBudgetMiB`, when set, is the client's `ArchiveMemoryBudget`, in MiB. |
-| `compact` | Runs `DatabentoArchiveCompactor` with `MaxParallelGroups`. |
+| `compact` | Runs `DatabentoArchiveCompactor` with `MaxParallelGroups`. `ArchiveFormat`, when set (`Parquet` or `DbnPack`), is the compactor's `ArchiveFormat`; the shipped settings leave it unset, so the archive is Parquet. |
 | `backup` | Backs the cache up with `DatabentoCacheBackup` to `WorkFolder/backups`. |
 | `restore` | Restores that backup into `WorkFolder/restored`, which must be empty. |
 | `verify` | Runs the queries against the restored cache. |

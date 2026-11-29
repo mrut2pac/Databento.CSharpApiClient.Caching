@@ -6,6 +6,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Databento.CSharpApiClient.Caching.Archive;
+
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
@@ -146,7 +148,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     await SeedStep.RunAsync(settings, market, cancellationToken).ConfigureAwait(false);
                     break;
                 case "query":
-                    bool archived = Directory.Exists(settings.CacheRoot) && Directory.EnumerateFiles(settings.CacheRoot, "*.parquet", SearchOption.AllDirectories).Any();
+                    bool archived = Directory.Exists(settings.CacheRoot) && ArchiveFileName.ListArchiveFiles(settings.CacheRoot, SearchOption.AllDirectories).Length > 0;
                     await QueryStep.RunAsync(settings, market, settings.CacheRoot, archived ? "archive" : "dayfiles", cancellationToken).ConfigureAwait(false);
                     break;
                 case "compact":
