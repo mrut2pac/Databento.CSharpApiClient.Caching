@@ -7,19 +7,19 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Databento.CSharpApiClient.Caching.Archive.Dbn
+namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
 {
     /// <summary>
-    /// Writes archive files of the DBN format: each symbol-day's DBN day file stored whole, as it was written, one after another, then an
-    /// index of where each sits and a fixed trailer that finds the index. A read is one index lookup, one positional read and one
-    /// decompress, so reads need no lock and decode only the day asked for.
+    /// Writes archive files of the DBN format: each symbol-day's DBN stored as one block (see <see cref="DbnBlock"/>), one after another,
+    /// then an index of where each sits and a fixed trailer that finds the index. A read is one index lookup, one positional read and one
+    /// decode, so reads need no lock and decode only the day asked for.
     /// </summary>
-    internal static class DbnArchiveFile
+    internal static class DbnBlocksFile
     {
         /// <summary>
-        /// File name extension of a DBN archive file
+        /// File name extension of a DBN blocks archive file
         /// </summary>
-        public const string Extension = ".dbnarc";
+        public const string Extension = ".dbnblk";
 
         /// <summary>
         /// Bytes the trailer takes at the end of the file: the index's offset and length, then <see cref="Magic"/>
@@ -29,7 +29,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.Dbn
         /// <summary>
         /// Opens and closes the file, naming the format and its version
         /// </summary>
-        internal static readonly byte[] Magic = "DBNARC01"u8.ToArray();
+        internal static readonly byte[] Magic = "DBNBLK01"u8.ToArray();
 
         /// <summary>
         /// Writes the blocks into a stream, then the index and the trailer
@@ -37,25 +37,25 @@ namespace Databento.CSharpApiClient.Caching.Archive.Dbn
         /// <param name="stream">Writable stream, positioned where the file starts; left open</param>
         /// <param name="versionName">Name of the version the file is, which the index keeps so a renamed file can be told</param>
         /// <param name="order">The order the blocks come in, which the index records so a rebuild can merge new days into them</param>
-        /// <param name="blocks">Each symbol-day's day file, in <paramref name="order"/>, none twice</param>
+        /// <param name="blocks">Each symbol-day's block, in <paramref name="order"/>, none twice</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The index written</returns>
         /// <exception cref="ArgumentException">A block comes out of order or twice, or its day is not 1 to 31</exception>
-        public static async Task<DbnArchiveIndex> WriteAsync(Stream stream, string versionName, DbnArchiveOrder order, IAsyncEnumerable<DbnArchiveBlock> blocks, CancellationToken cancellationToken)
+        public static async Task<DbnBlocksIndex> WriteAsync(Stream stream, string versionName, DbnBlocksOrder order, IAsyncEnumerable<DbnBlocksDay> blocks, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(stream);
             ArgumentException.ThrowIfNullOrEmpty(versionName);
             ArgumentNullException.ThrowIfNull(blocks);
-            if(!DbnArchiveOrders.IsKnown(order))
+            if(!DbnBlocksOrders.IsKnown(order))
             {
                 throw new ArgumentOutOfRangeException(nameof(order), order, "No such order.");
             }
 
             await stream.WriteAsync(Magic, cancellationToken).ConfigureAwait(false);
             long position = Magic.Length;
-            List<(string Symbol, DbnArchiveEntry Entry)> entries = new();
-            DbnArchiveBlock previous = null;
-            await foreach(DbnArchiveBlock block in blocks.WithCancellation(cancellationToken).ConfigureAwait(false))
+            List<(string Symbol, DbnBlocksEntry Entry)> entries = new();
+            DbnBlocksDay previous = null;
+            await foreach(DbnBlocksDay block in blocks.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 if(block.Day < 1 || block.Day > 31)
                 {
@@ -63,18 +63,18 @@ namespace Databento.CSharpApiClient.Caching.Archive.Dbn
                 }
 
                 // checked as written, so a file never claims an order it does not have, and a symbol-day comes once
-                if(previous != null && DbnArchiveOrders.Compare(order, previous.Symbol, previous.Day, block.Symbol, block.Day) >= 0)
+                if(previous != null && DbnBlocksOrders.Compare(order, previous.Symbol, previous.Day, block.Symbol, block.Day) >= 0)
                 {
                     throw new ArgumentException(Invariant($"{block.Symbol} day {block.Day} comes after {previous.Symbol} day {previous.Day}, out of {order} order."), nameof(blocks));
                 }
 
                 previous = block;
-                await stream.WriteAsync(block.DayFile, cancellationToken).ConfigureAwait(false);
-                entries.Add((block.Symbol, new DbnArchiveEntry((byte)block.Day, position, block.DayFile.Length, block.RecordCount)));
-                position += block.DayFile.Length;
+                await stream.WriteAsync(block.Block, cancellationToken).ConfigureAwait(false);
+                entries.Add((block.Symbol, new DbnBlocksEntry((byte)block.Day, position, block.Block.Length, block.RecordCount)));
+                position += block.Block.Length;
             }
 
-            DbnArchiveIndex index = new(versionName, order, entries);
+            DbnBlocksIndex index = new(versionName, order, entries);
             byte[] encoded = index.Encode();
             await stream.WriteAsync(encoded, cancellationToken).ConfigureAwait(false);
 
@@ -88,28 +88,28 @@ namespace Databento.CSharpApiClient.Caching.Archive.Dbn
     }
 
     /// <summary>
-    /// One symbol-day to write into a DBN archive file
+    /// One symbol-day to write into a DBN blocks archive file
     /// </summary>
     /// <param name="Symbol">Raw symbol</param>
     /// <param name="Day">Day of the month, 1 to 31</param>
     /// <param name="RecordCount">Records the day file holds</param>
-    /// <param name="DayFile">The day file's bytes, zstd-compressed DBN as written</param>
-    internal sealed record DbnArchiveBlock(string Symbol, int Day, int RecordCount, ReadOnlyMemory<byte> DayFile);
+    /// <param name="Block">The symbol-day's block, as <see cref="DbnBlock"/> encodes it</param>
+    internal sealed record DbnBlocksDay(string Symbol, int Day, int RecordCount, ReadOnlyMemory<byte> Block);
 
     /// <summary>
-    /// Where one symbol-day's day file sits in a DBN archive file
+    /// Where one symbol-day's block sits in a DBN blocks archive file
     /// </summary>
     /// <param name="Day">Day of the month</param>
-    /// <param name="Offset">Offset of the day file in the archive file</param>
-    /// <param name="Length">Bytes of the day file</param>
+    /// <param name="Offset">Offset of the block in the archive file</param>
+    /// <param name="Length">Bytes of the block</param>
     /// <param name="RecordCount">Records it holds</param>
-    internal readonly record struct DbnArchiveEntry(byte Day, long Offset, int Length, int RecordCount);
+    internal readonly record struct DbnBlocksEntry(byte Day, long Offset, int Length, int RecordCount);
 
     /// <summary>
-    /// The index of a DBN archive file: its symbols sorted, and for each its days with where their day files sit, in arrays, so an open
+    /// The index of a DBN blocks archive file: its symbols sorted, and for each its days with where their blocks sit, in arrays, so an open
     /// file keeps about 24 bytes per symbol-day and a string per symbol
     /// </summary>
-    internal sealed class DbnArchiveIndex
+    internal sealed class DbnBlocksIndex
     {
         private readonly string[] symbols;
 
@@ -118,14 +118,14 @@ namespace Databento.CSharpApiClient.Caching.Archive.Dbn
         /// </summary>
         private readonly int[] firstEntries;
 
-        private readonly DbnArchiveEntry[] entries;
+        private readonly DbnBlocksEntry[] entries;
 
         /// <exception cref="ArgumentException">A symbol-day is listed twice</exception>
-        public DbnArchiveIndex(string versionName, DbnArchiveOrder order, IEnumerable<(string Symbol, DbnArchiveEntry Entry)> entries)
+        public DbnBlocksIndex(string versionName, DbnBlocksOrder order, IEnumerable<(string Symbol, DbnBlocksEntry Entry)> entries)
         {
             this.VersionName = versionName;
             this.Order = order;
-            (string Symbol, DbnArchiveEntry Entry)[] sorted = entries.OrderBy(entry => entry.Symbol, StringComparer.Ordinal).ThenBy(entry => entry.Entry.Day).ToArray();
+            (string Symbol, DbnBlocksEntry Entry)[] sorted = entries.OrderBy(entry => entry.Symbol, StringComparer.Ordinal).ThenBy(entry => entry.Entry.Day).ToArray();
             List<string> symbolList = new();
             List<int> firsts = new();
             for(int i = 0; i < sorted.Length; ++i)
@@ -158,7 +158,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.Dbn
         /// <summary>
         /// Gets the order the file holds its symbol-days in.
         /// </summary>
-        public DbnArchiveOrder Order { get; }
+        public DbnBlocksOrder Order { get; }
 
         /// <summary>
         /// Gets how many symbol-days the file holds.
@@ -174,21 +174,21 @@ namespace Databento.CSharpApiClient.Caching.Archive.Dbn
         /// Reads an index from its encoded form
         /// </summary>
         /// <exception cref="InvalidDataException">The bytes are no index</exception>
-        public static DbnArchiveIndex Decode(ReadOnlySpan<byte> bytes)
+        public static DbnBlocksIndex Decode(ReadOnlySpan<byte> bytes)
         {
             try
             {
                 int at = 0;
                 string versionName = ReadString(bytes, ref at);
-                DbnArchiveOrder order = (DbnArchiveOrder)bytes[at];
+                DbnBlocksOrder order = (DbnBlocksOrder)bytes[at];
                 at += 1;
-                if(!DbnArchiveOrders.IsKnown(order))
+                if(!DbnBlocksOrders.IsKnown(order))
                 {
                     throw new InvalidDataException(Invariant($"The archive file's symbol-days are in order {(byte)order}, which this build does not know."));
                 }
 
                 int symbolCount = ReadInt32(bytes, ref at);
-                List<(string, DbnArchiveEntry)> entries = new();
+                List<(string, DbnBlocksEntry)> entries = new();
                 for(int s = 0; s < symbolCount; ++s)
                 {
                     string symbol = ReadString(bytes, ref at);
@@ -201,7 +201,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.Dbn
                         at += sizeof(long);
                         int length = ReadInt32(bytes, ref at);
                         int records = ReadInt32(bytes, ref at);
-                        entries.Add((symbol, new DbnArchiveEntry(day, offset, length, records)));
+                        entries.Add((symbol, new DbnBlocksEntry(day, offset, length, records)));
                     }
                 }
 
@@ -210,7 +210,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.Dbn
                     throw new InvalidDataException(Invariant($"The index ends at byte {at} of {bytes.Length}."));
                 }
 
-                return new DbnArchiveIndex(versionName, order, entries);
+                return new DbnBlocksIndex(versionName, order, entries);
             }
             catch(Exception ex) when(ex is ArgumentException || ex is IndexOutOfRangeException)
             {
@@ -219,10 +219,20 @@ namespace Databento.CSharpApiClient.Caching.Archive.Dbn
         }
 
         /// <summary>
-        /// Finds where a symbol-day's day file sits
+        /// Lists every symbol-day with where it sits, in the order the blocks are in the file
+        /// </summary>
+        public IEnumerable<(string Symbol, DbnBlocksEntry Entry)> ListByOffset()
+        {
+            return Enumerable.Range(0, this.symbols.Length)
+                .SelectMany(s => Enumerable.Range(this.firstEntries[s], this.firstEntries[s + 1] - this.firstEntries[s]).Select(i => (this.symbols[s], this.entries[i])))
+                .OrderBy(entry => entry.Item2.Offset);
+        }
+
+        /// <summary>
+        /// Finds where a symbol-day's block sits
         /// </summary>
         /// <returns><c>true</c> when the file holds the day</returns>
-        public bool TryLocate(string symbol, int day, out DbnArchiveEntry entry)
+        public bool TryLocate(string symbol, int day, out DbnBlocksEntry entry)
         {
             int s = Array.BinarySearch(this.symbols, symbol, StringComparer.Ordinal);
             if(s >= 0)
