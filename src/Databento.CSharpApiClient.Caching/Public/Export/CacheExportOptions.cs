@@ -127,6 +127,7 @@ namespace Databento.CSharpApiClient.Caching
             {
                 throw Refuse(nameof(this.Label), Invariant($"'{this.Label}' is no folder name"));
             }
+
             ThrowIfBadNames(this.Datasets, nameof(this.Datasets));
             ThrowIfBadNames(this.Schemas, nameof(this.Schemas));
             ThrowIfBadNames(this.Groups, nameof(this.Groups));
@@ -139,6 +140,7 @@ namespace Databento.CSharpApiClient.Caching
             {
                 throw Refuse(nameof(this.Schemas), Invariant($"holds {schema}, which is no schema the cache archives, e.g. cbbo-1m"));
             }
+
             if(this.FirstDay > this.LastDay)
             {
                 throw Refuse(nameof(this.FirstDay), Invariant($"{this.FirstDay:yyyy-MM-dd} is after {nameof(this.LastDay)} {this.LastDay:yyyy-MM-dd}"));
