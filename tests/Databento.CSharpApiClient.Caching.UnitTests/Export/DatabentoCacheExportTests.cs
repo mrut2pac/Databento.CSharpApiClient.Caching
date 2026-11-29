@@ -370,7 +370,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CacheExportReport report = await this.ExportAsync(options => options.Partitioning = ExportPartitioning.Day);
 
             CollectionAssert.AreEqual(new[] { "dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-15/SPXW.OPT.parquet" }, report.FilesWritten.ToArray());
-            ExportLeftOut left = report.LeftOut.Single();
+            ExportLeftOutFile left = report.LeftOut.Single();
             Assert.AreEqual("dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-16/SPXW.OPT.parquet", left.Path);
             StringAssert.Contains(left.Reason, Path.GetFileName(unreadable));
 

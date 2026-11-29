@@ -4,9 +4,9 @@ namespace Databento.CSharpApiClient.Caching
     /// A file an export left out, whole, because a cache file it reads from was gone, changed since the export started, or unreadable;
     /// running the export again writes it
     /// </summary>
-    public sealed class ExportLeftOut
+    public sealed class ExportLeftOutFile
     {
-        internal ExportLeftOut(string path, string reason)
+        internal ExportLeftOutFile(string path, string reason)
         {
             this.Path = path;
             this.Reason = reason;

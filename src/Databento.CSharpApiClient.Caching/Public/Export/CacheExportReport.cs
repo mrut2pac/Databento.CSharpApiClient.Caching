@@ -13,7 +13,7 @@ namespace Databento.CSharpApiClient.Caching
 
         private readonly List<string> filesWritten = new();
 
-        private readonly List<ExportLeftOut> leftOut = new();
+        private readonly List<ExportLeftOutFile> leftOut = new();
 
         internal CacheExportReport()
         {
@@ -36,7 +36,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets the files left out, each with why; the rest of the export was still published.
         /// </summary>
-        public IReadOnlyList<ExportLeftOut> LeftOut
+        public IReadOnlyList<ExportLeftOutFile> LeftOut
         {
             get
             {
@@ -107,7 +107,7 @@ namespace Databento.CSharpApiClient.Caching
         {
             lock(this.updateLock)
             {
-                this.leftOut.Add(new ExportLeftOut(path, reason));
+                this.leftOut.Add(new ExportLeftOutFile(path, reason));
             }
         }
 

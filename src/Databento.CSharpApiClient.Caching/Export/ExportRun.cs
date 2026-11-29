@@ -13,11 +13,6 @@ namespace Databento.CSharpApiClient.Caching.Export
     internal sealed record ExportedFile(string Path, DateOnly FirstDay, DateOnly LastDay, long SymbolDays, long Rows, long Bytes, DateTime LastWriteUtc);
 
     /// <summary>
-    /// A file an export left out: its path under the export's folder, as it would have been written, and why
-    /// </summary>
-    internal sealed record ExportLeftOutFile(string Path, string Reason);
-
-    /// <summary>
     /// What every group-month of one export shares: where it writes, how, and what it wrote and left out so far
     /// </summary>
     internal sealed class ExportRun
