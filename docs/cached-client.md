@@ -1,0 +1,62 @@
+# The cached client
+
+How `CachedDatabentoClient` decides what to download, what to save and what to serve. The [README](../README.md#the-cached-client) has the quick start.
+
+## Calls and days
+
+- **Calls:** cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d and statistics, async and sync, for one symbol or several. They take the client's arguments plus a `CacheMode`, and return the client's record interfaces (`ICbboRecord`, `ITradeRecord`, ...) in time order. For several symbols, only the symbol-days the cache lacks are downloaded, at most 2,000 symbols a request (`MaxSymbolsPerRequest`).
+- **Days:** a record's day is the UTC date of the timestamp Databento filters a range on: `ts_recv` where the schema has one, else `ts_event`. A day with records is saved once it has ended plus `SettleDelay` (15 minutes by default, at most 24 hours); a newer day is served but not saved. A symbol's download covers its first to its last missing day in one request, so ask for runs of days rather than scattered ones.
+
+## Cache modes
+
+- **`CacheMode.Use`**, the default: each symbol-day from its day file, else from the archive, else downloaded and saved.
+- **`CacheMode.CacheOnly`**: serves what the cache holds and never asks Databento anything; a missing symbol-day throws `NotCachedException`, naming them. Use it to work from a restored backup at no cost, or while Databento should not be reached.
+- **`CacheMode.Bypass`**: downloads the days again, serves the download, and replaces a cached day once it is settled and its condition is `available`, whatever the record counts, so a cached day holding duplicates is corrected. `BypassMissAction` says what happens to a cached day Databento now answers with no records.
+
+## Empty days and the condition guard
+
+- **Empty days:** by default (`EmptyDayPolicy.CacheWhenNotListed`) a day with no records is saved as empty only when Databento's free symbology lookup confirms the symbol was not listed that day, and its condition is `available`. An empty answer for a listed symbol, such as a weekend, is served but not saved.
+- **The condition guard:** Databento serves only the days it has published, so a day with records is saved whatever its condition. The two saves an outage could make wrong are guarded: an empty day is saved (under any `EmptyDayPolicy`, and as a `BypassMissAction.Replace`), and a `Bypass` download replaces a cached day, only when Databento's condition for the day is `available`, or it lists none for the day but does for a later one, as for a weekend. Otherwise the day is served as downloaded and not saved, and a cached file is kept. The conditions are read once per download request, only for the days about to be saved this way, and a day found `available` is never asked about again; a failed read saves none of them and is logged, never thrown.
+
+## Days past the available end
+
+A download goes straight to Databento, with no metadata read before it, and one that returns records for every day it asks for reads none after it either. The exceptions are a `Bypass` over cached days, and the free symbology lookup that a symbology refusal or an empty day under `CacheWhenNotListed` still makes.
+
+The cache asks for whole UTC days, so a request for today ends at tomorrow 00:00, past the available end, and Databento refuses it (`DataEndAfterAvailableEnd`, or `DataStartAfterAvailableEnd` for a request starting at or past the end). The cache then reads the dataset range once, cuts the request at that schema's end and sends it once more; if that is refused too, or the range cannot be read, the refusal propagates. The end is remembered until the next line of the `AvailableEndRefreshInterval` grid on the UTC clock (15 minutes by default, dividing a day evenly: an end read at 00:20 is used until 00:30), and every request past it meanwhile is cut before it is sent.
+
+- **`AvailableEndRefusal.ServeEmpty`**, the default: the days a cut leaves out are served up to the end, empty past it, and not saved. A settled day among them is logged at Information, so a backtest sees it.
+- **`AvailableEndRefusal.Throw`**: the call throws the client's `DatabentoHttpException` once the days before the end are saved; for a request cut at a remembered end, a 422 of the same case naming that end.
+
+Every other refusal (a schema not fully available, no license, ...) throws each time, and nothing of the refused request is saved. `CheckAvailabilityFirst = true` reads the dataset range and the conditions of the days not yet known final before each download instead: the request is cut at the available end, days past it are served empty, and only days whose condition is `available`, or that have none listed, are saved.
+
+## Filling the cache without reading it
+
+`EnsureCachedAsync(dataset, schema, symbols, startUtc, endUtc)` makes sure the cache holds a range's symbol-days and returns no records. It finds the cached ones by day file name and the archive's index, reading no record, and downloads the others as a `Use` call would, in as few requests as `MaxSymbolsPerRequest` allows, under the same saving rules and `AvailableEndRefusal`, keeping nothing in memory once saved. Its `EnsureCachedReport` counts the symbol-days found cached, saved, past the available end and not settled, and lists those the cache still lacks, so a host filling the cache for many symbols logs one line and knows which are there.
+
+## Transport
+
+`DatabentoTransport.Dbn`, the default. `Json` is obsolete and will be removed in a later major version: the cache saves and serves the same DBN records either way, converting JSON records as they arrive, so it only costs time.
+
+## Interfaces
+
+`CachedDatabentoClient` is an `ICachedDatabentoClient`, whose calls take a `CacheMode`, and an `IDatabentoTimeseriesClient`, the Databento client's own interface, whose calls read the cache (`Use`). Code that takes an `IDatabentoTimeseriesClient` takes the cache or either Databento client, chosen by configuration; code that needs `Bypass` or batch jobs takes an `ICachedDatabentoClient`, and tests can hand either a fake.
+
+An implementation of either writes only the 11 async calls for several symbols, with a `CacheMode` for `ICachedDatabentoClient`: the client's own calls are bridged to those with `Use`, and extension methods add the one-symbol and synchronous forms. Two differences from the Databento clients: the cache refuses `ALL_SYMBOLS`, as it needs the raw symbols, and its own methods name the cancellation token `ct` where the interfaces say `cancellationToken`.
+
+## Unreadable archive files
+
+An unreadable archive file raises `ArchiveFileUnreadable`, for the host to alarm on. Meanwhile the days only that file holds are downloaded again, and the file is left in place for you to restore or remove.
+
+## Choosing the options
+
+The defaults suit a backtest or research host. Change one when its row describes you:
+
+| Option | Default | Change it when |
+|---|---|---|
+| `SettleDelay` | 15 minutes | Your license serves a UTC day right after midnight and you want more margin for Databento to finalize it before it is saved for good (up to 24 hours). A day with records is saved without a condition check, so this delay is what keeps a just-ended day from being locked in incomplete. |
+| `AvailableEndRefusal` | `ServeEmpty` | Your code must tell "not published yet" from "no data": `Throw` makes a range past the available end throw instead of coming back empty. With `ServeEmpty`, watch the Information log, which names any settled day served empty. |
+| `AvailableEndRefreshInterval` | 15 minutes | You need a newly published day sooner after Databento publishes it (shorter), or want fewer range reads (longer). It must divide a day evenly. |
+| `CheckAvailabilityFirst` | `false` | You prefer a metadata read before every download over an occasional refused request, or want only `available` days saved. It costs up to two metadata calls per download, which a burst of downloads can find rate-limited. |
+| `EmptyDays` | `CacheWhenNotListed` | `CacheAlways` saves every settled empty day whose condition is `available`, so weekends and quiet contracts are never asked for again; `Never` saves no empty day. |
+| `ArchiveMemoryBudget` | 2 GiB | Your reads range over more group-months than it holds and the host has memory to spare (larger), or the host is short of memory (smaller). An open month of real SPXW options is estimated at about 50 MB, a month of one stock under 1 MB; at most 256 group-months stay open whatever the budget. |
+| `MaxSymbolsPerRequest` | 2,000 | You want smaller requests, for example to spread a large download over more, shorter calls. |
