@@ -112,5 +112,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         {
             Assert.ThrowsException<ArgumentOutOfRangeException>(() => new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", year, month, "UTC", BuiltUtc));
         }
+
+        [TestMethod]
+        public void Constructor_NoSuchFormat_Throws()
+        {
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc, 0, (ArchiveFormat)99));
+        }
+
+        [TestMethod]
+        public void Format_NotGiven_IsParquet()
+        {
+            Assert.AreEqual(ArchiveFormat.Parquet, new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc).Format);
+        }
     }
 }

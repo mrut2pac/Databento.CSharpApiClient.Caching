@@ -90,7 +90,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             // listed here, not inside the archive read, so a folder that cannot be listed fails the request rather than reading as not cached
             _ = folder.ArchiveFiles;
-            TRecord[] archived = await this.catalog.ReadSymbolDayAsync(schema.ArchiveSchema, folder, symbol, day, logServed).ConfigureAwait(false);
+            TRecord[] archived = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed).ConfigureAwait(false);
             if(archived == null && folder.RefreshIfChanged())
             {
                 // a compaction since the listing may have absorbed the day file and deleted it, or an unpack written it and retired the archive
@@ -101,7 +101,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 }
 
                 _ = folder.ArchiveFiles;
-                archived = await this.catalog.ReadSymbolDayAsync(schema.ArchiveSchema, folder, symbol, day, logServed).ConfigureAwait(false);
+                archived = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed).ConfigureAwait(false);
             }
             if(archived == null && logServed)
             {
@@ -131,7 +131,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             }
 
             _ = folder.ArchiveFiles;
-            if(await this.catalog.ContainsSymbolDayAsync(schema.ArchiveSchema, folder, symbol, day, strict).ConfigureAwait(false))
+            if(await this.catalog.ContainsSymbolDayAsync(schema.Format, folder, symbol, day, strict).ConfigureAwait(false))
             {
                 return true;
             }
@@ -145,7 +145,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 }
 
                 _ = folder.ArchiveFiles;
-                return await this.catalog.ContainsSymbolDayAsync(schema.ArchiveSchema, folder, symbol, day, strict).ConfigureAwait(false);
+                return await this.catalog.ContainsSymbolDayAsync(schema.Format, folder, symbol, day, strict).ConfigureAwait(false);
             }
 
             return false;

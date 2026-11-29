@@ -1,0 +1,40 @@
+using System.IO;
+using System.Threading.Tasks;
+
+using Databento.CSharpApiClient.Caching.Cache;
+using Databento.CSharpApiClient.DataModel;
+
+namespace Databento.CSharpApiClient.Caching.Archive
+{
+    /// <summary>
+    /// Opens an archive file in the format its extension names
+    /// </summary>
+    internal static class ArchiveFileOpener
+    {
+        /// <summary>
+        /// Opens a file and reads its index
+        /// </summary>
+        /// <typeparam name="TSource">Record interface</typeparam>
+        /// <typeparam name="TRecord">Record type a read returns</typeparam>
+        /// <param name="path">Full path of the file</param>
+        /// <param name="format">The schema's day files, which say how its records are read in each format</param>
+        /// <returns>The open file</returns>
+        /// <exception cref="FileNotFoundException">The file is gone</exception>
+        /// <exception cref="InvalidDataException">The file's extension is no format's, or the file is not of that format and schema</exception>
+        public static async Task<IArchiveFileReader<TRecord>> OpenAsync<TSource, TRecord>(string path, DayFileFormat<TSource, TRecord> format)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            if(!ArchiveFileName.TryGetFormat(path, out ArchiveFormat archiveFormat))
+            {
+                throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} is of no archive format."));
+            }
+
+            return archiveFormat switch
+            {
+                ArchiveFormat.Parquet => await ArchiveFile.OpenAsync(path, format.RecordSchema).ConfigureAwait(false),
+                _ => throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} is of archive format {archiveFormat}, which this build does not read.")),
+            };
+        }
+    }
+}

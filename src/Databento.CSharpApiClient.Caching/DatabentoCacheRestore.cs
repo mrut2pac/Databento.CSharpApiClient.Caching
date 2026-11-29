@@ -215,7 +215,7 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         private static bool IsArchiveOrTemporaryFile(string path)
         {
-            return path.EndsWith(ArchiveFileName.Extension, StringComparison.Ordinal) || path.EndsWith(ArchiveFileName.TemporaryFileExtension, StringComparison.Ordinal);
+            return ArchiveFileName.IsArchiveFile(path) || path.EndsWith(ArchiveFileName.TemporaryFileExtension, StringComparison.Ordinal);
         }
 
         private static bool IsDayFile(string path)
@@ -303,7 +303,7 @@ namespace Databento.CSharpApiClient.Caching
                 return held;
             }
 
-            foreach(string file in Directory.EnumerateFiles(this.options.CacheRoot, "*" + ArchiveFileName.Extension, SearchOption.AllDirectories))
+            foreach(string file in ArchiveFileName.ListArchiveFiles(this.options.CacheRoot, SearchOption.AllDirectories))
             {
                 try
                 {

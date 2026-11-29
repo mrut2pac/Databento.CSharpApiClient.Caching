@@ -332,7 +332,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(3, report.GroupsUnpacked);
             Assert.AreEqual(3L, report.DayFilesWritten);
             Assert.AreEqual(3, this.cache.DayFiles(this.cache.Root).Length);
-            Assert.AreEqual(0, Directory.GetFiles(this.cache.Root, "*" + ArchiveFileName.Extension, SearchOption.AllDirectories).Length);
+            Assert.AreEqual(0, ArchiveFileName.ListArchiveFiles(this.cache.Root, SearchOption.AllDirectories).Length);
         }
 
         [TestMethod]

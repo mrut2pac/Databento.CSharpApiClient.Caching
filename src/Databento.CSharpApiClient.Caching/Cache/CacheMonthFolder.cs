@@ -92,7 +92,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                         this.listedAtUtc = DateTime.UtcNow;
                         try
                         {
-                            this.archiveFiles = System.IO.Directory.GetFiles(this.Directory, "*" + ArchiveFileName.Extension);
+                            this.archiveFiles = ArchiveFileName.ListArchiveFiles(this.Directory);
                         }
                         catch(DirectoryNotFoundException)
                         {

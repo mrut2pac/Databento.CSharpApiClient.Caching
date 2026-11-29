@@ -45,14 +45,14 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         {
             int written = 0;
             int kept = 0;
-            ArchiveFileReader<TSource, TRecord> full = await ArchiveFile.OpenAsync(this.request.Version.FullPath, this.handler.RecordSchema).ConfigureAwait(false);
+            IArchiveFileReader<TRecord> full = await ArchiveFileOpener.OpenAsync(this.request.Version.FullPath, this.handler.Format).ConfigureAwait(false);
             await using(full.ConfigureAwait(false))
             {
-                ArchiveFileReader<TSource, TRecord> delta = this.request.Version.DeltaPath != null ? await ArchiveFile.OpenAsync(this.request.Version.DeltaPath, this.handler.RecordSchema).ConfigureAwait(false) : null;
+                IArchiveFileReader<TRecord> delta = this.request.Version.DeltaPath != null ? await ArchiveFileOpener.OpenAsync(this.request.Version.DeltaPath, this.handler.Format).ConfigureAwait(false) : null;
                 try
                 {
                     // the delta's days, then the full file's it does not list, each file in its index's order, so each row group is decoded once
-                    List<(ArchiveFileReader<TSource, TRecord> Reader, ArchiveIndexEntry Entry)> served = new();
+                    List<(IArchiveFileReader<TRecord> Reader, ArchiveIndexEntry Entry)> served = new();
                     HashSet<(string Symbol, int Day)> inDelta = new();
                     if(delta != null)
                     {
@@ -64,7 +64,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                     }
 
                     served.AddRange(full.Index.Entries.Where(entry => !inDelta.Contains((entry.Symbol, entry.Day))).Select(entry => (full, entry)));
-                    foreach((ArchiveFileReader<TSource, TRecord> reader, ArchiveIndexEntry entry) in served)
+                    foreach((IArchiveFileReader<TRecord> reader, ArchiveIndexEntry entry) in served)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         if(await this.UnpackDayAsync(reader, entry, cancellationToken).ConfigureAwait(false))
@@ -136,7 +136,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// Writes one symbol-day as a day file, unless a readable day file or legacy day file of it is already there
         /// </summary>
         /// <returns><c>true</c> when written, or for a dry run measured; <c>false</c> when one already there was kept</returns>
-        private async Task<bool> UnpackDayAsync(ArchiveFileReader<TSource, TRecord> reader, ArchiveIndexEntry entry, CancellationToken cancellationToken)
+        private async Task<bool> UnpackDayAsync(IArchiveFileReader<TRecord> reader, ArchiveIndexEntry entry, CancellationToken cancellationToken)
         {
             DateTime date = new(this.request.Year, this.request.Month, entry.Day);
             string path = DayFileName.GetPath(this.request.Directory, entry.Symbol, date, this.run.Cutoff);
@@ -235,7 +235,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 ArchiveIndex index;
                 try
                 {
-                    ArchiveFileReader<TSource, TRecord> reader = await ArchiveFile.OpenAsync(path, this.handler.RecordSchema).ConfigureAwait(false);
+                    IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(path, this.handler.Format).ConfigureAwait(false);
                     await using(reader.ConfigureAwait(false))
                     {
                         index = reader.Index;

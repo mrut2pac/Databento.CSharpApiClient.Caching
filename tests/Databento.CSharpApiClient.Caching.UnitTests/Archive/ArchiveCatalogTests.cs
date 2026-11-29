@@ -194,7 +194,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         {
             this.cache.WriteCbboFile(FullBuiltUtc, 0, Day(Call, 2));
 
-            Assert.IsTrue(await this.catalog.ContainsSymbolDayAsync(Schema, this.GetFolder(October16), Call, October16, strict: true));
+            Assert.IsTrue(await this.catalog.ContainsSymbolDayAsync(DayFileFormats.Cbbo1Min, this.GetFolder(October16), Call, October16, strict: true));
             Assert.AreEqual(2, (await this.ReadAsync(Call)).Length);
 
             Assert.AreEqual(1, this.catalog.OpenFiles);
@@ -320,7 +320,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         private Task<CbboRecordDbn[]> ReadAsync(string symbol, DateTime? date = null)
         {
             DateTime day = date ?? October16;
-            return this.catalog.ReadSymbolDayAsync(Schema, this.GetFolder(day), symbol, day, logServed: false);
+            return this.catalog.ReadSymbolDayAsync(DayFileFormats.Cbbo1Min, this.GetFolder(day), symbol, day, logServed: false);
         }
     }
 }

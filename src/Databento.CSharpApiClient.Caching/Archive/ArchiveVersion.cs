@@ -9,14 +9,20 @@ namespace Databento.CSharpApiClient.Caching.Archive
     /// </summary>
     internal sealed class ArchiveVersion
     {
-        public ArchiveVersion(DateTime builtUtc, string fullPath, string deltaPath, int deltaGeneration)
+        public ArchiveVersion(ArchiveFormat format, DateTime builtUtc, string fullPath, string deltaPath, int deltaGeneration)
         {
+            this.Format = format;
             this.BuiltUtc = builtUtc;
             this.FullPath = fullPath;
             this.DeltaPath = deltaPath;
             this.DeltaGeneration = deltaGeneration;
             this.Paths = deltaPath == null ? new[] { fullPath } : new[] { fullPath, deltaPath };
         }
+
+        /// <summary>
+        /// Gets the format the version's files are written in, the full file's; a delta is always in its full file's.
+        /// </summary>
+        public ArchiveFormat Format { get; }
 
         /// <summary>
         /// Gets when the full file was built, UTC.

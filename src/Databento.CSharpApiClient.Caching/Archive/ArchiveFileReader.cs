@@ -23,7 +23,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
     /// </summary>
     /// <typeparam name="TSource">Record interface the file was written from</typeparam>
     /// <typeparam name="TRecord">Record type a read returns</typeparam>
-    internal sealed class ArchiveFileReader<TSource, TRecord> : IAsyncDisposable
+    internal sealed class ArchiveFileReader<TSource, TRecord> : IArchiveFileReader<TRecord>
         where TSource : class, IRecord
         where TRecord : class, TSource
     {

@@ -4,7 +4,6 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Databento.CSharpApiClient.Caching.Archive.Schemas;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
 
@@ -44,11 +43,6 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// Gets the schema's day files.
         /// </summary>
         public DayFileFormat<TSource, TRecord> Format { get; }
-
-        /// <summary>
-        /// Gets the archive columns of the schema.
-        /// </summary>
-        public ArchiveRecordSchema<TSource, TRecord> ArchiveSchema => this.Format.RecordSchema;
 
         /// <summary>
         /// Gets the reader of a JSON batch file's records, an array or one a line, decompressed, converted to the DBN record type.

@@ -269,7 +269,7 @@ namespace Databento.CSharpApiClient.Caching
 
         private IEnumerable<ArchiveUnpackRequest> FindVersions(string dataset, string schema, string monthDirectory, DateTime month, string cutoff)
         {
-            string[] files = Directory.GetFiles(monthDirectory, "*" + ArchiveFileName.Extension);
+            string[] files = ArchiveFileName.ListArchiveFiles(monthDirectory);
             string[] temporaryCandidates = Directory.GetFiles(monthDirectory, "*" + ArchiveFileName.TemporaryFileExtension);
             HashSet<string> groups = new(StringComparer.Ordinal);
             foreach(string file in files)
