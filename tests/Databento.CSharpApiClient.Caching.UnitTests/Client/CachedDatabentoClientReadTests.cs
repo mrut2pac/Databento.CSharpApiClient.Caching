@@ -15,6 +15,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixture;
 
+// DatabentoTransport.Json is obsolete, and tested until it is removed
+#pragma warning disable CS0618
+
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     [TestClass]

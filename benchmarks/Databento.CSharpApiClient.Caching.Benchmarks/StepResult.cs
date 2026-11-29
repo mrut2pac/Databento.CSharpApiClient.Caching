@@ -38,6 +38,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public List<QueryPassResult> Queries { get; set; } = new List<QueryPassResult>();
 
         /// <summary>
+        /// Gets or sets the package version the step ran with, informational, so a build of unreleased code is told from a release.
+        /// </summary>
+        public string PackageVersion { get; set; }
+
+        /// <summary>
         /// Reads every step result saved so far
         /// </summary>
         public static Dictionary<string, StepResult> ReadAll(string folder)

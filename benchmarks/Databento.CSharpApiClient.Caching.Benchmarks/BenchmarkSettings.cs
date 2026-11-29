@@ -54,6 +54,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public int[] QueryParallelism { get; set; } = { 1, 8 };
 
         /// <summary>
+        /// Gets or sets the cached client's <see cref="CachedDatabentoClientOptions.ArchiveMemoryBudget"/> for the query passes, MiB; optional,
+        /// the client's default when not set.
+        /// </summary>
+        public int? ArchiveMemoryBudgetMiB { get; set; }
+
+        /// <summary>
         /// Gets or sets the seed every random choice derives from, so two runs with the same settings generate and query the same data.
         /// </summary>
         public int Seed { get; set; } = 1;
@@ -150,6 +156,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             if(settings.RandomQueries < 1 || settings.SequentialQueries < 1)
             {
                 throw new InvalidDataException("RandomQueries and SequentialQueries must be at least 1.");
+            }
+
+            if(settings.ArchiveMemoryBudgetMiB < 1)
+            {
+                throw new InvalidDataException("ArchiveMemoryBudgetMiB must be at least 1 when set.");
             }
 
             if(settings.Instruments == null || settings.Instruments.Count == 0 || settings.Instruments.Any(instrument => instrument == null))

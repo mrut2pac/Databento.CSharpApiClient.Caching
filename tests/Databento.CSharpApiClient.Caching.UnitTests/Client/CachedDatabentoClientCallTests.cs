@@ -10,9 +10,13 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.DataModel;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixture;
+
+// DatabentoTransport.Json is obsolete, and tested until it is removed
+#pragma warning disable CS0618
 
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
@@ -85,6 +89,25 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 FakeRequest putRequest = requests.Single(request => request.Symbols.SequenceEqual(new[] { Put }));
                 Assert.AreEqual(DayStart.AddDays(1), callRequest.StartUtc);
                 Assert.AreEqual(DayStart, putRequest.StartUtc);
+            }
+        }
+
+        [TestMethod]
+        public void Constructor_JsonTransport_WarnsItIsObsolete()
+        {
+            using(CachedClientFixture fixture = new())
+            {
+                FakeLogger json = new();
+                FakeLogger dbn = new();
+                fixture.CreateClient(options =>
+                {
+                    options.Transport = DatabentoTransport.Json;
+                    options.Logger = json;
+                }).Dispose();
+                fixture.CreateClient(options => options.Logger = dbn).Dispose();
+
+                Assert.AreEqual(1032, json.AssertLogged(LogLevel.Warning, "JSON transport", "obsolete").EventId.Id);
+                Assert.AreEqual(0, dbn.Entries.Count(entry => entry.EventId.Id == 1032), "the default transport warns of nothing");
             }
         }
 
