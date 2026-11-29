@@ -10,7 +10,7 @@ A disk cache and archive for [Databento.CSharpApiClient](https://github.com/mrut
 - **Cached client:** the client's time-series calls, served per symbol and UTC day from the cache, and downloaded only for the days it lacks.
 - **Batch jobs:** ranges too large for the time-series calls, priced first and kept under a cost cap.
 - **Archive:** a compactor folds the day files into Parquet that DuckDB, pandas or any Parquet reader can query, or into [DbnPack](#archive-formats), the day's DBN kept in blocks that a client read finds in one positional read.
-- **Export:** a date range of the cache, written fresh as Hive-partitioned Parquet by month or by day, for DuckDB, Spark or pandas; it reads a snapshot of the cache, so no compaction is needed first. See [Exporting to Parquet](#exporting-to-parquet).
+- **Export:** the whole cache or a part of it, chosen by dataset, schema, group and date range, written fresh as Hive-partitioned Parquet by month or by day, for DuckDB, Spark or pandas; it reads a snapshot of the cache, so no compaction is needed first. See [Exporting to Parquet](#exporting-to-parquet).
 - **Backup and restore:** the whole cache as one checked tar.
 - **Performance:** about 1.3 ms to read a contract's day from day files, and about 6,000 reads a second with 8 readers; [measured](#performance) on 2 million synthetic contract-days, for day files and for the archive.
 
