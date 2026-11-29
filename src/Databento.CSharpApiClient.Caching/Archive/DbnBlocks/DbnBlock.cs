@@ -43,37 +43,11 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
         private const int PreludeLength = 8;
 
         /// <summary>
-        /// The largest size a zstd frame's header is trusted with for one allocation; a larger day is decompressed as a stream
-        /// </summary>
-        private const ulong MaxKnownSize = 256UL << 20;
-
-        /// <summary>
         /// Compressors and decompressors, taken by an encode or decode and put back after it, since one serves one call at a time
         /// </summary>
         private static readonly ConcurrentBag<Compressor> Compressors = new();
 
         private static readonly ConcurrentBag<Decompressor> Decompressors = new();
-
-        /// <summary>
-        /// Encodes a day file into a block: shuffled and delta-encoded when its records are all of one size of 8-byte words, as they are
-        /// within a schema, else the day file as it is
-        /// </summary>
-        /// <param name="dayFile">The day file's bytes, zstd-compressed DBN, as the cache writes them</param>
-        /// <returns>The block, its first byte naming its encoding</returns>
-        /// <exception cref="InvalidDataException">The day file is no zstd-compressed DBN</exception>
-        public static byte[] FromDayFile(ReadOnlySpan<byte> dayFile)
-        {
-            byte[] dbn = Decompress(dayFile);
-            if(!TryFindRecords(dbn, out _, out _, out _))
-            {
-                byte[] block = new byte[dayFile.Length + 1];
-                block[0] = (byte)DbnBlockEncoding.Zstd;
-                dayFile.CopyTo(block.AsSpan(1));
-                return block;
-            }
-
-            return FromDbn(dbn);
-        }
 
         /// <summary>
         /// Encodes a symbol-day's DBN into a block: shuffled and delta-encoded when its records are all of one size of 8-byte words, as they
@@ -131,32 +105,6 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
                     return Restore(arranged, start, size, count);
                 default:
                     throw new InvalidDataException(Invariant($"A block is of encoding {block[0]}, which this build does not know."));
-            }
-        }
-
-        /// <summary>
-        /// Gets a block back as the day file the cache would write for its symbol-day, zstd-compressed DBN
-        /// </summary>
-        /// <exception cref="InvalidDataException">The block is of an encoding this build does not know, or does not decode</exception>
-        public static byte[] ToDayFile(ReadOnlySpan<byte> block)
-        {
-            if(!block.IsEmpty && block[0] == (byte)DbnBlockEncoding.Zstd)
-            {
-                return block[1..].ToArray();
-            }
-
-            byte[] dbn = ToDbn(block);
-            Compressor compressor = Compressors.TryTake(out Compressor pooled) ? pooled : new Compressor(CompressionLevel);
-            try
-            {
-                byte[] dayFile = compressor.Wrap(dbn).ToArray();
-                Compressors.Add(compressor);
-                return dayFile;
-            }
-            catch
-            {
-                compressor.Dispose();
-                throw;
             }
         }
 
@@ -289,18 +237,12 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
             Decompressor decompressor = Decompressors.TryTake(out Decompressor pooled) ? pooled : new Decompressor();
             try
             {
-                ulong known = Decompressor.GetDecompressedSize(compressed);
+                // decompressed as a stream, so a frame's declared size is never trusted for an allocation
                 byte[] dbn;
-                if(known > 0 && known <= MaxKnownSize)
+                using(MemoryStream source = new(compressed.ToArray(), writable: false))
+                using(DecompressionStream zstd = new(source, decompressor, 65536, checkEndOfStream: true, preserveDecompressor: true, leaveOpen: true))
+                using(MemoryStream target = new())
                 {
-                    dbn = decompressor.Unwrap(compressed, (int)known).ToArray();
-                }
-                else
-                {
-                    // a frame written as a stream does not record its size
-                    using MemoryStream source = new(compressed.ToArray(), writable: false);
-                    using DecompressionStream zstd = new(source, decompressor, 65536, checkEndOfStream: true, preserveDecompressor: true, leaveOpen: true);
-                    using MemoryStream target = new();
                     zstd.CopyTo(target);
                     dbn = target.ToArray();
                 }

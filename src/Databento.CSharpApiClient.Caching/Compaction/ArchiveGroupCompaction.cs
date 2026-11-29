@@ -115,6 +115,10 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 {
                     await this.SetAsideMatchingDayFilesAsync(cancellationToken).ConfigureAwait(false);
                 }
+                else if(version != null && this.run.ArchiveFormat == ArchiveFormat.DbnBlocks && !this.Converts(version))
+                {
+                    await this.LeaveOutUnreadableDayFilesAsync(cancellationToken).ConfigureAwait(false);
+                }
 
                 if(this.sources.Values.Any(dayFile => dayFile != null) || this.FoldsDelta(version) || this.Converts(version))
                 {
@@ -476,6 +480,31 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
                     this.matchingDayFiles.Add(source.Value);
                     this.run.Report.DayFileMatchingArchive();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Takes the day files that cannot be read out of a DbnBlocks rebuild before it starts, reporting each, so a group whose only new day
+        /// files are unreadable is not rewritten whole on every run to publish nothing; each day keeps the copy the version has
+        /// </summary>
+        private async Task LeaveOutUnreadableDayFilesAsync(CancellationToken cancellationToken)
+        {
+            foreach(KeyValuePair<(string Symbol, int Day), FoundDayFile> source in this.sources.Where(planned => planned.Value != null).ToList())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if(await this.TryReadDayFileAsync(source.Value, cancellationToken).ConfigureAwait(false) != null)
+                {
+                    continue;
+                }
+
+                if(this.FindCurrentCopy(source.Key) != null)
+                {
+                    this.sources[source.Key] = null;
+                }
+                else
+                {
+                    this.sources.Remove(source.Key);
                 }
             }
         }

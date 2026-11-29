@@ -174,20 +174,16 @@ namespace Databento.CSharpApiClient.Caching.Archive
             }
 
             byte[] dbn = await this.reader.ReadDbnAsync(symbol, date.Day, CancellationToken.None).ConfigureAwait(false);
-            TRecord[] records = new TRecord[location.RecordCount];
-            int read = 0;
+
+            // sized by the block, not the index's count, which a corrupt file could make anything
+            List<TRecord> records = new();
             using(MemoryStream stream = new(dbn, writable: false))
             {
                 try
                 {
                     await foreach(TRecord record in this.format.ReadDbn(stream, CancellationToken.None).ConfigureAwait(false))
                     {
-                        if(read == records.Length)
-                        {
-                            throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd} holds more than the {records.Length} records the index lists."));
-                        }
-
-                        records[read++] = record;
+                        records.Add(record);
                     }
                 }
                 catch(EndOfStreamException ex)
@@ -196,9 +192,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 }
             }
 
-            return read == records.Length
-                ? records
-                : throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd} holds {read} records, the index {records.Length}."));
+            return records.Count == location.RecordCount
+                ? records.ToArray()
+                : throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd} holds {records.Count} records, the index {location.RecordCount}."));
         }
 
         /// <inheritdoc/>

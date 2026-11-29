@@ -42,35 +42,34 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         [DataRow(1)]
         [DataRow(390)]
-        public async Task FromDayFile_CbboDay_ShufflesAndDecodesToItsExactDbn(int records)
+        public async Task FromDbn_CbboDay_ShufflesAndDecodesToItsExactDbn(int records)
         {
-            byte[] dayFile = await this.WriteCbboDayFileAsync(CacheFixture.CreateCbboRecords(records));
+            byte[] dbn = Decompress(await this.WriteCbboDayFileAsync(CacheFixture.CreateCbboRecords(records)));
 
-            byte[] block = DbnBlock.FromDayFile(dayFile);
+            byte[] block = DbnBlock.FromDbn(dbn);
 
             Assert.AreEqual((byte)DbnBlockEncoding.ShuffleDeltaZstd, block[0]);
-            CollectionAssert.AreEqual(Decompress(dayFile), DbnBlock.ToDbn(block));
-            CollectionAssert.AreEqual(Decompress(dayFile), Decompress(DbnBlock.ToDayFile(block)));
+            CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
         }
 
         [TestMethod]
-        public async Task FromDayFile_DayCachedAsEmpty_DecodesToItsHeader()
+        public async Task FromDbn_DayCachedAsEmpty_DecodesToItsHeader()
         {
-            byte[] dayFile = await this.WriteCbboDayFileAsync(Array.Empty<CbboRecordDbn>());
+            byte[] dbn = Decompress(await this.WriteCbboDayFileAsync(Array.Empty<CbboRecordDbn>()));
 
-            byte[] block = DbnBlock.FromDayFile(dayFile);
+            byte[] block = DbnBlock.FromDbn(dbn);
 
             Assert.AreEqual((byte)DbnBlockEncoding.ShuffleDeltaZstd, block[0]);
-            CollectionAssert.AreEqual(Decompress(dayFile), DbnBlock.ToDbn(block));
+            CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
         }
 
         [TestMethod]
-        public void FromDayFile_ValuesFallingAndWrapping_DecodesToItsExactDbn()
+        public void FromDbn_ValuesFallingAndWrapping_DecodesToItsExactDbn()
         {
             // differences that go negative, and words at both ends of the range, so a difference wraps around 2^64
             byte[] dbn = Dbn(Record(16, 100, ulong.MaxValue), Record(16, 50, 0), Record(16, ulong.MaxValue, 1), Record(16, 0, ulong.MaxValue - 1));
 
-            byte[] block = DbnBlock.FromDayFile(Compress(dbn));
+            byte[] block = DbnBlock.FromDbn(dbn);
 
             Assert.AreEqual((byte)DbnBlockEncoding.ShuffleDeltaZstd, block[0]);
             CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
@@ -79,29 +78,49 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         [DataRow(16, 24)]
         [DataRow(20, 20)]
-        public void FromDayFile_RecordsNotOneSizeOfWords_KeepsTheDayFile(int firstSize, int secondSize)
+        public void FromDbn_RecordsNotOneSizeOfWords_CompressesItAsItIs(int firstSize, int secondSize)
         {
             byte[] dbn = Dbn(Record(firstSize, 7, 8), Record(secondSize, 9, 10));
-            byte[] dayFile = Compress(dbn);
 
-            byte[] block = DbnBlock.FromDayFile(dayFile);
+            byte[] block = DbnBlock.FromDbn(dbn);
 
             Assert.AreEqual((byte)DbnBlockEncoding.Zstd, block[0]);
-            CollectionAssert.AreEqual(dayFile, block.Skip(1).ToArray());
+            CollectionAssert.AreEqual(dbn, Decompress(block.Skip(1).ToArray()), "a zstd-compressed DBN, as a day file holds it");
             CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
-            CollectionAssert.AreEqual(dayFile, DbnBlock.ToDayFile(block));
         }
 
         [TestMethod]
-        public void FromDayFile_NoDbn_Throws()
+        public void ToDbn_BlockOfADayFile_IsItsDbn()
         {
-            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.FromDayFile(Compress(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 })));
+            byte[] dbn = Dbn(Record(16, 7, 8), Record(24, 9, 10));
+            byte[] block = new byte[] { (byte)DbnBlockEncoding.Zstd }.Concat(Compress(dbn)).ToArray();
+
+            CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
+        }
+
+        [TestMethod]
+        [DataRow(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, DisplayName = "no DBN")]
+        [DataRow(new byte[] { (byte)'D', (byte)'B', (byte)'N', 2, 255, 0, 0, 0, 1 }, DisplayName = "more metadata than bytes")]
+        [DataRow(new byte[] { (byte)'D', (byte)'B' }, DisplayName = "too short")]
+        public void FromDbn_NoDbn_Throws(byte[] bytes)
+        {
+            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.FromDbn(bytes));
+        }
+
+        [TestMethod]
+        public void ToDbn_ShuffledBlockOfNoRecordsOfOneSize_Throws()
+        {
+            // a shuffled block whose records do not divide by the length its first byte gives
+            byte[] arranged = Dbn(Record(16, 1, 2)).Concat(new byte[] { 0 }).ToArray();
+            byte[] block = new byte[] { (byte)DbnBlockEncoding.ShuffleDeltaZstd }.Concat(Compress(arranged)).ToArray();
+
+            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(block));
         }
 
         [TestMethod]
         public void ToDbn_EncodingUnknown_Throws()
         {
-            byte[] block = DbnBlock.FromDayFile(Compress(Dbn(Record(16, 1, 2))));
+            byte[] block = DbnBlock.FromDbn(Dbn(Record(16, 1, 2)));
             block[0] = 9;
 
             Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(block));

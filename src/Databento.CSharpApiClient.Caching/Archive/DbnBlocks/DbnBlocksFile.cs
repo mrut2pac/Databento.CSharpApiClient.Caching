@@ -286,6 +286,11 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
         private static void WriteString(BinaryWriter writer, string text)
         {
             byte[] bytes = Encoding.UTF8.GetBytes(text);
+            if(bytes.Length > ushort.MaxValue)
+            {
+                throw new ArgumentException(Invariant($"A symbol of {bytes.Length} UTF-8 bytes is longer than an index holds."), nameof(text));
+            }
+
             writer.Write((ushort)bytes.Length);
             writer.Write(bytes);
         }

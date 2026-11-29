@@ -1,6 +1,7 @@
 // Ignore Spelling: Cbbo Tcbbo Ohlcv Bbo
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -229,6 +230,49 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 Assert.IsTrue(await catalog.ContainsSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Put, October16, strict: true));
                 Assert.AreEqual(1, catalog.OpenFiles);
             }
+        }
+
+        [TestMethod]
+        public async Task Compact_OnlyNewDayFileUnreadable_LeavesTheDbnBlocksFileUnwritten()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25);
+            await this.CompactAsync(ArchiveFormat.DbnBlocks);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            string unreadable = this.cache.WriteUnreadableCbbo(Put, October16);
+            ArchiveCompactorOptions options = this.cache.CreateOptions(this.clock);
+            options.ArchiveFormat = ArchiveFormat.DbnBlocks;
+            DatabentoArchiveCompactor compactor = new(options);
+            int written = 0;
+            compactor.TemporaryFileWritten = _ => ++written;
+
+            ArchiveCompactionReport report = await compactor.CompactAsync();
+
+            Assert.AreEqual(0, written, "no file is written to publish nothing");
+            Assert.AreEqual(1, report.UnreadableDayFiles.Count, "reported once");
+            Assert.AreEqual(0, report.FullFilesWritten, "the month is not rewritten to publish nothing");
+            CollectionAssert.AreEqual(new[] { FirstFile }, this.cache.CbboArchiveFileNames());
+            Assert.IsTrue(File.Exists(unreadable));
+            Assert.AreEqual(6600.25, (await this.cache.ReadServedCbboAsync(Call, October16)).Single().Price);
+        }
+
+        [TestMethod]
+        public async Task ReadSymbolDayAsync_CorruptDbnBlocksFile_IsReportedUnreadableAndNotCached()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25);
+            await this.CompactAsync(ArchiveFormat.DbnBlocks);
+            string path = Path.Combine(this.cache.CbboDirectory, FirstFile);
+            byte[] bytes = File.ReadAllBytes(path);
+            bytes[0] ^= 0xFF;
+            File.WriteAllBytes(path, bytes);
+            List<string> reported = new();
+
+            using(ArchiveCatalog catalog = new(this.clock, (file, ex) => reported.Add(file), NullLogger.Instance, 1L << 30))
+            {
+                CacheMonthFolder folder = new(this.cache.Root, CacheFixture.Opra, CacheFixture.Cbbo, 2026, 10, CacheMetadata.UtcCutoff);
+                Assert.IsNull(await catalog.ReadSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Call, October16, logServed: false));
+            }
+
+            CollectionAssert.AreEqual(new[] { path }, reported);
         }
 
         [TestMethod]

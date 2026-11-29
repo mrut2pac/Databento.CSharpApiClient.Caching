@@ -71,7 +71,7 @@ Writing a block:
 3. **Shuffle the records byte by byte:** byte *j* of record *i* goes to position `j × count + i` after the header, so all records' byte 0 come first, then all their byte 1, and so on.
 4. **Compress the header and the shuffled records with zstd** (the cache uses level 3), into one frame after the encoding byte.
 
-Reading a block runs the steps backwards: decompress; take the record length from the first byte after the header, which is the first record's length byte in both layouts, and the count from the bytes left; unshuffle; add each record to the one before it, from the second on, 8 bytes at a time; and parse the result as ordinary DBN. The decoded bytes are exactly those of the day file the block was made from.
+Reading a block runs the steps backwards: decompress; take the record length from the first byte after the header, which is the first record's length byte in both layouts, and the count from the bytes left; unshuffle; add each record to the one before it, from the second on, 8 bytes at a time; and parse the result as ordinary DBN. The decoded bytes are exactly the DBN the block was written from; the cache writes a symbol-day's DBN as it writes the day's day file.
 
 Why it compresses: within a symbol-day most fields are constant (record type, publisher, instrument id, reserved bytes) or step evenly (timestamps of 1-minute records), and prices move a few ticks. Their differences are zeros, a repeated step or small numbers, whose high bytes are `00`, or `ff` after a fall. Shuffled, those bytes become runs as long as the day, which zstd stores in a few bytes. DBN puts its fields on 8-byte boundaries, so prices and timestamps line up with the 8-byte words; two smaller fields sharing a word can pass a borrow between them, which costs a little compression and nothing in exactness. A jump or a skipped minute makes one record's difference large and touches only a few bytes of a few planes.
 
@@ -110,7 +110,7 @@ ts byte 6   2a 00 00 00        px byte 6   00 00 00 ff
 ts byte 7   18 00 00 00        px byte 7   00 00 00 ff
 ```
 
-After the first record, eight of the sixteen planes are a run of one byte, and four more repeat the one-minute step. A real day has 390 to 1,380 records, so each plane is that long.
+After the first record, all eight `ts_event` planes are a run of one byte: `00` in the high bytes, and the one-minute step, `58 47 f8 0d`, in the low ones. The `bid_px` planes hold the two moves and are mostly `00`: a bid that does not move at all is a run in every plane. A real day has 390 to 1,380 records, so each plane is that long, and a run compresses to a few bytes.
 
 ## Reading and writing
 

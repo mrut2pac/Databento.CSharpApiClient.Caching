@@ -57,9 +57,27 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
                     throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} puts its index at {indexOffset}, {indexLength} bytes, in a file of {length}."));
                 }
 
+                byte[] magic = new byte[DbnBlocksFile.Magic.Length];
+                await ReadExactlyAsync(handle, magic, 0, cancellationToken).ConfigureAwait(false);
+                if(!magic.AsSpan().SequenceEqual(DbnBlocksFile.Magic))
+                {
+                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} does not start as a DBN blocks archive file."));
+                }
+
                 byte[] index = new byte[indexLength];
                 await ReadExactlyAsync(handle, index, indexOffset, cancellationToken).ConfigureAwait(false);
-                return new DbnBlocksReader(handle, DbnBlocksIndex.Decode(index));
+                DbnBlocksIndex decoded = DbnBlocksIndex.Decode(index);
+
+                // a block is read where the index says, so each must lie between the magic and the index
+                foreach((string symbol, DbnBlocksEntry entry) in decoded.ListByOffset())
+                {
+                    if(entry.Offset < DbnBlocksFile.Magic.Length || entry.Length < 1 || entry.Offset > indexOffset - entry.Length)
+                    {
+                        throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} puts {symbol} day {entry.Day} at {entry.Offset}, {entry.Length} bytes, outside its blocks."));
+                    }
+                }
+
+                return new DbnBlocksReader(handle, decoded);
             }
             catch
             {

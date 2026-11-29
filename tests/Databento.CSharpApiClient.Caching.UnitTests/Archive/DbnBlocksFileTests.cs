@@ -132,7 +132,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public async Task WriteAsync_BlocksOutOfOrderOrTwice_Throws(byte orderValue, string firstSymbol, int firstDay, string secondSymbol, int secondDay)
         {
             DbnBlocksOrder order = (DbnBlocksOrder)orderValue;
-            byte[] block = DbnBlock.FromDayFile(await this.WriteDayFileAsync(Call, 16, CacheFixture.CreateCbboRecords(1)));
+            byte[] block = DbnBlock.FromDbn(Decompress(await this.WriteDayFileAsync(Call, 16, CacheFixture.CreateCbboRecords(1))));
             DbnBlocksDay[] blocks = { new(firstSymbol, firstDay, 1, block), new(secondSymbol, secondDay, 1, block) };
 
             await using(MemoryStream stream = new())
@@ -149,6 +149,78 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             File.WriteAllBytes(path, bytes[..^1]);
 
             await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DbnBlocksReader.OpenAsync(path, CancellationToken.None));
+        }
+
+        [TestMethod]
+        [DataRow("leading magic", DisplayName = "a leading magic of no DbnBlocks file")]
+        [DataRow("index cut", DisplayName = "an index cut short")]
+        [DataRow("order", DisplayName = "an order of no build")]
+        [DataRow("metadata length", DisplayName = "a metadata length past the index")]
+        [DataRow("negative offset", DisplayName = "a block before the magic")]
+        [DataRow("offset past blocks", DisplayName = "a block in the index")]
+        [DataRow("negative length", DisplayName = "a negative block length")]
+        [DataRow("duplicate", DisplayName = "a symbol-day listed twice")]
+        public async Task OpenAsync_IndexOrMagicCorrupt_ThrowsInvalidData(string corruption)
+        {
+            string path = await this.WriteFileAsync(new Dictionary<(string, int), byte[]>
+            {
+                [(Call, 15)] = await this.WriteDayFileAsync(Call, 15, CacheFixture.CreateCbboRecords(2)),
+                [(Call, 16)] = await this.WriteDayFileAsync(Call, 16, CacheFixture.CreateCbboRecords(3)),
+            }, metadata: "m");
+            byte[] bytes = File.ReadAllBytes(path);
+            long indexOffset = BitConverter.ToInt64(bytes, bytes.Length - DbnBlocksFile.TrailerLength);
+            int indexLength = BitConverter.ToInt32(bytes, bytes.Length - DbnBlocksFile.TrailerLength + sizeof(long));
+
+            // the index: metadata length (4), "m", order (1), symbol count (4), symbol length (2) and symbol, day count (4), then the days
+            int order = (int)indexOffset + 4 + 1;
+            int firstDay = order + 1 + 4 + 2 + Call.Length + 4;
+            switch(corruption)
+            {
+                case "leading magic":
+                    bytes[0] ^= 0xFF;
+                    break;
+                case "index cut":
+                    // the trailer moved up over the index's last bytes, which then end inside a day
+                    byte[] trailer = bytes[^DbnBlocksFile.TrailerLength..];
+                    BitConverter.GetBytes(indexLength - 5).CopyTo(trailer, sizeof(long));
+                    bytes = bytes[..^(DbnBlocksFile.TrailerLength + 5)].Concat(trailer).ToArray();
+                    break;
+                case "order":
+                    bytes[order] = 9;
+                    break;
+                case "metadata length":
+                    BitConverter.GetBytes(int.MaxValue).CopyTo(bytes, (int)indexOffset);
+                    break;
+                case "negative offset":
+                    BitConverter.GetBytes(-1L).CopyTo(bytes, firstDay + 1);
+                    break;
+                case "offset past blocks":
+                    BitConverter.GetBytes(indexOffset).CopyTo(bytes, firstDay + 1);
+                    break;
+                case "negative length":
+                    BitConverter.GetBytes(-1).CopyTo(bytes, firstDay + 1 + 8);
+                    break;
+                default:
+                    // the second day made the first's
+                    bytes[firstDay + 17] = bytes[firstDay];
+                    break;
+            }
+
+            File.WriteAllBytes(path, bytes);
+
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DbnBlocksReader.OpenAsync(path, CancellationToken.None));
+        }
+
+        [TestMethod]
+        public async Task WriteAsync_SymbolTooLongForTheIndex_Throws()
+        {
+            string symbol = new('X', ushort.MaxValue + 1);
+            DbnBlocksDay[] blocks = { new(symbol, 16, 0, DbnBlock.FromDbn(Decompress(await this.WriteDayFileAsync(Call, 16, Array.Empty<CbboRecordDbn>())))) };
+
+            await using(MemoryStream stream = new())
+            {
+                await Assert.ThrowsExceptionAsync<ArgumentException>(() => DbnBlocksFile.WriteAsync(stream, "metadata", DbnBlocksOrder.BySymbolThenDay, ToAsync(blocks), CancellationToken.None));
+            }
         }
 
         private static byte[] Decompress(byte[] dayFile)
@@ -175,7 +247,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         private async Task<string> WriteFileAsync(Dictionary<(string Symbol, int Day), byte[]> dayFiles, DbnBlocksOrder order = DbnBlocksOrder.ByDayThenSymbol, string metadata = "metadata")
         {
             IEnumerable<KeyValuePair<(string Symbol, int Day), byte[]>> sorted = dayFiles.Order(Comparer<KeyValuePair<(string Symbol, int Day), byte[]>>.Create((a, b) => DbnBlocksOrders.Compare(order, a.Key.Symbol, a.Key.Day, b.Key.Symbol, b.Key.Day)));
-            List<DbnBlocksDay> blocks = sorted.Select(day => new DbnBlocksDay(day.Key.Symbol, day.Key.Day, 1, DbnBlock.FromDayFile(day.Value))).ToList();
+            List<DbnBlocksDay> blocks = sorted.Select(day => new DbnBlocksDay(day.Key.Symbol, day.Key.Day, 1, DbnBlock.FromDbn(Decompress(day.Value)))).ToList();
             string path = Path.Combine(this.folder, Guid.NewGuid().ToString("N") + DbnBlocksFile.Extension);
             await using(FileStream stream = File.Create(path))
             {
