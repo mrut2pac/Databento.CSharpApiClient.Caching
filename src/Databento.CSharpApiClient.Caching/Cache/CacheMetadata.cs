@@ -21,9 +21,15 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public const string FileName = "metadata.json";
 
         /// <summary>
-        /// The format version this build writes and reads
+        /// The format version this build writes for a cache of Parquet archive files, as versions before it did
         /// </summary>
         public const int CurrentFormatVersion = 2;
+
+        /// <summary>
+        /// The format version of a cache that records its archive format: once a cache is set to DbnBlocks, whose files older builds cannot
+        /// read, so an older build refuses the cache rather than taking its days for missing and downloading them again
+        /// </summary>
+        public const int ArchiveFormatVersion = 3;
 
         /// <summary>
         /// The format version of caches of legacy JSON day files only, which this build reads and marks <see cref="CurrentFormatVersion"/>
@@ -35,10 +41,15 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// </summary>
         public const string UtcCutoff = "UTC";
 
-        private CacheMetadata(int formatVersion, string dayCutoff)
+        private const string ParquetName = "parquet";
+
+        private const string DbnBlocksName = "dbnblocks";
+
+        private CacheMetadata(int formatVersion, string dayCutoff, ArchiveFormat archiveFormat)
         {
             this.FormatVersion = formatVersion;
             this.DayCutoff = dayCutoff;
+            this.ArchiveFormat = archiveFormat;
         }
 
         /// <summary>
@@ -50,6 +61,11 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// Gets the tag of the day cutoff the cache's days are cut by, which every file name carries, e.g. <c>UTC</c>.
         /// </summary>
         public string DayCutoff { get; }
+
+        /// <summary>
+        /// Gets the format the cache's archive files are written in: Parquet unless the metadata records another.
+        /// </summary>
+        public ArchiveFormat ArchiveFormat { get; }
 
         /// <summary>
         /// Reads a cache root's metadata, a version 1 cache as version 2. Unless told not to, it marks a version 1 cache version 2 on
@@ -72,7 +88,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             {
                 try
                 {
-                    Write(path, CurrentFormatVersion, onDisk.DayCutoff, overwrite: true);
+                    Write(path, CurrentFormatVersion, onDisk.DayCutoff, ArchiveFormat.Parquet, overwrite: true);
                 }
                 catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
                 {
@@ -80,7 +96,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 }
             }
 
-            return new CacheMetadata(CurrentFormatVersion, onDisk.DayCutoff);
+            return new CacheMetadata(CurrentFormatVersion, onDisk.DayCutoff, ArchiveFormat.Parquet);
         }
 
         /// <summary>
@@ -100,14 +116,14 @@ namespace Databento.CSharpApiClient.Caching.Cache
             {
                 try
                 {
-                    Write(existingPath, CurrentFormatVersion, existing.DayCutoff, overwrite: true);
+                    Write(existingPath, CurrentFormatVersion, existing.DayCutoff, ArchiveFormat.Parquet, overwrite: true);
                 }
                 catch(UnauthorizedAccessException ex)
                 {
                     throw new IOException(Invariant($"{existingPath} says format version {LegacyFormatVersion} and cannot be marked version {CurrentFormatVersion}, so nothing is saved into the cache: {ex.Message}"), ex);
                 }
 
-                return new CacheMetadata(CurrentFormatVersion, existing.DayCutoff);
+                return new CacheMetadata(CurrentFormatVersion, existing.DayCutoff, ArchiveFormat.Parquet);
             }
 
             if(existing != null)
@@ -119,7 +135,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             string path = Path.Combine(cacheRoot, FileName);
             try
             {
-                Write(path, CurrentFormatVersion, UtcCutoff, overwrite: false);
+                Write(path, CurrentFormatVersion, UtcCutoff, ArchiveFormat.Parquet, overwrite: false);
             }
             catch(IOException) when(File.Exists(path))
             {
@@ -130,14 +146,34 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
+        /// Records the format a cache's archive files are written in, as format version 3; a cache keeps version 3 from then on, whatever
+        /// format it records, since it may still hold files of the other
+        /// </summary>
+        /// <param name="cacheRoot">Cache root, holding metadata</param>
+        /// <param name="archiveFormat">The format to record</param>
+        /// <returns>The metadata as written</returns>
+        /// <exception cref="InvalidDataException">The root holds no metadata this build accepts</exception>
+        public static CacheMetadata SetArchiveFormat(string cacheRoot, ArchiveFormat archiveFormat)
+        {
+            CacheMetadata existing = Read(cacheRoot, mark: true) ?? throw new InvalidDataException(Invariant($"{Path.Combine(cacheRoot, FileName)} is missing."));
+            if(existing.FormatVersion == ArchiveFormatVersion && existing.ArchiveFormat == archiveFormat)
+            {
+                return existing;
+            }
+
+            Write(Path.Combine(cacheRoot, FileName), ArchiveFormatVersion, existing.DayCutoff, archiveFormat, overwrite: true);
+            return new CacheMetadata(ArchiveFormatVersion, existing.DayCutoff, archiveFormat);
+        }
+
+        /// <summary>
         /// Writes the metadata under a temporary name, then renames it into place
         /// </summary>
-        private static void Write(string path, int formatVersion, string dayCutoff, bool overwrite)
+        private static void Write(string path, int formatVersion, string dayCutoff, ArchiveFormat archiveFormat, bool overwrite)
         {
             string temporaryPath = Invariant($"{path}.{Guid.NewGuid():N}.tmp");
             try
             {
-                File.WriteAllText(temporaryPath, ToJson(formatVersion, dayCutoff), new UTF8Encoding(false));
+                File.WriteAllText(temporaryPath, ToJson(formatVersion, dayCutoff, archiveFormat), new UTF8Encoding(false));
                 File.Move(temporaryPath, path, overwrite);
             }
             finally
@@ -172,12 +208,17 @@ namespace Databento.CSharpApiClient.Caching.Cache
         {
             int formatVersion;
             string dayCutoff;
+            string archiveFormatName = null;
             try
             {
                 using(JsonDocument document = JsonDocument.Parse(json))
                 {
                     formatVersion = document.RootElement.GetProperty("format_version").GetInt32();
                     dayCutoff = document.RootElement.GetProperty("day_cutoff").GetString();
+                    if(formatVersion == ArchiveFormatVersion)
+                    {
+                        archiveFormatName = document.RootElement.GetProperty("archive_format").GetString();
+                    }
                 }
             }
             catch(Exception ex) when(ex is JsonException || ex is KeyNotFoundException || ex is InvalidOperationException || ex is FormatException)
@@ -185,20 +226,27 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 throw new InvalidDataException(Invariant($"{path} is not the metadata of a Databento cache: {ex.Message}"), ex);
             }
 
-            if(formatVersion != CurrentFormatVersion && formatVersion != LegacyFormatVersion)
+            if(formatVersion != CurrentFormatVersion && formatVersion != LegacyFormatVersion && formatVersion != ArchiveFormatVersion)
             {
-                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}; this build reads versions {LegacyFormatVersion} and {CurrentFormatVersion} only."));
+                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}; this build reads versions {LegacyFormatVersion} to {ArchiveFormatVersion} only."));
             }
+
+            ArchiveFormat archiveFormat = archiveFormatName switch
+            {
+                null or ParquetName => ArchiveFormat.Parquet,
+                DbnBlocksName => ArchiveFormat.DbnBlocks,
+                _ => throw new InvalidDataException(Invariant($"{path} says archive format '{archiveFormatName}'; this build reads '{ParquetName}' and '{DbnBlocksName}' only.")),
+            };
 
             if(!string.Equals(dayCutoff, UtcCutoff, StringComparison.Ordinal))
             {
                 throw new InvalidDataException(Invariant($"{path} says day cutoff '{dayCutoff}'; this build reads '{UtcCutoff}' only."));
             }
 
-            return new CacheMetadata(formatVersion, dayCutoff);
+            return new CacheMetadata(formatVersion, dayCutoff, archiveFormat);
         }
 
-        private static string ToJson(int formatVersion, string dayCutoff)
+        private static string ToJson(int formatVersion, string dayCutoff, ArchiveFormat archiveFormat)
         {
             using(MemoryStream stream = new())
             {
@@ -207,6 +255,10 @@ namespace Databento.CSharpApiClient.Caching.Cache
                     writer.WriteStartObject();
                     writer.WriteNumber("format_version", formatVersion);
                     writer.WriteString("day_cutoff", dayCutoff);
+                    if(formatVersion == ArchiveFormatVersion)
+                    {
+                        writer.WriteString("archive_format", archiveFormat == ArchiveFormat.DbnBlocks ? DbnBlocksName : ParquetName);
+                    }
                     writer.WriteEndObject();
                 }
 

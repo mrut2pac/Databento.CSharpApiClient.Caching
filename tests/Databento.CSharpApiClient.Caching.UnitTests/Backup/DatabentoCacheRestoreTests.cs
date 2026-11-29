@@ -65,6 +65,19 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Restore_CacheOfDbnBlocksFiles_DeletesThemLikeParquetFiles()
+        {
+            const string DbnBlocksFile = "OPRA.PILLAR/cbbo-1m/2026/10/OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261121T021500.full.dbnblk";
+            this.WriteCacheFile(DbnBlocksFile, 6);
+            this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
+
+            CacheRestoreReport report = await this.CreateRestore().RestoreAsync(Name);
+
+            Assert.AreEqual(4, report.FilesDeleted, "three archive files and the temporary file");
+            Assert.IsFalse(File.Exists(Path.Combine(this.cache.Root, DbnBlocksFile)), "a newer DbnBlocks file would be read over the backup's archive");
+        }
+
+        [TestMethod]
         public async Task Restore_GoodBackup_ReplacesEveryArchiveFileAndKeepsTheCachesDayFiles()
         {
             this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));

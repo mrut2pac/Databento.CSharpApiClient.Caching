@@ -316,6 +316,51 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
+        public void TryGetFormat_DbnBlocksFile_IsDbnBlocks()
+        {
+            string fileName = Identity(BuiltUtc, 0, ArchiveFormat.DbnBlocks).FileName;
+
+            Assert.IsTrue(ArchiveFileName.TryGetFormat(fileName, out ArchiveFormat format));
+            Assert.AreEqual(ArchiveFormat.DbnBlocks, format);
+            StringAssert.EndsWith(fileName, ".full.dbnblk");
+            Assert.IsTrue(ArchiveFileName.TryParseGroup(fileName, Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, 2026, 10, "UTC", out string group));
+            Assert.AreEqual("SPXW.OPT", group);
+        }
+
+        [TestMethod]
+        public void FindCurrentVersion_NewerFullFileOfAnotherFormat_IsTheVersionAlone()
+        {
+            this.Touch(Identity(BuiltUtc).FileName);
+            this.Touch(Identity(BuiltUtc, 1).FileName);
+            string converted = this.Touch(Identity(BuiltUtc.AddHours(1), 0, ArchiveFormat.DbnBlocks).FileName);
+
+            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(this.ListFiles(), Prefix);
+
+            Assert.AreEqual(ArchiveFormat.DbnBlocks, version.Format);
+            CollectionAssert.AreEqual(new[] { converted }, version.Paths.ToArray());
+        }
+
+        [TestMethod]
+        public void FindCurrentVersion_DeltaOfAnotherFormat_IsPassedOver()
+        {
+            string full = this.Touch(Identity(BuiltUtc, 0, ArchiveFormat.DbnBlocks).FileName);
+            this.Touch(Identity(BuiltUtc, 1).FileName);
+
+            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(this.ListFiles(), Prefix);
+
+            CollectionAssert.AreEqual(new[] { full }, version.Paths.ToArray(), "a Parquet delta is never one of a DbnBlocks full file");
+        }
+
+        [TestMethod]
+        public void FindCurrentVersion_FullFilesOfOneBuildInBothFormats_TakesTheLaterFormat()
+        {
+            this.Touch(Identity(BuiltUtc).FileName);
+            string dbnBlocks = this.Touch(Identity(BuiltUtc, 0, ArchiveFormat.DbnBlocks).FileName);
+
+            CollectionAssert.AreEqual(new[] { dbnBlocks }, ArchiveFileName.FindCurrentVersion(this.ListFiles(), Prefix).Paths.ToArray());
+        }
+
+        [TestMethod]
         public void FindCurrentVersion_ParquetFiles_IsOfTheirFormat()
         {
             this.Touch(Identity(BuiltUtc).FileName);
@@ -324,9 +369,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Assert.AreEqual(ArchiveFormat.Parquet, ArchiveFileName.FindCurrentVersion(this.ListFiles(), Prefix).Format);
         }
 
-        private static ArchiveFileIdentity Identity(DateTime builtUtc, int generation = 0)
+        private static ArchiveFileIdentity Identity(DateTime builtUtc, int generation = 0, ArchiveFormat format = ArchiveFormat.Parquet)
         {
-            return new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", builtUtc, generation);
+            return new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", builtUtc, generation, format);
         }
 
         private string Touch(string fileName)

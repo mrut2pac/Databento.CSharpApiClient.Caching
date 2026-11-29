@@ -82,7 +82,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
-        [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\"}", DisplayName = "another format version")]
+        [DataRow("{\"format_version\":4,\"day_cutoff\":\"UTC\"}", DisplayName = "another format version")]
+        [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\"}", DisplayName = "version 3 with no archive format")]
+        [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"orc\"}", DisplayName = "an archive format of no build")]
+        [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"DbnBlocks\"}", DisplayName = "the archive format in another case")]
         [DataRow("{\"format_version\":1,\"day_cutoff\":\"ET\"}", DisplayName = "another cutoff")]
         [DataRow("{\"format_version\":1,\"day_cutoff\":\"utc\"}", DisplayName = "the cutoff in another case")]
         [DataRow("{\"format_version\":1}", DisplayName = "no cutoff")]
@@ -100,6 +103,50 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             Assert.ThrowsException<InvalidDataException>(() => CacheMetadata.Read(this.Root));
             Assert.ThrowsException<InvalidDataException>(() => CacheMetadata.EnsureCreated(this.Root));
             Assert.AreEqual(json, File.ReadAllText(this.MetadataPath), "a file this build does not accept is never replaced");
+        }
+
+        [TestMethod]
+        [DataRow("parquet", (int)ArchiveFormat.Parquet)]
+        [DataRow("dbnblocks", (int)ArchiveFormat.DbnBlocks)]
+        public void ReadAndEnsureCreated_Version3Cache_ReadItsArchiveFormat(string name, int format)
+        {
+            string json = "{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"" + name + "\"}";
+            Directory.CreateDirectory(this.Root);
+            File.WriteAllText(this.MetadataPath, json);
+
+            Assert.AreEqual((ArchiveFormat)format, CacheMetadata.Read(this.Root).ArchiveFormat);
+            Assert.AreEqual((ArchiveFormat)format, CacheMetadata.EnsureCreated(this.Root).ArchiveFormat);
+            Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, CacheMetadata.Read(this.Root).FormatVersion);
+            Assert.AreEqual(json, File.ReadAllText(this.MetadataPath));
+        }
+
+        [TestMethod]
+        public void EnsureCreated_NewCache_IsVersion2OfParquetAsBefore()
+        {
+            CacheMetadata metadata = CacheMetadata.EnsureCreated(this.Root);
+
+            Assert.AreEqual(CacheMetadata.CurrentFormatVersion, metadata.FormatVersion);
+            Assert.AreEqual(ArchiveFormat.Parquet, metadata.ArchiveFormat);
+            StringAssert.DoesNotMatch(File.ReadAllText(this.MetadataPath), new System.Text.RegularExpressions.Regex("archive_format"), "a version 2 cache is written as before, for older builds");
+        }
+
+        [TestMethod]
+        public void SetArchiveFormat_Version2Cache_MarksItVersion3OfTheFormat()
+        {
+            CacheMetadata.EnsureCreated(this.Root);
+
+            CacheMetadata set = CacheMetadata.SetArchiveFormat(this.Root, ArchiveFormat.DbnBlocks);
+
+            Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, set.FormatVersion);
+            Assert.AreEqual(ArchiveFormat.DbnBlocks, set.ArchiveFormat);
+            CacheMetadata read = CacheMetadata.Read(this.Root);
+            Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, read.FormatVersion);
+            Assert.AreEqual(ArchiveFormat.DbnBlocks, read.ArchiveFormat);
+            Assert.AreEqual("UTC", read.DayCutoff);
+
+            CacheMetadata back = CacheMetadata.SetArchiveFormat(this.Root, ArchiveFormat.Parquet);
+            Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, back.FormatVersion, "a cache that recorded a format keeps version 3");
+            Assert.AreEqual(ArchiveFormat.Parquet, CacheMetadata.Read(this.Root).ArchiveFormat);
         }
 
         [TestMethod]

@@ -279,11 +279,43 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Reads what the archive serves for a symbol-day of the OPRA 1-minute CBBO
+        /// Reads what the archive serves for a symbol-day, whatever the format of its current version: the version's delta when that lists
+        /// the day, else its full file
+        /// </summary>
+        /// <returns>The day's records, or <c>null</c> when the archive does not hold the day</returns>
+        public async Task<TRecord[]> ReadServedAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string dataset, string rawSymbol, DateTime date)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            string directory = this.MonthDirectory(dataset, format.Schema, date.Year, date.Month);
+            string[] files = Directory.Exists(directory) ? Directory.GetFiles(directory) : Array.Empty<string>();
+            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(files, ArchiveFileName.GetSearchPrefix(dataset, format.Schema, ArchiveGroup.Of(dataset, rawSymbol), date.Year, date.Month, CacheMetadata.UtcCutoff));
+            if(version == null)
+            {
+                return null;
+            }
+
+            foreach(string path in version.Paths.Reverse())
+            {
+                IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(path, format);
+                await using(reader)
+                {
+                    if(reader.Index.TryLocate(rawSymbol, date.Day, out _))
+                    {
+                        return await reader.ReadSymbolDayAsync(rawSymbol, date);
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Reads what the archive serves for a symbol-day of the OPRA 1-minute CBBO, whatever the archive's format
         /// </summary>
         public Task<CbboRecordDbn[]> ReadServedCbboAsync(string rawSymbol, DateTime date)
         {
-            return this.ReadServedAsync(new CbboArchiveSchema(RType.Cbbo1M), Opra, Cbbo, rawSymbol, date);
+            return this.ReadServedAsync(DayFileFormats.Cbbo1Min, Opra, rawSymbol, date);
         }
 
         /// <summary>

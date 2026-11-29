@@ -35,16 +35,17 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
         /// Writes the blocks into a stream, then the index and the trailer
         /// </summary>
         /// <param name="stream">Writable stream, positioned where the file starts; left open</param>
-        /// <param name="versionName">Name of the version the file is, which the index keeps so a renamed file can be told</param>
+        /// <param name="metadata">What the file is, in the writer's words, kept in the index for its reader: the cache keeps the file's
+        /// identity there, so a renamed or copied file still says what it holds</param>
         /// <param name="order">The order the blocks come in, which the index records so a rebuild can merge new days into them</param>
         /// <param name="blocks">Each symbol-day's block, in <paramref name="order"/>, none twice</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The index written</returns>
         /// <exception cref="ArgumentException">A block comes out of order or twice, or its day is not 1 to 31</exception>
-        public static async Task<DbnBlocksIndex> WriteAsync(Stream stream, string versionName, DbnBlocksOrder order, IAsyncEnumerable<DbnBlocksDay> blocks, CancellationToken cancellationToken)
+        public static async Task<DbnBlocksIndex> WriteAsync(Stream stream, string metadata, DbnBlocksOrder order, IAsyncEnumerable<DbnBlocksDay> blocks, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(stream);
-            ArgumentException.ThrowIfNullOrEmpty(versionName);
+            ArgumentNullException.ThrowIfNull(metadata);
             ArgumentNullException.ThrowIfNull(blocks);
             if(!DbnBlocksOrders.IsKnown(order))
             {
@@ -74,7 +75,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
                 position += block.Block.Length;
             }
 
-            DbnBlocksIndex index = new(versionName, order, entries);
+            DbnBlocksIndex index = new(metadata, order, entries);
             byte[] encoded = index.Encode();
             await stream.WriteAsync(encoded, cancellationToken).ConfigureAwait(false);
 
@@ -121,9 +122,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
         private readonly DbnBlocksEntry[] entries;
 
         /// <exception cref="ArgumentException">A symbol-day is listed twice</exception>
-        public DbnBlocksIndex(string versionName, DbnBlocksOrder order, IEnumerable<(string Symbol, DbnBlocksEntry Entry)> entries)
+        public DbnBlocksIndex(string metadata, DbnBlocksOrder order, IEnumerable<(string Symbol, DbnBlocksEntry Entry)> entries)
         {
-            this.VersionName = versionName;
+            this.Metadata = metadata;
             this.Order = order;
             (string Symbol, DbnBlocksEntry Entry)[] sorted = entries.OrderBy(entry => entry.Symbol, StringComparer.Ordinal).ThenBy(entry => entry.Entry.Day).ToArray();
             List<string> symbolList = new();
@@ -151,9 +152,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
         }
 
         /// <summary>
-        /// Gets the name of the version the file was written as.
+        /// Gets what the file is, as its writer put it.
         /// </summary>
-        public string VersionName { get; }
+        public string Metadata { get; }
 
         /// <summary>
         /// Gets the order the file holds its symbol-days in.
@@ -168,7 +169,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
         /// <summary>
         /// Gets about how many bytes of heap the index keeps.
         /// </summary>
-        public long EstimatedMemory => (this.entries.Length * 24L) + this.symbols.Sum(symbol => 24L + (2L * symbol.Length)) + (this.firstEntries.Length * 4L);
+        public long EstimatedMemory => (2L * this.Metadata.Length) + (this.entries.Length * 24L) + this.symbols.Sum(symbol => 24L + (2L * symbol.Length)) + (this.firstEntries.Length * 4L);
 
         /// <summary>
         /// Reads an index from its encoded form
@@ -179,7 +180,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
             try
             {
                 int at = 0;
-                string versionName = ReadString(bytes, ref at);
+                int metadataLength = ReadInt32(bytes, ref at);
+                string metadata = Encoding.UTF8.GetString(bytes.Slice(at, metadataLength));
+                at += metadataLength;
                 DbnBlocksOrder order = (DbnBlocksOrder)bytes[at];
                 at += 1;
                 if(!DbnBlocksOrders.IsKnown(order))
@@ -210,7 +213,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
                     throw new InvalidDataException(Invariant($"The index ends at byte {at} of {bytes.Length}."));
                 }
 
-                return new DbnBlocksIndex(versionName, order, entries);
+                return new DbnBlocksIndex(metadata, order, entries);
             }
             catch(Exception ex) when(ex is ArgumentException || ex is IndexOutOfRangeException)
             {
@@ -252,13 +255,15 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
         }
 
         /// <summary>
-        /// Encodes the index: the version name and order, then each symbol with its days, in order
+        /// Encodes the index: the metadata and order, then each symbol with its days, in order
         /// </summary>
         public byte[] Encode()
         {
             using MemoryStream stream = new();
             using BinaryWriter writer = new(stream, Encoding.UTF8);
-            WriteString(writer, this.VersionName);
+            byte[] metadata = Encoding.UTF8.GetBytes(this.Metadata);
+            writer.Write(metadata.Length);
+            writer.Write(metadata);
             writer.Write((byte)this.Order);
             writer.Write(this.symbols.Length);
             for(int s = 0; s < this.symbols.Length; ++s)

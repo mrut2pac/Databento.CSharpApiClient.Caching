@@ -138,6 +138,32 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
+        /// Encodes a day's records as the DBN a day file of them holds, uncompressed
+        /// </summary>
+        /// <returns>The DBN bytes, header and records</returns>
+        /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
+        /// <exception cref="ArgumentException">The dataset or symbol cannot be written in DBN metadata</exception>
+        public static async Task<byte[]> EncodeDbnAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            DbnMetadata metadata = CreateCheckedMetadata(format, dataset, symbol, day, records);
+            using(MemoryStream dbn = new())
+            {
+                try
+                {
+                    await format.WriteDbn(dbn, metadata, ToAsyncEnumerable(records), cancellationToken).ConfigureAwait(false);
+                }
+                catch(ArgumentException ex)
+                {
+                    throw new InvalidDataException(Invariant($"A record of {symbol} {day:yyyy-MM-dd} cannot be written as DBN: {ex.Message}"), ex);
+                }
+
+                return dbn.ToArray();
+            }
+        }
+
+        /// <summary>
         /// Gets the metadata of a day file: its dataset, schema and day, its symbol, and that symbol's mapping from each instrument id of
         /// its records over the day, which a reader maps the records' symbol from
         /// </summary>

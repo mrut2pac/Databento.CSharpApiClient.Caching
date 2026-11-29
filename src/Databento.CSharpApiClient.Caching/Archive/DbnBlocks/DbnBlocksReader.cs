@@ -5,9 +5,6 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Databento.CSharpApiClient.Caching.Cache;
-using Databento.CSharpApiClient.DataModel;
-
 using Microsoft.Win32.SafeHandles;
 
 namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
@@ -72,68 +69,33 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
         }
 
         /// <summary>
-        /// Reads one symbol-day
+        /// Reads one symbol-day's DBN
         /// </summary>
-        /// <param name="format">The schema's day files</param>
         /// <param name="symbol">Raw symbol</param>
         /// <param name="day">Day of the month</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        /// <returns>The day's records; empty for a day cached as empty, or <c>null</c> when the file does not hold the day</returns>
-        /// <exception cref="InvalidDataException">The block does not decode to DBN of the schema, or holds another count of records than the index</exception>
-        public async Task<TRecord[]> ReadSymbolDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string symbol, int day, CancellationToken cancellationToken)
-            where TSource : class, IRecord
-            where TRecord : class, TSource
+        /// <returns>The day's DBN, uncompressed, header and records, as the day file it was made from holds them; or <c>null</c> when the
+        /// file does not hold the day</returns>
+        /// <exception cref="InvalidDataException">The block does not decode</exception>
+        /// <exception cref="ObjectDisposedException">The reader is disposed</exception>
+        public async Task<byte[]> ReadDbnAsync(string symbol, int day, CancellationToken cancellationToken)
         {
+            ObjectDisposedException.ThrowIf(this.handle.IsClosed, this);
             if(!this.Index.TryLocate(symbol, day, out DbnBlocksEntry entry))
             {
                 return null;
             }
 
             byte[] buffer = ArrayPool<byte>.Shared.Rent(entry.Length);
-            byte[] dbn;
             try
             {
                 await ReadExactlyAsync(this.handle, buffer.AsMemory(0, entry.Length), entry.Offset, cancellationToken).ConfigureAwait(false);
-                dbn = DbnBlock.ToDbn(buffer.AsSpan(0, entry.Length));
+                return DbnBlock.ToDbn(buffer.AsSpan(0, entry.Length));
             }
             finally
             {
                 ArrayPool<byte>.Shared.Return(buffer);
             }
-
-            TRecord[] records = new TRecord[entry.RecordCount];
-            int read = 0;
-            using MemoryStream stream = new(dbn, writable: false);
-            try
-            {
-                await foreach(TRecord record in format.ReadDbn(stream, cancellationToken).ConfigureAwait(false))
-                {
-                    if(read == records.Length)
-                    {
-                        throw new InvalidDataException(Invariant($"{symbol} day {day} holds more than the {records.Length} records the index lists."));
-                    }
-
-                    records[read++] = record;
-                }
-            }
-            catch(EndOfStreamException ex)
-            {
-                throw new InvalidDataException(Invariant($"{symbol} day {day} is no DBN: {ex.Message}"), ex);
-            }
-
-            return read == records.Length
-                ? records
-                : throw new InvalidDataException(Invariant($"{symbol} day {day} holds {read} records, the index {records.Length}."));
-        }
-
-        /// <summary>
-        /// Reads a symbol-day's block as stored, for a rebuild to copy into the next version
-        /// </summary>
-        public async Task<byte[]> ReadBlockAsync(DbnBlocksEntry entry, CancellationToken cancellationToken)
-        {
-            byte[] block = new byte[entry.Length];
-            await ReadExactlyAsync(this.handle, block, entry.Offset, cancellationToken).ConfigureAwait(false);
-            return block;
         }
 
         public void Dispose()

@@ -8,10 +8,11 @@ namespace Databento.CSharpApiClient.Caching.Compaction
     /// </summary>
     internal sealed class CompactionRun
     {
-        public CompactionRun(ArchiveCompactorOptions options, string cutoff, ArchiveCompactionReport report, Action<string> temporaryFileWritten, Action<string> deleteFile)
+        public CompactionRun(ArchiveCompactorOptions options, string cutoff, ArchiveFormat archiveFormat, ArchiveCompactionReport report, Action<string> temporaryFileWritten, Action<string> deleteFile)
         {
             this.Options = options;
             this.Cutoff = cutoff;
+            this.ArchiveFormat = archiveFormat;
             this.Report = report;
             this.FileOperations = new ArchiveFileOperations(options, deleteFile);
             this.TemporaryFileWritten = temporaryFileWritten;
@@ -26,6 +27,11 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// Gets the cache's day cutoff tag, which every file name carries.
         /// </summary>
         public string Cutoff { get; }
+
+        /// <summary>
+        /// Gets the format the run writes archive files in: the option's, else the one the cache's metadata records.
+        /// </summary>
+        public ArchiveFormat ArchiveFormat { get; }
 
         /// <summary>
         /// Gets the run's report.

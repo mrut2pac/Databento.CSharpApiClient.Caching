@@ -13,7 +13,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
     internal enum DbnBlockEncoding : byte
     {
         /// <summary>
-        /// The day file as the cache writes it, zstd-compressed DBN: for a day whose records are not all of one size of 8-byte words.
+        /// zstd-compressed DBN, as a day file holds it: for a day whose records are not all of one size of 8-byte words.
         /// </summary>
         Zstd = 0,
 
@@ -64,7 +64,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
         public static byte[] FromDayFile(ReadOnlySpan<byte> dayFile)
         {
             byte[] dbn = Decompress(dayFile);
-            if(!TryFindRecords(dbn, out int start, out int size, out int count))
+            if(!TryFindRecords(dbn, out _, out _, out _))
             {
                 byte[] block = new byte[dayFile.Length + 1];
                 block[0] = (byte)DbnBlockEncoding.Zstd;
@@ -72,13 +72,27 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
                 return block;
             }
 
-            byte[] arranged = Arrange(dbn, start, size, count);
+            return FromDbn(dbn);
+        }
+
+        /// <summary>
+        /// Encodes a symbol-day's DBN into a block: shuffled and delta-encoded when its records are all of one size of 8-byte words, as they
+        /// are within a schema, else zstd-compressed as it is
+        /// </summary>
+        /// <param name="dbn">The DBN bytes, uncompressed, header and records</param>
+        /// <returns>The block, its first byte naming its encoding</returns>
+        /// <exception cref="InvalidDataException">The bytes are no DBN</exception>
+        public static byte[] FromDbn(byte[] dbn)
+        {
+            ArgumentNullException.ThrowIfNull(dbn);
+            bool shuffled = TryFindRecords(dbn, out int start, out int size, out int count);
+            byte[] arranged = shuffled ? Arrange(dbn, start, size, count) : dbn;
             Compressor compressor = Compressors.TryTake(out Compressor pooled) ? pooled : new Compressor(CompressionLevel);
             try
             {
                 int bound = Compressor.GetCompressBound(arranged.Length);
                 byte[] buffer = new byte[bound + 1];
-                buffer[0] = (byte)DbnBlockEncoding.ShuffleDeltaZstd;
+                buffer[0] = (byte)(shuffled ? DbnBlockEncoding.ShuffleDeltaZstd : DbnBlockEncoding.Zstd);
                 int written = compressor.Wrap(arranged, buffer.AsSpan(1));
                 Compressors.Add(compressor);
                 return buffer.AsSpan(0, written + 1).ToArray();
