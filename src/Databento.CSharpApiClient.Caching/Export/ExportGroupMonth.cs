@@ -30,14 +30,29 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// </summary>
         public IArchiveSchemaHandler Handler { get; }
 
+        /// <summary>
+        /// Gets the group-month's dataset, e.g. <c>OPRA.PILLAR</c>.
+        /// </summary>
         public string Dataset { get; }
 
+        /// <summary>
+        /// Gets the group-month's schema, e.g. <c>cbbo-1m</c>.
+        /// </summary>
         public string Schema => this.Handler.Schema;
 
+        /// <summary>
+        /// Gets the archive group, e.g. <c>SPXW.OPT</c>.
+        /// </summary>
         public string Group { get; }
 
+        /// <summary>
+        /// Gets the group-month's year.
+        /// </summary>
         public int Year { get; }
 
+        /// <summary>
+        /// Gets the group-month's month, 1 to 12.
+        /// </summary>
         public int Month { get; }
 
         /// <summary>

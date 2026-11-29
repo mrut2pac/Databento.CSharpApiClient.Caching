@@ -36,10 +36,19 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// </summary>
         public string ExportDirectory { get; }
 
+        /// <summary>
+        /// Gets whether the export writes month or day partition folders.
+        /// </summary>
         public ExportPartitioning Partitioning { get; }
 
+        /// <summary>
+        /// Gets the Parquet settings the files are written with.
+        /// </summary>
         public ExportParquetSettings Settings { get; }
 
+        /// <summary>
+        /// Gets the run's logger.
+        /// </summary>
         public ILogger Logger { get; }
 
         /// <summary>
@@ -81,6 +90,9 @@ namespace Databento.CSharpApiClient.Caching.Export
             }
         }
 
+        /// <summary>
+        /// Records a file the run wrote
+        /// </summary>
         public void FileWritten(ExportedFile file)
         {
             lock(this.updateLock)
@@ -89,6 +101,9 @@ namespace Databento.CSharpApiClient.Caching.Export
             }
         }
 
+        /// <summary>
+        /// Records and logs a file the run left out, whole, and why
+        /// </summary>
         public void LeftOut(string path, string reason)
         {
             lock(this.updateLock)

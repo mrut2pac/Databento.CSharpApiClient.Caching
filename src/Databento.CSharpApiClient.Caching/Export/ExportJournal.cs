@@ -38,6 +38,9 @@ namespace Databento.CSharpApiClient.Caching.Export
             this.PreviousHadBadLines = previousHadBadLines;
         }
 
+        /// <summary>
+        /// Gets the export folder the journal lists files of, and sits in.
+        /// </summary>
         public string Folder { get; }
 
         /// <summary>
