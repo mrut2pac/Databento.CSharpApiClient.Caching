@@ -62,7 +62,7 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the run should still take, by its pace so far; <c>null</c> until a group with day files has finished.
+        /// Gets the time the run should still take, by its pace so far; <c>null</c> until a group with day files has finished, or in
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
     }

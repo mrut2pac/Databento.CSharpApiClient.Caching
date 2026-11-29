@@ -246,6 +246,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             return ArchiveTestRecords.WriteFile(new CbboArchiveSchema(RType.Cbbo1M), this.CbboDirectory, new ArchiveFileIdentity(Opra, Cbbo, "SPXW.OPT", 2026, 10, "UTC", builtUtc, generation), symbolDays);
         }
+
         /// <summary>
         /// Writes a full file of the SPXW options' CBBO archive of October 2026 with row groups of the size given, as an earlier version wrote
         /// </summary>

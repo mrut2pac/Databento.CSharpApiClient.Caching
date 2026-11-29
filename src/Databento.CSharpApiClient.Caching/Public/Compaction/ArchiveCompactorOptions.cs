@@ -20,7 +20,7 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Gets or sets what a run writes for a group-month that has a full file: a rebuild, the next delta generation, or either by the
-        /// two thresholds below.
+        /// two thresholds below; <see cref="CompactionMode.Rebuild"/> also rewrites a group-month with nothing new, with the run's settings.
         /// </summary>
         public CompactionMode CompactionMode { get; set; } = CompactionMode.Auto;
 
@@ -30,7 +30,7 @@ namespace Databento.CSharpApiClient.Caching
         /// recorded, records it there as it starts, so later runs keep it, and converts each group as it reaches it; the client reads either
         /// format meanwhile. A cache that records a format is format version 3, which versions before 1.8 do not open.
         /// <see cref="CompactionMode"/>, <see cref="MaxDeltaGeneration"/> and <see cref="MaxDeltaSizePercent"/> apply to Parquet only: a
-        /// DbnPack file is rebuilt whole by each run that changes it.
+        /// DbnPack file is rebuilt whole by each run that changes it, and by every <see cref="CompactionMode.Rebuild"/> run.
         /// </summary>
         public ArchiveFormat? ArchiveFormat { get; set; }
 

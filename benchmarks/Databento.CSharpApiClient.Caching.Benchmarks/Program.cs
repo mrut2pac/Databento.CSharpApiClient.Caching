@@ -12,8 +12,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
     /// Runs the benchmark steps on synthetic data: <c>seed</c>, <c>query</c>, <c>compact</c>, <c>query</c> again, <c>backup</c>,
-    /// <c>restore</c>, <c>verify</c>, <c>unpack</c>, <c>unpacked</c> and <c>report</c>, one per call or all of them with <c>all</c>. No step
-    /// calls Databento.
+    /// <c>restore</c>, <c>verify</c>, <c>unpack</c>, <c>unpacked</c> and <c>report</c>, one per call or all of them with <c>all</c>; and, not part of
+    /// <c>all</c>, <c>rebuild</c>, which compacts again in Rebuild mode, and <c>export</c>. No step calls Databento.
     /// </summary>
     internal static class Program
     {

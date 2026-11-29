@@ -64,6 +64,19 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         }
 
         [TestMethod]
+        public void StartGroup_PacedByGroups_ProjectsTheGroupsLeftAtThePaceSoFar()
+        {
+            // a rebuild rewrites every group, most with no day files, so groups are its pace
+            CompactionProgress progress = new(4, 0, paceByGroups: true);
+            progress.StartGroup(Folder, Group, 0, TimeSpan.Zero);
+            progress.EndGroup(0);
+
+            ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, 0, TimeSpan.FromMinutes(10));
+
+            Assert.AreEqual(TimeSpan.FromMinutes(30), started.EstimatedRemaining, "one group in 10 minutes, three left");
+        }
+
+        [TestMethod]
         public void StartGroup_FinishedGroupWithoutDayFiles_IsStillEstimating()
         {
             // a group with no day files, such as one only cleaned, says nothing of the pace

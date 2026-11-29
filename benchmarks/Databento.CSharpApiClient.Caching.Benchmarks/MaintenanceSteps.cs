@@ -27,7 +27,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     ArchiveCompactionProgress seen = Volatile.Read(ref last);
                     if(seen != null)
                     {
-                        ProgressLine.Report(step, seen.DayFilesDone, seen.PlannedDayFiles, sampler);
+                        // a rebuild rewrites every group, most with no day files, so groups are its progress
+                        if(mode == CompactionMode.Rebuild)
+                        {
+                            ProgressLine.Report(step, seen.GroupNumber, seen.PlannedGroups, sampler);
+                        }
+                        else
+                        {
+                            ProgressLine.Report(step, seen.DayFilesDone, seen.PlannedDayFiles, sampler);
+                        }
                     }
                 },
                 null,

@@ -389,7 +389,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             this.options.Logger.CompactionStarted(this.options.CacheRoot, this.options.CompactionMode, this.options.DryRun, groups, dayFiles);
-            return new CompactionProgress(groups, dayFiles);
+            return new CompactionProgress(groups, dayFiles, paceByGroups: this.options.CompactionMode == CompactionMode.Rebuild);
         }
 
         /// <summary>

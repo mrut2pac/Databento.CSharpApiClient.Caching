@@ -1170,6 +1170,26 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Compact_RebuildModeWithNoDayFiles_EstimatesTheTimeLeftByGroups()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            this.cache.SaveCbbo(SpyCall, October16, 1.25);
+            await this.CompactAsync(CompactionMode.Full);
+            this.clock.SetUtcNow(NowUtc.AddHours(1));
+            FakeProgress<ArchiveCompactionProgress> progress = new();
+
+            await this.CompactAsync(options =>
+            {
+                options.CompactionMode = CompactionMode.Rebuild;
+                options.Progress = progress;
+            });
+
+            Assert.AreEqual(2, progress.Reports.Count);
+            Assert.AreEqual(0L, progress.Reports[1].PlannedDayFiles);
+            Assert.IsNotNull(progress.Reports[1].EstimatedRemaining, "the first group done gives the pace");
+        }
+
+        [TestMethod]
         public async Task Compact_RebuildModeCanceledAfterTheFirstGroup_LeavesEachMonthOldOrNew()
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
