@@ -94,11 +94,21 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
+            return WriteFile(schema, directory, identity, ArchiveFile.DefaultRowGroupSize, symbolDays);
+        }
+
+        /// <summary>
+        /// Writes an archive file of the symbol-days into a folder under its version's name, with row groups of the size given
+        /// </summary>
+        public static string WriteFile<TSource, TRecord>(ArchiveRecordSchema<TSource, TRecord> schema, string directory, ArchiveFileIdentity identity, int rowGroupSize, params ArchiveSymbolDay<TSource>[] symbolDays)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
             Directory.CreateDirectory(directory);
             string path = Path.Combine(directory, identity.FileName);
             using(FileStream stream = File.Create(path))
             {
-                ArchiveFile.WriteAsync(stream, schema, identity, symbolDays).GetAwaiter().GetResult();
+                ArchiveFile.WriteAsync(stream, schema, identity, symbolDays, rowGroupSize).GetAwaiter().GetResult();
             }
 
             return path;

@@ -19,5 +19,11 @@ namespace Databento.CSharpApiClient.Caching
         /// As <see cref="Delta"/>, but a rebuild once the next generation would reach the maximum, or the delta outgrew its share of the full file
         /// </summary>
         Auto,
+
+        /// <summary>
+        /// As <see cref="Full"/>, and also a group-month with only a full file, so every version is rewritten with the run's settings (row
+        /// group size, archive format); for after an upgrade that changed them. Every run rewrites everything again.
+        /// </summary>
+        Rebuild,
     }
 }

@@ -389,7 +389,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             this.options.Logger.CompactionStarted(this.options.CacheRoot, this.options.CompactionMode, this.options.DryRun, groups, dayFiles);
-            return new CompactionProgress(groups, dayFiles);
+            return new CompactionProgress(groups, dayFiles, paceByGroups: this.options.CompactionMode == CompactionMode.Rebuild);
         }
 
         /// <summary>
@@ -485,6 +485,7 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Gets whether a group with no day files is worth compacting: to convert its version to the run's archive format, in
+        /// <see cref="CompactionMode.Rebuild"/> to rewrite its version, in
         /// <see cref="CompactionMode.Full"/> to fold its delta into a rebuild, and in a real run to clear what a killed run or a locked delete
         /// left (a temporary file, an older generation or version, an orphan delta)
         /// </summary>
@@ -497,7 +498,7 @@ namespace Databento.CSharpApiClient.Caching
         {
             string prefix = ArchiveFileName.GetSearchPrefix(monthFolder.Dataset, monthFolder.Handler.Schema, group, monthFolder.Month.Year, monthFolder.Month.Month, cutoff);
             ArchiveVersion version = ArchiveFileName.FindCurrentVersion(archiveFiles, prefix);
-            if(version != null && version.Format != archiveFormat)
+            if(version != null && (version.Format != archiveFormat || this.options.CompactionMode == CompactionMode.Rebuild))
             {
                 return true;
             }

@@ -38,6 +38,7 @@ Its numbers compare with another run of the mini suite on the same machine, not 
 | `seed` | Writes every contract-day as a day file, the way the cache saves a download. A day file already there is kept, so an interrupted seed resumes. |
 | `query` | Reads symbol-days through `CachedDatabentoClient` in `CacheMode.CacheOnly`, one call per contract-day: in random order, then in runs of up to 200 neighboring contracts of one day (calls and puts in strike order, expiration by expiration), with each of `QueryParallelism` concurrent readers. Run before `compact` it reads day files; run after, the archive. `ArchiveMemoryBudgetMiB`, when set, is the client's `ArchiveMemoryBudget`, in MiB. |
 | `compact` | Runs `DatabentoArchiveCompactor` with `MaxParallelGroups`. `ArchiveFormat`, when set (`Parquet` or `DbnPack`), is the compactor's `ArchiveFormat`; the shipped settings leave it unset, so the archive is Parquet. |
+| `rebuild` | Runs `DatabentoArchiveCompactor` in `CompactionMode.Rebuild` on the compacted cache, rewriting every group-month with the current settings, and reports the months rewritten and the size before and after. `ArchiveFormat`, when set, converts as it rebuilds. Not part of `all`. |
 | `backup` | Backs the cache up with `DatabentoCacheBackup` to `WorkFolder/backups`. |
 | `restore` | Restores that backup into `WorkFolder/restored`, which must be empty. |
 | `verify` | Runs the queries against the restored cache. |

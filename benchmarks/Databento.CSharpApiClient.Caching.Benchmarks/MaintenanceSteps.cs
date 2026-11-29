@@ -11,9 +11,13 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     /// </summary>
     internal static class MaintenanceSteps
     {
-        public static async Task CompactAsync(BenchmarkSettings settings, CancellationToken cancellationToken)
+        /// <summary>
+        /// Compacts the cache in the mode given, its result saved under the step's name: <c>compact</c> in <see cref="CompactionMode.Auto"/>,
+        /// <c>rebuild</c> in <see cref="CompactionMode.Rebuild"/>, which rewrites every group-month
+        /// </summary>
+        public static async Task CompactAsync(BenchmarkSettings settings, string step, CompactionMode mode, CancellationToken cancellationToken)
         {
-            Console.WriteLine(Invariant($"Compacting {settings.CacheRoot} with MaxParallelGroups {settings.MaxParallelGroups}"));
+            Console.WriteLine(Invariant($"Compacting {settings.CacheRoot} in {mode} mode with MaxParallelGroups {settings.MaxParallelGroups}"));
             long bytesBefore = FolderBytes(settings.CacheRoot);
             using ResourceSampler sampler = new();
             ArchiveCompactionProgress last = null;
@@ -23,7 +27,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     ArchiveCompactionProgress seen = Volatile.Read(ref last);
                     if(seen != null)
                     {
-                        ProgressLine.Report("compact", seen.DayFilesDone, seen.PlannedDayFiles, sampler);
+                        // a rebuild rewrites every group, most with no day files, so groups are its progress
+                        if(mode == CompactionMode.Rebuild)
+                        {
+                            ProgressLine.Report(step, seen.GroupNumber, seen.PlannedGroups, sampler);
+                        }
+                        else
+                        {
+                            ProgressLine.Report(step, seen.DayFilesDone, seen.PlannedDayFiles, sampler);
+                        }
                     }
                 },
                 null,
@@ -33,14 +45,16 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             {
                 CacheRoot = settings.CacheRoot,
                 ArchiveFormat = settings.ArchiveFormat,
+                CompactionMode = mode,
                 MaxParallelGroups = settings.MaxParallelGroups,
                 Progress = new SynchronousProgress<ArchiveCompactionProgress>(report => Volatile.Write(ref last, report)),
             });
             ArchiveCompactionReport report = await compactor.CompactAsync(cancellationToken).ConfigureAwait(false);
 
             ResourceUse use = sampler.Stop();
-            StepResult result = new() { Name = "compact", Resources = use };
+            StepResult result = new() { Name = step, Resources = use };
             result.Values["GroupsCompacted"] = report.GroupsCompacted;
+            result.Values["DeltasFolded"] = report.DeltasFolded;
             result.Values["FullFilesWritten"] = report.FullFilesWritten;
             result.Values["DayFilesAbsorbed"] = report.DayFilesAbsorbed;
             result.Values["SymbolDaysWritten"] = report.SymbolDaysWritten;
@@ -51,7 +65,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Values["DayFilesPerSecond"] = report.DayFilesAbsorbed / Math.Max(0.001, use.ElapsedSeconds);
             result.Values["RowsPerSecond"] = report.RowsWritten / Math.Max(0.001, use.ElapsedSeconds);
             result.Save(settings.ResultsFolder);
-            Console.WriteLine(Invariant($"Compaction done: {report.DayFilesAbsorbed:N0} day files into {report.FullFilesWritten:N0} archive files, {report.RowsWritten:N0} rows, {bytesBefore / 1e9:N2} GB to {result.Values["BytesAfter"] / 1e9:N2} GB in {use.ElapsedSeconds:N0} s, peak {use.PeakWorkingSetMB:N0} MB working set, {use.PeakPrivateMemoryMB:N0} MB committed, {use.AverageCoresBusy:N1} cores, GC paused {use.GcPausePercent:N1}%"));
+            Console.WriteLine(Invariant($"Compaction done: {report.GroupsCompacted:N0} group-months, {report.DayFilesAbsorbed:N0} day files into {report.FullFilesWritten:N0} archive files, {report.RowsWritten:N0} rows, {bytesBefore / 1e9:N2} GB to {result.Values["BytesAfter"] / 1e9:N2} GB in {use.ElapsedSeconds:N0} s, peak {use.PeakWorkingSetMB:N0} MB working set, {use.PeakPrivateMemoryMB:N0} MB committed, {use.AverageCoresBusy:N1} cores, GC paused {use.GcPausePercent:N1}%"));
             if(report.FailedGroups.Count > 0)
             {
                 throw new InvalidDataException(Invariant($"{report.FailedGroups.Count} groups failed to compact; the first: {report.FailedGroups[0]}"));

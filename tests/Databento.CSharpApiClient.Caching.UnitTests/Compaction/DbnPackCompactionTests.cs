@@ -123,6 +123,22 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Compact_RebuildModeDbnPackVersionAlone_IsRewrittenAsDbnPack()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            CollectionAssert.AreEqual(new[] { FirstFile }, this.cache.CbboArchiveFileNames());
+            this.clock.Advance(TimeSpan.FromHours(1));
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Rebuild);
+
+            Assert.AreEqual(1, report.GroupsCompacted);
+            Assert.AreEqual(0L, report.DayFilesAbsorbed);
+            CollectionAssert.AreEqual(new[] { LaterFile }, this.cache.CbboArchiveFileNames(), "the format recorded is kept");
+            CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
+        }
+
+        [TestMethod]
         public async Task Compact_ParquetVersionAndDbnPackSet_ConvertsItWithNoDayFiles()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
@@ -251,6 +267,25 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(1, report.UnreadableDayFiles.Count, "reported once");
             Assert.AreEqual(0, report.FullFilesWritten, "the month is not rewritten to publish nothing");
             CollectionAssert.AreEqual(new[] { FirstFile }, this.cache.CbboArchiveFileNames());
+            Assert.IsTrue(File.Exists(unreadable));
+            Assert.AreEqual(6600.25, (await this.cache.ReadServedCbboAsync(Call, October16)).Single().Price);
+        }
+
+        [TestMethod]
+        public async Task Compact_RebuildModeWithAnUnreadableDayFile_RewritesTheDbnPackMonthAndLeavesTheDayFile()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            string unreadable = this.cache.WriteUnreadableCbbo(Put, October16);
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Rebuild);
+
+            Assert.AreEqual(0, report.FailedGroups.Count);
+            Assert.AreEqual(1, report.FullFilesWritten, "a rebuild rewrites the month without the unreadable day");
+            Assert.AreEqual(0L, report.DayFilesAbsorbed);
+            Assert.AreEqual(1, report.UnreadableDayFiles.Count, "reported once");
+            CollectionAssert.AreEqual(new[] { LaterFile }, this.cache.CbboArchiveFileNames());
             Assert.IsTrue(File.Exists(unreadable));
             Assert.AreEqual(6600.25, (await this.cache.ReadServedCbboAsync(Call, October16)).Single().Price);
         }

@@ -20,6 +20,8 @@ using Databento.CSharpApiClient.DataModel.Json;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using Parquet;
+
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
@@ -243,6 +245,32 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public string WriteCbboFile(DateTime builtUtc, int generation, params ArchiveSymbolDay<ICbboRecord>[] symbolDays)
         {
             return ArchiveTestRecords.WriteFile(new CbboArchiveSchema(RType.Cbbo1M), this.CbboDirectory, new ArchiveFileIdentity(Opra, Cbbo, "SPXW.OPT", 2026, 10, "UTC", builtUtc, generation), symbolDays);
+        }
+
+        /// <summary>
+        /// Writes a full file of the SPXW options' CBBO archive of October 2026 with row groups of the size given, as an earlier version wrote
+        /// </summary>
+        /// <returns>The file's path</returns>
+        public string WriteCbboFullFileWithRowGroups(DateTime builtUtc, int rowGroupSize, params ArchiveSymbolDay<ICbboRecord>[] symbolDays)
+        {
+            return ArchiveTestRecords.WriteFile(new CbboArchiveSchema(RType.Cbbo1M), this.CbboDirectory, new ArchiveFileIdentity(Opra, Cbbo, "SPXW.OPT", 2026, 10, "UTC", builtUtc, 0), rowGroupSize, symbolDays);
+        }
+
+        /// <summary>
+        /// Gets the rows of each row group of a Parquet archive file in the OPRA 1-minute CBBO folder of October 2026
+        /// </summary>
+        public async Task<long[]> RowGroupRowsAsync(string fileName)
+        {
+            await using FileStream stream = File.OpenRead(Path.Combine(this.CbboDirectory, fileName));
+            await using ParquetReader reader = await ParquetReader.CreateAsync(stream);
+            long[] rows = new long[reader.RowGroupCount];
+            for(int group = 0; group < rows.Length; ++group)
+            {
+                using ParquetRowGroupReader rowGroup = reader.OpenRowGroupReader(group);
+                rows[group] = rowGroup.RowCount;
+            }
+
+            return rows;
         }
 
         /// <summary>
