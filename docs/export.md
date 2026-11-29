@@ -4,6 +4,49 @@ How `DatabentoCacheExport` reads the cache, writes its folder and cleans up afte
 
 ## What it writes
 
+An export folder holds a Hive partition tree, `dataset=`, then `schema=`, then `month=` or `day=`, with a Parquet file per archive group in each partition, and the manifest at the top. By month (`ExportPartitioning.Month`, the default), a file holds the group's whole month:
+
+```
+D:\Exports\FullData_20261129T231502\
+  export-manifest.json
+  export-manifest.json.sha256
+  dataset=GLBX.MDP3\
+    schema=bbo-1m\
+      month=2024-01\
+        MES.FUT.parquet
+      month=2024-02\
+        MES.FUT.parquet
+  dataset=OPRA.PILLAR\
+    schema=cbbo-1m\
+      month=2024-01\
+        SPXW.OPT.parquet
+        SPY.OPT.parquet
+      month=2024-02\
+        SPXW.OPT.parquet
+        SPY.OPT.parquet
+```
+
+By day (`ExportPartitioning.Day`), a file holds the group's day, and there is a folder for each day with data, so none for a weekend:
+
+```
+D:\Exports\FullData_20261129T231502\
+  export-manifest.json
+  export-manifest.json.sha256
+  dataset=OPRA.PILLAR\
+    schema=cbbo-1m\
+      day=2024-01-04\
+        SPXW.OPT.parquet
+        SPY.OPT.parquet
+      day=2024-01-05\
+        SPXW.OPT.parquet
+        SPY.OPT.parquet
+      day=2024-01-08\
+        SPXW.OPT.parquet
+        SPY.OPT.parquet
+```
+
+DuckDB, Spark and pandas read the folder names as columns, `dataset`, `schema` and `month` or `day`, so a query filters on them without opening the other files. Month files are fewer and larger, for scans over long ranges; day files are many and small, for reading a few days at a time. On the caches measured below, by day wrote from 5 to 22 times as many files as by month.
+
 The columns are the archive's: `raw_symbol` and `date` first, then the schema's fields, in symbol, day and time order; the day partition key is `day`, since `date` is a column. `RowGroupSize` (8,192), `Compression` (Zstd, Snappy, Gzip or none) and `CompressionLevel` set how the files are written. `export-manifest.json` records when the export ran, with which range and settings, and every file it wrote and left out.
 
 ## A snapshot, never a lock
