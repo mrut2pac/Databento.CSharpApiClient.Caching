@@ -9,7 +9,7 @@ A disk cache and archive for [Databento.CSharpApiClient](https://github.com/mrut
 
 - **Cached client:** the client's time-series calls, served per symbol and UTC day from the cache, and downloaded only for the days it lacks.
 - **Batch jobs:** ranges too large for the time-series calls, priced first and kept under a cost cap.
-- **Archive:** a compactor folds the day files into Parquet that DuckDB, pandas or any Parquet reader can query, or into [DbnPack](#archive-formats), the day's DBN kept in blocks that a client read finds in one positional read. An unpacker turns the archive back into day files.
+- **Archive:** a compactor folds the day files into Parquet that DuckDB, pandas or any Parquet reader can query, or into [DbnPack](#archive-formats), each symbol-day's DBN recoded into a compact block that a client read finds in one positional read and decodes back to the exact DBN. An unpacker turns the archive back into day files.
 - **Export:** the whole cache or a part of it, chosen by dataset, schema, group and date range, written fresh as Hive-partitioned Parquet by month or by day, for DuckDB, Spark or pandas; it reads a snapshot of the cache, so no compaction is needed first.
 - **Backup and restore:** the whole cache as one checked tar.
 - **Performance:** about 1.3 ms to read a contract's day from day files, and about 6,000 reads a second with 8 readers; [measured](#performance) on 2 million synthetic contract-days, for day files and for the archive.
@@ -110,7 +110,7 @@ Each new file is checked against its sources (record by record, by default) and 
 ### Archive formats
 
 - **`Parquet`**, the default: a column per field, for analytics with DuckDB, pandas or any Parquet reader, and for the client.
-- **`DbnPack`**: each symbol-day kept as a block of its DBN, with an index that finds it in one positional read, for a cache read by contract-day. The format is described in [docs/dbnpack-format.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/dbnpack-format.md).
+- **`DbnPack`**: each symbol-day's DBN recoded into a block, shuffled and delta-encoded before zstd, that decodes back to the exact DBN bytes, with an index that finds it in one positional read, for a cache read by contract-day. The format is described in [docs/dbnpack-format.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/dbnpack-format.md).
 
 Set `ArchiveFormat` once: the cache records it, and a run converts each month it reaches. A cache set to DbnPack cannot be opened by versions before 1.8.0.
 
