@@ -1,33 +1,48 @@
-# The DbnBlocks format
+# The DbnBlock and DbnPack formats
 
-A DbnBlocks file (`.dbnblk`) holds many symbol-days of [DBN](https://databento.com/docs/standards-and-conventions/databento-binary-encoding), Databento's binary encoding, each as a block of its own, with an index that finds a block by `(symbol, day)` in one positional read. The cache writes one per dataset, schema, group and month, as it does a Parquet archive file; the format itself knows nothing of the cache, and holds any symbol-days of one month.
+Two file formats for [DBN](https://databento.com/docs/standards-and-conventions/databento-binary-encoding), Databento's binary encoding, built on one unit, the block:
 
-Each block is the DBN of one symbol-day, shuffled and delta-encoded before zstd, so a schema's regular fields cost almost nothing while every block still decodes on its own and gives back the exact DBN bytes. On real data a month in one DbnBlocks file took 67.7% of the size of the same days as separate `.dbn.zst` day files, and about the size of the same month as a Parquet archive file (105%); see [#44](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/44) for the measurements.
+| File | Extension | Holds | Layout |
+|---|---|---|---|
+| DbnBlock | `.dbnblock` | one symbol-day | one [block](#block): an encoding byte, then a zstd frame |
+| DbnPack | `.dbnpack` | many symbol-days | a magic, blocks, an [index](#dbnpack-index) and a [trailer](#dbnpack-trailer) |
 
-## File layout
+A block is the DBN of one symbol-day, shuffled and delta-encoded before zstd, so a schema's regular fields cost almost nothing, while it still decodes on its own and gives back the exact DBN bytes. A `.dbnblock` file is a block and nothing else: its symbol and day are in its name, as a `.dbn.zst` day file's are, and it is read with one open and one read. A `.dbnpack` file pays for an index once, to hold many blocks and find any of them by `(symbol, day)` with one positional read; the cache writes one per dataset, schema, group and month, as it does a Parquet archive file. The formats know nothing of the cache.
+
+On three months of real OPRA and CME data, 195,834 symbol-days, `.dbnblock` files took 65.6% of the size of the same days as `.dbn.zst` day files, and month `.dbnpack` files 66.0% (50.5% on disk, where a pack wastes no cluster per day); a pack is about the size of a Parquet archive of the same month. See [#44](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/44) for the measurements.
+
+## DbnBlock file layout
 
 ```
-magic                "DBNBLK01", 8 bytes
+block                the encoding byte, then one zstd frame
+```
+
+That is the whole file. Its name says its symbol and day; the block says how to decode it.
+
+## DbnPack file layout
+
+```
+magic                "DBNPK01", 7 bytes
 blocks               one per symbol-day, one after another, in the file's block order
 index                where each block sits
 trailer              index offset, index length, magic
 ```
 
-Every integer is little-endian. Strings are UTF-8.
+Every integer is little-endian. Strings are UTF-8. The two digits of the magic are the format's version.
 
-### Trailer
+### DbnPack trailer
 
-The last 20 bytes of the file:
+The last 19 bytes of the file:
 
 | Bytes | Field | Type |
 |--:|---|---|
 | 8 | offset of the index from the start of the file | i64 |
 | 4 | length of the index | i32 |
-| 8 | `"DBNBLK01"` | |
+| 7 | `"DBNPK01"` | |
 
-The index ends where the trailer starts: `index offset + index length = file length − 20`. A reader checks both copies of the magic and this sum before trusting the index.
+The index ends where the trailer starts: `index offset + index length = file length − 19`. A reader checks both copies of the magic and this sum before trusting the index.
 
-### Index
+### DbnPack index
 
 | Field | Type |
 |---|---|
@@ -47,11 +62,11 @@ The index ends where the trailer starts: `index offset + index length = file len
 
 A symbol-day is listed once. The block order decides only which blocks sit next to each other on disk; a reader finds a block through the index whatever the order. Day then symbol suits reading every contract of a day, symbol then day reading one contract over consecutive days, since the operating system then reads the next day ahead.
 
-The cache puts the file's identity in the metadata as JSON: dataset, schema, group, month, day cutoff, build time, and `"format": "dbnblocks"`. A file copied or renamed still says what it holds.
+The cache puts the file's identity in the metadata as JSON: dataset, schema, group, month, day cutoff, build time, and `"format": "dbnpack"`. A file copied or renamed still says what it holds.
 
-### Block
+## Block
 
-A block's first byte names its encoding:
+A block, alone in a `.dbnblock` file or one of many in a `.dbnpack` file, starts with a byte naming its encoding:
 
 | Byte | Encoding | Written when |
 |--:|---|---|
@@ -117,4 +132,5 @@ After the first record, all eight `ts_event` planes are a run of one byte: `00` 
 - A writer writes the blocks in the order the index names, and refuses a symbol-day out of that order or twice, so a file never claims an order it does not have.
 - A reader keeps the index in memory, about 24 bytes a symbol-day, and reads a block with one positional read, so concurrent reads share one handle and take no lock.
 - The cache writes a file under a temporary name, reads it back against its sources, and publishes it by a rename, so a reader never sees half a file. A file is never changed once written: the cache rebuilds it whole, with the new days in their place.
-- The format is versioned by its magic: a change to the layout or a new encoding that a reader of this version would misread takes a new magic, `DBNBLK02`.
+- A pack is versioned by its magic: a change to its layout takes a new magic, `DBNPK02`. A block is versioned by its encoding byte: a new encoding takes a new value, which a reader that does not know it refuses rather than misreads.
+- The cache writes `.dbnpack` files; `.dbnblock` files are defined here for day files in the block encoding, which the cache does not write yet.

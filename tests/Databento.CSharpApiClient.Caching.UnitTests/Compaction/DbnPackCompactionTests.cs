@@ -8,7 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive;
-using Databento.CSharpApiClient.Caching.Archive.DbnBlocks;
+using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.DataModel.Dbn;
@@ -20,19 +20,19 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// A cache set to <see cref="ArchiveFormat.DbnBlocks"/> compacts its day files into DbnBlocks files, rebuilt whole by each run that adds
+    /// A cache set to <see cref="ArchiveFormat.DbnPack"/> compacts its day files into DbnPack files, rebuilt whole by each run that adds
     /// days, read by the client and unpacked like Parquet files; a cache converts between the formats group by group, keeping every day.
     /// </summary>
     [TestClass]
-    public class DbnBlocksCompactionTests
+    public class DbnPackCompactionTests
     {
         private const string Call = "SPXW  261016C06600000";
 
         private const string Put = "SPXW  261016P06600000";
 
-        private const string FirstFile = "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261119T021530.full.dbnblk";
+        private const string FirstFile = "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261119T021530.full.dbnpack";
 
-        private const string LaterFile = "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261119T031530.full.dbnblk";
+        private const string LaterFile = "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261119T031530.full.dbnpack";
 
         private static readonly DateTime October15 = new(2026, 10, 15);
 
@@ -58,7 +58,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task Compact_DbnBlocks_PublishesADbnBlocksFileTheArchiveServesAndRecordsTheFormat()
+        public async Task Compact_DbnPack_PublishesADbnPackFileTheArchiveServesAndRecordsTheFormat()
         {
             string[] dayFiles =
             {
@@ -67,7 +67,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 this.cache.SaveCbbo(Call, October15),
             };
 
-            ArchiveCompactionReport report = await this.CompactAsync(ArchiveFormat.DbnBlocks);
+            ArchiveCompactionReport report = await this.CompactAsync(ArchiveFormat.DbnPack);
 
             Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
             Assert.AreEqual(1, report.FullFilesWritten);
@@ -83,23 +83,23 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(0, (await this.cache.ReadServedCbboAsync(Call, October15)).Length, "an empty day stays an empty, final day");
 
             CacheMetadata metadata = CacheMetadata.Read(this.cache.Root);
-            Assert.AreEqual(ArchiveFormat.DbnBlocks, metadata.ArchiveFormat);
+            Assert.AreEqual(ArchiveFormat.DbnPack, metadata.ArchiveFormat);
             Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, metadata.FormatVersion);
         }
 
         [TestMethod]
-        public async Task Compact_DbnBlocksAgainWithFormatUnset_RebuildsTheFileWithTheNewDays()
+        public async Task Compact_DbnPackAgainWithFormatUnset_RebuildsTheFileWithTheNewDays()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25);
             this.cache.SaveCbbo(Put, October16, 12.5);
-            await this.CompactAsync(ArchiveFormat.DbnBlocks);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
             this.clock.Advance(TimeSpan.FromHours(1));
             this.cache.SaveCbbo(Call, October15, 6601.5);
             this.cache.SaveCbbo(Put, October16, 13.5);
 
             ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Delta);
 
-            Assert.AreEqual(1, report.FullFilesWritten, "a DbnBlocks file has no delta, whatever the mode");
+            Assert.AreEqual(1, report.FullFilesWritten, "a DbnPack file has no delta, whatever the mode");
             Assert.AreEqual(0, report.DeltasWritten);
             Assert.AreEqual(3L, report.SymbolDaysWritten);
             CollectionAssert.AreEqual(new[] { LaterFile }, this.cache.CbboArchiveFileNames(), "the format the cache records is kept, and the file it replaces retired");
@@ -110,20 +110,20 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task Compact_NoNewDayFiles_LeavesTheDbnBlocksFile()
+        public async Task Compact_NoNewDayFiles_LeavesTheDbnPackFile()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25);
-            await this.CompactAsync(ArchiveFormat.DbnBlocks);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
             this.clock.Advance(TimeSpan.FromHours(1));
 
-            ArchiveCompactionReport report = await this.CompactAsync(ArchiveFormat.DbnBlocks, CompactionMode.Full);
+            ArchiveCompactionReport report = await this.CompactAsync(ArchiveFormat.DbnPack, CompactionMode.Full);
 
             Assert.AreEqual(0, report.GroupsCompacted);
             CollectionAssert.AreEqual(new[] { FirstFile }, this.cache.CbboArchiveFileNames());
         }
 
         [TestMethod]
-        public async Task Compact_ParquetVersionAndDbnBlocksSet_ConvertsItWithNoDayFiles()
+        public async Task Compact_ParquetVersionAndDbnPackSet_ConvertsItWithNoDayFiles()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
             await this.CompactAsync(null);
@@ -132,7 +132,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(2, this.cache.CbboArchiveFileNames().Length, "a full file and its delta");
             this.clock.Advance(TimeSpan.FromHours(1));
 
-            ArchiveCompactionReport report = await this.CompactAsync(ArchiveFormat.DbnBlocks);
+            ArchiveCompactionReport report = await this.CompactAsync(ArchiveFormat.DbnPack);
 
             Assert.AreEqual(1, report.GroupsCompacted);
             Assert.AreEqual(0L, report.DayFilesAbsorbed);
@@ -143,10 +143,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task Compact_DbnBlocksVersionAndParquetSet_ConvertsItBackAndKeepsFormatVersion3()
+        public async Task Compact_DbnPackVersionAndParquetSet_ConvertsItBackAndKeepsFormatVersion3()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
-            await this.CompactAsync(ArchiveFormat.DbnBlocks);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
             this.clock.Advance(TimeSpan.FromHours(1));
 
             ArchiveCompactionReport report = await this.CompactAsync(ArchiveFormat.Parquet);
@@ -160,19 +160,19 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task Compact_DryRunOfDbnBlocks_ChangesNeitherTheCacheNorItsMetadata()
+        public async Task Compact_DryRunOfDbnPack_ChangesNeitherTheCacheNorItsMetadata()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25);
             await this.CompactAsync(null);
             string[] before = this.cache.CacheFiles();
             string metadataBefore = File.ReadAllText(Path.Combine(this.cache.Root, CacheMetadata.FileName));
 
-            ArchiveCompactionReport report = await this.CompactAsync(ArchiveFormat.DbnBlocks, configure: options => options.DryRun = true);
+            ArchiveCompactionReport report = await this.CompactAsync(ArchiveFormat.DbnPack, configure: options => options.DryRun = true);
 
             Assert.AreEqual(1, report.GroupsCompacted, "the dry run converts the group, into its own folder");
             CollectionAssert.AreEqual(before, this.cache.CacheFiles());
             Assert.AreEqual(metadataBefore, File.ReadAllText(Path.Combine(this.cache.Root, CacheMetadata.FileName)));
-            Assert.AreEqual(1, Directory.GetFiles(this.cache.DryRunFolder, "*" + ArchiveFileName.DbnBlocksExtension, SearchOption.AllDirectories).Length);
+            Assert.AreEqual(1, Directory.GetFiles(this.cache.DryRunFolder, "*" + ArchiveFileName.DbnPackExtension, SearchOption.AllDirectories).Length);
         }
 
         [TestMethod]
@@ -183,17 +183,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.cache.SaveCbbo(Call, October16, 6600.25);
             this.cache.SaveCbbo(Put, October15, 12.5);
 
-            await this.CompactAsync(ArchiveFormat.DbnBlocks, configure: options => options.DbnBlockOrder = order);
+            await this.CompactAsync(ArchiveFormat.DbnPack, configure: options => options.DbnBlockOrder = order);
 
-            using(DbnBlocksReader reader = await DbnBlocksReader.OpenAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), CancellationToken.None))
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), CancellationToken.None))
             {
-                Assert.AreEqual(DbnBlocksArchive.ToBlocksOrder(order), reader.Index.Order);
+                Assert.AreEqual(DbnPackArchive.ToBlocksOrder(order), reader.Index.Order);
                 CollectionAssert.AreEqual(new[] { first, second }, reader.Index.ListByOffset().Select(entry => entry.Symbol).ToArray());
             }
         }
 
         [TestMethod]
-        public async Task Compact_EveryKindOfSchema_IsServedFromDbnBlocks()
+        public async Task Compact_EveryKindOfSchema_IsServedFromDbnPack()
         {
             DateTime received = new(2026, 10, 16, 13, 30, 0, DateTimeKind.Utc);
             this.cache.SaveDayFile(CacheFixture.Opra, Schema.Tcbbo, Call, October16, new TcbboRecordJson { Header = Header(RType.Tcbbo), Price = 12.5, Side = TradeAggressor.Buyer, TsReceivedUtc = received });
@@ -202,11 +202,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.cache.SaveDayFile(Datasets.DbixCore, Schema.Trades, "SPX", October16, new TradeRecordJson { Header = Header(RType.Mbp0), Price = 6600.5, Side = TradeAggressor.None, TsReceivedUtc = received });
             this.cache.SaveDayFile(Datasets.GlbxMdp3, Schema.Bbo1Min, "MNQZ6", October16, new BboRecordJson { Header = Header(RType.Bbo1M), Side = TradeAggressor.None, TsReceivedUtc = received, Levels = new[] { new Mbp1LevelJson { BidPrice = 21000.25, AskPrice = 21000.5 } } });
 
-            ArchiveCompactionReport report = await this.CompactAsync(ArchiveFormat.DbnBlocks);
+            ArchiveCompactionReport report = await this.CompactAsync(ArchiveFormat.DbnPack);
 
             Assert.AreEqual(5, report.GroupsCompacted);
             Assert.AreEqual(0, report.FailedGroups.Count);
-            Assert.AreEqual(5, ArchiveFileName.ListArchiveFiles(this.cache.Root, SearchOption.AllDirectories).Count(path => path.EndsWith(ArchiveFileName.DbnBlocksExtension, StringComparison.Ordinal)));
+            Assert.AreEqual(5, ArchiveFileName.ListArchiveFiles(this.cache.Root, SearchOption.AllDirectories).Count(path => path.EndsWith(ArchiveFileName.DbnPackExtension, StringComparison.Ordinal)));
             Assert.AreEqual(12.5, (await this.cache.ReadServedAsync(DayFileFormats.Tcbbo, CacheFixture.Opra, Call, October16)).Single().Price);
             Assert.AreEqual(321L, (await this.cache.ReadServedAsync(DayFileFormats.Statistics, CacheFixture.Opra, Call, October16)).Single().Quantity);
             Assert.AreEqual(600.5, (await this.cache.ReadServedAsync(DayFileFormats.Ohlcv1Day, Datasets.XnasItch, "QQQ", October16)).Single().Close);
@@ -215,11 +215,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task ReadSymbolDayAsync_Catalog_ServesTheDaysOfADbnBlocksFile()
+        public async Task ReadSymbolDayAsync_Catalog_ServesTheDaysOfADbnPackFile()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
             this.cache.SaveCbbo(Put, October16);
-            await this.CompactAsync(ArchiveFormat.DbnBlocks);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
 
             using(ArchiveCatalog catalog = new(this.clock, (path, ex) => Assert.Fail(Invariant($"{path}: {ex}")), NullLogger.Instance, 1L << 30))
             {
@@ -233,14 +233,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task Compact_OnlyNewDayFileUnreadable_LeavesTheDbnBlocksFileUnwritten()
+        public async Task Compact_OnlyNewDayFileUnreadable_LeavesTheDbnPackFileUnwritten()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25);
-            await this.CompactAsync(ArchiveFormat.DbnBlocks);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
             this.clock.Advance(TimeSpan.FromHours(1));
             string unreadable = this.cache.WriteUnreadableCbbo(Put, October16);
             ArchiveCompactorOptions options = this.cache.CreateOptions(this.clock);
-            options.ArchiveFormat = ArchiveFormat.DbnBlocks;
+            options.ArchiveFormat = ArchiveFormat.DbnPack;
             DatabentoArchiveCompactor compactor = new(options);
             int written = 0;
             compactor.TemporaryFileWritten = _ => ++written;
@@ -256,10 +256,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task ReadSymbolDayAsync_CorruptDbnBlocksFile_IsReportedUnreadableAndNotCached()
+        public async Task ReadSymbolDayAsync_CorruptDbnPackFile_IsReportedUnreadableAndNotCached()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25);
-            await this.CompactAsync(ArchiveFormat.DbnBlocks);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
             string path = Path.Combine(this.cache.CbboDirectory, FirstFile);
             byte[] bytes = File.ReadAllBytes(path);
             bytes[0] ^= 0xFF;
@@ -276,11 +276,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task Unpack_DbnBlocksFile_WritesItsDaysBackAsDayFiles()
+        public async Task Unpack_DbnPackFile_WritesItsDaysBackAsDayFiles()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
             this.cache.SaveCbbo(Put, October16);
-            await this.CompactAsync(ArchiveFormat.DbnBlocks);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
 
             ArchiveUnpackReport report = await new DatabentoArchiveUnpacker(new ArchiveUnpackerOptions { CacheRoot = this.cache.Root }).UnpackAsync();
 

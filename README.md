@@ -97,13 +97,13 @@ For ranges too large for the time-series calls: it saves the final symbol-days t
       SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst  day file: one symbol, one UTC day
     OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet
     OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.delta.3.parquet
-    OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.dbnblk   in a cache set to DbnBlocks, in place of the two
+    OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.dbnpack   in a cache set to DbnPack, in place of the two
 ```
 
 - **Day files.** Each holds one symbol's records for one UTC day as DBN, zstd-compressed, in a folder per day, so a month folder holds at most 31 day folders and its archive files. The file's metadata names its dataset, schema, day and symbol, so Databento's own tools (the `dbn` CLI, the Python `databento` package) and the client's `DbnReader` read it as it is. A file of no records means the day was asked for and holds no data.
 - **Caches of earlier versions.** Before 1.7.0 day files were Databento's JSON records, gzip-compressed (`.json.gz`), in the month folder. They are still read, from where they are, after the day file of the same day if there is one; the compactor absorbs them like any day file, and a backup of such a cache restores as it is. Opening a cache of format version 1 marks it version 2 in `metadata.json`, rewriting no day file, so an older build refuses it rather than taking its DBN day files for missing days. Going back to an older build is not supported.
-- **Archive files.** The compactor folds day files into an archive, one per dataset, schema, group and month: in Parquet, the default, a full file and at most one delta; in [DbnBlocks](#archive-formats), one file. The group is the parent symbol for OPRA options (`SPXW.OPT`) and CME futures (`MNQ.FUT`), and the symbol itself otherwise.
-- **Reading the archive.** The Parquet files have one column per record field, plus `raw_symbol` and `date`, so DuckDB, pandas or any Parquet reader can query them directly. DbnBlocks files are read by the cached client and unpacked by the unpacker.
+- **Archive files.** The compactor folds day files into an archive, one per dataset, schema, group and month: in Parquet, the default, a full file and at most one delta; in [DbnPack](#archive-formats), one file. The group is the parent symbol for OPRA options (`SPXW.OPT`) and CME futures (`MNQ.FUT`), and the symbol itself otherwise.
+- **Reading the archive.** The Parquet files have one column per record field, plus `raw_symbol` and `date`, so DuckDB, pandas or any Parquet reader can query them directly. DbnPack files are read by the cached client and unpacked by the unpacker.
 
 ## Compaction
 
@@ -128,17 +128,17 @@ The options also choose how empty days are kept, how new files are verified, and
 `ArchiveFormat` chooses what the archive files are written in, one format per cache:
 
 - **`Parquet`**, the default: a column per field, for analytics with DuckDB, pandas or any Parquet reader, and for the client.
-- **`DbnBlocks`**: each symbol-day kept as a block of its DBN, shuffled and delta-encoded before zstd, with an index that finds a block in one positional read, for a cache read by contract-day. A month is one `.dbnblk` file, rebuilt whole, with its new days in their place, by each compaction that adds days; `CompactionMode` and the delta limits apply to Parquet only. `DbnBlockOrder` keeps a file's symbol-days by symbol then day (the default, which suits reading one contract over consecutive days) or by day then symbol. The format is described in [docs/dbnblocks-format.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/dbnblocks-format.md).
+- **`DbnPack`**: each symbol-day kept as a block of its DBN, shuffled and delta-encoded before zstd, with an index that finds a block in one positional read, for a cache read by contract-day. A month is one `.dbnpack` file, rebuilt whole, with its new days in their place, by each compaction that adds days; `CompactionMode` and the delta limits apply to Parquet only. `DbnBlockOrder` keeps a file's symbol-days by symbol then day (the default, which suits reading one contract over consecutive days) or by day then symbol. The format is described in [docs/dbnpack-format.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/dbnpack-format.md).
 
 ```csharp
 DatabentoArchiveCompactor compactor = new DatabentoArchiveCompactor(new ArchiveCompactorOptions
 {
     CacheRoot = @"D:\MarketData\Databento",
-    ArchiveFormat = ArchiveFormat.DbnBlocks,   // recorded in metadata.json; later runs keep it unless set
+    ArchiveFormat = ArchiveFormat.DbnPack,   // recorded in metadata.json; later runs keep it unless set
 });
 ```
 
-The format is recorded in `metadata.json` when a run that is no dry run starts with another format than the one recorded, so later runs keep it with the option left unset. A run set to the other format converts each group-month it reaches, with or without new day files, and the client reads both formats meanwhile. Unpacking, backup and restore handle both. A cache that records a format is format version 3, which versions before 1.8.0 refuse rather than take its `.dbnblk` files' days for missing; it stays version 3 when converted back to Parquet.
+The format is recorded in `metadata.json` when a run that is no dry run starts with another format than the one recorded, so later runs keep it with the option left unset. A run set to the other format converts each group-month it reaches, with or without new day files, and the client reads both formats meanwhile. Unpacking, backup and restore handle both. A cache that records a format is format version 3, which versions before 1.8.0 refuse rather than take its `.dbnpack` files' days for missing; it stays version 3 when converted back to Parquet.
 
 **Run the compactor with Server GC.** With several groups compacted at once (`MaxParallelGroups`) the compactor allocates fast, and the default Workstation GC stops every thread for each collection, so more groups can end up slower, not faster. Set `<ServerGarbageCollection>true</ServerGarbageCollection>` in the host's project file and check that its `.runtimeconfig.json` has `"System.GC.Server": true`; a misspelled property name is ignored without a warning. Compacting about 4 million day files with 16 groups at once, on a real cache with an earlier version, Server GC took the estimate from about 15 hours to 37 minutes and CPU use from about 20% to 64%, with memory staying under 2.5 GB.
 

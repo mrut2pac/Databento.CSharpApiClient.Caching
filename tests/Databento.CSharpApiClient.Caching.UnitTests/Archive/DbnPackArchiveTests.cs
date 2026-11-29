@@ -8,7 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive;
-using Databento.CSharpApiClient.Caching.Archive.DbnBlocks;
+using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.DataModel.Dbn;
@@ -18,11 +18,11 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 {
     /// <summary>
-    /// The cache's DbnBlocks files: written from symbol-days with the file's identity in their index, read back as the records written, and
+    /// The cache's DbnPack files: written from symbol-days with the file's identity in their index, read back as the records written, and
     /// refused when they hold another schema or disagree with their index.
     /// </summary>
     [TestClass]
-    public sealed class DbnBlocksArchiveTests
+    public sealed class DbnPackArchiveTests
     {
         private const string Call = "SPXW  261016C06600000";
 
@@ -37,7 +37,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestInitialize]
         public void Initialize()
         {
-            this.folder = Path.Combine(Path.GetTempPath(), "DbnBlocksArchiveTests_" + Guid.NewGuid().ToString("N"));
+            this.folder = Path.Combine(Path.GetTempPath(), "DbnPackArchiveTests_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(this.folder);
         }
 
@@ -58,7 +58,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             await using(reader)
             {
                 Assert.AreEqual(written.ToJson(), reader.Index.ToJson());
-                Assert.AreEqual(ArchiveFormat.DbnBlocks, reader.Index.Identity.Format);
+                Assert.AreEqual(ArchiveFormat.DbnPack, reader.Index.Identity.Format);
                 Assert.AreEqual(5L, reader.Index.RowCount);
                 CollectionAssert.AreEqual(call.Select(record => record.ToString()).ToArray(), (await reader.ReadSymbolDayAsync(Call, October16)).Select(record => record.ToString()).ToArray());
                 Assert.IsTrue((await reader.ReadSymbolDayAsync(Call, October16)).All(record => record.Symbol == Call));
@@ -69,15 +69,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
-        public void ToJson_DbnBlocksIdentity_NamesItsFormatAndReadsBack()
+        public void ToJson_DbnPackIdentity_NamesItsFormatAndReadsBack()
         {
             ArchiveIndex index = new(Identity(), new[] { new ArchiveIndexEntry(Call, 16, 3) });
 
             string json = index.ToJson();
             ArchiveIndex copy = ArchiveIndex.FromJson(json);
 
-            StringAssert.Contains(json, "\"format\":\"dbnblocks\"");
-            Assert.AreEqual(ArchiveFormat.DbnBlocks, copy.Identity.Format);
+            StringAssert.Contains(json, "\"format\":\"dbnpack\"");
+            Assert.AreEqual(ArchiveFormat.DbnPack, copy.Identity.Format);
             Assert.AreEqual(json, copy.ToJson());
             Assert.IsFalse(new ArchiveIndex(Identity(ArchiveFormat.Parquet), Array.Empty<ArchiveIndexEntry>()).ToJson().Contains("\"format\"", StringComparison.Ordinal), "a Parquet file's index is as before");
         }
@@ -85,7 +85,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void FromJson_FormatOfNoBuild_Throws()
         {
-            string json = new ArchiveIndex(Identity(), Array.Empty<ArchiveIndexEntry>()).ToJson().Replace("\"dbnblocks\"", "\"orc\"", StringComparison.Ordinal);
+            string json = new ArchiveIndex(Identity(), Array.Empty<ArchiveIndexEntry>()).ToJson().Replace("\"dbnpack\"", "\"orc\"", StringComparison.Ordinal);
 
             Assert.ThrowsException<InvalidDataException>(() => ArchiveIndex.FromJson(json));
         }
@@ -95,7 +95,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         {
             await using(MemoryStream stream = new())
             {
-                await Assert.ThrowsExceptionAsync<ArgumentException>(() => DbnBlocksArchive.WriteAsync(stream, DayFileFormats.Cbbo1Min, Identity(ArchiveFormat.Parquet), DbnBlockOrder.BySymbolThenDay, ToAsync(Array.Empty<ArchiveSymbolDay<ICbboRecord>>()), CancellationToken.None));
+                await Assert.ThrowsExceptionAsync<ArgumentException>(() => DbnPackArchive.WriteAsync(stream, DayFileFormats.Cbbo1Min, Identity(ArchiveFormat.Parquet), DbnBlockOrder.BySymbolThenDay, ToAsync(Array.Empty<ArchiveSymbolDay<ICbboRecord>>()), CancellationToken.None));
             }
         }
 
@@ -110,10 +110,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public async Task OpenAsync_MetadataOfNoIdentity_Throws()
         {
-            string path = Path.Combine(this.folder, "no-identity" + DbnBlocksFile.Extension);
+            string path = Path.Combine(this.folder, "no-identity" + DbnPackFile.Extension);
             await using(FileStream stream = File.Create(path))
             {
-                await DbnBlocksFile.WriteAsync(stream, "not an identity", DbnBlocksOrder.BySymbolThenDay, ToAsync(Array.Empty<DbnBlocksDay>()), CancellationToken.None);
+                await DbnPackFile.WriteAsync(stream, "not an identity", DbnPackOrder.BySymbolThenDay, ToAsync(Array.Empty<DbnPackDay>()), CancellationToken.None);
             }
 
             await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ArchiveFileOpener.OpenAsync(path, DayFileFormats.Cbbo1Min));
@@ -123,11 +123,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public async Task ReadSymbolDayAsync_IndexCountingOtherRecords_Throws()
         {
             byte[] dbn = await DayFile.EncodeDbnAsync(DayFileFormats.Cbbo1Min, CacheFixture.Opra, Call, October16, CacheFixture.CreateCbboRecords(3), CancellationToken.None);
-            string path = Path.Combine(this.folder, "wrong" + DbnBlocksFile.Extension);
+            string path = Path.Combine(this.folder, "wrong" + DbnPackFile.Extension);
             await using(FileStream stream = File.Create(path))
             {
-                DbnBlocksDay day = new(Call, 16, 4, DbnBlock.FromDbn(dbn));
-                await DbnBlocksFile.WriteAsync(stream, DbnBlocksArchive.IdentityJson(Identity()), DbnBlocksOrder.BySymbolThenDay, ToAsync(new[] { day }), CancellationToken.None);
+                DbnPackDay day = new(Call, 16, 4, DbnBlock.FromDbn(dbn));
+                await DbnPackFile.WriteAsync(stream, DbnPackArchive.IdentityJson(Identity()), DbnPackOrder.BySymbolThenDay, ToAsync(new[] { day }), CancellationToken.None);
             }
 
             IArchiveFileReader<CbboRecordDbn> reader = await ArchiveFileOpener.OpenAsync(path, DayFileFormats.Cbbo1Min);
@@ -147,7 +147,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             await Assert.ThrowsExceptionAsync<ObjectDisposedException>(() => reader.ReadSymbolDayAsync(Call, October16), "the catalog opens a file again on this exception alone");
         }
 
-        private static ArchiveFileIdentity Identity(ArchiveFormat format = ArchiveFormat.DbnBlocks)
+        private static ArchiveFileIdentity Identity(ArchiveFormat format = ArchiveFormat.DbnPack)
         {
             return new ArchiveFileIdentity(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc, 0, format);
         }
@@ -166,7 +166,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             string path = Path.Combine(this.folder, identity.FileName);
             await using(FileStream stream = File.Create(path))
             {
-                ArchiveIndex index = await DbnBlocksArchive.WriteAsync(stream, DayFileFormats.Cbbo1Min, identity, DbnBlockOrder.BySymbolThenDay, ToAsync(symbolDays), CancellationToken.None);
+                ArchiveIndex index = await DbnPackArchive.WriteAsync(stream, DayFileFormats.Cbbo1Min, identity, DbnBlockOrder.BySymbolThenDay, ToAsync(symbolDays), CancellationToken.None);
                 return (path, index);
             }
         }

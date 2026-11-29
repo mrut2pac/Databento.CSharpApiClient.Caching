@@ -115,7 +115,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 {
                     await this.SetAsideMatchingDayFilesAsync(cancellationToken).ConfigureAwait(false);
                 }
-                else if(version != null && this.run.ArchiveFormat == ArchiveFormat.DbnBlocks && !this.Converts(version))
+                else if(version != null && this.run.ArchiveFormat == ArchiveFormat.DbnPack && !this.Converts(version))
                 {
                     await this.LeaveOutUnreadableDayFilesAsync(cancellationToken).ConfigureAwait(false);
                 }
@@ -331,14 +331,14 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Decides between a rebuild and the next delta generation: always a rebuild for a DbnBlocks file, which has no delta, and for a
+        /// Decides between a rebuild and the next delta generation: always a rebuild for a DbnPack file, which has no delta, and for a
         /// version in another format than the run's; else by the compaction mode, <see cref="CompactionMode.Auto"/> rebuilding once the next
         /// generation would reach <see cref="ArchiveCompactorOptions.MaxDeltaGeneration"/> or the delta outgrew its share of the full file
         /// </summary>
         /// <returns><c>false</c> when there is no full file, so the run writes one of the day files</returns>
         private bool ChooseRebuild(ArchiveVersion version)
         {
-            if(version != null && (this.Converts(version) || this.run.ArchiveFormat == ArchiveFormat.DbnBlocks))
+            if(version != null && (this.Converts(version) || this.run.ArchiveFormat == ArchiveFormat.DbnPack))
             {
                 return true;
             }
@@ -485,7 +485,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Takes the day files that cannot be read out of a DbnBlocks rebuild before it starts, reporting each, so a group whose only new day
+        /// Takes the day files that cannot be read out of a DbnPack rebuild before it starts, reporting each, so a group whose only new day
         /// files are unreadable is not rewritten whole on every run to publish nothing; each day keeps the copy the version has
         /// </summary>
         private async Task LeaveOutUnreadableDayFilesAsync(CancellationToken cancellationToken)
@@ -537,8 +537,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             FileStream stream = new(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
             await using(stream.ConfigureAwait(false))
             {
-                ArchiveIndex index = identity.Format == ArchiveFormat.DbnBlocks
-                    ? await DbnBlocksArchive.WriteAsync(stream, this.handler.Format, identity, this.options.DbnBlockOrder, this.LoadSymbolDaysAsync(cancellationToken), cancellationToken).ConfigureAwait(false)
+                ArchiveIndex index = identity.Format == ArchiveFormat.DbnPack
+                    ? await DbnPackArchive.WriteAsync(stream, this.handler.Format, identity, this.options.DbnBlockOrder, this.LoadSymbolDaysAsync(cancellationToken), cancellationToken).ConfigureAwait(false)
                     : await ArchiveFile.WriteInOrderAsync(stream, this.schema, identity, this.LoadSymbolDaysAsync(cancellationToken)).ConfigureAwait(false);
 
                 // on disk before it is published and anything it replaces is deleted, not only in the cache a power loss would empty
@@ -548,7 +548,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Loads the new file's symbol-days one at a time, in the order the file holds them (index order, or a DbnBlocks file's block order),
+        /// Loads the new file's symbol-days one at a time, in the order the file holds them (index order, or a DbnPack file's block order),
         /// and has the checks summarize each. A day file that cannot be read
         /// or written is left on disk and out of the new file, which keeps the copy it would have replaced: the previous delta's for a delta,
         /// the version's for a rebuild, if any. Under <see cref="EmptyDayArchiving.Drop"/> an empty day file is left out the same way, and
@@ -600,13 +600,13 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Lists the sources in the order the new file holds them: index order, by symbol then day, but by day then symbol for a DbnBlocks file
+        /// Lists the sources in the order the new file holds them: index order, by symbol then day, but by day then symbol for a DbnPack file
         /// of that block order
         /// </summary>
         private List<KeyValuePair<(string Symbol, int Day), FoundDayFile>> InWriteOrder()
         {
             List<KeyValuePair<(string Symbol, int Day), FoundDayFile>> sources = this.sources.ToList();
-            if(this.run.ArchiveFormat == ArchiveFormat.DbnBlocks && this.options.DbnBlockOrder == DbnBlockOrder.ByDayThenSymbol)
+            if(this.run.ArchiveFormat == ArchiveFormat.DbnPack && this.options.DbnBlockOrder == DbnBlockOrder.ByDayThenSymbol)
             {
                 sources = sources.OrderBy(source => source.Key.Day).ThenBy(source => source.Key.Symbol, StringComparer.Ordinal).ToList();
             }
@@ -672,9 +672,9 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             }
 
             // read back as the client reads it; the temporary name names no format, so the format is the written index's
-            if(index.Identity.Format == ArchiveFormat.DbnBlocks)
+            if(index.Identity.Format == ArchiveFormat.DbnPack)
             {
-                IArchiveFileReader<TRecord> written = await DbnBlocksArchiveReader<TSource, TRecord>.OpenAsync(temporaryPath, this.handler.Format).ConfigureAwait(false);
+                IArchiveFileReader<TRecord> written = await DbnPackArchiveReader<TSource, TRecord>.OpenAsync(temporaryPath, this.handler.Format).ConfigureAwait(false);
                 await using(written.ConfigureAwait(false))
                 {
                     await this.VerifyAsync(written, index, cancellationToken).ConfigureAwait(false);

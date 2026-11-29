@@ -26,7 +26,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public const int CurrentFormatVersion = 2;
 
         /// <summary>
-        /// The format version of a cache that records its archive format: once a cache is set to DbnBlocks, whose files older builds cannot
+        /// The format version of a cache that records its archive format: once a cache is set to DbnPack, whose files older builds cannot
         /// read, so an older build refuses the cache rather than taking its days for missing and downloading them again
         /// </summary>
         public const int ArchiveFormatVersion = 3;
@@ -43,7 +43,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
         private const string ParquetName = "parquet";
 
-        private const string DbnBlocksName = "dbnblocks";
+        private const string DbnPackName = "dbnpack";
 
         private CacheMetadata(int formatVersion, string dayCutoff, ArchiveFormat archiveFormat)
         {
@@ -234,8 +234,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
             ArchiveFormat archiveFormat = archiveFormatName switch
             {
                 null or ParquetName => ArchiveFormat.Parquet,
-                DbnBlocksName => ArchiveFormat.DbnBlocks,
-                _ => throw new InvalidDataException(Invariant($"{path} says archive format '{archiveFormatName}'; this build reads '{ParquetName}' and '{DbnBlocksName}' only.")),
+                DbnPackName => ArchiveFormat.DbnPack,
+                _ => throw new InvalidDataException(Invariant($"{path} says archive format '{archiveFormatName}'; this build reads '{ParquetName}' and '{DbnPackName}' only.")),
             };
 
             if(!string.Equals(dayCutoff, UtcCutoff, StringComparison.Ordinal))
@@ -257,7 +257,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                     writer.WriteString("day_cutoff", dayCutoff);
                     if(formatVersion == ArchiveFormatVersion)
                     {
-                        writer.WriteString("archive_format", archiveFormat == ArchiveFormat.DbnBlocks ? DbnBlocksName : ParquetName);
+                        writer.WriteString("archive_format", archiveFormat == ArchiveFormat.DbnPack ? DbnPackName : ParquetName);
                     }
                     writer.WriteEndObject();
                 }

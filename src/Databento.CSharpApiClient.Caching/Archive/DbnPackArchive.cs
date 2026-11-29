@@ -6,19 +6,19 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Databento.CSharpApiClient.Caching.Archive.DbnBlocks;
+using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
 
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// Writes the cache's archive files in the <see cref="ArchiveFormat.DbnBlocks"/> format: each symbol-day's records encoded as the DBN its
+    /// Writes the cache's archive files in the <see cref="ArchiveFormat.DbnPack"/> format: each symbol-day's records encoded as the DBN its
     /// day file holds, then as a block (see <see cref="DbnBlock"/>), and the file's identity kept as its index's metadata, so the file says
     /// what it holds wherever it is copied. The format itself knows nothing of the cache; this class and
-    /// <see cref="DbnBlocksArchiveReader{TSource, TRecord}"/> are where the two meet.
+    /// <see cref="DbnPackArchiveReader{TSource, TRecord}"/> are where the two meet.
     /// </summary>
-    internal static class DbnBlocksArchive
+    internal static class DbnPackArchive
     {
         /// <summary>
         /// Writes a file of the symbol-days, in the order given, which must be the block order's
@@ -27,7 +27,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <typeparam name="TRecord">Record type of the schema's day files</typeparam>
         /// <param name="stream">Writable stream, positioned where the file starts; left open</param>
         /// <param name="format">The schema's day files</param>
-        /// <param name="identity">What the file is; its format must be DbnBlocks</param>
+        /// <param name="identity">What the file is; its format must be DbnPack</param>
         /// <param name="order">The order the symbol-days come in</param>
         /// <param name="symbolDays">The symbol-days, each in the file's month, in <paramref name="order"/>, none twice</param>
         /// <param name="cancellationToken">Cancellation token</param>
@@ -40,13 +40,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
         {
             ArgumentNullException.ThrowIfNull(format);
             ArgumentNullException.ThrowIfNull(identity);
-            if(identity.Format != ArchiveFormat.DbnBlocks)
+            if(identity.Format != ArchiveFormat.DbnPack)
             {
-                throw new ArgumentException(Invariant($"A DbnBlocks file cannot be of format {identity.Format}."), nameof(identity));
+                throw new ArgumentException(Invariant($"A DbnPack file cannot be of format {identity.Format}."), nameof(identity));
             }
 
             List<ArchiveIndexEntry> entries = new();
-            await DbnBlocksFile.WriteAsync(stream, IdentityJson(identity), ToBlocksOrder(order), EncodeAsync(format, identity, symbolDays, entries, cancellationToken), cancellationToken).ConfigureAwait(false);
+            await DbnPackFile.WriteAsync(stream, IdentityJson(identity), ToBlocksOrder(order), EncodeAsync(format, identity, symbolDays, entries, cancellationToken), cancellationToken).ConfigureAwait(false);
             return new ArchiveIndex(identity, entries);
         }
 
@@ -54,12 +54,12 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// Gets the format's block order for the option's
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">No such order</exception>
-        public static DbnBlocksOrder ToBlocksOrder(DbnBlockOrder order)
+        public static DbnPackOrder ToBlocksOrder(DbnBlockOrder order)
         {
             return order switch
             {
-                DbnBlockOrder.BySymbolThenDay => DbnBlocksOrder.BySymbolThenDay,
-                DbnBlockOrder.ByDayThenSymbol => DbnBlocksOrder.ByDayThenSymbol,
+                DbnBlockOrder.BySymbolThenDay => DbnPackOrder.BySymbolThenDay,
+                DbnBlockOrder.ByDayThenSymbol => DbnPackOrder.ByDayThenSymbol,
                 _ => throw new ArgumentOutOfRangeException(nameof(order), order, "No such block order."),
             };
         }
@@ -72,7 +72,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             return new ArchiveIndex(identity, Array.Empty<ArchiveIndexEntry>()).ToJson();
         }
 
-        private static async IAsyncEnumerable<DbnBlocksDay> EncodeAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, ArchiveFileIdentity identity, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, List<ArchiveIndexEntry> entries, [EnumeratorCancellation] CancellationToken cancellationToken)
+        private static async IAsyncEnumerable<DbnPackDay> EncodeAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, ArchiveFileIdentity identity, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, List<ArchiveIndexEntry> entries, [EnumeratorCancellation] CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -87,26 +87,26 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 TRecord[] records = symbolDay.Records.Cast<TRecord>().ToArray();
                 byte[] dbn = await DayFile.EncodeDbnAsync(format, identity.Dataset, symbolDay.Symbol, symbolDay.Date, records, cancellationToken).ConfigureAwait(false);
                 entries.Add(new ArchiveIndexEntry(symbolDay.Symbol, symbolDay.Date.Day, records.Length));
-                yield return new DbnBlocksDay(symbolDay.Symbol, symbolDay.Date.Day, records.Length, DbnBlock.FromDbn(dbn));
+                yield return new DbnPackDay(symbolDay.Symbol, symbolDay.Date.Day, records.Length, DbnBlock.FromDbn(dbn));
             }
         }
     }
 
     /// <summary>
-    /// Reads symbol-days from an open <see cref="ArchiveFormat.DbnBlocks"/> archive file of the cache, its records parsed from each block's
+    /// Reads symbol-days from an open <see cref="ArchiveFormat.DbnPack"/> archive file of the cache, its records parsed from each block's
     /// DBN as a day file's are. Reads take no lock, so concurrent callers share one reader.
     /// </summary>
     /// <typeparam name="TSource">Record interface</typeparam>
     /// <typeparam name="TRecord">Record type a read returns</typeparam>
-    internal sealed class DbnBlocksArchiveReader<TSource, TRecord> : IArchiveFileReader<TRecord>
+    internal sealed class DbnPackArchiveReader<TSource, TRecord> : IArchiveFileReader<TRecord>
         where TSource : class, IRecord
         where TRecord : class, TSource
     {
-        private readonly DbnBlocksReader reader;
+        private readonly DbnPackReader reader;
 
         private readonly DayFileFormat<TSource, TRecord> format;
 
-        private DbnBlocksArchiveReader(DbnBlocksReader reader, DayFileFormat<TSource, TRecord> format, ArchiveIndex index)
+        private DbnPackArchiveReader(DbnPackReader reader, DayFileFormat<TSource, TRecord> format, ArchiveIndex index)
         {
             this.reader = reader;
             this.format = format;
@@ -127,17 +127,17 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// Opens a file and reads its index
         /// </summary>
         /// <exception cref="FileNotFoundException">The file is gone</exception>
-        /// <exception cref="InvalidDataException">The file is no DbnBlocks file of the cache, or its index disagrees with its blocks</exception>
-        public static async Task<DbnBlocksArchiveReader<TSource, TRecord>> OpenAsync(string path, DayFileFormat<TSource, TRecord> format)
+        /// <exception cref="InvalidDataException">The file is no DbnPack file of the cache, or its index disagrees with its blocks</exception>
+        public static async Task<DbnPackArchiveReader<TSource, TRecord>> OpenAsync(string path, DayFileFormat<TSource, TRecord> format)
         {
             ArgumentNullException.ThrowIfNull(format);
-            DbnBlocksReader reader = await DbnBlocksReader.OpenAsync(path, CancellationToken.None).ConfigureAwait(false);
+            DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None).ConfigureAwait(false);
             try
             {
                 ArchiveFileIdentity identity = ArchiveIndex.FromJson(reader.Index.Metadata).Identity;
-                if(identity.Format != ArchiveFormat.DbnBlocks || !string.Equals(identity.Schema, format.Schema, StringComparison.Ordinal))
+                if(identity.Format != ArchiveFormat.DbnPack || !string.Equals(identity.Schema, format.Schema, StringComparison.Ordinal))
                 {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} says it is a {identity.Format} file of {identity.Schema}, not a DbnBlocks file of {format.Schema}."));
+                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} says it is a {identity.Format} file of {identity.Schema}, not a DbnPack file of {format.Schema}."));
                 }
 
                 ArchiveIndex index;
@@ -150,7 +150,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} lists a symbol-day {identity.Year}-{identity.Month:00} cannot hold: {ex.Message}"), ex);
                 }
 
-                return new DbnBlocksArchiveReader<TSource, TRecord>(reader, format, index);
+                return new DbnPackArchiveReader<TSource, TRecord>(reader, format, index);
             }
             catch
             {

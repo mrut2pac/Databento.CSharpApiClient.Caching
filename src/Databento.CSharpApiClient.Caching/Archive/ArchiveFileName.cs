@@ -12,14 +12,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
     /// Names the archive files of the cache and finds the current version among a folder's files. A full file is named
     /// <c>&lt;dataset&gt;_&lt;schema&gt;_&lt;group&gt;_&lt;yyyy-MM&gt;.&lt;cutoff&gt;_&lt;yyyyMMddTHHmmss&gt;.full&lt;extension&gt;</c> (the group escaped, see
     /// <see cref="SymbolEscaping"/>) and its delta the same with <c>.delta.&lt;N&gt;</c>, N its generation and the build time its full file's.
-    /// The extension names the file's <see cref="ArchiveFormat"/>, <c>.parquet</c> for Parquet and <c>.dbnblk</c> for DbnBlocks. The newest
+    /// The extension names the file's <see cref="ArchiveFormat"/>, <c>.parquet</c> for Parquet and <c>.dbnpack</c> for DbnPack. The newest
     /// full file, whatever its format, and the highest generation of its delta in that format are the current version.
     /// </summary>
     internal static class ArchiveFileName
     {
         public const string ParquetExtension = ".parquet";
 
-        public const string DbnBlocksExtension = DbnBlocks.DbnBlocksFile.Extension;
+        public const string DbnPackExtension = DbnPack.DbnPackFile.Extension;
 
         public const string BuildTimeFormat = "yyyyMMdd'T'HHmmss";
 
@@ -35,7 +35,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         private static readonly (ArchiveFormat Format, string Extension)[] Extensions =
         {
             (ArchiveFormat.Parquet, ParquetExtension),
-            (ArchiveFormat.DbnBlocks, DbnBlocksExtension),
+            (ArchiveFormat.DbnPack, DbnPackExtension),
         };
 
         /// <summary>

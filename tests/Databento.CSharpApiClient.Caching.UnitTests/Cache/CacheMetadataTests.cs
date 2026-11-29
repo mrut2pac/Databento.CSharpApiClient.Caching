@@ -85,7 +85,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         [DataRow("{\"format_version\":4,\"day_cutoff\":\"UTC\"}", DisplayName = "another format version")]
         [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\"}", DisplayName = "version 3 with no archive format")]
         [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"orc\"}", DisplayName = "an archive format of no build")]
-        [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"DbnBlocks\"}", DisplayName = "the archive format in another case")]
+        [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"DbnPack\"}", DisplayName = "the archive format in another case")]
         [DataRow("{\"format_version\":1,\"day_cutoff\":\"ET\"}", DisplayName = "another cutoff")]
         [DataRow("{\"format_version\":1,\"day_cutoff\":\"utc\"}", DisplayName = "the cutoff in another case")]
         [DataRow("{\"format_version\":1}", DisplayName = "no cutoff")]
@@ -107,7 +107,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 
         [TestMethod]
         [DataRow("parquet", (int)ArchiveFormat.Parquet)]
-        [DataRow("dbnblocks", (int)ArchiveFormat.DbnBlocks)]
+        [DataRow("dbnpack", (int)ArchiveFormat.DbnPack)]
         public void ReadAndEnsureCreated_Version3Cache_ReadItsArchiveFormat(string name, int format)
         {
             string json = "{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"" + name + "\"}";
@@ -135,13 +135,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         {
             CacheMetadata.EnsureCreated(this.Root);
 
-            CacheMetadata set = CacheMetadata.SetArchiveFormat(this.Root, ArchiveFormat.DbnBlocks);
+            CacheMetadata set = CacheMetadata.SetArchiveFormat(this.Root, ArchiveFormat.DbnPack);
 
             Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, set.FormatVersion);
-            Assert.AreEqual(ArchiveFormat.DbnBlocks, set.ArchiveFormat);
+            Assert.AreEqual(ArchiveFormat.DbnPack, set.ArchiveFormat);
             CacheMetadata read = CacheMetadata.Read(this.Root);
             Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, read.FormatVersion);
-            Assert.AreEqual(ArchiveFormat.DbnBlocks, read.ArchiveFormat);
+            Assert.AreEqual(ArchiveFormat.DbnPack, read.ArchiveFormat);
             Assert.AreEqual("UTC", read.DayCutoff);
 
             CacheMetadata back = CacheMetadata.SetArchiveFormat(this.Root, ArchiveFormat.Parquet);

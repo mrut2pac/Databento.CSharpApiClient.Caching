@@ -60,7 +60,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public int? ArchiveMemoryBudgetMiB { get; set; }
 
         /// <summary>
-        /// Gets or sets the format the compact step writes, <c>Parquet</c> or <c>DbnBlocks</c>; optional, the compactor's default when not set.
+        /// Gets or sets the format the compact step writes, <c>Parquet</c> or <c>DbnPack</c>; optional, the compactor's default when not set.
         /// </summary>
         public ArchiveFormat? ArchiveFormat { get; set; }
 

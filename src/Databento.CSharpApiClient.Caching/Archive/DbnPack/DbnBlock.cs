@@ -5,10 +5,10 @@ using System.IO;
 
 using ZstdSharp;
 
-namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
+namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 {
     /// <summary>
-    /// How a DBN blocks archive file's block stores its symbol-day, named by the block's first byte so every block decodes on its own
+    /// How a DbnPack file's block stores its symbol-day, named by the block's first byte so every block decodes on its own
     /// </summary>
     internal enum DbnBlockEncoding : byte
     {
@@ -25,7 +25,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnBlocks
     }
 
     /// <summary>
-    /// Encodes a symbol-day's DBN into a DBN blocks archive file's block and back. Within a day file of one schema every record has the same
+    /// Encodes a symbol-day's DBN into a DbnPack file's block and back. Within a day file of one schema every record has the same
     /// size, and most of its fields are constant or step evenly from one record to the next, so the differences between records are
     /// mostly zeros, and stored byte by byte they come out as long runs zstd stores in a few bytes. The encoding knows no schema's fields
     /// and gives back the exact DBN bytes.

@@ -7,7 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Databento.CSharpApiClient.Caching.Archive.DbnBlocks;
+using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel.Dbn;
 
@@ -18,11 +18,11 @@ using ZstdSharp;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 {
     /// <summary>
-    /// A DbnBlocks file holds each symbol-day as a block, found through its index: a read returns the exact DBN of the day file the block was
+    /// A DbnPack file holds each symbol-day as a block, found through its index: a read returns the exact DBN of the day file the block was
     /// made from, and the index keeps the writer's metadata and block order.
     /// </summary>
     [TestClass]
-    public sealed class DbnBlocksFileTests
+    public sealed class DbnPackFileTests
     {
         private const string Call = "SPXW  261016C06600000";
 
@@ -33,7 +33,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestInitialize]
         public void Initialize()
         {
-            this.folder = Path.Combine(Path.GetTempPath(), "dbnblocks-" + Guid.NewGuid().ToString("N"));
+            this.folder = Path.Combine(Path.GetTempPath(), "dbnpack-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(this.folder);
         }
 
@@ -44,11 +44,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
-        [DataRow((byte)DbnBlocksOrder.ByDayThenSymbol)]
-        [DataRow((byte)DbnBlocksOrder.BySymbolThenDay)]
+        [DataRow((byte)DbnPackOrder.ByDayThenSymbol)]
+        [DataRow((byte)DbnPackOrder.BySymbolThenDay)]
         public async Task ReadDbnAsync_EveryDayWritten_ReturnsItsDayFilesDbn(byte orderValue)
         {
-            DbnBlocksOrder order = (DbnBlocksOrder)orderValue;
+            DbnPackOrder order = (DbnPackOrder)orderValue;
             Dictionary<(string Symbol, int Day), byte[]> days = new()
             {
                 [(Put, 16)] = await this.WriteDayFileAsync(Put, 16, CacheFixture.CreateCbboRecords(4)),
@@ -58,7 +58,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             };
             string path = await this.WriteFileAsync(days, order, "{\"what\": \"a test file\"}");
 
-            using(DbnBlocksReader reader = await DbnBlocksReader.OpenAsync(path, CancellationToken.None))
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None))
             {
                 Assert.AreEqual(4, reader.Index.Count);
                 Assert.AreEqual("{\"what\": \"a test file\"}", reader.Index.Metadata);
@@ -83,12 +83,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 [(Call, 15)] = await this.WriteDayFileAsync(Call, 15, CacheFixture.CreateCbboRecords(1)),
             };
 
-            using(DbnBlocksReader byDay = await DbnBlocksReader.OpenAsync(await this.WriteFileAsync(days, DbnBlocksOrder.ByDayThenSymbol), CancellationToken.None))
+            using(DbnPackReader byDay = await DbnPackReader.OpenAsync(await this.WriteFileAsync(days, DbnPackOrder.ByDayThenSymbol), CancellationToken.None))
             {
                 CollectionAssert.AreEqual(new[] { (Call, 15), (Put, 15), (Call, 16) }, byDay.Index.ListByOffset().Select(entry => (entry.Symbol, (int)entry.Entry.Day)).ToArray());
             }
 
-            using(DbnBlocksReader bySymbol = await DbnBlocksReader.OpenAsync(await this.WriteFileAsync(days, DbnBlocksOrder.BySymbolThenDay), CancellationToken.None))
+            using(DbnPackReader bySymbol = await DbnPackReader.OpenAsync(await this.WriteFileAsync(days, DbnPackOrder.BySymbolThenDay), CancellationToken.None))
             {
                 CollectionAssert.AreEqual(new[] { (Call, 15), (Call, 16), (Put, 15) }, bySymbol.Index.ListByOffset().Select(entry => (entry.Symbol, (int)entry.Entry.Day)).ToArray());
             }
@@ -105,7 +105,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             string path = await this.WriteFileAsync(days);
 
-            using(DbnBlocksReader reader = await DbnBlocksReader.OpenAsync(path, CancellationToken.None))
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None))
             {
                 byte[][] read = await Task.WhenAll(Enumerable.Range(0, 200).Select(i => Task.Run(() => reader.ReadDbnAsync(Call, (i % 20) + 1, CancellationToken.None))));
                 for(int i = 0; i < read.Length; ++i)
@@ -119,26 +119,33 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public async Task ReadDbnAsync_ReaderDisposed_Throws()
         {
             string path = await this.WriteFileAsync(new Dictionary<(string, int), byte[]> { [(Call, 16)] = await this.WriteDayFileAsync(Call, 16, CacheFixture.CreateCbboRecords(1)) });
-            DbnBlocksReader reader = await DbnBlocksReader.OpenAsync(path, CancellationToken.None);
+            DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None);
             reader.Dispose();
 
             await Assert.ThrowsExceptionAsync<ObjectDisposedException>(() => reader.ReadDbnAsync(Call, 16, CancellationToken.None));
         }
 
         [TestMethod]
-        [DataRow((byte)DbnBlocksOrder.ByDayThenSymbol, Call, 16, Put, 15)]
-        [DataRow((byte)DbnBlocksOrder.BySymbolThenDay, Put, 15, Call, 16)]
-        [DataRow((byte)DbnBlocksOrder.BySymbolThenDay, Call, 16, Call, 16)]
+        [DataRow((byte)DbnPackOrder.ByDayThenSymbol, Call, 16, Put, 15)]
+        [DataRow((byte)DbnPackOrder.BySymbolThenDay, Put, 15, Call, 16)]
+        [DataRow((byte)DbnPackOrder.BySymbolThenDay, Call, 16, Call, 16)]
         public async Task WriteAsync_BlocksOutOfOrderOrTwice_Throws(byte orderValue, string firstSymbol, int firstDay, string secondSymbol, int secondDay)
         {
-            DbnBlocksOrder order = (DbnBlocksOrder)orderValue;
+            DbnPackOrder order = (DbnPackOrder)orderValue;
             byte[] block = DbnBlock.FromDbn(Decompress(await this.WriteDayFileAsync(Call, 16, CacheFixture.CreateCbboRecords(1))));
-            DbnBlocksDay[] blocks = { new(firstSymbol, firstDay, 1, block), new(secondSymbol, secondDay, 1, block) };
+            DbnPackDay[] blocks = { new(firstSymbol, firstDay, 1, block), new(secondSymbol, secondDay, 1, block) };
 
             await using(MemoryStream stream = new())
             {
-                await Assert.ThrowsExceptionAsync<ArgumentException>(() => DbnBlocksFile.WriteAsync(stream, "metadata", order, ToAsync(blocks), CancellationToken.None));
+                await Assert.ThrowsExceptionAsync<ArgumentException>(() => DbnPackFile.WriteAsync(stream, "metadata", order, ToAsync(blocks), CancellationToken.None));
             }
+        }
+
+        [TestMethod]
+        public void Magic_IsTheVersionedNameAndEndsTheTrailer()
+        {
+            CollectionAssert.AreEqual("DBNPK01"u8.ToArray(), DbnPackFile.Magic);
+            Assert.AreEqual(sizeof(long) + sizeof(int) + DbnPackFile.Magic.Length, DbnPackFile.TrailerLength);
         }
 
         [TestMethod]
@@ -148,11 +155,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             byte[] bytes = File.ReadAllBytes(path);
             File.WriteAllBytes(path, bytes[..^1]);
 
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DbnBlocksReader.OpenAsync(path, CancellationToken.None));
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DbnPackReader.OpenAsync(path, CancellationToken.None));
         }
 
         [TestMethod]
-        [DataRow("leading magic", DisplayName = "a leading magic of no DbnBlocks file")]
+        [DataRow("leading magic", DisplayName = "a leading magic of no DbnPack file")]
         [DataRow("index cut", DisplayName = "an index cut short")]
         [DataRow("order", DisplayName = "an order of no build")]
         [DataRow("metadata length", DisplayName = "a metadata length past the index")]
@@ -168,8 +175,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 [(Call, 16)] = await this.WriteDayFileAsync(Call, 16, CacheFixture.CreateCbboRecords(3)),
             }, metadata: "m");
             byte[] bytes = File.ReadAllBytes(path);
-            long indexOffset = BitConverter.ToInt64(bytes, bytes.Length - DbnBlocksFile.TrailerLength);
-            int indexLength = BitConverter.ToInt32(bytes, bytes.Length - DbnBlocksFile.TrailerLength + sizeof(long));
+            long indexOffset = BitConverter.ToInt64(bytes, bytes.Length - DbnPackFile.TrailerLength);
+            int indexLength = BitConverter.ToInt32(bytes, bytes.Length - DbnPackFile.TrailerLength + sizeof(long));
 
             // the index: metadata length (4), "m", order (1), symbol count (4), symbol length (2) and symbol, day count (4), then the days
             int order = (int)indexOffset + 4 + 1;
@@ -181,9 +188,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                     break;
                 case "index cut":
                     // the trailer moved up over the index's last bytes, which then end inside a day
-                    byte[] trailer = bytes[^DbnBlocksFile.TrailerLength..];
+                    byte[] trailer = bytes[^DbnPackFile.TrailerLength..];
                     BitConverter.GetBytes(indexLength - 5).CopyTo(trailer, sizeof(long));
-                    bytes = bytes[..^(DbnBlocksFile.TrailerLength + 5)].Concat(trailer).ToArray();
+                    bytes = bytes[..^(DbnPackFile.TrailerLength + 5)].Concat(trailer).ToArray();
                     break;
                 case "order":
                     bytes[order] = 9;
@@ -208,18 +215,18 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             File.WriteAllBytes(path, bytes);
 
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DbnBlocksReader.OpenAsync(path, CancellationToken.None));
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DbnPackReader.OpenAsync(path, CancellationToken.None));
         }
 
         [TestMethod]
         public async Task WriteAsync_SymbolTooLongForTheIndex_Throws()
         {
             string symbol = new('X', ushort.MaxValue + 1);
-            DbnBlocksDay[] blocks = { new(symbol, 16, 0, DbnBlock.FromDbn(Decompress(await this.WriteDayFileAsync(Call, 16, Array.Empty<CbboRecordDbn>())))) };
+            DbnPackDay[] blocks = { new(symbol, 16, 0, DbnBlock.FromDbn(Decompress(await this.WriteDayFileAsync(Call, 16, Array.Empty<CbboRecordDbn>())))) };
 
             await using(MemoryStream stream = new())
             {
-                await Assert.ThrowsExceptionAsync<ArgumentException>(() => DbnBlocksFile.WriteAsync(stream, "metadata", DbnBlocksOrder.BySymbolThenDay, ToAsync(blocks), CancellationToken.None));
+                await Assert.ThrowsExceptionAsync<ArgumentException>(() => DbnPackFile.WriteAsync(stream, "metadata", DbnPackOrder.BySymbolThenDay, ToAsync(blocks), CancellationToken.None));
             }
         }
 
@@ -232,9 +239,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             return target.ToArray();
         }
 
-        private static async IAsyncEnumerable<DbnBlocksDay> ToAsync(IEnumerable<DbnBlocksDay> blocks)
+        private static async IAsyncEnumerable<DbnPackDay> ToAsync(IEnumerable<DbnPackDay> blocks)
         {
-            foreach(DbnBlocksDay block in blocks)
+            foreach(DbnPackDay block in blocks)
             {
                 await Task.Yield();
                 yield return block;
@@ -244,14 +251,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         /// <summary>
         /// Writes the day files as blocks of a file, in the order's order
         /// </summary>
-        private async Task<string> WriteFileAsync(Dictionary<(string Symbol, int Day), byte[]> dayFiles, DbnBlocksOrder order = DbnBlocksOrder.ByDayThenSymbol, string metadata = "metadata")
+        private async Task<string> WriteFileAsync(Dictionary<(string Symbol, int Day), byte[]> dayFiles, DbnPackOrder order = DbnPackOrder.ByDayThenSymbol, string metadata = "metadata")
         {
-            IEnumerable<KeyValuePair<(string Symbol, int Day), byte[]>> sorted = dayFiles.Order(Comparer<KeyValuePair<(string Symbol, int Day), byte[]>>.Create((a, b) => DbnBlocksOrders.Compare(order, a.Key.Symbol, a.Key.Day, b.Key.Symbol, b.Key.Day)));
-            List<DbnBlocksDay> blocks = sorted.Select(day => new DbnBlocksDay(day.Key.Symbol, day.Key.Day, 1, DbnBlock.FromDbn(Decompress(day.Value)))).ToList();
-            string path = Path.Combine(this.folder, Guid.NewGuid().ToString("N") + DbnBlocksFile.Extension);
+            IEnumerable<KeyValuePair<(string Symbol, int Day), byte[]>> sorted = dayFiles.Order(Comparer<KeyValuePair<(string Symbol, int Day), byte[]>>.Create((a, b) => DbnPackOrders.Compare(order, a.Key.Symbol, a.Key.Day, b.Key.Symbol, b.Key.Day)));
+            List<DbnPackDay> blocks = sorted.Select(day => new DbnPackDay(day.Key.Symbol, day.Key.Day, 1, DbnBlock.FromDbn(Decompress(day.Value)))).ToList();
+            string path = Path.Combine(this.folder, Guid.NewGuid().ToString("N") + DbnPackFile.Extension);
             await using(FileStream stream = File.Create(path))
             {
-                await DbnBlocksFile.WriteAsync(stream, metadata, order, ToAsync(blocks), CancellationToken.None);
+                await DbnPackFile.WriteAsync(stream, metadata, order, ToAsync(blocks), CancellationToken.None);
             }
 
             return path;

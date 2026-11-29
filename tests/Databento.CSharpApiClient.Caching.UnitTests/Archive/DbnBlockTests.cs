@@ -7,7 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-using Databento.CSharpApiClient.Caching.Archive.DbnBlocks;
+using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel.Dbn;
 
@@ -18,7 +18,7 @@ using ZstdSharp;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 {
     /// <summary>
-    /// A block of a DBN blocks archive file decodes back to the exact DBN its day file holds, shuffled and delta-encoded when the day's records
+    /// A block of a DbnPack file decodes back to the exact DBN its day file holds, shuffled and delta-encoded when the day's records
     /// are all of one size, the day file as it is when they are not.
     /// </summary>
     [TestClass]

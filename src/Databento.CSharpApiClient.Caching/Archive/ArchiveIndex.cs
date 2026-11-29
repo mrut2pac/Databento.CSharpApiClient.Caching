@@ -35,9 +35,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         private const string DeltaKind = "delta";
 
         /// <summary>
-        /// The <c>format</c> of a DbnBlocks file's index; a Parquet file's names none
+        /// The <c>format</c> of a DbnPack file's index; a Parquet file's names none
         /// </summary>
-        private const string DbnBlocksFormatName = "dbnblocks";
+        private const string DbnPackFormatName = "dbnpack";
 
         private readonly ArchiveIndexEntry[] entries;
 
@@ -125,8 +125,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     ArchiveFormat format = ArchiveFormat.Parquet;
                     if(root.TryGetProperty("format", out JsonElement formatName))
                     {
-                        format = string.Equals(formatName.GetString(), DbnBlocksFormatName, StringComparison.Ordinal)
-                            ? ArchiveFormat.DbnBlocks
+                        format = string.Equals(formatName.GetString(), DbnPackFormatName, StringComparison.Ordinal)
+                            ? ArchiveFormat.DbnPack
                             : throw new InvalidDataException(Invariant($"Archive format '{formatName.GetString()}' is not known."));
                     }
 
@@ -220,9 +220,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     writer.WriteString("built_utc", this.Identity.BuiltUtc.ToString(BuiltUtcFormat, CultureInfo.InvariantCulture));
                     writer.WriteString("kind", this.Identity.Kind == ArchiveFileKind.Full ? FullKind : DeltaKind);
                     writer.WriteNumber("generation", this.Identity.Generation);
-                    if(this.Identity.Format == ArchiveFormat.DbnBlocks)
+                    if(this.Identity.Format == ArchiveFormat.DbnPack)
                     {
-                        writer.WriteString("format", DbnBlocksFormatName);
+                        writer.WriteString("format", DbnPackFormatName);
                     }
 
                     writer.WriteStartObject("symbols");
