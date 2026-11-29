@@ -106,7 +106,7 @@ For ranges too large for the time-series calls: it saves the final symbol-days t
 
 ## Compaction
 
-**Compaction is optional.** Day files are the fastest way to read a contract's day: in the [benchmark](#performance), a random read took 2.6 ms from day files against 62.7 ms from the archive, and 8 readers in random order made 3,578 reads a second against 27, with a fraction of the memory. A cache read mostly by contract-day can stay as day files. Compact it for fewer files and less disk (2.07 million day files became 102 Parquet files, 18.2 GB became 13.0 GB), for a backup and restore that take seconds rather than hours (42 s and 32 s for the archive, against 50 min and 1 h 51 min for the same data as day files), or to query it with DuckDB, pandas or any Parquet reader. A cache of day files backs up and restores as it is: set `MaxBackupDayFiles` above its count, or back up with `force: true`.
+**Compaction is optional.** Day files are the fastest way to read a contract's day: in the [benchmark](#performance), a random read took 1.3 ms from day files against 6.5 ms from the archive, and 8 readers in random order made 6,081 reads a second against 495, with a fraction of the memory. A cache read mostly by contract-day can stay as day files. Compact it for fewer files and less disk (2.07 million day files became 102 Parquet files, 17.9 GB became 10.1 GB), for a backup and restore that take seconds rather than hours (30 s and 24 s for the archive, against 50 min and 1 h 51 min for the same data as day files, measured with 1.6's gzipped JSON day files), or to query it with DuckDB, pandas or any Parquet reader. A cache of day files backs up and restores as it is: set `MaxBackupDayFiles` above its count, or back up with `force: true`.
 
 ```csharp
 DatabentoArchiveCompactor compactor = new DatabentoArchiveCompactor(new ArchiveCompactorOptions
@@ -130,13 +130,13 @@ Compaction can be undone. `DatabentoArchiveUnpacker` writes the archive back as 
 
 | | Day files | Archive |
 |---|--:|--:|
-| A random read of a contract's day, 1 reader | 2.6 ms | 62.7 ms |
-| Random reads a second, 8 readers | 3,578 | 27 |
+| A random read of a contract's day, 1 reader | 1.3 ms | 6.5 ms |
+| Random reads a second, 8 readers | 6,081 | 495 |
 | Files | 2.07 million | 102 |
-| Disk | 18.2 GB | 13.0 GB |
-| Backup, restore | 50 min, 1 h 51 min | 42 s, 32 s |
+| Disk | 17.9 GB | 10.1 GB |
+| Backup, restore | 50 min, 1 h 51 min (1.6, gzipped JSON) | 30 s, 24 s |
 
-(The [benchmark](#performance)'s cache, before day files were DBN.)
+(The [benchmark](#performance)'s cache.)
 
 ```csharp
 DatabentoArchiveUnpacker unpacker = new DatabentoArchiveUnpacker(new ArchiveUnpackerOptions
@@ -186,36 +186,41 @@ Backups go wherever an `IBackupStore` keeps them; `LocalDirectoryBackupStore` is
 
 ## Performance
 
-Measured with the benchmark app in [`benchmarks/`](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md) on synthetic data: 740 trading days of SPXW and SPY options (cbbo-1m) and MES futures (bbo-1m), 2,074,220 contract-days and 811 million records. The machine was an AMD Ryzen 9 3900X (24 logical cores) with 64 GB RAM and a Corsair MP600 PRO LPX NVMe SSD, on Windows 10, .NET 8 and Server GC. The app generates its data from a seed and never calls Databento; run it to get the same report for your machine. The full reports, [compacted](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/report.md) and [kept as day files](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/report-dayfiles.md), have every pass, repeat passes, allocations and committed memory.
+Measured with the benchmark app in [`benchmarks/`](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md) on synthetic data: 740 trading days of SPXW and SPY options (cbbo-1m) and MES futures (bbo-1m), 2,074,220 contract-days and 811 million records. The machine was an AMD Ryzen 9 3900X (24 logical cores) with 64 GB RAM and a Corsair MP600 PRO LPX NVMe SSD, on Windows 10, .NET 8 and Server GC. The app generates its data from a seed and never calls Databento; run it to get the same report for your machine. The full reports, [compacted](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/report.md) and [kept as day files](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/report-dayfiles.md) (1.6, gzipped JSON day files), have every pass, repeat passes, allocations and committed memory. The compacted report is one full run, its archive passes run again once the default budget became 2 GiB.
 
-Reading one contract's day, first pass on a new client:
+Reading one contract's day, first pass on a new client, with version 1.7.0:
 
 | Cache | Order | Readers | Mean | p99 | Reads/s | Peak working set |
 |---|---|--:|--:|--:|--:|--:|
-| day files | random | 1 | 2.6 ms | 7.2 ms | 378 | 314 MB |
-| day files | sequential | 1 | 1.8 ms | 2.9 ms | 540 | 335 MB |
-| day files | random | 8 | 2.2 ms | 4.0 ms | 3,578 | 345 MB |
-| day files | sequential | 8 | 2.3 ms | 5.0 ms | 3,429 | 351 MB |
-| archive | random | 1 | 62.7 ms | 1,131.8 ms | 16 | 7,668 MB |
-| archive | sequential | 1 | 2.0 ms | 3.4 ms | 494 | 6,872 MB |
-| archive | random | 8 | 291.2 ms | 2,809.1 ms | 27 | 11,891 MB |
-| archive | sequential | 8 | 28.6 ms | 708.6 ms | 280 | 8,740 MB |
+| day files | random | 1 | 1.3 ms | 4.9 ms | 771 | 358 MB |
+| day files | sequential | 1 | 0.8 ms | 3.7 ms | 1,199 | 346 MB |
+| day files | random | 8 | 1.3 ms | 4.8 ms | 6,081 | 357 MB |
+| day files | sequential | 8 | 1.4 ms | 5.3 ms | 5,700 | 374 MB |
+| archive | random | 1 | 6.5 ms | 95.0 ms | 154 | 4,597 MB |
+| archive | sequential | 1 | 1.9 ms | 3.2 ms | 526 | 3,653 MB |
+| archive | random | 8 | 16.2 ms | 205.9 ms | 495 | 5,999 MB |
+| archive | sequential | 8 | 19.1 ms | 275.6 ms | 418 | 6,571 MB |
+
+Repeating the same reads on the same client, the archive served a random read in 1.7 ms with 1 reader and 3.5 ms with 8 (2,262 reads a second).
 
 | Step | Time | Rate | Peak working set |
 |---|--:|--:|--:|
-| Compact 2,074,220 day files into 102 Parquet files, 18.16 GB to 12.99 GB | 32:52 | 1,052 files/s | — |
-| Back up the archive: 103 files, 12.99 GB | 0:42 | 298 MB/s | 0.1 GB |
-| Restore it | 0:32 | 392 MB/s | 0.1 GB |
-| Back up the day files, uncompacted: 2,074,221 files, 18.16 GB | 49:55 | 5.8 MB/s | 7.5 GB |
-| Restore them | 1:51:14 | 2.6 MB/s | 5.5 GB |
+| Compact 2,074,220 day files into 102 Parquet files, 17.88 GB to 10.08 GB | 19:12 | 1,800 files/s | 2.3 GB |
+| Back up the archive: 103 files, 10.08 GB | 0:30 | 319 MB/s | 4.7 GB |
+| Restore it | 0:24 | 396 MB/s | 1.6 GB |
+| Unpack it back into 2,074,220 day files | 35:40 | 969 files/s | 5.2 GB |
+| Back up the day files, uncompacted (1.6, gzipped JSON): 2,074,221 files, 18.16 GB | 49:55 | 5.8 MB/s | 7.5 GB |
+| Restore them (1.6) | 1:51:14 | 2.6 MB/s | 5.5 GB |
 
-— : not measured in that run; the benchmark app measures it when run again.
+The steps run one after another in one process, so a step's peak working set can include memory an earlier step left behind.
 
-Both restored copies were read again with the same queries, and every record matched what was generated: 8,000 reads of the restored archive and 8,000 of the restored day files.
+The restored archive (in the full run, at a 1 GiB budget) and the unpacked day files were read again with the same queries, and every record matched what was generated: 8,000 reads of each.
 
-- **Day files are the fastest to read.** The archive comes close only for a single reader whose reads stay in one file; 8 readers of one file take turns on its single open reader (280 reads a second against 3,429 for day files). The client keeps the archive versions it reads open with their indexes (a full file and its delta), one per dataset, schema, group and month, within `ArchiveMemoryBudget` and at most 256 of them; this run kept at most 32, against the benchmark archive's 102 full files. A random read of a closed one opens it and parses its footer again. See [#38](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/38), [#41](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/41), [#42](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/42), [#44](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/44) and [#45](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/45) for the work on faster archive reads, and [#49](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/49) for a day-file format that reads about 12 times faster than gzipped JSON.
+Against 1.6 on the same data, a random read from day files went from 2.6 ms to 1.3 ms, as they are DBN rather than gzipped JSON, and from the archive from 62.7 ms to 6.5 ms: the default `ArchiveMemoryBudget` of 2 GiB keeps all 102 months of this archive open, where 1.6 kept 32 and reparsed a footer on most random reads (1 GiB, which holds about half of them, took 31.6 ms). Compaction went from 32:52 to 19:12 and the archive from 13.0 GB to 10.1 GB, with row groups of 8,192 rows.
+
+- **Day files are the fastest to read,** by 2 to 5 times against the archive with one reader, and by more with eight: readers of one archive file take turns on its single open reader (418 reads a second against 5,700 for day files). A random read of a month the budget closed opens its file and parses its footer again. See [#44](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/44) for an archive format built for reading a symbol-day, and [#41](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/41) and [#45](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/45) for why the Parquet archive will not get much faster.
 - **The archive backs up and restores in seconds;** day files take far longer, since each is a tar entry of its own, checked and moved one by one.
-- The operating system's file cache serves part of each first pass, so these are not cold-disk reads. Synthetic quotes compress differently from real ones, 16 bytes a record in this archive.
+- The operating system's file cache serves part of each first pass, so these are not cold-disk reads, and first passes over the archive vary from run to run with what the cache holds: sequential ones took 1.9 to 3.0 ms with 1 reader over four runs. Synthetic quotes compress differently from real ones, 12.4 bytes a record in this archive.
 
 ## Logging
 

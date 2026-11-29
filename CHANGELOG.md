@@ -6,6 +6,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-11-29
+
+**Upgrading:** the cached client, a compaction or a restore marks a cache's `metadata.json` as format version 2, which 1.6 refuses. Upgrade every host that shares a cache together; going back is not supported.
+
 ### Added
 - `DatabentoArchiveUnpacker`, with `ArchiveUnpackerOptions` and `ArchiveUnpackReport`: the compactor's inverse, writing a compacted archive back as DBN day files in their day folders ([#47](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/47)). The scope is the whole cache or a `Dataset`, `Schema`, `Group` and month range, a month at a time. For each group-month it writes every symbol-day the current version serves (the delta's copy where it lists the day), empty days included, reads each back and checks it column by column, and only then deletes the version's files, so a stop or failure leaves both and a rerun keeps the day files written. A readable day file or legacy day file already there is kept; one that cannot be read is replaced by the archive's copy, which the cache would have served. An older full file or delta of the group that a stopped compaction left is deleted with the version when every day it holds with records has a day file; otherwise the group fails and keeps its archive, so that file never becomes the version served. The delta is deleted before its full file, and once deletes start a stop no longer interrupts them. `DryRun` counts the day files and their bytes, with the free space of the cache root's drive, changing nothing. It holds `cache.lock`, refuses a cache being restored, works `MaxParallelGroups` group-months at once, and logs events 6001 to 6008. Run it with no cached client open.
 - A cached client's read that misses the archive in a month folder changed since its listing looks for the day's day file once more, so a day an unpack wrote just then is found.
@@ -132,7 +136,8 @@ The first release, built on `Databento.CSharpApiClient` 2.6.0.
 - `DatabentoArchiveCompactor`: folds day files into Parquet, one archive per dataset, schema, group and month, as a full file and at most one delta. OPRA options are grouped by their parent (`SPXW.OPT`) and CME futures by theirs (`MNQ.FUT`). Each new file is checked against its sources, record by record by default (`ArchiveVerification`), before it is published and the files it replaces are deleted. Optional `IArchiveDayCheck`s flag suspect days in the report.
 - `DatabentoCacheBackup` and `DatabentoCacheRestore`: the whole cache as one tar with a SHA-256 manifest, kept in an `IBackupStore` (`LocalDirectoryBackupStore` for a local or synced folder) under a `BackupRetention`. A restore checks every file before it touches the cache, says what happens to the cache's own files (`ExistingCacheFiles`), and refuses while an `ICacheInUseChecker` reports the cache in use. A dry run of a restore unpacks and checks a backup without touching the cache.
 
-[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.6.2...HEAD
+[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.5.0...v1.6.0
