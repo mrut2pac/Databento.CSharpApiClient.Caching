@@ -86,7 +86,7 @@ Caches written by earlier versions are read as they are. The [cache files refere
 
 ## Compaction
 
-**Compaction is optional.** Day files are the fastest way to read a contract's day; the archive takes far fewer files and less disk, and backs up and restores in seconds. On the [benchmark](#performance)'s cache:
+**Compaction is optional.** The archive takes far fewer files and less disk, and backs up and restores in seconds. Which form reads a contract's day fastest depends on the data: on real quotes, [DbnPack](#archive-formats) read 1-minute contract-days fastest and Parquet 1-second ones, with day files between the two. On the [benchmark](#performance)'s synthetic 1-minute cache, measured with 1.7.0 before DbnPack existed:
 
 | | Day files | Parquet archive |
 |---|--:|--:|
