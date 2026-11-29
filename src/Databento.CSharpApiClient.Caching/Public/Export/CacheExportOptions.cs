@@ -39,6 +39,7 @@ namespace Databento.CSharpApiClient.Caching
         /// each run's folder for <see cref="OutputDirectoryMode.Timestamped"/>, e.g. <c>FullData</c>; <c>null</c> by default.
         /// </summary>
         public string Label { get; set; }
+
         /// <summary>
         /// Gets or sets the datasets exported, as their folders are named, e.g. <c>OPRA.PILLAR</c>; empty, the default, for every dataset.
         /// </summary>
