@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>1.6.2</Version>
+    <Version>1.7.0</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and Parquet archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,40 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v1.7.0 - 2026-11-29
+
+Upgrading: a cache opened by 1.7.0 is marked format version 2, which 1.6 refuses. Upgrade every host that shares a cache
+together; going back is not supported.
+
+Format
+- Day files are DBN, zstd-compressed (.dbn.zst), in a folder per UTC day (dataset/schema/yyyy/MM/dd/), instead of
+  gzipped JSON arrays in the month folder. A DBN day file reads about 12 times faster and is 9% smaller. Caches written
+  before keep working with no rewrite; the compactor absorbs both kinds. metadata.json goes to format version 2, and an
+  older build then refuses the cache.
+- ArchiveCompactorOptions.DeleteEmptyDayDirectories (default true): a compaction deletes the day folders it empties.
+
+Added
+- DatabentoArchiveUnpacker: writes a compacted archive back as DBN day files, checks each one, then deletes the
+  archive's files. DryRun counts what it would write.
+- CachedDatabentoClientOptions.ArchiveMemoryBudget (default 2 GiB): the archive files kept open between reads are capped
+  by their estimated heap instead of at 32 group-months, and at most 256 stay open.
+
+Changed
+- DatabentoTransport.Dbn is the default transport (it was Json). The time-series calls return the client's DBN record types behind the
+  record interfaces, whatever the transport or the file served from.
+  Note: with the old default, Json, the records behind the interfaces were the JSON types; they are now the DBN types,
+  so code that casts or type-tests a returned record should be checked.
+- A day holding a value DBN cannot hold is served but not saved, with a Warning (1031).
+- Compactions write 8,192-row row groups instead of 4,096: an open archive file keeps half the footer, and the archive
+  is about 22% smaller.
+- An archive read decodes a row group with pooled arrays and no longer decodes the raw_symbol column: about a third of
+  the allocations per decode.
+- Depends on Databento.CSharpApiClient 2.9.0.
+
+Deprecated
+- DatabentoTransport.Json is obsolete and to be removed in a later major version: DBN serves the same records. A client
+  opened with it logs a Warning (1032).
+
 v1.6.2 - 2026-11-28
 
 Fixed

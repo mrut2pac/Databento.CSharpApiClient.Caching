@@ -8,6 +8,8 @@ Disk: Corsair MP600 PRO LPX NVMe SSD, D:\ (NTFS, 2,000 GB); the cache, the backu
 
 Data: synthetic, 740 trading days from 2024-01-01 to 2026-10-30, seed 20261127.
 
+Package: Databento.CSharpApiClient.Caching 1.7.0+83cc35fec2d9d65a4337907a2bd9073c42300aa5; the client's `ArchiveMemoryBudget` 2,048 MiB, as the query steps ran.
+
 | Root | Schema | Contracts a day | Records a contract-day | Symbol-days |
 |---|---|--:|--:|--:|
 | SPXW | OPRA.PILLAR cbbo-1m | 2,000 | 390 | 1,480,000 |
@@ -16,20 +18,22 @@ Data: synthetic, 740 trading days from 2024-01-01 to 2026-10-30, seed 20261127.
 
 ## Summary
 
-Reading one contract's day, first pass on a new client. *Day files* is the cache as downloads leave it; *archive* is after compaction into monthly Parquet files.
+Reading one contract's day, first pass on a new client. *Day files* is the cache as downloads leave it; *archive* is after compaction into monthly Parquet files; *unpacked* is the restored archive unpacked back into day files.
 
 | Cache | Order | Readers | Mean | p99 | Reads/s | Peak working set |
 |---|---|--:|--:|--:|--:|--:|
-| day files | random | 1 | 2.6 ms | 7.2 ms | 378 | 314 MB |
-| day files | sequential | 1 | 1.8 ms | 2.9 ms | 540 | 335 MB |
-| day files | random | 8 | 2.2 ms | 4.0 ms | 3,578 | 345 MB |
-| day files | sequential | 8 | 2.3 ms | 5.0 ms | 3,429 | 351 MB |
-| archive | random | 1 | 62.7 ms | 1,131.8 ms | 16 | 7,668 MB |
-| archive | sequential | 1 | 2.0 ms | 3.4 ms | 494 | 6,872 MB |
-| archive | random | 8 | 291.2 ms | 2,809.1 ms | 27 | 11,891 MB |
-| archive | sequential | 8 | 28.6 ms | 708.6 ms | 280 | 8,740 MB |
-
-After a backup and a restore, the restored copy was read with the same queries: 8,000 reads checked against the generated records, 0 mismatched, and pass means from 89% to 135% of those on the archive it was backed up from.
+| day files | random | 1 | 1.3 ms | 4.9 ms | 771 | 358 MB |
+| day files | sequential | 1 | 0.8 ms | 3.7 ms | 1,199 | 346 MB |
+| day files | random | 8 | 1.3 ms | 4.8 ms | 6,081 | 357 MB |
+| day files | sequential | 8 | 1.4 ms | 5.3 ms | 5,700 | 374 MB |
+| archive | random | 1 | 6.5 ms | 95.0 ms | 154 | 4,597 MB |
+| archive | sequential | 1 | 1.9 ms | 3.2 ms | 526 | 3,653 MB |
+| archive | random | 8 | 16.2 ms | 205.9 ms | 495 | 5,999 MB |
+| archive | sequential | 8 | 19.1 ms | 275.6 ms | 418 | 6,571 MB |
+| unpacked | random | 1 | 0.9 ms | 4.7 ms | 1,122 | 1,338 MB |
+| unpacked | sequential | 1 | 0.7 ms | 2.6 ms | 1,349 | 695 MB |
+| unpacked | random | 8 | 1.5 ms | 6.8 ms | 5,294 | 708 MB |
+| unpacked | sequential | 8 | 1.5 ms | 4.9 ms | 5,365 | 720 MB |
 
 ## Steps
 
@@ -37,12 +41,11 @@ After a backup and a restore, the restored copy was read with the same queries: 
 
 | Step | What | Time | Rate | Peak working set | Peak committed | Cores busy |
 |---|---|--:|--:|--:|--:|--:|
-| seed | 2,074,220 day files, 18.16 GB | 1:03:20 | 546 files/s | — | 0.4 GB | 2.2 |
-| compact | 2,074,220 day files into 102 Parquet files, 18.16 GB to 12.99 GB | 32:52 | 1,052 files/s, 0.4 M rows/s | — | 3.9 GB | 6.5 |
-| backup | 103 files, 12.99 GB | 0:42 | 298 MB/s | 0.1 GB | 0.1 GB | 1.1 |
-| restore | 103 files, 12.99 GB | 0:32 | 392 MB/s | 0.1 GB | 0.1 GB | 1.0 |
-
-\* — is a value the run behind this report did not measure; running the tool again measures it.
+| seed | 2,074,220 day files, 17.88 GB | 53:27 | 647 files/s | 0.4 GB | 0.4 GB | 1.6 |
+| compact | 2,074,220 day files into 102 Parquet files, 17.88 GB to 10.08 GB | 19:12 | 1,800 files/s, 0.7 M rows/s | 2.3 GB | 2.4 GB | 6.6 |
+| backup | 103 files, 10.08 GB | 0:30 | 319 MB/s | 4.7 GB | 4.9 GB | 1.0 |
+| restore | 103 files, 10.08 GB | 0:24 | 396 MB/s | 1.6 GB | 1.8 GB | 0.9 |
+| unpack | 102 archive files into 2,074,220 day files, 10.08 GB to 17.88 GB | 35:40 | 969 files/s | 5.2 GB | 5.4 GB | 4.6 |
 
 ## Reading a contract's day
 
@@ -50,34 +53,33 @@ One call per symbol-day, `CacheMode.CacheOnly`. *Random* picks symbol-days anywh
 
 | Cache | Order | Readers | Pass | Mean | p50 | p95 | p99 | Reads/s | Records/s | Allocated a read | Heap kept | Peak working set | Peak committed |
 |---|---|--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| archive | random | 1 | first | 62.66 ms | 6.26 ms | 133.25 ms | 1,131.76 ms | 16 | 6 K | 35,563 KB | 1,625 MB | 7,668 MB | 7,962 MB |
-| archive | random | 1 | repeat | 58.08 ms | 3.18 ms | 111.67 ms | 1,197.70 ms | 17 | 7 K | 35,127 KB | 1,625 MB | 7,381 MB | 7,646 MB |
-| archive | sequential | 1 | first | 2.02 ms | 1.37 ms | 2.53 ms | 3.39 ms | 494 | 193 K | 2,216 KB | 564 MB | 6,872 MB | 7,090 MB |
-| archive | sequential | 1 | repeat | 1.63 ms | 1.45 ms | 2.76 ms | 3.78 ms | 615 | 240 K | 1,861 KB | 553 MB | 6,290 MB | 6,504 MB |
-| archive | random | 8 | first | 291.16 ms | 22.43 ms | 2,159.00 ms | 2,809.07 ms | 27 | 11 K | 36,744 KB | 1,711 MB | 11,891 MB | 12,102 MB |
-| archive | random | 8 | repeat | 268.71 ms | 9.26 ms | 2,046.52 ms | 2,836.88 ms | 30 | 12 K | 35,943 KB | 1,705 MB | 11,964 MB | 12,173 MB |
-| archive | sequential | 8 | first | 28.56 ms | 10.64 ms | 17.55 ms | 708.61 ms | 280 | 109 K | 6,070 KB | 669 MB | 8,740 MB | 8,933 MB |
-| archive | sequential | 8 | repeat | 11.31 ms | 11.24 ms | 14.37 ms | 20.27 ms | 705 | 275 K | 1,843 KB | 669 MB | 8,132 MB | 8,326 MB |
-| restored | random | 1 | first | 63.91 ms | 5.41 ms | 150.93 ms | 1,160.89 ms | 16 | 6 K | 35,563 KB | 1,617 MB | 7,320 MB | 7,590 MB |
-| restored | random | 1 | repeat | 78.61 ms | 6.71 ms | 240.12 ms | 1,185.49 ms | 13 | 5 K | 35,136 KB | 1,617 MB | 8,201 MB | 8,451 MB |
-| restored | sequential | 1 | first | 1.92 ms | 1.35 ms | 2.49 ms | 3.21 ms | 520 | 203 K | 2,216 KB | 556 MB | 7,026 MB | 7,221 MB |
-| restored | sequential | 1 | repeat | 1.46 ms | 1.34 ms | 2.39 ms | 3.06 ms | 685 | 267 K | 1,861 KB | 553 MB | 6,501 MB | 6,693 MB |
-| restored | random | 8 | first | 259.99 ms | 11.53 ms | 1,971.44 ms | 2,517.64 ms | 31 | 12 K | 36,349 KB | 1,699 MB | 11,067 MB | 11,278 MB |
-| restored | random | 8 | repeat | 248.52 ms | 8.99 ms | 1,821.70 ms | 3,335.63 ms | 32 | 13 K | 36,229 KB | 1,708 MB | 11,453 MB | 11,664 MB |
-| restored | sequential | 8 | first | 28.72 ms | 9.93 ms | 38.42 ms | 547.63 ms | 278 | 109 K | 6,222 KB | 668 MB | 11,317 MB | 11,515 MB |
-| restored | sequential | 8 | repeat | 10.38 ms | 10.55 ms | 13.06 ms | 14.45 ms | 768 | 300 K | 1,852 KB | 668 MB | 10,442 MB | 10,641 MB |
-| day files | random | 1 | first | 2.64 ms | 1.94 ms | 5.53 ms | 7.20 ms | 378 | 147 K | 177 KB | 1 MB | 314 MB | 329 MB |
-| day files | random | 1 | repeat | 1.44 ms | 1.40 ms | 1.69 ms | 1.91 ms | 695 | 271 K | 177 KB | 1 MB | 338 MB | 353 MB |
-| day files | sequential | 1 | first | 1.85 ms | 1.75 ms | 2.54 ms | 2.94 ms | 540 | 211 K | 177 KB | 1 MB | 335 MB | 350 MB |
-| day files | sequential | 1 | repeat | 1.42 ms | 1.39 ms | 1.68 ms | 1.96 ms | 703 | 274 K | 177 KB | 1 MB | 338 MB | 352 MB |
-| day files | random | 8 | first | 2.23 ms | 2.08 ms | 3.06 ms | 4.03 ms | 3,578 | 1.4 M | 177 KB | 2 MB | 345 MB | 359 MB |
-| day files | random | 8 | repeat | 1.91 ms | 1.77 ms | 2.60 ms | 3.52 ms | 4,170 | 1.6 M | 177 KB | 2 MB | 350 MB | 364 MB |
-| day files | sequential | 8 | first | 2.33 ms | 2.17 ms | 3.19 ms | 5.04 ms | 3,429 | 1.3 M | 177 KB | 2 MB | 351 MB | 364 MB |
-| day files | sequential | 8 | repeat | 1.94 ms | 1.73 ms | 2.47 ms | 3.19 ms | 4,111 | 1.6 M | 177 KB | 2 MB | 355 MB | 369 MB |
+| day files | random | 1 | first | 1.29 ms | 1.00 ms | 2.99 ms | 4.86 ms | 771 | 301 K | 296 KB | 3 MB | 358 MB | 385 MB |
+| day files | random | 1 | repeat | 0.49 ms | 0.46 ms | 0.73 ms | 1.00 ms | 2,019 | 787 K | 295 KB | 3 MB | 355 MB | 386 MB |
+| day files | sequential | 1 | first | 0.83 ms | 0.65 ms | 1.96 ms | 3.69 ms | 1,199 | 468 K | 295 KB | 3 MB | 346 MB | 374 MB |
+| day files | sequential | 1 | repeat | 0.48 ms | 0.44 ms | 0.67 ms | 0.93 ms | 2,081 | 812 K | 295 KB | 3 MB | 347 MB | 378 MB |
+| day files | random | 8 | first | 1.30 ms | 0.99 ms | 3.41 ms | 4.84 ms | 6,081 | 2.4 M | 296 KB | 3 MB | 357 MB | 383 MB |
+| day files | random | 8 | repeat | 1.02 ms | 0.88 ms | 1.49 ms | 2.26 ms | 7,827 | 3.1 M | 296 KB | 4 MB | 370 MB | 395 MB |
+| day files | sequential | 8 | first | 1.40 ms | 1.11 ms | 3.57 ms | 5.28 ms | 5,700 | 2.2 M | 295 KB | 4 MB | 374 MB | 399 MB |
+| day files | sequential | 8 | repeat | 1.23 ms | 0.91 ms | 1.51 ms | 2.66 ms | 6,495 | 2.5 M | 295 KB | 4 MB | 373 MB | 399 MB |
+| unpacked | random | 1 | first | 0.89 ms | 0.50 ms | 2.91 ms | 4.71 ms | 1,122 | 438 K | 295 KB | 50 MB | 1,338 MB | 1,648 MB |
+| unpacked | random | 1 | repeat | 0.47 ms | 0.45 ms | 0.71 ms | 1.01 ms | 2,104 | 821 K | 295 KB | 50 MB | 1,102 MB | 1,406 MB |
+| unpacked | sequential | 1 | first | 0.74 ms | 0.49 ms | 1.46 ms | 2.65 ms | 1,349 | 526 K | 295 KB | 50 MB | 695 MB | 999 MB |
+| unpacked | sequential | 1 | repeat | 0.50 ms | 0.47 ms | 0.74 ms | 0.95 ms | 1,999 | 779 K | 295 KB | 50 MB | 699 MB | 1,002 MB |
+| unpacked | random | 8 | first | 1.50 ms | 0.96 ms | 2.62 ms | 6.83 ms | 5,294 | 2.1 M | 296 KB | 50 MB | 708 MB | 1,009 MB |
+| unpacked | random | 8 | repeat | 1.45 ms | 0.98 ms | 1.73 ms | 3.33 ms | 5,502 | 2.1 M | 296 KB | 50 MB | 726 MB | 1,027 MB |
+| unpacked | sequential | 8 | first | 1.49 ms | 0.98 ms | 2.19 ms | 4.91 ms | 5,365 | 2.1 M | 295 KB | 51 MB | 720 MB | 1,021 MB |
+| unpacked | sequential | 8 | repeat | 1.48 ms | 0.96 ms | 1.68 ms | 3.63 ms | 5,409 | 2.1 M | 295 KB | 51 MB | 717 MB | 1,018 MB |
+| archive | random | 1 | first | 6.50 ms | 2.67 ms | 5.78 ms | 94.98 ms | 154 | 60 K | 2,438 KB | 1,903 MB | 4,597 MB | 5,130 MB |
+| archive | random | 1 | repeat | 1.66 ms | 1.55 ms | 2.41 ms | 3.20 ms | 601 | 234 K | 1,072 KB | 1,902 MB | 4,702 MB | 5,029 MB |
+| archive | sequential | 1 | first | 1.90 ms | 1.43 ms | 2.35 ms | 3.20 ms | 526 | 205 K | 1,277 KB | 385 MB | 3,653 MB | 4,025 MB |
+| archive | sequential | 1 | repeat | 1.53 ms | 1.42 ms | 2.31 ms | 2.90 ms | 653 | 255 K | 1,066 KB | 384 MB | 3,490 MB | 3,861 MB |
+| archive | random | 8 | first | 16.16 ms | 4.09 ms | 9.34 ms | 205.95 ms | 495 | 193 K | 2,899 KB | 1,964 MB | 5,999 MB | 6,350 MB |
+| archive | random | 8 | repeat | 3.52 ms | 3.01 ms | 5.79 ms | 8.79 ms | 2,262 | 883 K | 1,067 KB | 1,964 MB | 6,059 MB | 6,408 MB |
+| archive | sequential | 8 | first | 19.11 ms | 10.78 ms | 16.41 ms | 275.57 ms | 418 | 163 K | 3,453 KB | 474 MB | 6,571 MB | 6,881 MB |
+| archive | sequential | 8 | repeat | 10.76 ms | 11.04 ms | 13.49 ms | 16.42 ms | 742 | 289 K | 1,040 KB | 474 MB | 6,145 MB | 6,447 MB |
 
 ## Reading these numbers
 
 - *First* passes are not cold reads: the operating system's file cache keeps what earlier passes and steps read, and a machine with more RAM than the archive serves most of it from memory.
-- The synthetic quotes are random walks, and the archive holds 16.0 bytes a record here. Real quotes compress differently, so an archive of real data has another size for the same records.
-- Random reads over the archive took 62.7 ms on average with 1 reader (p99 1,132 ms), sequential ones 2.0 ms. The client keeps at most 32 archive versions open with their indexes, one for each dataset, schema, root and month, a full file with its delta; the archive here has 102 full files. A read beyond them closes the least recently used and opens its file again, parsing its footer, while sequential reads stay in one file and reuse its index.
-- 8 readers read the archive sequentially at 280 reads a second, against 494 for 1: reads of one archive file take turns on its single open reader. Each reader count reads its own set of symbol-days, picked from the same seed.
+- The synthetic quotes are random walks, and the archive holds 12.4 bytes a record here. Real quotes compress differently, so an archive of real data has another size for the same records.
+- 8 readers read the archive sequentially at 418 reads a second, against 526 for 1: reads of one archive file take turns on its single open reader. Each reader count reads its own set of symbol-days, picked from the same seed.
