@@ -66,7 +66,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             Assert.AreEqual(0, report.LeftOut.Count);
             Assert.AreEqual(2L, report.SymbolDaysWritten);
             Assert.AreEqual(3L, report.RowsWritten);
-            CollectionAssert.AreEquivalent(new[] { Path.Combine(folder, Relative(MonthFile)), Path.Combine(folder, "export-manifest.json") }, Directory.GetFiles(folder, "*", SearchOption.AllDirectories), "no journal or temporary file is left");
+            CollectionAssert.AreEquivalent(new[] { Path.Combine(folder, Relative(MonthFile)), Path.Combine(folder, "export-manifest.json"), Path.Combine(folder, "export-manifest.json.sha256") }, Directory.GetFiles(folder, "*", SearchOption.AllDirectories), "no journal or temporary file is left");
             Assert.AreEqual(Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Sum(path => new FileInfo(path).Length), report.BytesWritten);
 
             using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "export-manifest.json")));
@@ -115,7 +115,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CacheExportReport report = await this.ExportAsync(options => options.Groups = new[] { "SPY.OPT" });
 
             Assert.AreEqual(0, report.FilesWritten.Count);
-            CollectionAssert.AreEqual(new[] { "export-manifest.json" }, Directory.EnumerateFileSystemEntries(report.ExportDirectory).Select(Path.GetFileName).ToArray());
+            CollectionAssert.AreEquivalent(new[] { "export-manifest.json", "export-manifest.json.sha256" }, Directory.EnumerateFileSystemEntries(report.ExportDirectory).Select(Path.GetFileName).ToArray());
         }
 
         [TestMethod]
@@ -142,7 +142,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CacheExportReport report = await this.ExportAsync(Fixed);
 
             string folder = Path.Combine(this.exports, "Latest");
-            CollectionAssert.AreEquivalent(new[] { Path.Combine(folder, Relative(MonthFile)), Path.Combine(folder, "export-manifest.json") }, Directory.GetFiles(folder, "*", SearchOption.AllDirectories));
+            CollectionAssert.AreEquivalent(new[] { Path.Combine(folder, Relative(MonthFile)), Path.Combine(folder, "export-manifest.json"), Path.Combine(folder, "export-manifest.json.sha256") }, Directory.GetFiles(folder, "*", SearchOption.AllDirectories));
             CollectionAssert.AreEqual(new[] { Path.Combine(folder, "dataset=OPRA.PILLAR") }, Directory.GetDirectories(folder), "the day partition's folders are gone");
             Assert.AreEqual(1, report.FilesWritten.Count);
         }
@@ -197,7 +197,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
                 await Assert.ThrowsExceptionAsync<IOException>(() => this.ExportAsync(Fixed));
             }
 
-            Assert.IsTrue(File.Exists(Path.Combine(folder, "export-manifest.json")), "the manifest goes last, so a rerun still knows the files");
+            Assert.IsTrue(File.Exists(held), "the folder is set aside before anything is deleted, which a held file stops");
+            Assert.IsTrue(File.Exists(Path.Combine(folder, "export-manifest.json")));
             CacheExportReport report = await this.ExportAsync(Fixed);
             Assert.AreEqual(1, report.FilesWritten.Count);
         }
@@ -524,6 +525,98 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             });
 
             Assert.AreEqual(Path.Combine(this.cache.Folder, Path.GetFileName(this.cache.Root) + "_" + Stamp), report.ExportDirectory);
+        }
+
+        [TestMethod]
+        public async Task Export_TheManifest_RecordsEachFilesSizeAndWriteTime_WithItsHashBeside()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+
+            CacheExportReport report = await this.ExportAsync();
+
+            string manifestPath = Path.Combine(report.ExportDirectory, "export-manifest.json");
+            using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
+            JsonElement file = manifest.RootElement.GetProperty("files").EnumerateArray().Single();
+            FileInfo written = new(Path.Combine(report.ExportDirectory, Relative(MonthFile)));
+            Assert.AreEqual(written.Length, file.GetProperty("bytes").GetInt64());
+            Assert.AreEqual(written.LastWriteTimeUtc, file.GetProperty("last_write_utc").GetDateTime().ToUniversalTime());
+            string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(manifestPath))).ToLowerInvariant();
+            Assert.AreEqual(hash + "  export-manifest.json\n", File.ReadAllText(manifestPath + ".sha256"), "the sha256sum format, so sha256sum -c checks it");
+        }
+
+        [TestMethod]
+        [DataRow("the manifest edited")]
+        [DataRow("the manifest's hash gone")]
+        [DataRow("a file replaced")]
+        [DataRow("a file replaced, its write time kept")]
+        [DataRow("a file's write time changed")]
+        [DataRow("a file gone")]
+        public async Task Export_Fixed_ThePreviousExportNotAsItsManifestSays_Stops_NothingDeleted(string change)
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            this.cache.SaveCbbo(Put, October15, 12.5);
+            await this.ExportAsync(options =>
+            {
+                Fixed(options);
+                options.Partitioning = ExportPartitioning.Day;
+            });
+            string folder = Path.Combine(this.exports, "Latest");
+            string manifest = Path.Combine(folder, "export-manifest.json");
+            string file = Path.Combine(folder, Relative("dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-16/SPXW.OPT.parquet"));
+            switch(change)
+            {
+                case "the manifest edited":
+                    File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("\"rows\"", " \"rows\""));
+                    break;
+                case "the manifest's hash gone":
+                    File.Delete(manifest + ".sha256");
+                    break;
+                case "a file replaced":
+                    File.WriteAllText(file, "someone else's");
+                    break;
+                case "a file replaced, its write time kept":
+                    DateTime written = File.GetLastWriteTimeUtc(file);
+                    File.WriteAllText(file, "someone else's");
+                    File.SetLastWriteTimeUtc(file, written);
+                    break;
+                case "a file's write time changed":
+                    File.SetLastWriteTimeUtc(file, File.GetLastWriteTimeUtc(file).AddSeconds(1));
+                    break;
+                default:
+                    File.Delete(file);
+                    break;
+            }
+
+            string[] before = Directory.GetFiles(folder, "*", SearchOption.AllDirectories);
+
+            await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => this.ExportAsync(Fixed), change);
+
+            CollectionAssert.AreEquivalent(before, Directory.GetFiles(folder, "*", SearchOption.AllDirectories), change);
+        }
+
+        [TestMethod]
+        public async Task Export_Fixed_ACleanupAPowerCutStopped_ARerunFinishesIt()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            this.cache.SaveCbbo(Put, October15, 12.5);
+            await this.ExportAsync(options =>
+            {
+                Fixed(options);
+                options.Partitioning = ExportPartitioning.Day;
+            });
+            string folder = Path.Combine(this.exports, "Latest");
+
+            // what a run leaves when a power cut stops it while it deletes the previous export: the folder set aside, its journal listing
+            // every file of it, some of them gone
+            string deleting = folder + ".deleting";
+            string[] previous = Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(folder, path).Replace('\\', '/')).ToArray();
+            File.WriteAllText(Path.Combine(folder, ".exporting"), string.Join("\n", previous) + "\n");
+            Directory.Move(folder, deleting);
+            File.Delete(Path.Combine(deleting, Relative("dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-15/SPXW.OPT.parquet")));
+            CacheExportReport report = await this.ExportAsync(Fixed);
+
+            CollectionAssert.AreEqual(new[] { MonthFile }, report.FilesWritten.ToArray());
+            Assert.IsFalse(Directory.Exists(deleting));
         }
 
         /// <summary>

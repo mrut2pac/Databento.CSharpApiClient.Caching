@@ -15,8 +15,8 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Each run writes the same folder, <c>&lt;Directory&gt;\&lt;Label&gt;</c>, replacing the export there. <b>It deletes the folder's
         /// previous export first: point it at a folder used for nothing else, and read nothing from it while an export runs.</b> A folder
-        /// that holds any file the export does not recognize as an export's, one by an older version included, stops the run before
-        /// anything is deleted.
+        /// that does not hold its previous export exactly as the manifest says, its SHA-256, its files' sizes and write times, and nothing
+        /// else, stops the run before anything is deleted.
         /// </summary>
         Fixed = 1,
     }

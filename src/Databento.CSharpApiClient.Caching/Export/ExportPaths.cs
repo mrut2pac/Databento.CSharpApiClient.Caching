@@ -17,6 +17,11 @@ namespace Databento.CSharpApiClient.Caching.Export
         public const string ManifestFileName = "export-manifest.json";
 
         /// <summary>
+        /// The name of the manifest's SHA-256, beside it, in the format <c>sha256sum</c> writes and checks
+        /// </summary>
+        public const string ManifestHashFileName = ManifestFileName + ".sha256";
+
+        /// <summary>
         /// Gets the path of a group's file of a partition, relative to the export's folder
         /// </summary>
         /// <param name="dataset">Dataset, e.g. <c>OPRA.PILLAR</c></param>

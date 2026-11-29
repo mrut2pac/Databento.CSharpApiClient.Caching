@@ -10,7 +10,7 @@ namespace Databento.CSharpApiClient.Caching.Export
     /// <summary>
     /// A file an export wrote: its path under the export's folder, the days it holds, and what it holds
     /// </summary>
-    internal sealed record ExportedFile(string Path, DateOnly FirstDay, DateOnly LastDay, long SymbolDays, long Rows, long Bytes);
+    internal sealed record ExportedFile(string Path, DateOnly FirstDay, DateOnly LastDay, long SymbolDays, long Rows, long Bytes, DateTime LastWriteUtc);
 
     /// <summary>
     /// A file an export left out: its path under the export's folder, as it would have been written, and why

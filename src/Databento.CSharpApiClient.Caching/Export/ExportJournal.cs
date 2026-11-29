@@ -242,6 +242,21 @@ namespace Databento.CSharpApiClient.Caching.Export
         }
 
         /// <summary>
+        /// Lists files about to be deleted, on disk at once, so a run stopped while it deletes them leaves the next run a list of every
+        /// one, the ones already gone included
+        /// </summary>
+        /// <param name="relativePaths">The files relative to the export folder, with forward slashes</param>
+        public void AddAll(IEnumerable<string> relativePaths)
+        {
+            byte[] lines = Encoding.UTF8.GetBytes(string.Concat(relativePaths.Select(path => path + "\n")));
+            lock(this.writeLock)
+            {
+                this.stream.Write(lines);
+                this.stream.Flush(flushToDisk: true);
+            }
+        }
+
+        /// <summary>
         /// Empties the journal, once the stopped run's files are deleted
         /// </summary>
         public void Clear()

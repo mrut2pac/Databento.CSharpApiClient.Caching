@@ -181,7 +181,8 @@ namespace Databento.CSharpApiClient.Caching.Export
             File.Move(temporaryPath, path);
             DateOnly firstDay = new(this.groupMonth.Year, this.groupMonth.Month, sources.Min(source => source.Key.Day));
             DateOnly lastDay = new(this.groupMonth.Year, this.groupMonth.Month, sources.Max(source => source.Key.Day));
-            this.run.FileWritten(new ExportedFile(relativePath, firstDay, lastDay, symbolDays, rows, new FileInfo(path).Length));
+            FileInfo written = new(path);
+            this.run.FileWritten(new ExportedFile(relativePath, firstDay, lastDay, symbolDays, rows, written.Length, written.LastWriteTimeUtc));
         }
 
         private async IAsyncEnumerable<ArchiveSymbolDay<TSource>> LoadSymbolDaysAsync(List<KeyValuePair<(string Symbol, int Day), FoundDayFile>> sources, Action counted, [EnumeratorCancellation] CancellationToken cancellationToken)

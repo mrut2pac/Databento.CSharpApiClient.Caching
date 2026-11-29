@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -120,31 +122,44 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Reads the files a manifest of this format version lists, with the manifest itself
+        /// Reads a previous export's manifest and checks it is the one an export wrote: it matches the SHA-256 beside it, is of this format
+        /// version, and lists only files inside the folder
         /// </summary>
-        /// <returns>The files, or none when there is no manifest, or it is of another version, unreadable, or lists a path that is not
-        /// a file inside the folder, which no export writes</returns>
-        private static IEnumerable<string> ReadManifestFiles(string folder)
+        /// <returns>The files it lists, or <c>null</c> with why when there is a manifest that is not to be trusted; none when there is no
+        /// manifest</returns>
+        private static IReadOnlyList<ExportManifestFile> ReadPreviousManifest(string folder, out string distrusted)
         {
+            distrusted = null;
             string path = Path.Combine(folder, ExportPaths.ManifestFileName);
             if(!File.Exists(path))
             {
-                return Array.Empty<string>();
+                return Array.Empty<ExportManifestFile>();
             }
 
             try
             {
-                ExportManifest manifest = JsonSerializer.Deserialize<ExportManifest>(File.ReadAllBytes(path));
-                if(manifest?.FormatVersion != ExportManifest.CurrentFormatVersion || manifest.Files == null || manifest.Files.Any(file => file?.Path == null || !ExportJournal.IsInside(folder, file.Path)))
+                byte[] bytes = File.ReadAllBytes(path);
+                string hashPath = Path.Combine(folder, ExportPaths.ManifestHashFileName);
+                string expected = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant() + "  " + ExportPaths.ManifestFileName + "\n";
+                if(!File.Exists(hashPath) || File.ReadAllText(hashPath) != expected)
                 {
-                    return Array.Empty<string>();
+                    distrusted = Invariant($"{path} does not match its SHA-256 in {ExportPaths.ManifestHashFileName}, so it is no manifest an export wrote as it is");
+                    return null;
                 }
 
-                return manifest.Files.Select(file => file.Path).Append(ExportPaths.ManifestFileName).ToList();
+                ExportManifest manifest = JsonSerializer.Deserialize<ExportManifest>(bytes);
+                if(manifest?.FormatVersion != ExportManifest.CurrentFormatVersion || manifest.Files == null || manifest.Files.Any(file => file?.Path == null || !ExportJournal.IsInside(folder, file.Path)))
+                {
+                    distrusted = Invariant($"{path} is no manifest of this version");
+                    return null;
+                }
+
+                return manifest.Files;
             }
             catch(Exception ex) when(ex is JsonException || ex is NotSupportedException || ex is IOException || ex is UnauthorizedAccessException)
             {
-                return Array.Empty<string>();
+                distrusted = Invariant($"{path} cannot be read: {ex.Message}");
+                return null;
             }
         }
 
@@ -258,6 +273,7 @@ namespace Databento.CSharpApiClient.Caching
 
                 // the manifest goes last: an export folder with one is complete
                 journal.Add(ExportPaths.ManifestFileName);
+                journal.Add(ExportPaths.ManifestHashFileName);
                 report.ManifestWritten(this.WriteManifest(journal.Folder, run, startUtc, clock.GetUtcNow().UtcDateTime));
             }
             catch(Exception)
@@ -281,14 +297,21 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Takes <c>&lt;Directory&gt;\&lt;Label&gt;</c> for this run and deletes its previous export, when everything in it is an export's:
-        /// a file listed by its manifest of this format version or by the journal of a run that was stopped, and the folders those files
-        /// are in. Anything else, a link or an empty folder included, stops the run before anything is deleted. The manifest is deleted
-        /// last, so a delete that fails leaves it to a later run.
+        /// Takes <c>&lt;Directory&gt;\&lt;Label&gt;</c> for this run, its previous export set aside and deleted first, when the folder holds that
+        /// export exactly as its manifest says: the manifest matches its SHA-256, every file it lists is there with its size and last write
+        /// time, and nothing else is in the folder, not a file, a folder or a link. Anything off stops the run before anything is deleted.
+        /// The folder is renamed to <c>&lt;Label&gt;.deleting</c> before any delete, which fails at once, changing nothing, while a file in
+        /// it is held open; a run stopped while it deletes leaves that folder, with the list in its journal, for the next run to finish.
         /// </summary>
         private ExportJournal ClaimFixedFolder(LoggedRefusal refusal, string directory)
         {
             string folder = Path.Combine(directory, this.options.Label);
+            string deletingFolder = folder + ".deleting";
+            if(Directory.Exists(deletingFolder))
+            {
+                this.FinishDeleting(refusal, deletingFolder);
+            }
+
             bool folderThere = Directory.Exists(folder);
             Directory.CreateDirectory(folder);
             bool journalThere = File.Exists(Path.Combine(folder, ExportJournal.FileName));
@@ -302,48 +325,110 @@ namespace Databento.CSharpApiClient.Caching
                 throw new IOException(Invariant($"{folder} is being written by another export: {ex.Message}"), ex);
             }
 
+            bool moved = false;
             try
             {
-                List<string> recognized = journal.Previous.Concat(ReadManifestFiles(folder)).Distinct(PathComparer).ToList();
+                HashSet<string> stopped = new(journal.Previous, PathComparer);
+                IReadOnlyList<ExportManifestFile> listed = ReadPreviousManifest(folder, out string distrusted) ?? Array.Empty<ExportManifestFile>();
+                List<string> recognized = journal.Previous.ToList();
+                if(distrusted == null && File.Exists(Path.Combine(folder, ExportPaths.ManifestFileName)))
+                {
+                    foreach(ExportManifestFile file in listed.Where(file => !stopped.Contains(file.Path)))
+                    {
+                        FileInfo info = new(ExportJournal.PathOf(folder, file.Path));
+                        string off = !info.Exists ? "is gone" : info.Length != file.Bytes ? Invariant($"is {info.Length:N0} bytes, not {file.Bytes:N0}") : info.LastWriteTimeUtc != file.LastWriteUtc ? Invariant($"was written {info.LastWriteTimeUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}, not {file.LastWriteUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}") : null;
+                        if(off != null)
+                        {
+                            throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{info.FullName}, of the previous export in {folder}, {off} as its manifest says, so the export stopped with nothing deleted. Clean the folder by hand, or give another Label.")));
+                        }
+                    }
+
+                    recognized.AddRange(listed.Select(file => file.Path).Append(ExportPaths.ManifestFileName).Append(ExportPaths.ManifestHashFileName));
+                }
+
+                recognized = recognized.Distinct(PathComparer).ToList();
                 List<string> foreign = ExportJournal.FindForeign(folder, recognized, PathComparer);
                 if(foreign.Count > 0)
                 {
                     string others = foreign.Count > 1 ? Invariant($", and {foreign.Count - 1} other item(s) no export wrote") : string.Empty;
-                    throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{folder} holds {ExportJournal.PathOf(folder, foreign[0])}, which no export of this version wrote{others}. An export deletes only what an export wrote, so clean the folder by hand, or give another Label.")));
+                    string why = distrusted != null ? " " + distrusted + "." : string.Empty;
+                    throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{folder} holds {ExportJournal.PathOf(folder, foreign[0])}, which no export of this version wrote{others}.{why} An export deletes only what an export wrote, so clean the folder by hand, or give another Label.")));
                 }
 
+                if(!Directory.EnumerateFileSystemEntries(folder).Any(entry => !string.Equals(Path.GetFileName(entry), ExportJournal.FileName, StringComparison.Ordinal)))
+                {
+                    journal.Clear();
+                    return journal;
+                }
+
+                // the list goes with the folder, so a run stopped while it deletes leaves the next one the whole of it
+                journal.Clear();
+                journal.AddAll(recognized);
+                journal.Dispose();
                 try
                 {
-                    ExportJournal.DeleteFiles(folder, recognized.Where(path => !PathComparer.Equals(path, ExportPaths.ManifestFileName)));
-                    ExportJournal.DeleteFiles(folder, new[] { ExportPaths.ManifestFileName });
+                    Directory.Move(folder, deletingFolder);
                 }
                 catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    throw new IOException(Invariant($"The previous export in {folder} could not be deleted: {ex.Message} Its manifest is kept, so a later run finishes deleting it once the file is free."), ex);
+                    throw new IOException(Invariant($"The previous export in {folder} could not be set aside to be deleted, so nothing is deleted: {ex.Message} A file in it may be held open, by DuckDB say; close it and run again."), ex);
                 }
 
-                journal.Clear();
-                return journal;
+                moved = true;
+                this.FinishDeleting(refusal, deletingFolder);
+                Directory.CreateDirectory(folder);
+                return ExportJournal.Open(folder, createNew: true);
             }
             catch
             {
-                // a refused run leaves the folder as it found it
-                if(journalThere)
+                // a refused run leaves the folder as it found it; a deletion stopped part way is left to the next run
+                if(!moved)
                 {
-                    journal.Dispose();
-                }
-                else
-                {
-                    journal.CloseAndDelete();
-                }
+                    if(journalThere)
+                    {
+                        journal.Dispose();
+                    }
+                    else
+                    {
+                        journal.CloseAndDelete();
+                    }
 
-                if(!folderThere)
-                {
-                    TryDeleteEmptyFolder(folder);
+                    if(!folderThere)
+                    {
+                        TryDeleteEmptyFolder(folder);
+                    }
                 }
 
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Deletes a previous export set aside as <c>&lt;Label&gt;.deleting</c>: the files its journal lists, then the folders they leave
+        /// empty, then the folder. A folder that also holds anything else stops the run, naming it, once the export's own files are gone.
+        /// </summary>
+        /// <exception cref="IOException">Another run is deleting it, or a file in it cannot be deleted</exception>
+        /// <exception cref="InvalidOperationException">It holds something no export wrote</exception>
+        private void FinishDeleting(LoggedRefusal refusal, string deletingFolder)
+        {
+            using ExportJournal journal = ExportJournal.Open(deletingFolder, createNew: false);
+            List<string> foreign = ExportJournal.FindForeign(deletingFolder, journal.Previous, PathComparer);
+            try
+            {
+                ExportJournal.DeleteFiles(deletingFolder, journal.Previous);
+            }
+            catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+            {
+                throw new IOException(Invariant($"The previous export, set aside in {deletingFolder}, could not all be deleted: {ex.Message} A later run finishes deleting it."), ex);
+            }
+
+            if(foreign.Count > 0)
+            {
+                throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{deletingFolder}, a previous export set aside to be deleted, also holds {ExportJournal.PathOf(deletingFolder, foreign[0])}, which no export wrote; its export's files are deleted, so clean the rest by hand.")));
+            }
+
+            journal.CloseAndDelete();
+            Directory.Delete(deletingFolder);
         }
 
         /// <summary>
@@ -455,6 +540,7 @@ namespace Databento.CSharpApiClient.Caching
                     SymbolDays = file.SymbolDays,
                     Rows = file.Rows,
                     Bytes = file.Bytes,
+                    LastWriteUtc = file.LastWriteUtc,
                 }).ToList(),
                 LeftOut = run.LeftOutFiles.Select(file => new ExportManifestLeftOut
                 {
@@ -474,7 +560,19 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             File.Move(temporaryPath, path);
-            return new FileInfo(path).Length;
+
+            // the manifest's hash beside it, so a manifest changed by hand is told from the one the export wrote
+            string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+            string hashPath = Path.Combine(folder, ExportPaths.ManifestHashFileName);
+            string temporaryHashPath = hashPath + ExportJournal.TemporarySuffix;
+            using(FileStream stream = new(temporaryHashPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(Encoding.ASCII.GetBytes(hash + "  " + ExportPaths.ManifestFileName + "\n"));
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(temporaryHashPath, hashPath);
+            return new FileInfo(path).Length + new FileInfo(hashPath).Length;
         }
 
         /// <summary>

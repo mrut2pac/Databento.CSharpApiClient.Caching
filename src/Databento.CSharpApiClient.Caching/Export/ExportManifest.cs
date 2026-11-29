@@ -97,6 +97,12 @@ namespace Databento.CSharpApiClient.Caching.Export
 
         [JsonPropertyName("bytes")]
         public long Bytes { get; set; }
+
+        /// <summary>
+        /// Gets or sets the file's last write time once it was written, so a later run can tell it is still the export's.
+        /// </summary>
+        [JsonPropertyName("last_write_utc")]
+        public DateTime LastWriteUtc { get; set; }
     }
 
     /// <summary>
