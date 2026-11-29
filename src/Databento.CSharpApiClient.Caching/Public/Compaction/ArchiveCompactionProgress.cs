@@ -63,6 +63,7 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Gets the time the run should still take, by its pace so far; <c>null</c> until a group with day files has finished, or in
+        /// <see cref="CompactionMode.Rebuild"/>, which goes by groups, until any group has finished.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
     }
