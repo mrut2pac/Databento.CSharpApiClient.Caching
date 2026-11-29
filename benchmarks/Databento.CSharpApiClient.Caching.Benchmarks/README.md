@@ -43,6 +43,7 @@ Its numbers compare with another run of the mini suite on the same machine, not 
 | `verify` | Runs the queries against the restored cache. |
 | `unpack` | Unpacks the restored cache's archive back into day files with `DatabentoArchiveUnpacker` and `MaxParallelGroups`. |
 | `unpacked` | Runs the queries against the unpacked cache: day files again, as unpacking wrote them. |
+| `export` | Exports the cache to Parquet with `DatabentoCacheExport` three times, into `export/` under the work folder: the whole cache by month, by day, and its first month alone. Not part of `all`. |
 | `report` | Writes `report.md` into the run's results folder from its saved results. |
 
 ### Runs

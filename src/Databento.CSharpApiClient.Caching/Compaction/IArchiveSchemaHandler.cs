@@ -1,6 +1,8 @@
 using System.Threading;
 using System.Threading.Tasks;
 
+using Databento.CSharpApiClient.Caching.Export;
+
 namespace Databento.CSharpApiClient.Caching.Compaction
 {
     /// <summary>
@@ -28,5 +30,13 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// <param name="run">What the run's groups share</param>
         /// <param name="cancellationToken">Cancellation token</param>
         Task UnpackAsync(ArchiveUnpackRequest request, UnpackRun run, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Exports one group-month of an export's snapshot to its Parquet files
+        /// </summary>
+        /// <param name="groupMonth">The group-month as the snapshot listed it</param>
+        /// <param name="run">What the export's group-months share</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        Task ExportAsync(ExportGroupMonth groupMonth, ExportRun run, CancellationToken cancellationToken);
     }
 }

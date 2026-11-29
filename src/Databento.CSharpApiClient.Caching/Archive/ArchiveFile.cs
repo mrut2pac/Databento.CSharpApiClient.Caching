@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive.Columns;
 using Databento.CSharpApiClient.Caching.Archive.Schemas;
+using Databento.CSharpApiClient.Caching.Export;
 using Databento.CSharpApiClient.DataModel;
 
 using Parquet;
@@ -117,47 +118,48 @@ namespace Databento.CSharpApiClient.Caching.Archive
             ArgumentNullException.ThrowIfNull(symbolDays);
             ThrowIfBadRowGroupSize(rowGroupSize);
 
-            List<ArchiveIndexEntry> entries = new();
-            ArchiveIndex index;
-            ParquetWriter writer = await ParquetWriter.CreateAsync(schema.ParquetSchema, stream, WriterOptions, false).ConfigureAwait(false);
-            await using(writer.ConfigureAwait(false))
+            ArchiveIndex index = null;
+            await WriteRowsAsync(stream, schema, symbolDays, rowGroupSize, WriterOptions, symbolDay => Validate(schema, identity, symbolDay, nameof(symbolDays)), entries =>
             {
-                // rows go in the index's order, which is what makes its first rows true
-                RowGroupBuffer<TSource> buffer = new(rowGroupSize);
-                ArchiveSymbolDay<TSource> previous = null;
-                await foreach(ArchiveSymbolDay<TSource> symbolDay in symbolDays.ConfigureAwait(false))
-                {
-                    Validate(schema, identity, symbolDay, nameof(symbolDays));
-                    if(previous != null && !IsAfter(symbolDay, previous))
-                    {
-                        throw new ArgumentException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} comes after {previous.Symbol} {previous.Date:yyyy-MM-dd}, out of index order."), nameof(symbolDays));
-                    }
-
-                    DateOnly day = DateOnly.FromDateTime(symbolDay.Date);
-                    foreach(TSource record in symbolDay.Records)
-                    {
-                        buffer.Add(symbolDay.Symbol, day, record);
-                        if(buffer.IsFull)
-                        {
-                            await buffer.FlushAsync(writer, schema).ConfigureAwait(false);
-                        }
-                    }
-
-                    entries.Add(new ArchiveIndexEntry(symbolDay.Symbol, symbolDay.Date.Day, symbolDay.Records.Length));
-                    previous = symbolDay;
-                }
-
-                await buffer.FlushAsync(writer, schema).ConfigureAwait(false);
-
-                // the metadata goes into the footer, which the writer puts down when it is disposed
                 index = new ArchiveIndex(identity, entries);
-                writer.CustomMetadata = new Dictionary<string, string>
+                return new Dictionary<string, string>
                 {
                     [ArchiveIndex.MetadataKey] = index.ToJson(),
                 };
-            }
+            }).ConfigureAwait(false);
 
             return index;
+        }
+
+        /// <summary>
+        /// Writes symbol-days that arrive in index order as plain Parquet, the archive's columns with no archive index, for readers other
+        /// than this package. Holds one symbol-day and one row group in memory at a time; a symbol-day out of order fails the write.
+        /// </summary>
+        /// <typeparam name="TSource">Record interface, which the JSON and DBN records both implement</typeparam>
+        /// <typeparam name="TRecord">Record type a read returns</typeparam>
+        /// <param name="stream">Writable, seekable stream; left open, holding a partial file if the write fails</param>
+        /// <param name="schema">Archive schema of the Databento schema</param>
+        /// <param name="symbolDays">Symbol-days in index order, raw symbol (ordinal) then day</param>
+        /// <param name="settings">Rows per row group and the columns' compression</param>
+        /// <returns>The number of rows written</returns>
+        public static async Task<long> WritePlainAsync<TSource, TRecord>(Stream stream, ArchiveRecordSchema<TSource, TRecord> schema, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, ExportParquetSettings settings)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            ArgumentNullException.ThrowIfNull(stream);
+            ArgumentNullException.ThrowIfNull(schema);
+            ArgumentNullException.ThrowIfNull(symbolDays);
+            ArgumentNullException.ThrowIfNull(settings);
+            ThrowIfBadRowGroupSize(settings.RowGroupSize);
+
+            long rows = 0;
+            await WriteRowsAsync(stream, schema, symbolDays, settings.RowGroupSize, settings.ToParquetOptions(), symbolDay => ValidateRecordTypes(schema, symbolDay, nameof(symbolDays), null), entries =>
+            {
+                rows = entries.Sum(entry => (long)entry.RecordCount);
+                return null;
+            }).ConfigureAwait(false);
+
+            return rows;
         }
 
         /// <summary>
@@ -268,11 +270,77 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 throw new ArgumentException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} is not in {identity.Year}-{identity.Month:00}."), paramName);
             }
 
+            ValidateRecordTypes(schema, symbolDay, paramName, identity.Schema);
+        }
+
+        private static void ValidateRecordTypes<TSource, TRecord>(ArchiveRecordSchema<TSource, TRecord> schema, ArchiveSymbolDay<TSource> symbolDay, string paramName, string schemaName)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            if(symbolDay == null)
+            {
+                throw new ArgumentException("A symbol-day is missing.", paramName);
+            }
+
             foreach(TSource record in symbolDay.Records)
             {
                 if(record.RecordType != schema.RecordType)
                 {
-                    throw new InvalidDataException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} has a record of type {record.RecordType}, where {identity.Schema} holds {schema.RecordType}."));
+                    throw new InvalidDataException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} has a record of type {record.RecordType}, where {schemaName ?? "the schema"} holds {schema.RecordType}."));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Writes symbol-days that arrive in index order as rows, one row group at a time, then the footer's key-value metadata
+        /// </summary>
+        /// <param name="stream">Writable, seekable stream; left open</param>
+        /// <param name="schema">Archive schema of the Databento schema</param>
+        /// <param name="symbolDays">Symbol-days in index order</param>
+        /// <param name="rowGroupSize">Rows per row group</param>
+        /// <param name="options">The writer's options</param>
+        /// <param name="validate">Checks each symbol-day before its rows are written</param>
+        /// <param name="createMetadata">Gives the footer's key-value metadata from the symbol-days written, or <c>null</c> for none</param>
+        private static async Task WriteRowsAsync<TSource, TRecord>(Stream stream, ArchiveRecordSchema<TSource, TRecord> schema, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, int rowGroupSize, ParquetOptions options, Action<ArchiveSymbolDay<TSource>> validate, Func<List<ArchiveIndexEntry>, Dictionary<string, string>> createMetadata)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            List<ArchiveIndexEntry> entries = new();
+            ParquetWriter writer = await ParquetWriter.CreateAsync(schema.ParquetSchema, stream, options, false).ConfigureAwait(false);
+            await using(writer.ConfigureAwait(false))
+            {
+                // rows go in the index's order, which is what makes its first rows true
+                RowGroupBuffer<TSource> buffer = new(rowGroupSize);
+                ArchiveSymbolDay<TSource> previous = null;
+                await foreach(ArchiveSymbolDay<TSource> symbolDay in symbolDays.ConfigureAwait(false))
+                {
+                    validate(symbolDay);
+                    if(previous != null && !IsAfter(symbolDay, previous))
+                    {
+                        throw new ArgumentException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} comes after {previous.Symbol} {previous.Date:yyyy-MM-dd}, out of index order."), nameof(symbolDays));
+                    }
+
+                    DateOnly day = DateOnly.FromDateTime(symbolDay.Date);
+                    foreach(TSource record in symbolDay.Records)
+                    {
+                        buffer.Add(symbolDay.Symbol, day, record);
+                        if(buffer.IsFull)
+                        {
+                            await buffer.FlushAsync(writer, schema).ConfigureAwait(false);
+                        }
+                    }
+
+                    entries.Add(new ArchiveIndexEntry(symbolDay.Symbol, symbolDay.Date.Day, symbolDay.Records.Length));
+                    previous = symbolDay;
+                }
+
+                await buffer.FlushAsync(writer, schema).ConfigureAwait(false);
+
+                // the metadata goes into the footer, which the writer puts down when it is disposed
+                Dictionary<string, string> metadata = createMetadata(entries);
+                if(metadata != null)
+                {
+                    writer.CustomMetadata = metadata;
                 }
             }
         }

@@ -100,6 +100,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public string RestoredRoot => Path.Combine(this.WorkFolder, "restored");
 
         /// <summary>
+        /// Gets the folder the export step writes its Parquet exports into, one subfolder each.
+        /// </summary>
+        public string ExportFolder => Path.Combine(this.WorkFolder, "export");
+
+        /// <summary>
         /// Gets or sets the run the steps' results belong to, which names its folder under <see cref="ResultsRoot"/>; set from the command
         /// line, not the settings file.
         /// </summary>

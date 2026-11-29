@@ -111,6 +111,53 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
+        /// Exports the cache to Parquet three times, each into a folder of its own under <see cref="BenchmarkSettings.ExportFolder"/>: the
+        /// whole cache by month, the whole cache by day, and its first month alone by month
+        /// </summary>
+        public static async Task ExportAsync(BenchmarkSettings settings, CancellationToken cancellationToken)
+        {
+            DateOnly firstMonth = new(settings.StartDate.Year, settings.StartDate.Month, 1);
+            await ExportOnceAsync(settings, "export-month", ExportPartitioning.Month, null, null, cancellationToken).ConfigureAwait(false);
+            await ExportOnceAsync(settings, "export-day", ExportPartitioning.Day, null, null, cancellationToken).ConfigureAwait(false);
+            await ExportOnceAsync(settings, "export-one-month", ExportPartitioning.Month, firstMonth, firstMonth.AddMonths(1).AddDays(-1), cancellationToken).ConfigureAwait(false);
+        }
+
+        private static async Task ExportOnceAsync(BenchmarkSettings settings, string name, ExportPartitioning partitioning, DateOnly? firstDay, DateOnly? lastDay, CancellationToken cancellationToken)
+        {
+            Directory.CreateDirectory(settings.ExportFolder);
+            Console.WriteLine(Invariant($"Exporting {settings.CacheRoot} to {Path.Combine(settings.ExportFolder, name)} by {partitioning}{(firstDay.HasValue ? Invariant($", {firstDay:yyyy-MM-dd} to {lastDay:yyyy-MM-dd}") : string.Empty)}"));
+            long cacheBytes = FolderBytes(settings.CacheRoot);
+            using ResourceSampler sampler = new();
+            DatabentoCacheExport export = new(new CacheExportOptions
+            {
+                CacheRoot = settings.CacheRoot,
+                Directory = settings.ExportFolder,
+                OutputDirectoryMode = OutputDirectoryMode.Fixed,
+                Label = name,
+                Partitioning = partitioning,
+                FirstDay = firstDay,
+                LastDay = lastDay,
+            });
+            CacheExportReport report = await export.ExportAsync(cancellationToken).ConfigureAwait(false);
+
+            ResourceUse use = sampler.Stop();
+            StepResult result = new() { Name = name, Resources = use };
+            result.Values["FilesWritten"] = report.FilesWritten.Count;
+            result.Values["FilesLeftOut"] = report.LeftOut.Count;
+            result.Values["SymbolDaysWritten"] = report.SymbolDaysWritten;
+            result.Values["RowsWritten"] = report.RowsWritten;
+            result.Values["BytesWritten"] = report.BytesWritten;
+            result.Values["CacheBytes"] = cacheBytes;
+            result.Values["RowsPerSecond"] = report.RowsWritten / Math.Max(0.001, use.ElapsedSeconds);
+            result.Save(settings.ResultsFolder);
+            Console.WriteLine(Invariant($"Export {name} done: {report.FilesWritten.Count:N0} files, {report.RowsWritten:N0} rows, {report.BytesWritten / 1e9:N2} GB from a {cacheBytes / 1e9:N2} GB cache in {use.ElapsedSeconds:N0} s, {report.LeftOut.Count:N0} left out, peak {use.PeakWorkingSetMB:N0} MB working set, {use.AverageCoresBusy:N1} cores"));
+            if(report.LeftOut.Count > 0)
+            {
+                throw new InvalidDataException(Invariant($"{report.LeftOut.Count} files left out of {name}; the first: {report.LeftOut[0].Path}: {report.LeftOut[0].Reason}"));
+            }
+        }
+
+        /// <summary>
         /// Unpacks the restored cache's archive back into day files, so the queries after it read the day files unpacking wrote
         /// </summary>
         public static async Task UnpackAsync(BenchmarkSettings settings, CancellationToken cancellationToken)
