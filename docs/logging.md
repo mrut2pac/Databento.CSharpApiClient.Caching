@@ -18,3 +18,112 @@ Event ids are stable: 1000s the cached client, 2000s its batch jobs, 3000s the c
 Without a logger (the default, and `null`) nothing is logged, and a line below the logger's level is never formatted.
 
 **A logger's methods shall not throw** (`Log`, `IsEnabled`, `BeginScope`). The package nevertheless catches and drops anything a logger throws, so a failing logger loses its lines but never changes what the cache serves or writes. A logger is called from several threads at once (concurrent client requests, parallel compaction groups), so it must be thread-safe, as the `Microsoft.Extensions.Logging` loggers are.
+
+## Writing your own logger
+
+Any `ILogger` works, so a host can route the package's events wherever it needs them: its own log, a file, an alarm. Keep to the two rules above: never throw, and be safe to call from several threads at once.
+
+This one forwards every line to the host's logger and also raises the host's alarm for each error, such as an unreadable archive file (1022) or a compaction group that failed (3013):
+
+```csharp
+using Microsoft.Extensions.Logging;
+
+public sealed class AlarmingLogger : ILogger
+{
+    private readonly ILogger inner;
+
+    private readonly Action<string> raiseAlarm;
+
+    public AlarmingLogger(ILogger inner, Action<string> raiseAlarm)
+    {
+        this.inner = inner;
+        this.raiseAlarm = raiseAlarm;
+    }
+
+    public IDisposable BeginScope<TState>(TState state) where TState : notnull => this.inner.BeginScope(state);
+
+    public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error || this.inner.IsEnabled(logLevel);
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter)
+    {
+        if(this.inner.IsEnabled(logLevel))
+        {
+            this.inner.Log(logLevel, eventId, state, exception, formatter);
+        }
+
+        if(logLevel >= LogLevel.Error)
+        {
+            try
+            {
+                this.raiseAlarm($"Databento cache event {eventId.Id}: {formatter(state, exception)}");
+            }
+            catch(Exception)
+            {
+                // an alarm that cannot be raised must not fail the cache; the line above is in the log
+            }
+        }
+    }
+}
+```
+
+And this one appends a line per event to a file, taking a lock so concurrent calls never interleave, and dropping a line it cannot write:
+
+```csharp
+using Microsoft.Extensions.Logging;
+
+public sealed class FileLogger : ILogger
+{
+    private readonly object writeLock = new();
+
+    private readonly string path;
+
+    private readonly LogLevel minimumLevel;
+
+    public FileLogger(string path, LogLevel minimumLevel = LogLevel.Information)
+    {
+        this.path = path;
+        this.minimumLevel = minimumLevel;
+    }
+
+    public IDisposable BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => logLevel >= this.minimumLevel;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter)
+    {
+        if(!this.IsEnabled(logLevel))
+        {
+            return;
+        }
+
+        string line = $"{DateTime.UtcNow:O} {logLevel} {eventId.Id} {formatter(state, exception)}";
+        if(exception != null)
+        {
+            line += $" ({exception.GetType().Name}: {exception.Message})";
+        }
+
+        try
+        {
+            lock(this.writeLock)
+            {
+                File.AppendAllText(this.path, line + Environment.NewLine);
+            }
+        }
+        catch(IOException)
+        {
+            // a line that cannot be written is lost, never thrown
+        }
+    }
+}
+```
+
+Give it to each part's options as its `Logger`:
+
+```csharp
+ILogger logger = new AlarmingLogger(loggerFactory.CreateLogger("Databento.Cache"), message => alarms.Raise(message));
+
+CachedDatabentoClientOptions clientOptions = new() { CacheRoot = cacheRoot, Logger = logger };
+ArchiveCompactorOptions compactorOptions = new() { CacheRoot = cacheRoot, Logger = logger };
+```
+
+The event id tells which part a line came from (the 1000s the client, 3000s the compactor, and so on), so a logger can also filter by it, say to alarm only on the compactor's errors.
