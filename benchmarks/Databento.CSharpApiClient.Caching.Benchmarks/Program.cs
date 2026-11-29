@@ -17,7 +17,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     /// </summary>
     internal static class Program
     {
-        private const string Usage = "Usage: Databento.CSharpApiClient.Caching.Benchmarks <seed|query|compact|backup|restore|verify|unpack|unpacked|export|report|all> [--settings benchmark.json] [--run <name>] [--clean]";
+        private const string Usage = "Usage: Databento.CSharpApiClient.Caching.Benchmarks <seed|query|compact|rebuild|backup|restore|verify|unpack|unpacked|export|report|all> [--settings benchmark.json] [--run <name>] [--clean]";
 
         /// <summary>
         /// Name of a run started without <c>--run</c>: its UTC start time, so runs sort in the order they started
@@ -152,7 +152,10 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     await QueryStep.RunAsync(settings, market, settings.CacheRoot, archived ? "archive" : "dayfiles", cancellationToken).ConfigureAwait(false);
                     break;
                 case "compact":
-                    await MaintenanceSteps.CompactAsync(settings, cancellationToken).ConfigureAwait(false);
+                    await MaintenanceSteps.CompactAsync(settings, "compact", CompactionMode.Auto, cancellationToken).ConfigureAwait(false);
+                    break;
+                case "rebuild":
+                    await MaintenanceSteps.CompactAsync(settings, "rebuild", CompactionMode.Rebuild, cancellationToken).ConfigureAwait(false);
                     break;
                 case "backup":
                     await MaintenanceSteps.BackUpAsync(settings, cancellationToken).ConfigureAwait(false);
