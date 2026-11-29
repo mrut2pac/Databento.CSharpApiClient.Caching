@@ -20,7 +20,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 {
     /// <summary>
     /// The catalog keeps each archive file it reads open for the next read, and closes it once no version it holds lists the file: a
-    /// new full file or delta generation, the least recently used version beyond the cap, a file found unreadable, or the catalog disposed.
+    /// new full file or delta generation, the least recently used versions beyond the memory budget, a file found unreadable, or the catalog disposed.
     /// </summary>
     [TestClass]
     public sealed class ArchiveCatalogTests
@@ -43,7 +43,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public void Initialize()
         {
             this.cache = new CacheFixture();
-            this.catalog = new ArchiveCatalog(new FakeTimeProvider(new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc)), (path, ex) => { }, NullLogger.Instance);
+            this.catalog = CreateCatalog(CachedDatabentoClientOptions.DefaultArchiveMemoryBudget);
         }
 
         [TestCleanup]
@@ -96,20 +96,69 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
-        public async Task ReadSymbolDayAsync_MoreGroupMonthsThanKept_ClosesTheLeastRecentlyUsed()
+        public async Task ReadSymbolDayAsync_GroupMonthsBeyondTheMemoryBudget_ClosesTheLeastRecentlyUsed()
         {
-            List<string> files = new();
-            for(int i = 0; i <= ArchiveCatalog.MaxCachedVersions; ++i)
+            string[] files = Enumerable.Range(0, 3).Select(this.WriteMonthFile).ToArray();
+            long fileMemory = await EstimateMemoryAsync(files[0]);
+            this.UseCatalog((fileMemory * 5) / 2);
+
+            await this.ReadMonthAsync(0);
+            await this.ReadMonthAsync(1);
+            await this.ReadMonthAsync(0);
+
+            // a third file passes the budget of two and a half: the month read longest ago goes, not the month opened first
+            await this.ReadMonthAsync(2);
+
+            Assert.AreEqual(2, this.catalog.OpenFiles);
+            AssertHeldOpen(files[0], true);
+            AssertHeldOpen(files[1], false);
+            AssertHeldOpen(files[2], true);
+
+            // what a handle shows on Windows only, the count of files opened shows anywhere: reads of the months kept open no file
+            int opened = this.catalog.FilesOpened;
+            await this.ReadMonthAsync(0);
+            await this.ReadMonthAsync(2);
+            Assert.AreEqual(opened, this.catalog.FilesOpened, "months 0 and 2 were kept open");
+            await this.ReadMonthAsync(1);
+            Assert.AreEqual(opened + 1, this.catalog.FilesOpened, "month 1 was closed");
+        }
+
+        [TestMethod]
+        public async Task ReadSymbolDayAsync_GroupMonthLargerThanTheMemoryBudget_IsKeptOpenUntilAnotherIsRead()
+        {
+            string[] files = Enumerable.Range(0, 2).Select(this.WriteMonthFile).ToArray();
+            this.UseCatalog(1);
+
+            await this.ReadMonthAsync(0);
+            await this.ReadMonthAsync(0);
+            Assert.AreEqual(1, this.catalog.OpenFiles, "the version read last is kept, whatever its size");
+            Assert.AreEqual(1, this.catalog.FilesOpened, "the second read found the file open");
+            AssertHeldOpen(files[0], true);
+
+            await this.ReadMonthAsync(1);
+            Assert.AreEqual(1, this.catalog.OpenFiles);
+            AssertHeldOpen(files[0], false);
+            AssertHeldOpen(files[1], true);
+            await this.ReadMonthAsync(1);
+            Assert.AreEqual(2, this.catalog.FilesOpened, "month 1 was kept open and month 0 closed");
+        }
+
+        [TestMethod]
+        public async Task ReadSymbolDayAsync_MoreGroupMonthsThanHeldWithinTheBudget_ClosesTheLeastRecentlyUsed()
+        {
+            // months of one symbol each take little heap, so the count caps them, as it caps the file handles they hold
+            string[] files = Enumerable.Range(0, ArchiveCatalog.MaxHeldVersions + 1).Select(this.WriteMonthFile).ToArray();
+            for(int month = 0; month < files.Length; ++month)
             {
-                DateTime date = new(2020 + (i / 12), (i % 12) + 1, 16, 0, 0, 0, DateTimeKind.Utc);
-                ArchiveFileIdentity identity = new(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", date.Year, date.Month, "UTC", date.AddMonths(1));
-                files.Add(ArchiveTestRecords.WriteFile(Schema, this.cache.MonthDirectory(CacheFixture.Opra, CacheFixture.Cbbo, date.Year, date.Month), identity, new ArchiveSymbolDay<ICbboRecord>(Call, date, CacheFixture.CreateCbboRecords(1))));
-                Assert.AreEqual(1, (await this.ReadAsync(Call, date)).Length);
+                await this.ReadMonthAsync(month);
             }
 
-            Assert.AreEqual(ArchiveCatalog.MaxCachedVersions, this.catalog.OpenFiles);
-            AssertHeldOpen(files[0], false);
-            AssertHeldOpen(files[^1], true);
+            Assert.AreEqual(ArchiveCatalog.MaxHeldVersions, this.catalog.OpenFiles);
+            int opened = this.catalog.FilesOpened;
+            await this.ReadMonthAsync(files.Length - 1);
+            Assert.AreEqual(opened, this.catalog.FilesOpened, "the month read last was kept open");
+            await this.ReadMonthAsync(0);
+            Assert.AreEqual(opened + 1, this.catalog.FilesOpened, "the month read first was closed");
         }
 
         [TestMethod]
@@ -194,6 +243,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Assert.IsTrue((await Task.WhenAll(readers)).All(reads => reads > 0), "every reader read while versions were replaced");
         }
 
+        private static ArchiveCatalog CreateCatalog(long memoryBudget)
+        {
+            return new ArchiveCatalog(new FakeTimeProvider(new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc)), (path, ex) => { }, NullLogger.Instance, memoryBudget);
+        }
+
         private static ArchiveSymbolDay<ICbboRecord> Day(string symbol, int records)
         {
             return new ArchiveSymbolDay<ICbboRecord>(symbol, October16, CacheFixture.CreateCbboRecords(records));
@@ -222,6 +276,40 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             }
 
             Assert.AreEqual(expected, held, path);
+        }
+
+        private static DateTime MonthDate(int month)
+        {
+            return new DateTime(2020 + (month / 12), (month % 12) + 1, 16, 0, 0, 0, DateTimeKind.Utc);
+        }
+
+        private static async Task<long> EstimateMemoryAsync(string path)
+        {
+            await using(ArchiveFileReader<ICbboRecord, CbboRecordDbn> reader = await ArchiveFile.OpenAsync(path, Schema))
+            {
+                return reader.EstimatedMemory;
+            }
+        }
+
+        /// <summary>
+        /// Writes the full file of one group-month, from January 2020 on, with one symbol-day of one record
+        /// </summary>
+        private string WriteMonthFile(int month)
+        {
+            DateTime date = MonthDate(month);
+            ArchiveFileIdentity identity = new(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", date.Year, date.Month, "UTC", date.AddMonths(1));
+            return ArchiveTestRecords.WriteFile(Schema, this.cache.MonthDirectory(CacheFixture.Opra, CacheFixture.Cbbo, date.Year, date.Month), identity, new ArchiveSymbolDay<ICbboRecord>(Call, date, CacheFixture.CreateCbboRecords(1)));
+        }
+
+        private async Task ReadMonthAsync(int month)
+        {
+            Assert.AreEqual(1, (await this.ReadAsync(Call, MonthDate(month))).Length);
+        }
+
+        private void UseCatalog(long memoryBudget)
+        {
+            this.catalog.Dispose();
+            this.catalog = CreateCatalog(memoryBudget);
         }
 
         private CacheMonthFolder GetFolder(DateTime date)

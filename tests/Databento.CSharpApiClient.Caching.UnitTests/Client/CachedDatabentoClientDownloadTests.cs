@@ -629,6 +629,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.Databento = null));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.EmptyDays = (EmptyDayPolicy)7));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.TimeProvider = null));
+                ArgumentException noBudget = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.ArchiveMemoryBudget = 0));
+                StringAssert.Contains(noBudget.Message, "ArchiveMemoryBudget 0 must be above zero.");
+                fixture.CreateClient(options => options.ArchiveMemoryBudget = 1).Dispose();
                 ArgumentException negative = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.SettleDelay = TimeSpan.FromTicks(-1)));
                 ArgumentException overADay = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.SettleDelay = TimeSpan.FromDays(1).Add(TimeSpan.FromTicks(1))));
                 StringAssert.Contains(negative.Message, "SettleDelay -00:00:00.0000001 must be 00:00:00 to 1.00:00:00, inclusive.");

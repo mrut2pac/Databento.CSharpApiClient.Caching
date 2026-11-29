@@ -54,12 +54,21 @@ namespace Databento.CSharpApiClient.Caching.Archive
             this.schema = schema;
             this.Index = index;
             this.rowGroupStarts = rowGroupStarts;
+            this.EstimatedMemory = ((long)rowGroupStarts.Length * reader.Schema.GetDataFields().Length * ArchiveFile.BytesPerColumnChunk)
+                + ((long)index.Entries.Count * ArchiveFile.BytesPerIndexedDay)
+                + (LargestRowGroup(rowGroupStarts, index.RowCount) * ArchiveFile.BytesPerDecodedRow);
         }
 
         /// <summary>
         /// Gets the index of the file.
         /// </summary>
         public ArchiveIndex Index { get; }
+
+        /// <summary>
+        /// Gets about how many bytes of heap the open file keeps: its Parquet footer, one entry per column of each row group, its index, and
+        /// the row group the last read decoded, counted as its largest.
+        /// </summary>
+        public long EstimatedMemory { get; }
 
         /// <summary>
         /// Gets how many times a read decoded a row group, so a test can tell a row group is decoded once for the days that share it.
@@ -255,6 +264,21 @@ namespace Databento.CSharpApiClient.Caching.Archive
             {
                 columns[i].Fill(rowGroup.ColumnValues[i], firstRow, target, targetOffset, count);
             }
+        }
+
+        /// <summary>
+        /// Gets the rows of the file's largest row group, from the row each starts at and the file's row count
+        /// </summary>
+        private static long LargestRowGroup(long[] rowGroupStarts, long rowCount)
+        {
+            long largest = 0;
+            for(int i = 0; i < rowGroupStarts.Length; ++i)
+            {
+                long end = i + 1 < rowGroupStarts.Length ? rowGroupStarts[i + 1] : rowCount;
+                largest = Math.Max(largest, end - rowGroupStarts[i]);
+            }
+
+            return largest;
         }
 
         /// <summary>

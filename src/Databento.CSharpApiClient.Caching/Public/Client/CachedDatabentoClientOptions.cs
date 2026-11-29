@@ -30,6 +30,11 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         internal static readonly TimeSpan DefaultAvailableEndRefreshInterval = TimeSpan.FromMinutes(15);
 
+        /// <summary>
+        /// The default <see cref="ArchiveMemoryBudget"/>, 1 GiB
+        /// </summary>
+        internal const long DefaultArchiveMemoryBudget = 1L << 30;
+
         private ILogger logger = NullLogger.Instance;
 
         /// <summary>
@@ -103,6 +108,15 @@ namespace Databento.CSharpApiClient.Caching
         /// own that is deleted after. Default <c>null</c>: the system's temporary folder. A job's files take as much room as it bought.
         /// </summary>
         public string BatchDownloadFolder { get; set; }
+
+        /// <summary>
+        /// Gets or sets about how many bytes of heap the archive files kept open between reads may take, estimated from each file's row
+        /// groups and index: the group-months read longest ago are closed beyond it, and opened again when next read. The group-month read
+        /// last stays open even when it alone takes more, and at most 256 stay open whatever their size, as each holds a file handle or two.
+        /// A month of SPXW options takes about 50 MB with the 8,192-row row groups compactions now write, and about 75 MB with the 4,096 of
+        /// files compacted before. Above zero; default 1 GiB.
+        /// </summary>
+        public long ArchiveMemoryBudget { get; set; } = DefaultArchiveMemoryBudget;
 
         /// <summary>
         /// Gets or sets the clock, which decides when an unreadable archive file is tried again, paces the batch job polls and times the downloads

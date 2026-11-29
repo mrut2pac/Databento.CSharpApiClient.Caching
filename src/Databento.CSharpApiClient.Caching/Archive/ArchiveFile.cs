@@ -21,9 +21,26 @@ namespace Databento.CSharpApiClient.Caching.Archive
     {
         /// <summary>
         /// Rows per row group. A read of one symbol-day decodes the row groups its rows sit in, unless the read before it decoded them,
-        /// so this bounds that work.
+        /// so this bounds that work. Fewer, larger row groups keep a smaller footer in memory while the file is open: 8,192 rows keep half
+        /// the footer 4,096 do, and on the benchmark's options a read of a day read before took 1.6 ms instead of 1.0 to 1.2 ms.
         /// </summary>
-        public const int DefaultRowGroupSize = 4096;
+        public const int DefaultRowGroupSize = 8192;
+
+        /// <summary>
+        /// Heap an open file keeps for each column of each row group, its footer entry as Parquet.Net parses it, as measured on months of
+        /// options
+        /// </summary>
+        public const int BytesPerColumnChunk = 700;
+
+        /// <summary>
+        /// Heap an open file's index keeps for each symbol-day it lists, as measured on months of options
+        /// </summary>
+        public const int BytesPerIndexedDay = 300;
+
+        /// <summary>
+        /// Heap the row group an open file's last read decoded keeps for each row, about what a decode of cbbo rows rents
+        /// </summary>
+        public const int BytesPerDecodedRow = 160;
 
         /// <summary>
         /// Zstd at its default level.

@@ -23,16 +23,17 @@ namespace Databento.CSharpApiClient.Caching.Archive
     internal sealed class ArchiveCatalog : IDisposable
     {
         /// <summary>
-        /// How many group-months' files are kept open; the least recently used is closed beyond it, since an options month's index is large
-        /// </summary>
-        internal const int MaxCachedVersions = 32;
-
-        /// <summary>
         /// How many times a read lists a month folder's archive files: once, and once more when a listed file is gone. The compactor publishes the next version
         /// before it retires a file, so the second listing finds it; only another compaction finished between that listing and the open would
         /// need a third, and compactions take the root's lock and seconds each, against the milliseconds between the two.
         /// </summary>
         private const int ListingAttempts = 2;
+
+        /// <summary>
+        /// The most versions held whatever their size, at most two file handles each: a month of one stock is a version of its own and takes
+        /// little heap, so a budget alone could hold thousands open, past the open files a process may have (1,024 by default on Linux)
+        /// </summary>
+        internal const int MaxHeldVersions = 256;
 
         /// <summary>
         /// How long an unreadable file is left out without reading it again, so a run asking for its days does not parse it each time, while
@@ -48,6 +49,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         private readonly Action<string, Exception> reportUnreadable;
 
         private readonly ILogger logger;
+
+        /// <summary>
+        /// Bytes of heap the open files of the versions held may take, by their estimate; the least recently used versions are closed beyond it
+        /// </summary>
+        private readonly long memoryBudget;
 
         /// <summary>
         /// The indexes of the version last found for each folder and file name prefix; a version with other files, a new delta generation
@@ -80,21 +86,37 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         private int openFiles;
 
-        public ArchiveCatalog(TimeProvider clock, Action<string, Exception> reportUnreadable, ILogger logger)
+        /// <summary>
+        /// Files opened since the catalog was created, for <see cref="FilesOpened"/>
+        /// </summary>
+        private int filesOpened;
+
+        /// <param name="clock">Decides when an unreadable file is tried again</param>
+        /// <param name="reportUnreadable">Told of each unreadable file once per UTC day</param>
+        /// <param name="logger">Told of each symbol-day served</param>
+        /// <param name="memoryBudget">Bytes of heap the open files may take; the version read last is kept even when it alone takes more</param>
+        public ArchiveCatalog(TimeProvider clock, Action<string, Exception> reportUnreadable, ILogger logger, long memoryBudget)
         {
             ArgumentNullException.ThrowIfNull(clock);
             ArgumentNullException.ThrowIfNull(reportUnreadable);
             ArgumentNullException.ThrowIfNull(logger);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(memoryBudget);
 
             this.clock = clock;
             this.reportUnreadable = reportUnreadable;
             this.logger = logger;
+            this.memoryBudget = memoryBudget;
         }
 
         /// <summary>
         /// Gets how many archive files are open, so a test can tell a file is closed once no version holds it.
         /// </summary>
         internal int OpenFiles => Volatile.Read(ref this.openFiles);
+
+        /// <summary>
+        /// Gets how many times a file was opened for a version, so a test can tell which files a read found still open.
+        /// </summary>
+        internal int FilesOpened => Volatile.Read(ref this.filesOpened);
 
         /// <summary>
         /// Reads a symbol-day from the current version in its month folder
@@ -385,7 +407,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
             {
                 ArchiveFileReader<TSource, TRecord> reader = await ArchiveFile.OpenAsync(path, schema).ConfigureAwait(false);
                 Interlocked.Increment(ref this.openFiles);
-                return new LoadedIndex(path, stamp, reader.Index, reader);
+                Interlocked.Increment(ref this.filesOpened);
+                return new LoadedIndex(path, stamp, reader.Index, reader, reader.EstimatedMemory);
             }
             catch(Exception ex) when(IsUnreadable(ex))
             {
@@ -395,7 +418,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Holds a version in place of the one held for its prefix, and drops the least recently used beyond <see cref="MaxCachedVersions"/>
+        /// Holds a version in place of the one held for its prefix, and drops the least recently used while the versions held take more than
+        /// the memory budget or number more than <see cref="MaxHeldVersions"/>, though never the one stored, which the read storing it is
+        /// about to use
         /// </summary>
         /// <returns>The files no longer held, to close</returns>
         private List<LoadedIndex> Store(string key, LoadedVersion version, IReadOnlyList<LoadedIndex> opened)
@@ -415,11 +440,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 }
 
                 this.versionsByPrefix[key] = version;
-                while(this.versionsByPrefix.Count > MaxCachedVersions)
+                long held = this.versionsByPrefix.Values.Sum(entry => entry.EstimatedMemory);
+                while((held > this.memoryBudget || this.versionsByPrefix.Count > MaxHeldVersions) && this.versionsByPrefix.Count > 1)
                 {
-                    KeyValuePair<string, LoadedVersion> oldest = this.versionsByPrefix.MinBy(entry => entry.Value.LastUse);
+                    // the version just stored is left out by its key: reads of other versions in the meantime may have used them since
+                    KeyValuePair<string, LoadedVersion> oldest = this.versionsByPrefix.Where(entry => !string.Equals(entry.Key, key, StringComparison.Ordinal)).MinBy(entry => entry.Value.LastUse);
                     this.versionsByPrefix.TryRemove(oldest);
                     dropped.AddRange(oldest.Value.Files);
+                    held -= oldest.Value.EstimatedMemory;
                 }
             }
 
@@ -501,12 +529,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
             /// </summary>
             private int closed;
 
-            public LoadedIndex(string path, FileStamp stamp, ArchiveIndex index, IAsyncDisposable reader)
+            public LoadedIndex(string path, FileStamp stamp, ArchiveIndex index, IAsyncDisposable reader, long estimatedMemory)
             {
                 this.Path = path;
                 this.Stamp = stamp;
                 this.Index = index;
                 this.Reader = reader;
+                this.EstimatedMemory = estimatedMemory;
             }
 
             public string Path { get; }
@@ -516,6 +545,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
             public ArchiveIndex Index { get; }
 
             public IAsyncDisposable Reader { get; }
+
+            /// <summary>
+            /// Gets about how many bytes of heap the open file keeps.
+            /// </summary>
+            public long EstimatedMemory { get; }
 
             /// <summary>
             /// Gets whether the file is still open; one closed by an evicted or replaced version is opened again when found.
@@ -546,12 +580,18 @@ namespace Databento.CSharpApiClient.Caching.Archive
             public LoadedVersion(IReadOnlyList<LoadedIndex> files)
             {
                 this.Files = files;
+                this.EstimatedMemory = files.Sum(file => file.EstimatedMemory);
             }
 
             /// <summary>
             /// Gets the readable files, the full file first, then its current delta.
             /// </summary>
             public IReadOnlyList<LoadedIndex> Files { get; }
+
+            /// <summary>
+            /// Gets about how many bytes of heap the version's open files keep.
+            /// </summary>
+            public long EstimatedMemory { get; }
 
             /// <summary>
             /// Gets or sets the use count at the last use, larger meaning more recent.
