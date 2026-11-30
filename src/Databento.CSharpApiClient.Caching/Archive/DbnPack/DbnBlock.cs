@@ -21,7 +21,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// The DBN header as it is, then each record replaced by its difference from the previous one, 8 bytes at a time, the records
         /// then stored byte by byte (all their first bytes, then all their second bytes, and so on), all of it zstd-compressed.
         /// </summary>
-        ShuffleDeltaZstd = 1,
+        DeltaShuffleZstd = 1,
     }
 
     /// <summary>
@@ -50,7 +50,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         private static readonly ConcurrentBag<Decompressor> Decompressors = new();
 
         /// <summary>
-        /// Encodes a symbol-day's DBN into a block: shuffled and delta-encoded when its records are all of one size of 8-byte words, as they
+        /// Encodes a symbol-day's DBN into a block: delta-encoded and shuffled when its records are all of one size of 8-byte words, as they
         /// are within a schema, else zstd-compressed as it is
         /// </summary>
         /// <param name="dbn">The DBN bytes, uncompressed, header and records</param>
@@ -66,7 +66,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             {
                 int bound = Compressor.GetCompressBound(arranged.Length);
                 byte[] buffer = new byte[bound + 1];
-                buffer[0] = (byte)(shuffled ? DbnBlockEncoding.ShuffleDeltaZstd : DbnBlockEncoding.Zstd);
+                buffer[0] = (byte)(shuffled ? DbnBlockEncoding.DeltaShuffleZstd : DbnBlockEncoding.Zstd);
                 int written = compressor.Wrap(arranged, buffer.AsSpan(1));
                 Compressors.Add(compressor);
                 return buffer.AsSpan(0, written + 1).ToArray();
@@ -95,7 +95,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             {
                 case DbnBlockEncoding.Zstd:
                     return Decompress(body);
-                case DbnBlockEncoding.ShuffleDeltaZstd:
+                case DbnBlockEncoding.DeltaShuffleZstd:
                     byte[] arranged = Decompress(body);
                     if(!TryFindRecords(arranged, out int start, out int size, out int count, arranged: true))
                     {

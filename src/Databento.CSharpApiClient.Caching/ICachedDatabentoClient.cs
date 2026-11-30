@@ -187,7 +187,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Makes sure the cache holds a range's symbol-days, returning no records: finds the cached ones by day file name and the archive's
         /// index, reading no record, and downloads only the others, saving them as the time-series calls with <see cref="CacheMode.Use"/>
-        /// do. For a host that fills the cache for many symbols at once and reads the records later, or never.
+        /// do. For a host that hydrates the cache for many symbols at once and reads the records later, or never.
         /// </summary>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
         /// <param name="schema">Databento schema the cache holds, e.g. <c>cbbo-1m</c></param>

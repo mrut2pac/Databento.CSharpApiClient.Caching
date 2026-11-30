@@ -11,7 +11,7 @@ namespace Databento.CSharpApiClient.Caching
         Parquet = 0,
 
         /// <summary>
-        /// DbnPack, <c>.dbnpack</c>: each symbol-day a block of DBN, shuffled and delta-encoded before zstd, found through an index, for
+        /// DbnPack, <c>.dbnpack</c>: each symbol-day a block of DBN, delta-encoded and shuffled before zstd, found through an index, for
         /// fast reads of whole symbol-days; rebuilt whole by each compaction that changes it.
         /// </summary>
         DbnPack = 1,

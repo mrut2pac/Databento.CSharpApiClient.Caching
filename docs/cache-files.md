@@ -29,4 +29,5 @@ The compactor folds day files into an archive, one per dataset, schema, group an
 - **Version 2:** opening a cache of format version 1 marks it version 2, rewriting no day file, so an older build refuses it rather than taking its DBN day files for missing days.
 - **Version 3, from 1.8.0:** a cache that records an archive format, which versions before 1.8.0 refuse rather than take its `.dbnpack` files' days for missing. It stays version 3 when converted back to Parquet.
 
-Going back to an older build is not supported.
+> [!CAUTION]
+> Going back to an older build is not supported.
