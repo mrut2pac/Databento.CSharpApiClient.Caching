@@ -1190,6 +1190,77 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Compact_FullModeDeltaToFoldAndAHandfulOfDayFiles_PacesByEveryFileRead()
+        {
+            // the delta's group is rebuilt whole with no day files, so the few day files of the other say little of the pace
+            this.cache.WriteCbboFile(PreviousBuiltUtc, 0, CacheFixture.CbboDay(OtherCall, 1));
+            this.cache.WriteCbboFile(PreviousBuiltUtc, 1, CacheFixture.CbboDay(Put, 2));
+            string dayFile = this.cache.SaveCbbo(SpyCall, October16, 1.25);
+            long spxw = this.CbboArchiveBytes(full: true) + this.CbboArchiveBytes(full: false);
+            long spy = new FileInfo(dayFile).Length;
+            FakeProgress<ArchiveCompactionProgress> progress = new();
+
+            await this.CompactAsync(options =>
+            {
+                options.CompactionMode = CompactionMode.Full;
+                options.Progress = progress;
+            });
+
+            Assert.AreEqual(2, progress.Reports.Count);
+            Assert.AreEqual(1L, progress.Reports[1].PlannedDayFiles);
+            Assert.AreEqual(0, progress.Reports[0].DayFiles, "the group with only a delta goes first");
+            Assert.AreEqual(1, progress.Reports[1].GroupsFinished);
+            Assert.AreEqual(spxw + spy, progress.Reports[1].PlannedBytes);
+            Assert.AreEqual(spxw, progress.Reports[1].BytesDone);
+            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Reports[1].PercentDone, 1e-9);
+            Assert.IsNotNull(progress.Reports[1].EstimatedRemaining, "the first group done gives the pace");
+        }
+
+        [TestMethod]
+        [DataRow(CompactionMode.Auto, false, DisplayName = "the next delta reads the previous delta and the day file")]
+        [DataRow(CompactionMode.Full, true, DisplayName = "a rebuild reads the full file, its delta and the day file")]
+        public async Task Compact_ParquetVersionAndADayFile_PlansTheBytesTheGroupReads(CompactionMode mode, bool rebuild)
+        {
+            this.cache.WriteCbboFile(PreviousBuiltUtc, 0, CacheFixture.CbboDay(OtherCall, 1));
+            this.cache.WriteCbboFile(PreviousBuiltUtc, 1, CacheFixture.CbboDay(Put, 2));
+            string dayFile = this.cache.SaveCbbo(Call, October16, 6600.5);
+            long expected = this.CbboArchiveBytes(full: false) + new FileInfo(dayFile).Length + (rebuild ? this.CbboArchiveBytes(full: true) : 0);
+            FakeProgress<ArchiveCompactionProgress> progress = new();
+
+            ArchiveCompactionReport report = await this.CompactAsync(options =>
+            {
+                options.CompactionMode = mode;
+                options.MaxDeltaSizePercent = 1_000_000;
+                options.Progress = progress;
+            });
+
+            Assert.AreEqual(rebuild ? 1 : 0, report.FullFilesWritten, "the group was compacted as planned");
+            Assert.AreEqual(expected, progress.Reports.Single().PlannedBytes);
+        }
+
+        [TestMethod]
+        public async Task Compact_OnlyDayFilesToAbsorb_PacesByTheirBytes()
+        {
+            string[] dayFiles =
+            {
+                this.cache.SaveCbbo(Call, October16, 6600.5),
+                this.cache.SaveCbbo(Put, October16, 12.5),
+                this.cache.SaveCbbo(SpyCall, October16, 1.25),
+            };
+            long spxw = new FileInfo(dayFiles[0]).Length + new FileInfo(dayFiles[1]).Length;
+            long spy = new FileInfo(dayFiles[2]).Length;
+            FakeProgress<ArchiveCompactionProgress> progress = new();
+
+            await this.CompactAsync(options => options.Progress = progress);
+
+            Assert.AreEqual(2, progress.Reports.Count);
+            Assert.AreEqual(3L, progress.Reports[1].PlannedDayFiles);
+            Assert.AreEqual(2L, progress.Reports[1].DayFilesDone);
+            Assert.AreEqual(spxw + spy, progress.Reports[1].PlannedBytes);
+            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Reports[1].PercentDone, 1e-9);
+        }
+
+        [TestMethod]
         public async Task Compact_RebuildModeCanceledAfterTheFirstGroup_LeavesEachMonthOldOrNew()
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
@@ -1791,6 +1862,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             configure?.Invoke(options);
 
             return new DatabentoArchiveCompactor(options);
+        }
+
+        /// <summary>
+        /// Gets the bytes of the full files, or of the deltas, in the October 2026 CBBO folder
+        /// </summary>
+        private long CbboArchiveBytes(bool full)
+        {
+            return this.cache.CbboArchiveFileNames()
+                .Where(name => name.Contains(".full.", StringComparison.Ordinal) == full)
+                .Sum(name => new FileInfo(Path.Combine(this.cache.CbboDirectory, name)).Length);
         }
 
         private Task<ArchiveCompactionReport> CompactAsync(Action<ArchiveCompactorOptions> configure = null)

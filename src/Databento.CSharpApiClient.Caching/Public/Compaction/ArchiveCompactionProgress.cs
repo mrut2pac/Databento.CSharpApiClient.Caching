@@ -4,19 +4,26 @@ namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
     /// Where a compaction run is as it starts a group, told through <see cref="ArchiveCompactorOptions.Progress"/>. Groups differ in size by
-    /// orders of magnitude, so the estimate goes by day files, not groups.
+    /// orders of magnitude, and a group rebuilt reads its whole archive file for even one new day file, so <see cref="PercentDone"/> and
+    /// <see cref="EstimatedRemaining"/> go by the bytes the run reads (<see cref="PlannedBytes"/>), not by groups or day files: each
+    /// group's day files, and the archive files it takes in, its full file and delta when it is rebuilt or converted, its previous delta when
+    /// it gets the next one. A run that reads no bytes, its groups only cleaned, goes by groups finished.
     /// </summary>
     public sealed class ArchiveCompactionProgress
     {
-        internal ArchiveCompactionProgress(string relativeDirectory, string group, int dayFiles, int groupNumber, int plannedGroups, long dayFilesDone, long plannedDayFiles, TimeSpan elapsed, TimeSpan? estimatedRemaining)
+        internal ArchiveCompactionProgress(string relativeDirectory, string group, int dayFiles, int groupNumber, int plannedGroups, int groupsFinished, long dayFilesDone, long plannedDayFiles, long bytesDone, long plannedBytes, double percentDone, TimeSpan elapsed, TimeSpan? estimatedRemaining)
         {
             this.RelativeDirectory = relativeDirectory;
             this.Group = group;
             this.DayFiles = dayFiles;
             this.GroupNumber = groupNumber;
             this.PlannedGroups = plannedGroups;
+            this.GroupsFinished = groupsFinished;
             this.DayFilesDone = dayFilesDone;
             this.PlannedDayFiles = plannedDayFiles;
+            this.BytesDone = bytesDone;
+            this.PlannedBytes = plannedBytes;
+            this.PercentDone = percentDone;
             this.Elapsed = elapsed;
             this.EstimatedRemaining = estimatedRemaining;
         }
@@ -47,6 +54,12 @@ namespace Databento.CSharpApiClient.Caching
         public int PlannedGroups { get; }
 
         /// <summary>
+        /// Gets the groups finished so far, compacted or failed alike: <see cref="GroupNumber"/> less one, or fewer while other groups are
+        /// compacted at once.
+        /// </summary>
+        public int GroupsFinished { get; }
+
+        /// <summary>
         /// Gets the day files of the groups finished so far, compacted or failed alike.
         /// </summary>
         public long DayFilesDone { get; }
@@ -57,13 +70,29 @@ namespace Databento.CSharpApiClient.Caching
         public long PlannedDayFiles { get; }
 
         /// <summary>
+        /// Gets the bytes the groups finished so far were to read, compacted or failed alike.
+        /// </summary>
+        public long BytesDone { get; }
+
+        /// <summary>
+        /// Gets the bytes the run planned to read: the day files and the archive files its groups take in (see the class).
+        /// </summary>
+        public long PlannedBytes { get; }
+
+        /// <summary>
+        /// Gets how much of the run is done, from 0 to under 100: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>. A run that
+        /// planned no bytes, or whose day files saved meanwhile outgrow its plan, goes by groups finished against those planned.
+        /// </summary>
+        public double PercentDone { get; }
+
+        /// <summary>
         /// Gets the time the run has spent compacting so far.
         /// </summary>
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the run should still take, by its pace so far; <c>null</c> until a group with day files has finished, or in
-        /// <see cref="CompactionMode.Rebuild"/>, which goes by groups, until any group has finished.
+        /// Gets the time the run should still take, by its pace so far over the measure <see cref="PercentDone"/> goes by; <c>null</c> until
+        /// a group that read bytes has finished, or, for a run that goes by groups, until any group has finished.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
     }

@@ -220,11 +220,11 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Tells the progress, if any is to be told; an exception it throws is ignored, since progress is only diagnostic
         /// </summary>
-        private static void TellProgress(IProgress<ArchiveCompactionProgress> progress, ArchiveCompactionProgress started)
+        private void TellProgress(ArchiveCompactionProgress progress)
         {
             try
             {
-                progress?.Report(started);
+                this.options.Progress?.Report(progress);
             }
             catch(Exception)
             {
@@ -310,10 +310,11 @@ namespace Databento.CSharpApiClient.Caching
             // the groups come one at a time from a lazy listing, so each month folder is listed right before its groups start
             await Parallel.ForEachAsync(this.EnumerateGroups(monthFolders, run), parallelOptions, async (group, groupCancellationToken) =>
             {
-                TellProgress(this.options.Progress, progress.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.TimeProvider.GetElapsedTime(startTimestamp)));
+                long bytes = CompactionWork.EstimateBytes(group.Request, run);
+                this.TellProgress(progress.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.TimeProvider.GetElapsedTime(startTimestamp)));
                 this.options.Logger.GroupStarted(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count);
                 await CompactGroupAsync(group, run, groupCancellationToken).ConfigureAwait(false);
-                progress.EndGroup(group.Request.DayFiles.Count);
+                progress.EndGroup(group.Request.DayFiles.Count, bytes);
             }).ConfigureAwait(false);
         }
 
@@ -372,6 +373,7 @@ namespace Databento.CSharpApiClient.Caching
             ArchiveCompactionReport planningReport = new(this.options.DryRun);
             int groups = 0;
             long dayFiles = 0;
+            long bytes = 0;
             foreach(MonthFolder monthFolder in monthFolders)
             {
                 try
@@ -380,6 +382,7 @@ namespace Databento.CSharpApiClient.Caching
                     {
                         ++groups;
                         dayFiles += request.DayFiles.Count;
+                        bytes += CompactionWork.EstimateBytes(request, run);
                     }
                 }
                 catch(Exception ex) when(ex is not OperationCanceledException)
@@ -389,7 +392,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             this.options.Logger.CompactionStarted(this.options.CacheRoot, this.options.CompactionMode, this.options.DryRun, groups, dayFiles);
-            return new CompactionProgress(groups, dayFiles, paceByGroups: this.options.CompactionMode == CompactionMode.Rebuild);
+            return new CompactionProgress(groups, dayFiles, bytes);
         }
 
         /// <summary>

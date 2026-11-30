@@ -485,9 +485,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public async Task Compact_Progress_IsToldAsEachGroupStarts()
         {
-            this.cache.SaveCbbo(Call, October16, 1);
-            this.cache.SaveCbbo(Put, October16, 2);
-            this.cache.SaveCbbo("SPY   261016C00600000", October16, 3);
+            long spxw = new FileInfo(this.cache.SaveCbbo(Call, October16, 1)).Length + new FileInfo(this.cache.SaveCbbo(Put, October16, 2)).Length;
+            long spy = new FileInfo(this.cache.SaveCbbo("SPY   261016C00600000", October16, 3)).Length;
             FakeProgress<ArchiveCompactionProgress> progress = new();
             DatabentoArchiveCompactor compactor = this.CreateCompactor(options => options.Progress = progress);
 
@@ -505,6 +504,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(2, first.PlannedGroups);
             Assert.AreEqual(0L, first.DayFilesDone);
             Assert.AreEqual(3L, first.PlannedDayFiles);
+            Assert.AreEqual(0L, first.BytesDone);
+            Assert.AreEqual(spxw + spy, first.PlannedBytes);
+            Assert.AreEqual(0.0, first.PercentDone);
             Assert.AreEqual(TimeSpan.Zero, first.Elapsed);
             Assert.IsNull(first.EstimatedRemaining);
 
@@ -516,8 +518,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(2, second.PlannedGroups);
             Assert.AreEqual(2L, second.DayFilesDone);
             Assert.AreEqual(3L, second.PlannedDayFiles);
+            Assert.AreEqual(1, second.GroupsFinished);
+            Assert.AreEqual(spxw, second.BytesDone);
+            Assert.AreEqual(100.0 * spxw / (spxw + spy), second.PercentDone, 1e-9);
             Assert.AreEqual(TimeSpan.FromMinutes(10), second.Elapsed);
-            Assert.AreEqual(TimeSpan.FromMinutes(5), second.EstimatedRemaining, "one day file left at five minutes a day file");
+            Assert.AreEqual(TimeSpan.FromTicks((long)((double)TimeSpan.FromMinutes(10).Ticks * spy / spxw)), second.EstimatedRemaining, "the other group's bytes left at the pace of the first's");
         }
 
         [TestMethod]

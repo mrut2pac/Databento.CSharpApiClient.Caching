@@ -21,7 +21,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         [TestMethod]
         public void StartGroup_FirstGroup_IsEstimating()
         {
-            CompactionProgress progress = new(3, 1_000);
+            CompactionProgress progress = new(3, 1_000, 1_000_000);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
 
@@ -30,97 +30,127 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
             Assert.AreEqual(DayFiles, started.DayFiles);
             Assert.AreEqual(1, started.GroupNumber);
             Assert.AreEqual(3, started.PlannedGroups);
+            Assert.AreEqual(0, started.GroupsFinished);
             Assert.AreEqual(0L, started.DayFilesDone);
             Assert.AreEqual(1_000L, started.PlannedDayFiles);
+            Assert.AreEqual(0L, started.BytesDone);
+            Assert.AreEqual(1_000_000L, started.PlannedBytes);
+            Assert.AreEqual(0.0, started.PercentDone);
             Assert.AreEqual(TimeSpan.Zero, started.Elapsed);
             Assert.IsNull(started.EstimatedRemaining, "nothing is done to estimate by");
         }
 
         [TestMethod]
-        public void StartGroup_HalfTheDayFilesDone_ProjectsTheRestAtThePaceSoFar()
+        public void StartGroup_HalfTheBytesDone_ProjectsTheRestAtThePaceSoFar()
         {
-            CompactionProgress progress = new(3, 1_000);
+            CompactionProgress progress = new(3, 1_000, 1_000_000);
             progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
-            progress.EndGroup(500);
+            progress.EndGroup(10, 500_000);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromMinutes(10));
 
             Assert.AreEqual(2, started.GroupNumber);
-            Assert.AreEqual(500L, started.DayFilesDone);
+            Assert.AreEqual(1, started.GroupsFinished);
+            Assert.AreEqual(10L, started.DayFilesDone);
+            Assert.AreEqual(500_000L, started.BytesDone);
+            Assert.AreEqual(50.0, started.PercentDone, "by bytes, though 1% of the day files are done");
             Assert.AreEqual(TimeSpan.FromMinutes(10), started.Elapsed);
             Assert.AreEqual(TimeSpan.FromMinutes(10), started.EstimatedRemaining);
         }
 
         [TestMethod]
-        public void StartGroup_ATenthDone_ProjectsNineTimesTheTimeSoFar()
+        public void StartGroup_ATenthOfTheBytesDone_ProjectsNineTimesTheTimeSoFar()
         {
-            CompactionProgress progress = new(2, 1_000);
+            CompactionProgress progress = new(2, 1_000, 1_000_000);
             progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
-            progress.EndGroup(100);
+            progress.EndGroup(900, 100_000);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromHours(1));
 
+            Assert.AreEqual(10.0, started.PercentDone, "by bytes, though 90% of the day files are done");
             Assert.AreEqual(TimeSpan.FromHours(9), started.EstimatedRemaining);
         }
 
         [TestMethod]
-        public void StartGroup_PacedByGroups_ProjectsTheGroupsLeftAtThePaceSoFar()
+        public void StartGroup_NoDayFilesPlanned_GoesByBytes()
         {
-            // a rebuild rewrites every group, most with no day files, so groups are its pace
-            CompactionProgress progress = new(4, 0, paceByGroups: true);
+            // a conversion or a rebuild of a cache with no day files reads only archive files
+            CompactionProgress progress = new(4, 0, 4_000);
             progress.StartGroup(Folder, Group, 0, TimeSpan.Zero);
-            progress.EndGroup(0);
+            progress.EndGroup(0, 1_000);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, 0, TimeSpan.FromMinutes(10));
 
-            Assert.AreEqual(TimeSpan.FromMinutes(30), started.EstimatedRemaining, "one group in 10 minutes, three left");
+            Assert.AreEqual(25.0, started.PercentDone);
+            Assert.AreEqual(TimeSpan.FromMinutes(30), started.EstimatedRemaining, "a quarter in 10 minutes, three quarters left");
         }
 
         [TestMethod]
-        public void StartGroup_FinishedGroupWithoutDayFiles_IsStillEstimating()
+        public void StartGroup_FinishedGroupThatReadNothing_IsStillEstimating()
         {
-            // a group with no day files, such as one only cleaned, says nothing of the pace
-            CompactionProgress progress = new(2, 1_000);
+            // a group only cleaned reads nothing, which says nothing of the pace
+            CompactionProgress progress = new(2, 1_000, 1_000_000);
             progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
-            progress.EndGroup(0);
+            progress.EndGroup(0, 0);
 
-            Assert.IsNull(progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromMinutes(1)).EstimatedRemaining);
+            ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromMinutes(1));
+
+            Assert.AreEqual(1, started.GroupsFinished);
+            Assert.AreEqual(0.0, started.PercentDone);
+            Assert.IsNull(started.EstimatedRemaining);
         }
 
         [TestMethod]
-        public void StartGroup_MoreWorkThanPlanned_NeverShowsANegativeWait()
+        public void StartGroup_MoreWorkThanPlanned_GoesByGroupsAndNeverShowsANegativeWait()
         {
             // day files saved while the run goes on make the month folders hold more than the planning pass counted
-            CompactionProgress progress = new(1, 100);
+            CompactionProgress progress = new(1, 100, 1_000);
             progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
-            progress.EndGroup(150);
+            progress.EndGroup(150, 1_500);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromMinutes(1));
 
             Assert.AreEqual(2, started.GroupNumber);
             Assert.AreEqual(2, started.PlannedGroups, "the groups started outgrow the plan");
             Assert.AreEqual(150L, started.DayFilesDone);
-            Assert.AreEqual(TimeSpan.Zero, started.EstimatedRemaining);
+            Assert.AreEqual(1_500L, started.BytesDone);
+            Assert.AreEqual(50.0, started.PercentDone, "one group of the two started; the group starting is not done");
+            Assert.AreEqual(TimeSpan.FromMinutes(1), started.EstimatedRemaining, "one group left at a minute a group");
+        }
+
+        [TestMethod]
+        public void StartGroup_NoBytesPlanned_GoesByGroups()
+        {
+            // groups only cleaned read nothing
+            CompactionProgress progress = new(4, 0, 0);
+            progress.StartGroup(Folder, Group, 0, TimeSpan.Zero);
+            progress.EndGroup(0, 0);
+
+            ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, 0, TimeSpan.FromMinutes(10));
+
+            Assert.AreEqual(25.0, started.PercentDone);
+            Assert.AreEqual(TimeSpan.FromMinutes(30), started.EstimatedRemaining);
         }
 
         [TestMethod]
         public void StartGroup_NothingPlanned_StillCounts()
         {
-            CompactionProgress progress = new(0, 0);
+            CompactionProgress progress = new(0, 0, 0);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
 
             Assert.AreEqual(1, started.GroupNumber);
             Assert.AreEqual(1, started.PlannedGroups);
+            Assert.AreEqual(0.0, started.PercentDone);
             Assert.IsNull(started.EstimatedRemaining);
         }
 
         [TestMethod]
-        public void StartGroup_GroupsCompactedAtOnce_CountsEveryGroupAndDayFile()
+        public void StartGroup_GroupsCompactedAtOnce_CountsEveryGroupDayFileAndByte()
         {
-            CompactionProgress progress = new(10_001, 1_600_000);
+            CompactionProgress progress = new(800_001, 1_600_000, 3_200_000);
 
-            Parallel.For(0, 10_000, new ParallelOptions { MaxDegreeOfParallelism = 8 }, group =>
+            Parallel.For(0, 800_000, new ParallelOptions { MaxDegreeOfParallelism = 8 }, group =>
             {
                 progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
             });
@@ -128,15 +158,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
             {
                 for(int group = 0; group < 100_000; ++group)
                 {
-                    progress.EndGroup(1);
+                    progress.EndGroup(1, 2);
                 }
             });
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromMinutes(10));
 
-            Assert.AreEqual(10_001, started.GroupNumber);
-            Assert.AreEqual(10_001, started.PlannedGroups);
+            Assert.AreEqual(800_001, started.GroupNumber);
+            Assert.AreEqual(800_000, started.GroupsFinished);
             Assert.AreEqual(800_000L, started.DayFilesDone);
+            Assert.AreEqual(1_600_000L, started.BytesDone);
+            Assert.AreEqual(50.0, started.PercentDone);
             Assert.AreEqual(TimeSpan.FromMinutes(10), started.EstimatedRemaining);
         }
     }
