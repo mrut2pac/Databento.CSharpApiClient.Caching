@@ -18,6 +18,13 @@ A restore unpacks the backup into the staging folder and checks every file and t
 
 `DryRun` unpacks and checks a backup into `DryRunFolder` without touching the cache.
 
+## Progress
+
+Set `Progress` on either run's options to follow it; a handler that throws loses its report and changes nothing.
+
+- **A backup** tells a `CacheBackupProgress` as each step starts, and about a thousand times within each step that reads bytes. The steps (`Phase`) are `WritingTar`, `CheckingTar` and `Storing`. It goes by the cache's bytes, read twice: once as the files go into the tar, and once more as the tar is read back, counted in proportion to the files it holds. So `PercentDone` is 50 when the tar is written, and `BytesDone` of `PlannedBytes`, `Elapsed` and `EstimatedRemaining` follow from it. `IBackupStore.PutAsync` tells no progress, so `Storing` is told once, as it starts, at 100%, and the store's time is not in the estimate.
+- **A restore** tells a `CacheRestoreProgress` as it starts reading the backup, about a thousand times while it reads, and as it starts moving the files in. The steps are `ReadingBackup` and `SwappingIn`; a dry run has only the first. It goes by the bytes of the backup's tar. `PlannedBytes`, `PercentDone` and `EstimatedRemaining` are `null` when the store's stream does not tell its length; `LocalDirectoryBackupStore`'s does.
+
 ## Shut the application down first
 
 While a restore runs, `RESTORE_IN_PROGRESS` in the cache root keeps new cached clients, compactions, unpacks, exports and backups from starting, but a running client is not seen, and the archive files it holds open keep the restore from moving folders on Windows. So the restore refuses, with an `InvalidOperationException` and before it touches anything, while an `ICacheInUseChecker` reports the application running, or while any archive file is open (it names them). That second check works on Windows, which refuses an exclusive open of a file another process holds, but not on Linux, which does not lock files: there, shut the application down or give the restore an `ICacheInUseChecker`.

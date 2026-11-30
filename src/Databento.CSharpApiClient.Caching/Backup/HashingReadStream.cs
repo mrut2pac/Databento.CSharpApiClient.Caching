@@ -19,6 +19,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
 
         private readonly IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
+        private readonly Action<int> bytesRead;
+
         /// <summary>
         /// Wraps a stream to be read once, front to back
         /// </summary>
@@ -26,11 +28,13 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// <param name="leaveOpen">Whether disposing of this stream leaves <paramref name="source"/> open</param>
         /// <param name="length">The bytes the source holds when known, e.g. a file's; then the stream reports its length and position, so
         /// a tar writer puts the size in the entry's header up front</param>
-        public HashingReadStream(Stream source, bool leaveOpen = false, long? length = null)
+        /// <param name="bytesRead">What is told the bytes of each read, for a run's progress, or <c>null</c></param>
+        public HashingReadStream(Stream source, bool leaveOpen = false, long? length = null, Action<int> bytesRead = null)
         {
             this.source = source;
             this.leaveOpen = leaveOpen;
             this.length = length;
+            this.bytesRead = bytesRead;
         }
 
         /// <summary>
@@ -149,6 +153,10 @@ namespace Databento.CSharpApiClient.Caching.Backup
         {
             this.hash.AppendData(bytes);
             this.BytesRead += bytes.Length;
+            if(bytes.Length > 0)
+            {
+                this.bytesRead?.Invoke(bytes.Length);
+            }
         }
     }
 }

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Databento.CSharpApiClient.Caching.Backup;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Logging;
+using Databento.CSharpApiClient.Caching.Progress;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -48,6 +49,7 @@ namespace Databento.CSharpApiClient.Caching
                 MaxBackupDayFiles = options.MaxBackupDayFiles,
                 TimeProvider = options.TimeProvider,
                 Logger = NonThrowingLogger.Wrap(options.Logger),
+                Progress = options.Progress,
             };
 
             ArgumentException.ThrowIfNullOrEmpty(this.options.CacheRoot, nameof(options));
@@ -102,10 +104,10 @@ namespace Databento.CSharpApiClient.Caching
         /// Reads the tar back and checks every file against its manifest
         /// </summary>
         /// <returns>The tar's SHA-256</returns>
-        private static async Task<string> CheckAsync(string tarPath, CancellationToken cancellationToken)
+        private static async Task<string> CheckAsync(string tarPath, Action<int> bytesRead, CancellationToken cancellationToken)
         {
             FileStream tar = new(tarPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            HashingReadStream hashing = new(tar);
+            HashingReadStream hashing = new(tar, bytesRead: bytesRead);
             await using(hashing.ConfigureAwait(false))
             {
                 await BackupTar.ReadAsync(hashing, extractFolder: null, cancellationToken).ConfigureAwait(false);
@@ -178,9 +180,42 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     this.DeleteLeftStagingFiles();
                     this.options.Logger.WritingTar(tarPath);
-                    manifest = await BackupTar.WriteAsync(this.options.CacheRoot, tarPath, startUtc, cancellationToken).ConfigureAwait(false);
+
+                    // the cache's files are read into the tar, then the tar is read back; the store tells nothing
+                    long progressStart = this.options.TimeProvider.GetTimestamp();
+                    long cacheBytes = this.options.Progress == null ? 0 : BackupTar.MeasureBytes(this.options.CacheRoot);
+                    long plannedBytes = 2 * cacheBytes;
+                    void Tell(CacheBackupPhase phase, long bytesDone)
+                    {
+                        ProgressMath.Tell(this.options.Progress, new CacheBackupProgress(phase, bytesDone, plannedBytes, this.options.TimeProvider.GetElapsedTime(progressStart)));
+                    }
+
+                    ByteProgress writing = null;
+                    if(this.options.Progress != null)
+                    {
+                        Tell(CacheBackupPhase.WritingTar, 0);
+                        writing = new ByteProgress(cacheBytes, done => Tell(CacheBackupPhase.WritingTar, done));
+                    }
+
+                    manifest = await BackupTar.WriteAsync(this.options.CacheRoot, tarPath, startUtc, cancellationToken, writing == null ? null : writing.Add).ConfigureAwait(false);
                     this.options.Logger.TarWritten(manifest.FileCount, manifest.TotalBytes);
-                    string sha256 = await CheckAsync(tarPath, cancellationToken).ConfigureAwait(false);
+                    ByteProgress checking = null;
+                    long written = writing?.Done ?? 0;
+                    if(this.options.Progress != null)
+                    {
+                        // the tar is larger than its files by its headers, so its check counts in their bytes and the percent never falls back
+                        long tarBytes = new FileInfo(tarPath).Length;
+                        plannedBytes = 2 * written;
+                        Tell(CacheBackupPhase.CheckingTar, written);
+                        checking = new ByteProgress(tarBytes, done => Tell(CacheBackupPhase.CheckingTar, written + (long)((double)written * done / tarBytes)));
+                    }
+
+                    string sha256 = await CheckAsync(tarPath, checking == null ? null : checking.Add, cancellationToken).ConfigureAwait(false);
+                    if(this.options.Progress != null)
+                    {
+                        Tell(CacheBackupPhase.Storing, plannedBytes);
+                    }
+
                     this.options.Logger.StoringBackup(sha256, name, this.options.Store);
                     await this.options.Store.PutAsync(name, tarPath, sha256, cancellationToken).ConfigureAwait(false);
                 }

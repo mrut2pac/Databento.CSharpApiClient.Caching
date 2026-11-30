@@ -9,6 +9,7 @@ using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Backup;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Logging;
+using Databento.CSharpApiClient.Caching.Progress;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -47,6 +48,7 @@ namespace Databento.CSharpApiClient.Caching
                 DryRunFolder = options.DryRunFolder,
                 TimeProvider = options.TimeProvider,
                 Logger = NonThrowingLogger.Wrap(options.Logger),
+                Progress = options.Progress,
             };
 
             ArgumentException.ThrowIfNullOrEmpty(this.options.CacheRoot, nameof(options));
@@ -155,6 +157,7 @@ namespace Databento.CSharpApiClient.Caching
                 DateTime startUtc = this.options.TimeProvider.GetUtcNow().UtcDateTime;
                 string movedAsideFolder = this.GetMovedAsideFolder(startUtc);
                 BackupManifest manifest;
+                RunProgress progress = new(this.options.Progress, this.options.TimeProvider);
                 try
                 {
                     CacheRestoreMarker.Write(this.options.CacheRoot, backupName, startUtc);
@@ -163,7 +166,7 @@ namespace Databento.CSharpApiClient.Caching
                     this.ThrowIfInUse(refusal, backupName);
                     this.DeleteLeftRestoreDirectories();
                     Directory.CreateDirectory(restoreDirectory);
-                    manifest = await this.UnpackCheckedAsync(backupName, restoreDirectory, cancellationToken).ConfigureAwait(false);
+                    manifest = await this.UnpackCheckedAsync(backupName, restoreDirectory, progress, cancellationToken).ConfigureAwait(false);
                     if(movedAsideFolder != null && Path.Exists(movedAsideFolder))
                     {
                         throw this.Refuse(refusal, backupName, new IOException(Invariant($"{movedAsideFolder} already exists, so the cache's files cannot be moved aside into it; restore again a second later.")));
@@ -183,6 +186,7 @@ namespace Databento.CSharpApiClient.Caching
                     throw;
                 }
 
+                progress.Tell(CacheRestorePhase.SwappingIn);
                 this.options.Logger.SwappingIn(backupName, this.options.CacheRoot, this.options.ExistingFiles);
                 CacheRestoreReport report = this.SwapIn(backupName, restoreDirectory, manifest, movedAsideFolder);
 
@@ -249,7 +253,7 @@ namespace Databento.CSharpApiClient.Caching
             Directory.CreateDirectory(restoreDirectory);
             try
             {
-                BackupManifest manifest = await this.UnpackCheckedAsync(backupName, restoreDirectory, cancellationToken).ConfigureAwait(false);
+                BackupManifest manifest = await this.UnpackCheckedAsync(backupName, restoreDirectory, new RunProgress(this.options.Progress, this.options.TimeProvider), cancellationToken).ConfigureAwait(false);
 
                 // the cache may change under the count, since it may be in use
                 string movedAsideFolder = this.GetMovedAsideFolder(this.options.TimeProvider.GetUtcNow().UtcDateTime);
@@ -350,13 +354,14 @@ namespace Databento.CSharpApiClient.Caching
         /// Unpacks the backup into the restore directory, checking every file against the manifest, the tar against its stored SHA-256 and
         /// its <c>metadata.json</c> against what this package accepts
         /// </summary>
-        private async Task<BackupManifest> UnpackCheckedAsync(string backupName, string restoreDirectory, CancellationToken cancellationToken)
+        private async Task<BackupManifest> UnpackCheckedAsync(string backupName, string restoreDirectory, RunProgress progress, CancellationToken cancellationToken)
         {
             this.options.Logger.Unpacking(backupName, restoreDirectory);
             string expectedSha256 = await this.options.Store.GetSha256Async(backupName, cancellationToken).ConfigureAwait(false);
             Stream tar = await this.options.Store.OpenReadAsync(backupName, cancellationToken).ConfigureAwait(false);
             BackupManifest manifest;
-            HashingReadStream hashing = new(tar);
+            ByteProgress reading = progress.StartReading(tar);
+            HashingReadStream hashing = new(tar, bytesRead: reading == null ? null : reading.Add);
             await using(hashing.ConfigureAwait(false))
             {
                 manifest = await BackupTar.ReadAsync(hashing, restoreDirectory, cancellationToken).ConfigureAwait(false);
@@ -365,6 +370,7 @@ namespace Databento.CSharpApiClient.Caching
                     throw new InvalidDataException(Invariant($"The backup {backupName} holds the manifest of the backup started {manifest.RunStartUtc:yyyy-MM-dd HH:mm:ss} UTC."));
                 }
 
+                progress.FinishReading(hashing.BytesRead);
                 string sha256 = hashing.GetHashHex();
                 if(!string.Equals(sha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
                 {
@@ -493,6 +499,76 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     Directory.Delete(directory, recursive: true);
                     this.options.Logger.RestoreFolderDeleted(directory);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Tells a restore's progress, when a handler is set: its reading of the backup's tar, then its swap
+        /// </summary>
+        private sealed class RunProgress
+        {
+            private readonly IProgress<CacheRestoreProgress> progress;
+
+            private readonly TimeProvider clock;
+
+            private readonly long startTimestamp;
+
+            private long bytesDone;
+
+            private long? plannedBytes;
+
+            public RunProgress(IProgress<CacheRestoreProgress> progress, TimeProvider clock)
+            {
+                this.progress = progress;
+                this.clock = clock;
+                this.startTimestamp = clock.GetTimestamp();
+            }
+
+            /// <summary>
+            /// Tells the reading's start, with the tar's size when its stream tells it
+            /// </summary>
+            /// <returns>The counter of the bytes read, or <c>null</c> with no handler</returns>
+            public ByteProgress StartReading(Stream tar)
+            {
+                if(this.progress == null)
+                {
+                    return null;
+                }
+
+                try
+                {
+                    this.plannedBytes = tar.CanSeek ? tar.Length : null;
+                }
+                catch(Exception ex) when(ex is NotSupportedException || ex is IOException)
+                {
+                    this.plannedBytes = null;
+                }
+
+                this.Tell(CacheRestorePhase.ReadingBackup);
+                return new ByteProgress(this.plannedBytes, done =>
+                {
+                    this.bytesDone = done;
+                    this.Tell(CacheRestorePhase.ReadingBackup);
+                });
+            }
+
+            /// <summary>
+            /// Counts the whole tar as read, once it is
+            /// </summary>
+            public void FinishReading(long bytesRead)
+            {
+                this.bytesDone = bytesRead;
+            }
+
+            /// <summary>
+            /// Tells where the restore is, the bytes read so far included
+            /// </summary>
+            public void Tell(CacheRestorePhase phase)
+            {
+                if(this.progress != null)
+                {
+                    ProgressMath.Tell(this.progress, new CacheRestoreProgress(phase, this.bytesDone, this.plannedBytes, this.clock.GetElapsedTime(this.startTimestamp)));
                 }
             }
         }
