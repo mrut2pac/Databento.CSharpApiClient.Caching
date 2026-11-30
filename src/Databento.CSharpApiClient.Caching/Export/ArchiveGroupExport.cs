@@ -145,13 +145,15 @@ namespace Databento.CSharpApiClient.Caching.Export
         }
 
         /// <summary>
-        /// Writes a file of symbol-days under a temporary name, then renames it into place; a source not as listed leaves the file out
+        /// Writes a file of symbol-days under a temporary name, then renames it into place; a source not as listed leaves the file out,
+        /// and removes the partition folders made for it that nothing else is in
         /// </summary>
         private async Task WriteFileAsync(string relativePath, List<KeyValuePair<(string Symbol, int Day), FoundDayFile>> sources, CancellationToken cancellationToken)
         {
             string path = Path.Combine(this.run.ExportDirectory, relativePath);
             string temporaryPath = path + ExportJournal.TemporarySuffix;
-            this.run.FileStarting?.Invoke(relativePath.Replace(Path.DirectorySeparatorChar, '/'));
+            string journalPath = relativePath.Replace(Path.DirectorySeparatorChar, '/');
+            this.run.FileStarting?.Invoke(journalPath);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             long symbolDays = 0;
             long rows;
@@ -168,7 +170,8 @@ namespace Databento.CSharpApiClient.Caching.Export
             }
             catch(SourceNotAsListedException ex)
             {
-                File.Delete(temporaryPath);
+                // a folder holding none of the manifest's files would stop the next Fixed run
+                ExportJournal.DeleteFiles(this.run.ExportDirectory, new[] { journalPath });
                 this.run.LeftOut(relativePath, ex.Message);
                 return;
             }

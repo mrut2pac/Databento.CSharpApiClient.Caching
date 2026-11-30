@@ -326,6 +326,31 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             });
 
             CollectionAssert.AreEqual(new[] { mine }, Directory.GetFiles(this.exports, "*", SearchOption.AllDirectories), "only the file the export did not write is left");
+            CollectionAssert.AreEqual(Array.Empty<string>(), Directory.GetDirectories(Path.GetDirectoryName(mine)), "and no partition folder the export made");
+        }
+
+        [TestMethod]
+        [DataRow(OutputDirectoryMode.Timestamped)]
+        [DataRow(OutputDirectoryMode.Fixed)]
+        public async Task Export_FailsAfterAFileLeftOut_DeletesEveryFileItWrote_ARerunSucceeds(OutputDirectoryMode mode)
+        {
+            // October 15 is left out first, its folders removed, then October 16 is written
+            this.cache.WriteUnreadableCbbo(Put, October15);
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            Action<CacheExportOptions> configure = options =>
+            {
+                options.OutputDirectoryMode = mode;
+                options.Label = mode == OutputDirectoryMode.Fixed ? "Latest" : null;
+                options.Partitioning = ExportPartitioning.Day;
+            };
+
+            await Assert.ThrowsExceptionAsync<IOException>(() => this.ExportAsync(configure, export => export.GroupMonthExported = () => throw new IOException("The disk is full.")));
+
+            CollectionAssert.AreEqual(Array.Empty<string>(), Directory.GetFileSystemEntries(this.exports, "*", SearchOption.AllDirectories).Where(entry => !Directory.Exists(entry) || Directory.EnumerateFileSystemEntries(entry).Any()).ToArray(), "no file is left, the journal included");
+
+            CacheExportReport report = await this.ExportAsync(configure);
+
+            CollectionAssert.AreEqual(new[] { "dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-16/SPXW.OPT.parquet" }, report.FilesWritten.ToArray());
         }
 
         [TestMethod]
@@ -359,6 +384,54 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 
             Assert.AreEqual(1, report.FilesWritten.Count);
             Assert.IsFalse(File.Exists(Path.Combine(this.exports, "Latest", ".exporting")));
+        }
+
+        [TestMethod]
+        [DataRow(OutputDirectoryMode.Timestamped, "a temporary file")]
+        [DataRow(OutputDirectoryMode.Timestamped, "empty partition folders")]
+        [DataRow(OutputDirectoryMode.Timestamped, "an entry deleted with its folders")]
+        [DataRow(OutputDirectoryMode.Fixed, "a temporary file")]
+        [DataRow(OutputDirectoryMode.Fixed, "empty partition folders")]
+        [DataRow(OutputDirectoryMode.Fixed, "an entry deleted with its folders")]
+        public async Task Export_IncompleteExportWithNoManifest_EverythingItsJournalListsDeleted(OutputDirectoryMode mode, string left)
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            bool fixedMode = mode == OutputDirectoryMode.Fixed;
+            string folder = this.WriteInterruptedExport(fixedMode ? "Latest" : "20261101T000000");
+
+            // the day file listed first in the journal, and what a stopped run left of it: a temporary file, its empty folders, or nothing
+            const string DayFile = "dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-15/SPXW.OPT.parquet";
+            string dayFilePath = Path.Combine(folder, Relative(DayFile));
+            switch(left)
+            {
+                case "a temporary file":
+                    Directory.CreateDirectory(Path.GetDirectoryName(dayFilePath));
+                    File.WriteAllText(dayFilePath + ".writing", "partial");
+                    break;
+                case "empty partition folders":
+                    Directory.CreateDirectory(Path.GetDirectoryName(dayFilePath));
+                    break;
+            }
+
+            File.WriteAllText(Path.Combine(folder, ".exporting"), DayFile + "\n" + MonthFile + "\n");
+
+            CacheExportReport report = await this.ExportAsync(options =>
+            {
+                if(fixedMode)
+                {
+                    Fixed(options);
+                }
+            });
+
+            CollectionAssert.AreEqual(new[] { MonthFile }, report.FilesWritten.ToArray());
+            Assert.IsFalse(Directory.Exists(Path.GetDirectoryName(dayFilePath)), "nothing of the stopped run is left");
+            Assert.IsFalse(Directory.Exists(folder + ".deleting"));
+            if(!fixedMode)
+            {
+                Assert.IsFalse(Directory.Exists(folder));
+                CollectionAssert.AreEqual(new[] { folder }, report.IncompleteExportsDeleted.ToArray());
+                CollectionAssert.AreEqual(Array.Empty<string>(), report.IncompleteExportsKept.ToArray());
+            }
         }
 
         [TestMethod]
@@ -445,18 +518,98 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         }
 
         [TestMethod]
-        public async Task Export_Fixed_AnEmptyFolderItDidNotMake_Stops()
+        [DataRow("notes", "notes")]
+        [DataRow("notes/inner/deeper", "notes")]
+        [DataRow("dataset=OPRA.PILLAR/schema=cbbo-1m/month=2026-09", "dataset=OPRA.PILLAR/schema=cbbo-1m/month=2026-09")]
+        [DataRow("dataset=XNAS.ITCH/schema=trades/month=2026-10", "dataset=XNAS.ITCH")]
+        public async Task Export_Fixed_AnEmptyFolderItDidNotMake_StopsNamingIt_NothingDeleted(string created, string named)
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
             await this.ExportAsync(Fixed);
-            string empty = Path.Combine(this.exports, "Latest", "notes");
-            Directory.CreateDirectory(empty);
+            string folder = Path.Combine(this.exports, "Latest");
+            string[] before = Directory.GetFileSystemEntries(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
+            Directory.CreateDirectory(Path.Combine(folder, Relative(created)));
 
             InvalidOperationException exception = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => this.ExportAsync(Fixed));
 
-            StringAssert.Contains(exception.Message, empty);
-            Assert.IsTrue(Directory.Exists(empty));
-            Assert.IsTrue(File.Exists(Path.Combine(this.exports, "Latest", Relative(MonthFile))));
+            StringAssert.Contains(exception.Message, Path.Combine(folder, Relative(named)) + ",");
+            Assert.IsTrue(Directory.Exists(Path.Combine(folder, Relative(created))));
+            CollectionAssert.IsSubsetOf(before, Directory.GetFileSystemEntries(folder, "*", SearchOption.AllDirectories), "the previous export is kept whole");
+            Assert.IsFalse(File.Exists(Path.Combine(folder, ".exporting")));
+        }
+
+        [TestMethod]
+        public async Task Export_Fixed_AnEmptyFolderInTheExportSetAsideToBeDeleted_StopsNamingIt_KeptUntilCleanedByHand()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            await this.ExportAsync(Fixed);
+            string folder = Path.Combine(this.exports, "Latest");
+
+            // a run a power cut stopped while it deleted the previous export, which also holds a folder no export made
+            string deleting = folder + ".deleting";
+            string[] previous = Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(folder, path).Replace('\\', '/')).ToArray();
+            File.WriteAllText(Path.Combine(folder, ".exporting"), string.Join("\n", previous) + "\n");
+            Directory.Move(folder, deleting);
+            string notes = Path.Combine(deleting, "notes");
+            Directory.CreateDirectory(notes);
+
+            InvalidOperationException exception = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => this.ExportAsync(Fixed));
+
+            StringAssert.Contains(exception.Message, notes);
+            Assert.IsTrue(Directory.Exists(notes));
+            Assert.IsFalse(File.Exists(Path.Combine(deleting, Relative(MonthFile))), "the export's own files are deleted");
+            Assert.IsFalse(Directory.Exists(folder));
+            await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => this.ExportAsync(Fixed), "every run stops until it is cleaned by hand");
+            Assert.IsTrue(Directory.Exists(notes));
+
+            Directory.Delete(notes);
+            CacheExportReport report = await this.ExportAsync(Fixed);
+
+            CollectionAssert.AreEqual(new[] { MonthFile }, report.FilesWritten.ToArray());
+            Assert.IsFalse(Directory.Exists(deleting));
+        }
+
+        [TestMethod]
+        [DataRow(ExportPartitioning.Month)]
+        [DataRow(ExportPartitioning.Day)]
+        public async Task Export_Fixed_EveryFileLeftOut_NoFolderLeftBehind_ARerunReplacesTheExport(ExportPartitioning partitioning)
+        {
+            this.cache.WriteUnreadableCbbo(Call, October16);
+            string folder = Path.Combine(this.exports, "Latest");
+
+            await this.ExportAsync(options =>
+            {
+                Fixed(options);
+                options.Partitioning = partitioning;
+            });
+
+            CollectionAssert.AreEqual(Array.Empty<string>(), Directory.GetDirectories(folder), "the partition folders made for the file left out are removed");
+
+            CacheExportReport report = await this.ExportAsync(options =>
+            {
+                Fixed(options);
+                options.Partitioning = partitioning;
+            });
+
+            Assert.AreEqual(0, report.FilesWritten.Count);
+            Assert.AreEqual(1, report.LeftOut.Count);
+            CollectionAssert.AreEqual(Array.Empty<string>(), Directory.GetDirectories(folder));
+        }
+
+        [TestMethod]
+        public async Task Export_EveryFileOfAPartitionLeftOut_ItsFolderRemoved_AFolderOfAnotherFileKept()
+        {
+            // SPX.OPT is exported before SPXW.OPT, so its file is in the folder when SPXW's is left out
+            this.cache.WriteUnreadableCbbo(Put, October15);
+            this.cache.WriteUnreadableCbbo(Call, October16);
+            this.cache.SaveCbbo("SPX   261016C06600000", October16, 6600.5);
+
+            CacheExportReport report = await this.ExportAsync(options => options.Partitioning = ExportPartitioning.Day);
+
+            string schemaFolder = Path.Combine(report.ExportDirectory, "dataset=OPRA.PILLAR", "schema=cbbo-1m");
+            Assert.AreEqual(2, report.LeftOut.Count);
+            CollectionAssert.AreEqual(new[] { Path.Combine(schemaFolder, "day=2026-10-16") }, Directory.GetDirectories(schemaFolder));
+            CollectionAssert.AreEqual(new[] { "SPX.OPT.parquet" }, Directory.GetFiles(Path.Combine(schemaFolder, "day=2026-10-16")).Select(Path.GetFileName).ToArray());
         }
 
         [TestMethod]
