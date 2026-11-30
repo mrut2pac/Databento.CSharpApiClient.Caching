@@ -4,12 +4,12 @@ Two file formats for [DBN](https://databento.com/docs/standards-and-conventions/
 
 | File | Extension | Holds | Layout |
 |---|---|---|---|
-| DbnBlock | `.dbnblock` | one symbol-day | one [block](#block): an encoding byte, then a zstd frame |
-| DbnPack | `.dbnpack` | many symbol-days | a magic, blocks, an [index](#dbnpack-index) and a [trailer](#dbnpack-trailer) |
+| DbnBlock | `.dbnblock` | one symbol's records over one time slice, such as a day | one [block](#block): an encoding byte, then a zstd frame |
+| DbnPack | `.dbnpack` | many blocks | a magic, blocks, an [index](#dbnpack-index) and a [trailer](#dbnpack-trailer) |
 
-A block is the DBN of one symbol-day, shuffled and delta-encoded before zstd, so a schema's regular fields cost almost nothing, while it still decodes on its own and gives back the exact DBN bytes. A `.dbnblock` file is a block and nothing else: its symbol and day are in its name, as a `.dbn.zst` day file's are, and it is read with one open and one read. A `.dbnpack` file pays for an index once, to hold many blocks and find any of them by `(symbol, day)` with one positional read; the cache writes one per dataset, schema, group and month, as it does a Parquet archive file. The formats know nothing of the cache.
+A block holds the DBN records of one symbol over one time slice, such as a day, shuffled and delta-encoded before zstd, so a schema's regular fields cost almost nothing, while it still decodes on its own and gives back the exact DBN bytes. A `.dbnblock` file is a block and nothing else: its symbol and slice are in its name, as a `.dbn.zst` day file's symbol and day are, and it is read with one open and one read. A `.dbnpack` file pays for an index once, to hold many blocks and find any of them by its symbol and slice with one positional read; the cache writes one per dataset, schema, group and month, as it does a Parquet archive file. The formats know nothing of the cache.
 
-On three months of real OPRA and CME data, 195,834 symbol-days, `.dbnblock` files took 65.6% of the size of the same days as `.dbn.zst` day files, and month `.dbnpack` files 66.0% (50.5% on disk, where a pack wastes no cluster per day); a pack is about the size of a Parquet archive of the same month. See [#44](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/44) for the measurements.
+On three months of real OPRA and CME data, 195,834 symbol-days, `.dbnblock` files took 65.6% of the size of the same days as `.dbn.zst` day files, and month `.dbnpack` files 66.0% (50.5% on disk, where a pack wastes no cluster per day); a Parquet archive of the same months took 76.1% (58.3% on disk). See [#44](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/44) for the measurements, and [DbnBlock as a transport](transport.md) for what blocks would gain as a transport for historical data, and how each form reads part of a day.
 
 ## DbnBlock file layout
 
@@ -17,13 +17,13 @@ On three months of real OPRA and CME data, 195,834 symbol-days, `.dbnblock` file
 block                the encoding byte, then one zstd frame
 ```
 
-That is the whole file. Its name says its symbol and day; the block says how to decode it.
+That is the whole file. Its name says its symbol and slice; the block says how to decode it.
 
 ## DbnPack file layout
 
 ```
 magic                "DBNPK01", 7 bytes
-blocks               one per symbol-day, one after another, in the file's block order
+blocks               one per symbol and slice, one after another, in the file's block order
 index                where each block sits
 trailer              index offset, index length, magic
 ```
@@ -43,6 +43,8 @@ The last 19 bytes of the file:
 The index ends where the trailer starts: `index offset + index length = file length − 19`. A reader checks both copies of the magic and this sum before trusting the index.
 
 ### DbnPack index
+
+In `DBNPK01` every slice is a whole UTC day, so the index finds a block by its symbol and day of the month. A layout with shorter slices would take a new version of the pack.
 
 | Field | Type |
 |---|---|
@@ -70,14 +72,14 @@ A block, alone in a `.dbnblock` file or one of many in a `.dbnpack` file, starts
 
 | Byte | Encoding | Written when |
 |--:|---|---|
-| 0 | zstd-compressed DBN, as a `.dbn.zst` day file holds it | the day's records are not all of one size, a whole number of 8-byte words |
-| 1 | shuffle + delta, then zstd | the day's records are all of one size, as a schema's are |
+| 0 | zstd-compressed DBN, as a `.dbn.zst` day file holds it | the slice's records are not all of one size, a whole number of 8-byte words |
+| 1 | shuffle + delta, then zstd | the slice's records are all of one size, as a schema's are |
 
-The rest of the block is one zstd frame. A day with no records is a DBN header alone, and is still encoding 1.
+The rest of the block is one zstd frame. A slice with no records is a DBN header alone, and is still encoding 1.
 
 ## Encoding 1: shuffle + delta
 
-The DBN of a symbol-day is a header ("DBN", a version byte, the metadata's length as u32, the metadata) followed by its records. A record's first byte is its length in 4-byte units; within a schema every record has the same length, 80 bytes for bbo-1m and cbbo-1m.
+The DBN of a block's slice is a header ("DBN", a version byte, the metadata's length as u32, the metadata) followed by its records. A record's first byte is its length in 4-byte units; within a schema every record has the same length, 80 bytes for bbo-1m and cbbo-1m.
 
 Writing a block:
 
@@ -88,7 +90,7 @@ Writing a block:
 
 Reading a block runs the steps backwards: decompress; take the record length from the first byte after the header, which is the first record's length byte in both layouts, and the count from the bytes left; unshuffle; add each record to the one before it, from the second on, 8 bytes at a time; and parse the result as ordinary DBN. The decoded bytes are exactly the DBN the block was written from; the cache writes a symbol-day's DBN as it writes the day's day file.
 
-Why it compresses: within a symbol-day most fields are constant (record type, publisher, instrument id, reserved bytes) or step evenly (timestamps of 1-minute records), and prices move a few ticks. Their differences are zeros, a repeated step or small numbers, whose high bytes are `00`, or `ff` after a fall. Shuffled, those bytes become runs as long as the day, which zstd stores in a few bytes. DBN puts its fields on 8-byte boundaries, so prices and timestamps line up with the 8-byte words; two smaller fields sharing a word can pass a borrow between them, which costs a little compression and nothing in exactness. A jump or a skipped minute makes one record's difference large and touches only a few bytes of a few planes.
+Why it compresses: within one symbol's slice most fields are constant (record type, publisher, instrument id, reserved bytes) or step evenly (timestamps of 1-minute records), and prices move a few ticks. Their differences are zeros, a repeated step or small numbers, whose high bytes are `00`, or `ff` after a fall. Shuffled, those bytes become runs as long as the slice, which zstd stores in a few bytes. DBN puts its fields on 8-byte boundaries, so prices and timestamps line up with the 8-byte words; two smaller fields sharing a word can pass a borrow between them, which costs a little compression and nothing in exactness. A jump or a skipped minute makes one record's difference large and touches only a few bytes of a few planes.
 
 ## A worked example
 

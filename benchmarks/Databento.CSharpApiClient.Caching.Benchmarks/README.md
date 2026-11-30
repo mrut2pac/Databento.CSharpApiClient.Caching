@@ -19,7 +19,7 @@ cd benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/bin/Release/net8.0
 ./Databento.CSharpApiClient.Caching.Benchmarks all --settings benchmark.json
 ```
 
-Set `WorkFolder` first: everything is written under it. With the shipped settings, `all` took about two hours with 1.7.0 on the machine in [its report](../results/1.7.0.md), and at its end the work folder held the compacted cache and the backup, 10 GB each, beside the unpacked copy, 18 GB of day files and more on disk, as each file takes at least a cluster. Excluding the folder from antivirus scanning makes the day-file steps much faster, since every file written or read is otherwise scanned.
+Set `WorkFolder` first: everything is written under it. With the shipped settings, `all` took about two hours with 1.8.0 on the machine in [its report](../results/1.8.0.md), 128 minutes with a Parquet archive and 138 with DbnPack, and at its end the work folder held the compacted cache and the backup, 10 GB each, beside the unpacked copy, 18 GB of day files and more on disk, as each file takes at least a cluster. Excluding the folder from antivirus scanning makes the day-file steps much faster, since every file written or read is otherwise scanned.
 
 ### The mini suite
 
