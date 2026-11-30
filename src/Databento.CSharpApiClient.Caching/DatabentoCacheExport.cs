@@ -213,11 +213,11 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Tells the progress, if any is to be told; an exception it throws is ignored, since progress is only diagnostic
         /// </summary>
-        private void TellProgress(CacheExportProgress started)
+        private void TellProgress(CacheExportProgress progress)
         {
             try
             {
-                this.options.Progress?.Report(started);
+                this.options.Progress?.Report(progress);
             }
             catch(Exception)
             {
