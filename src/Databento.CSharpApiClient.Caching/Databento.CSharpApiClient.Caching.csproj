@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>1.8.1</Version>
+    <Version>1.9.0</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query or into DbnPack, built for reading a contract's day, an export of the cache as Hive-partitioned Parquet, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;dbn;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,34 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v1.9.0 - 2026-11-30
+
+Upgrading: nothing to do. Every long-running job now reports progress through an optional IProgress&lt;T&gt;; without one,
+each runs as before. ICachedDatabentoClient gains three calls with a default implementation, so an implementation from
+outside the package keeps compiling.
+
+Added
+- Compaction progress goes by the bytes a run reads: each group's day files, and the archive files it rebuilds,
+  converts or extends. ArchiveCompactionProgress gains PercentDone, GroupsFinished, BytesDone and PlannedBytes.
+- CacheExportOptions.Progress: CacheExportProgress as each group-month starts, by the bytes it reads.
+- Progress for the unpacker (ArchiveUnpackProgress), the backup (CacheBackupProgress, by CacheBackupPhase) and the
+  restore (CacheRestoreProgress, by CacheRestorePhase), each through a Progress option.
+- Overloads of EnsureCachedAsync (EnsureCachedProgress, by the symbol-days to download), RunBatchJobAsync and
+  IngestBatchFolderAsync (BatchProgress, by BatchPhase) that take an IProgress&lt;T&gt;, with synchronous forms in
+  CachedDatabentoClientExtensions.
+- Compaction and unpack progress is also told as each group finishes (GroupEnded), so a run with fewer groups than
+  MaxParallelGroups no longer stays at 0% until it ends.
+- A progress handler that throws loses its report and changes nothing.
+
+Changed
+- EstimatedRemaining goes by the run's recent pace, its last 200 steps, rather than its average since the start;
+  compaction and unpack also credit the groups running with the work they have probably done.
+
+Fixed
+- A compaction that converts the archive format, or folds deltas in Full mode, without day files to pace it no longer
+  leaves EstimatedRemaining null and a day-file percent at 0 for the whole run; a few new day files spread over a
+  DbnPack cache's groups no longer skew the estimate.
+
 v1.8.1 - 2026-11-30
 
 Fixed
