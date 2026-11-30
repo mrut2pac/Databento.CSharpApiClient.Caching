@@ -6,6 +6,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-11-30
+
 ### Fixed
 - A `DatabentoCacheExport` file left out whole (its cache files unreadable, changed or gone since the export started, or holding a value Parquet cannot hold) no longer leaves behind the empty partition folders made for it ([#75](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/75)). A folder holding none of the manifest's files is one no export wrote, so the next `OutputDirectoryMode.Fixed` run refused the folder, and every run after it, until it was cleaned by hand. An export now removes those folders with the file, up to the first that holds anything else; a folder that holds a file or folder no export wrote is still refused. A folder 1.8.0 left this way needs its empty partition folders deleted by hand once.
 - On Windows, a `DatabentoCacheExport` deleting files an export wrote no longer stops at a journal entry for a file already deleted along with its folder: the entry is passed over ([#75](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/75)). This happens after a deletion a power cut stopped part way, or one stopped by a foreign item in a set-aside `<Label>.deleting` export that was then cleaned by hand. Before, every later `OutputDirectoryMode.Fixed` run failed with "could not all be deleted ... A later run finishes deleting it", which no later run did, and an incomplete `Timestamped` export was kept, and reported kept, at every run.
@@ -162,7 +164,8 @@ The first release, built on `Databento.CSharpApiClient` 2.6.0.
 - `DatabentoArchiveCompactor`: folds day files into Parquet, one archive per dataset, schema, group and month, as a full file and at most one delta. OPRA options are grouped by their parent (`SPXW.OPT`) and CME futures by theirs (`MNQ.FUT`). Each new file is checked against its sources, record by record by default (`ArchiveVerification`), before it is published and the files it replaces are deleted. Optional `IArchiveDayCheck`s flag suspect days in the report.
 - `DatabentoCacheBackup` and `DatabentoCacheRestore`: the whole cache as one tar with a SHA-256 manifest, kept in an `IBackupStore` (`LocalDirectoryBackupStore` for a local or synced folder) under a `BackupRetention`. A restore checks every file before it touches the cache, says what happens to the cache's own files (`ExistingCacheFiles`), and refuses while an `ICacheInUseChecker` reports the cache in use. A dry run of a restore unpacks and checks a backup without touching the cache.
 
-[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.6.1...v1.6.2
