@@ -1,6 +1,7 @@
 // Ignore Spelling: Cbbo Tcbbo Glbx dbn
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -34,6 +35,28 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         private static readonly DateTime First = Day.AddDays(-1);
 
         private static readonly DateTime Second = Day;
+
+        [TestMethod]
+        public async Task IngestBatchFolderAsync_Progress_TellsEachDataFileRead()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                FakeProgress<BatchProgress> progress = new();
+
+                BatchReport report = await client.IngestBatchFolderAsync(Sample("A_dbn_zstd_day"), progress);
+
+                Assert.AreEqual(4, report.SymbolDaysSaved);
+                IReadOnlyList<BatchProgress> reports = progress.Reports;
+                Assert.IsTrue(reports.All(told => told.Phase == BatchPhase.SavingDayFiles && told.JobId == null && told.JobNumber == 0 && told.Jobs == 0));
+                Assert.AreEqual(0, reports[0].FilesDone);
+                Assert.AreEqual(0.0, reports[0].PercentDone);
+                Assert.IsTrue(reports[0].Files > 1);
+                Assert.AreEqual(reports[0].Files + 1, reports.Count, "the start, then each file read");
+                Assert.AreEqual(reports[0].Files, reports[^1].FilesDone);
+                Assert.AreEqual(100.0, reports[^1].PercentDone);
+            }
+        }
 
         [TestMethod]
         public async Task IngestBatchFolderAsync_DbnSplitByDay_SavesEachSymbolDay()

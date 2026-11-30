@@ -27,12 +27,34 @@ namespace Databento.CSharpApiClient.Caching
         /// download was cut at the available end, thrown once the days before it are saved</exception>
         public Task<EnsureCachedReport> EnsureCachedAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken ct = default)
         {
+            return this.EnsureCachedAsync(dataset, schema, symbols, startUtc, endUtc, null, ct);
+        }
+
+        /// <summary>
+        /// Makes sure the cache holds a range's symbol-days, returning no records, as
+        /// <see cref="EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, CancellationToken)"/> does, telling where it is: once the cache is searched, and again as each download's symbol-days are
+        /// done, by the symbol-days to download
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
+        /// <param name="schema">Databento schema the cache holds, e.g. <c>cbbo-1m</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive; its whole UTC day is made sure of</param>
+        /// <param name="endUtc">End of the range, exclusive; its whole UTC day is made sure of</param>
+        /// <param name="progress">What is told where the call is; <c>null</c> for nothing. It is told on the call's thread, one report at a
+        /// time; a handler that throws loses its report and changes nothing.</param>
+        /// <param name="ct">Cancellation token</param>
+        /// <returns>The symbol-days found cached, saved, and still not cached</returns>
+        /// <exception cref="ArgumentException">The cache holds no such schema, or a symbol or the range is not one a time-series call takes</exception>
+        /// <exception cref="Databento.CSharpApiClient.Exceptions.DatabentoHttpException">Databento refused a download; or, with <see cref="AvailableEndRefusal.Throw"/>, a
+        /// download was cut at the available end, thrown once the days before it are saved</exception>
+        public Task<EnsureCachedReport> EnsureCachedAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, IProgress<EnsureCachedProgress> progress, CancellationToken ct = default)
+        {
             if(!CachedSchemas.TryGet(schema, out ICachedSchema cachedSchema))
             {
                 throw new ArgumentException(Invariant($"The cache holds no {schema}; it holds {string.Join(", ", CachedSchemas.Names)}."), nameof(schema));
             }
 
-            return cachedSchema.EnsureCachedAsync(this.timeseries, dataset, symbols, startUtc, endUtc, ct);
+            return cachedSchema.EnsureCachedAsync(this.timeseries, dataset, symbols, startUtc, endUtc, progress, ct);
         }
 
         /// <summary>

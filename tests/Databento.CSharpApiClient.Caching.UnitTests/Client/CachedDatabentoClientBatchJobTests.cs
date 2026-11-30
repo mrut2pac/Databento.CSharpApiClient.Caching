@@ -28,6 +28,56 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         private static readonly DateTimeOffset RangeEnd = DayEnd;
 
         [TestMethod]
+        public async Task RunBatchJobAsync_Progress_TellsEachPollThenTheDownloadThenTheSaving()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                FakeProgress<BatchProgress> progress = new();
+
+                BatchReport report = await client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m, progress);
+
+                Assert.AreEqual(4, report.SymbolDaysSaved);
+                IReadOnlyList<BatchProgress> reports = progress.Reports;
+                string jobId = fixture.Databento.Jobs.Single().Id;
+                Assert.IsTrue(reports.All(told => told.JobId == jobId && told.JobNumber == 1 && told.Jobs == 1), "every step is the one job's");
+                CollectionAssert.AreEqual(reports.Select(told => told.Phase).Order().ToArray(), reports.Select(told => told.Phase).ToArray(), "the steps in order");
+                Assert.AreEqual(3, reports.Count(told => told.Phase == BatchPhase.WaitingForJob), "queued, processing, done: one report a poll");
+
+                BatchProgress downloaded = reports.Last(told => told.Phase == BatchPhase.DownloadingFiles);
+                Assert.IsTrue(downloaded.Files > 0);
+                Assert.AreEqual(downloaded.Files, downloaded.FilesDone);
+                Assert.IsTrue(downloaded.PlannedBytes > 0, "the sizes Databento lists");
+                Assert.AreEqual(downloaded.PlannedBytes, downloaded.BytesDone);
+                Assert.AreEqual(100.0, downloaded.PercentDone);
+                Assert.AreEqual(0, reports.First(told => told.Phase == BatchPhase.DownloadingFiles).FilesDone);
+
+                BatchProgress saved = reports[^1];
+                Assert.AreEqual(BatchPhase.SavingDayFiles, saved.Phase);
+                Assert.AreEqual(saved.Files, saved.FilesDone);
+                Assert.AreEqual(100.0, saved.PercentDone);
+            }
+        }
+
+        [TestMethod]
+        public async Task RunBatchJobAsync_ProgressThatThrows_StillSavesTheJob()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                FakeProgress<BatchProgress> progress = new()
+                {
+                    Failure = new InvalidOperationException("The progress handler failed."),
+                };
+
+                BatchReport report = await client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m, progress);
+
+                Assert.AreEqual(4, report.SymbolDaysSaved);
+                Assert.IsTrue(progress.Reports.Count > 3);
+            }
+        }
+
+        [TestMethod]
         public async Task RunBatchJobAsync_NothingCached_SubmitsOneDbnJobOfTheWholeDaysAndSavesItsFiles()
         {
             using(CachedClientFixture fixture = new())

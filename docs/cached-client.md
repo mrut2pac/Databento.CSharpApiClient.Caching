@@ -33,6 +33,8 @@ Every other refusal (a schema not fully available, no license, ...) throws each 
 
 `EnsureCachedAsync(dataset, schema, symbols, startUtc, endUtc)` makes sure the cache holds a range's symbol-days and returns no records: it hydrates the cache ahead of the reads that will need it. It finds the cached ones by day file name and the archive's index, reading no record, and downloads the others as a `Use` call would, in as few requests as `MaxSymbolsPerRequest` allows, under the same saving rules and `AvailableEndRefusal`, keeping nothing in memory once saved. Its `EnsureCachedReport` counts the symbol-days found cached, saved, past the available end and not settled, and lists those the cache still lacks, so a host hydrating the cache for many symbols logs one line and knows which are there.
 
+To follow a long hydration, pass an `IProgress<EnsureCachedProgress>` (an overload, and `EnsureCached` for the synchronous form). It is told once the cache is searched and again as each download request's symbol-days are done. A report carries `SymbolDays`, `FoundCached`, `ToDownload`, `SymbolDaysDone`, `PercentDone`, `Elapsed` and `EstimatedRemaining`. The percent and the estimate go by the symbol-days to download, as the cached ones cost no download. A handler that throws loses its report and changes nothing.
+
 ## Downloading only what is missing
 
 Every call under `CacheMode.Use`, for one symbol or thousands, and `EnsureCachedAsync`, first looks for each of its symbol-days in the cache: the day file, else the archive. Only the symbol-days it does not find are downloaded, so a call over a range that is mostly cached buys only the gaps, and a call over a range wholly cached sends nothing to Databento. `CacheMode.Bypass` skips the cache and downloads every day it asks for.
@@ -61,6 +63,13 @@ Within a process, a symbol-day is downloaded by one call at a time. Each call cl
 In the process that owns the cache, one batch runs at a time, and a second waits for the first, so it finds the days the first saved and buys none of them again. `BatchReport` names the jobs submitted and reused and the cost, counts the symbol-days saved, saved empty and already cached, and lists the days left out.
 
 `IngestBatchFolderAsync(path)` saves a batch download folder you already have, made by any tool, under the same rules: a symbol-day already cached is kept.
+
+Both take an `IProgress<BatchProgress>` in an overload, with `RunBatchJob` and `IngestBatchFolder` for the synchronous forms. A report names its `Phase`, one of three `BatchPhase` steps:
+- `WaitingForJob`: told at each poll of a job Databento runs, with Databento's own percent when it gives one.
+- `DownloadingFiles`: told as the job's files start downloading, about a hundred times while they download, and after each file. It goes by `BytesDone` of the `PlannedBytes` Databento lists for them.
+- `SavingDayFiles`: told as the saving starts and after each data file is read, by `FilesDone` of `Files`.
+
+`JobId`, `JobNumber` and `Jobs` say which job a step is for; a folder ingested on its own has only the saving step, with no job. `PercentDone` is the step's own. There is no estimate of the whole, since Databento's queue and running time are not known ahead. A handler that throws loses its report and changes nothing.
 
 ## Transport
 

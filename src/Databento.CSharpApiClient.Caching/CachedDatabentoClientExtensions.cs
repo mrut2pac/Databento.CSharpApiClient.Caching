@@ -548,7 +548,7 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Saves the symbol-days a range lacks through Databento batch jobs, synchronously; see
-        /// <see cref="ICachedDatabentoClient.RunBatchJobAsync"/>
+        /// <see cref="ICachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/>
         /// </summary>
         /// <param name="client">The cached client</param>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
@@ -565,8 +565,27 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
+        /// Saves the symbol-days a range lacks through Databento batch jobs, synchronously, telling where it is; see
+        /// <see cref="ICachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, IProgress{BatchProgress}, CancellationToken)"/>
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
+        /// <param name="schema">Databento schema the cache holds, e.g. <c>cbbo-1m</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive; its whole UTC day is asked for</param>
+        /// <param name="endUtc">End of the range, exclusive; its whole UTC day is asked for</param>
+        /// <param name="maxCostUsd">The most the new jobs may cost together, USD</param>
+        /// <param name="progress">What is told where the call is; <c>null</c> for nothing</param>
+        /// <returns>What was saved, the jobs and what they cost</returns>
+        public static BatchReport RunBatchJob(this ICachedDatabentoClient client, string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, IProgress<BatchProgress> progress)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.RunBatchJobAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, progress).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
         /// Makes sure the cache holds a range's symbol-days, returning no records, synchronously; see
-        /// <see cref="ICachedDatabentoClient.EnsureCachedAsync"/>
+        /// <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, CancellationToken)"/>
         /// </summary>
         /// <param name="client">The cached client</param>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
@@ -582,8 +601,26 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
+        /// Makes sure the cache holds a range's symbol-days, returning no records, synchronously, telling where it is; see
+        /// <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, IProgress{EnsureCachedProgress}, CancellationToken)"/>
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
+        /// <param name="schema">Databento schema the cache holds, e.g. <c>cbbo-1m</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive; its whole UTC day is made sure of</param>
+        /// <param name="endUtc">End of the range, exclusive; its whole UTC day is made sure of</param>
+        /// <param name="progress">What is told where the call is; <c>null</c> for nothing</param>
+        /// <returns>The symbol-days found cached, saved, and still not cached</returns>
+        public static EnsureCachedReport EnsureCached(this ICachedDatabentoClient client, string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, IProgress<EnsureCachedProgress> progress)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.EnsureCachedAsync(dataset, schema, symbols, startUtc, endUtc, progress).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
         /// Saves a Databento batch download folder made by any tool as day files, synchronously; see
-        /// <see cref="ICachedDatabentoClient.IngestBatchFolderAsync"/>
+        /// <see cref="ICachedDatabentoClient.IngestBatchFolderAsync(string, CancellationToken)"/>
         /// </summary>
         /// <param name="client">The cached client</param>
         /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
@@ -592,6 +629,20 @@ namespace Databento.CSharpApiClient.Caching
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.IngestBatchFolderAsync(folder).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Saves a Databento batch download folder made by any tool as day files, synchronously, telling where it is; see
+        /// <see cref="ICachedDatabentoClient.IngestBatchFolderAsync(string, IProgress{BatchProgress}, CancellationToken)"/>
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
+        /// <param name="progress">What is told where the call is; <c>null</c> for nothing</param>
+        /// <returns>What was saved, and the days left out</returns>
+        public static BatchReport IngestBatchFolder(this ICachedDatabentoClient client, string folder, IProgress<BatchProgress> progress)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.IngestBatchFolderAsync(folder, progress).GetAwaiter().GetResult();
         }
 
         /// <summary>

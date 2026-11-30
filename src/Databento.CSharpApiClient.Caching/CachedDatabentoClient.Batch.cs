@@ -29,7 +29,30 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="InvalidDataException">A downloaded file does not match its SHA-256</exception>
         public Task<BatchReport> RunBatchJobAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, CancellationToken ct = default)
         {
-            return this.batchJobs.RunAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, ct);
+            return this.batchJobs.RunAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, null, ct);
+        }
+
+        /// <summary>
+        /// Saves the symbol-days a range lacks through Databento batch jobs, as
+        /// <see cref="RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/> does, telling where it is: at each poll of a job Databento runs, with Databento's own percent; as the
+        /// job's files download, by their bytes; and as its day files are saved, by the files read
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
+        /// <param name="schema">Databento schema the cache holds, e.g. <c>cbbo-1m</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive; its whole UTC day is asked for</param>
+        /// <param name="endUtc">End of the range, exclusive; its whole UTC day is asked for</param>
+        /// <param name="maxCostUsd">The most the new jobs may cost together, USD, as Databento prices them before they are submitted</param>
+        /// <param name="progress">What is told where the call is; <c>null</c> for nothing. It is told on the call's thread, one report at a
+        /// time; a handler that throws loses its report and changes nothing.</param>
+        /// <param name="ct">Cancellation token; a job already submitted keeps running and is reused by the next call</param>
+        /// <returns>What was saved, the jobs and what they cost</returns>
+        /// <exception cref="BatchJobTooExpensiveException">The new jobs would cost more than <paramref name="maxCostUsd"/>; nothing was submitted</exception>
+        /// <exception cref="InvalidOperationException">A job expired before it was downloaded</exception>
+        /// <exception cref="InvalidDataException">A downloaded file does not match its SHA-256</exception>
+        public Task<BatchReport> RunBatchJobAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, IProgress<BatchProgress> progress, CancellationToken ct = default)
+        {
+            return this.batchJobs.RunAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, progress, ct);
         }
 
         /// <summary>
@@ -59,7 +82,23 @@ namespace Databento.CSharpApiClient.Caching
         /// schema the cache does not hold</exception>
         public Task<BatchReport> IngestBatchFolderAsync(string folder, CancellationToken ct = default)
         {
-            return this.batchJobs.IngestFolderAsync(folder, ct);
+            return this.batchJobs.IngestFolderAsync(folder, null, ct);
+        }
+
+        /// <summary>
+        /// Saves a Databento batch download folder made by any tool as day files, as <see cref="IngestBatchFolderAsync(string, CancellationToken)"/> does, telling where it is: as
+        /// the saving starts and after each data file is read
+        /// </summary>
+        /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
+        /// <param name="progress">What is told where the call is; <c>null</c> for nothing. It is told on the call's thread, one report at a
+        /// time; a handler that throws loses its report and changes nothing.</param>
+        /// <param name="ct">Cancellation token</param>
+        /// <returns>What was saved, and the days left out</returns>
+        /// <exception cref="InvalidDataException">The folder is not one the cache takes: no metadata, CSV files, symbols other than raw, or a
+        /// schema the cache does not hold</exception>
+        public Task<BatchReport> IngestBatchFolderAsync(string folder, IProgress<BatchProgress> progress, CancellationToken ct = default)
+        {
+            return this.batchJobs.IngestFolderAsync(folder, progress, ct);
         }
 
         /// <summary>

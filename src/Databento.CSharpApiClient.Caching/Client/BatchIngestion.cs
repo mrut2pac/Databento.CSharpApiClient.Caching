@@ -36,7 +36,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             this.store = store;
         }
 
-        public async Task<BatchCounts> IngestAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, BatchFolder folder, CancellationToken cancellationToken)
+        public async Task<BatchCounts> IngestAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, BatchFolder folder, Action fileRead, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -56,6 +56,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 foreach(string file in group)
                 {
                     await this.ReadFileAsync(schema, run, file, buckets, cancellationToken).ConfigureAwait(false);
+                    fileRead?.Invoke();
                 }
 
                 foreach(KeyValuePair<SymbolDay, List<TRecord>> bucket in buckets.OrderBy(bucket => bucket.Key.Day).ThenBy(bucket => bucket.Key.Symbol, StringComparer.Ordinal))
