@@ -6,6 +6,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+- A `DatabentoCacheExport` file left out whole (its cache files unreadable, changed or gone since the export started, or holding a value Parquet cannot hold) no longer leaves behind the empty partition folders made for it. A folder holding none of the manifest's files is one no export wrote, so the next `OutputDirectoryMode.Fixed` run refused the folder, and every run after it, until it was cleaned by hand. An export now removes those folders with the file, up to the first that holds anything else; a folder that holds a file or folder no export wrote is still refused. A folder 1.8.0 left this way needs its empty partition folders deleted by hand once.
+
 ## [1.8.0] - 2026-11-30
 
 **Upgrading:** a compaction set to `ArchiveFormat.DbnPack` marks the cache's `metadata.json` as format version 3, which 1.7 and earlier refuse. A cache left in Parquet stays version 2 and is unchanged.

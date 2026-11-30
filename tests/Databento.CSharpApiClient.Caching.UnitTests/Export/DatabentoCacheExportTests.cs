@@ -326,6 +326,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             });
 
             CollectionAssert.AreEqual(new[] { mine }, Directory.GetFiles(this.exports, "*", SearchOption.AllDirectories), "only the file the export did not write is left");
+            CollectionAssert.AreEqual(Array.Empty<string>(), Directory.GetDirectories(Path.GetDirectoryName(mine)), "and no partition folder the export made");
         }
 
         [TestMethod]
@@ -457,6 +458,49 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             StringAssert.Contains(exception.Message, empty);
             Assert.IsTrue(Directory.Exists(empty));
             Assert.IsTrue(File.Exists(Path.Combine(this.exports, "Latest", Relative(MonthFile))));
+        }
+
+        [TestMethod]
+        [DataRow(ExportPartitioning.Month)]
+        [DataRow(ExportPartitioning.Day)]
+        public async Task Export_Fixed_EveryFileLeftOut_NoFolderLeftBehind_ARerunReplacesTheExport(ExportPartitioning partitioning)
+        {
+            this.cache.WriteUnreadableCbbo(Call, October16);
+            string folder = Path.Combine(this.exports, "Latest");
+
+            await this.ExportAsync(options =>
+            {
+                Fixed(options);
+                options.Partitioning = partitioning;
+            });
+
+            CollectionAssert.AreEqual(Array.Empty<string>(), Directory.GetDirectories(folder), "the partition folders made for the file left out are removed");
+
+            CacheExportReport report = await this.ExportAsync(options =>
+            {
+                Fixed(options);
+                options.Partitioning = partitioning;
+            });
+
+            Assert.AreEqual(0, report.FilesWritten.Count);
+            Assert.AreEqual(1, report.LeftOut.Count);
+            CollectionAssert.AreEqual(Array.Empty<string>(), Directory.GetDirectories(folder));
+        }
+
+        [TestMethod]
+        public async Task Export_EveryFileOfAPartitionLeftOut_ItsFolderRemoved_AFolderOfAnotherFileKept()
+        {
+            // SPX.OPT is exported before SPXW.OPT, so its file is in the folder when SPXW's is left out
+            this.cache.WriteUnreadableCbbo(Put, October15);
+            this.cache.WriteUnreadableCbbo(Call, October16);
+            this.cache.SaveCbbo("SPX   261016C06600000", October16, 6600.5);
+
+            CacheExportReport report = await this.ExportAsync(options => options.Partitioning = ExportPartitioning.Day);
+
+            string schemaFolder = Path.Combine(report.ExportDirectory, "dataset=OPRA.PILLAR", "schema=cbbo-1m");
+            Assert.AreEqual(2, report.LeftOut.Count);
+            CollectionAssert.AreEqual(new[] { Path.Combine(schemaFolder, "day=2026-10-16") }, Directory.GetDirectories(schemaFolder));
+            CollectionAssert.AreEqual(new[] { "SPX.OPT.parquet" }, Directory.GetFiles(Path.Combine(schemaFolder, "day=2026-10-16")).Select(Path.GetFileName).ToArray());
         }
 
         [TestMethod]
