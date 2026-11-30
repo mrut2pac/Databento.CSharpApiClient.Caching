@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// What <see cref="ICachedDatabentoClient.EnsureCachedAsync"/> found and saved, by symbol-day. The records themselves are served by the
+    /// What <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, System.Collections.Generic.IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, System.Threading.CancellationToken)"/> found and saved, by symbol-day. The records themselves are served by the
     /// time-series calls.
     /// </summary>
     public sealed class EnsureCachedReport

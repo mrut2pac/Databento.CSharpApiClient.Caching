@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// What <see cref="CachedDatabentoClient.RunBatchJobAsync"/> or <see cref="CachedDatabentoClient.IngestBatchFolderAsync"/> saved. The records
+    /// What <see cref="CachedDatabentoClient.RunBatchJobAsync(string, string, System.Collections.Generic.IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, System.Threading.CancellationToken)"/> or <see cref="CachedDatabentoClient.IngestBatchFolderAsync(string, System.Threading.CancellationToken)"/> saved. The records
     /// themselves are served by the time-series calls.
     /// </summary>
     public sealed class BatchReport

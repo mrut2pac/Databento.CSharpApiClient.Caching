@@ -177,12 +177,43 @@ namespace Databento.CSharpApiClient.Caching
         Task<BatchReport> RunBatchJobAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Saves the symbol-days a range lacks through Databento batch jobs, and returns once they are saved, telling where it is as it goes
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
+        /// <param name="schema">Databento schema the cache holds, e.g. <c>cbbo-1m</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive; its whole UTC day is asked for</param>
+        /// <param name="endUtc">End of the range, exclusive; its whole UTC day is asked for</param>
+        /// <param name="maxCostUsd">The most the new jobs may cost together, USD, as Databento prices them before they are submitted</param>
+        /// <param name="progress">What is told at each poll of a job, as its files download and as its day files are saved; <c>null</c> for
+        /// nothing. A handler that throws loses its report and changes nothing.</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>What was saved, the jobs and what they cost</returns>
+        Task<BatchReport> RunBatchJobAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, IProgress<BatchProgress> progress, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException("RunBatchJobAsync with progress is not implemented.");
+        }
+
+        /// <summary>
         /// Saves a Databento batch download folder made by any tool as day files
         /// </summary>
         /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>What was saved, and the days left out</returns>
         Task<BatchReport> IngestBatchFolderAsync(string folder, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Saves a Databento batch download folder made by any tool as day files, telling where it is as it goes
+        /// </summary>
+        /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
+        /// <param name="progress">What is told as the saving starts and after each data file is read; <c>null</c> for nothing. A handler
+        /// that throws loses its report and changes nothing.</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>What was saved, and the days left out</returns>
+        Task<BatchReport> IngestBatchFolderAsync(string folder, IProgress<BatchProgress> progress, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException("IngestBatchFolderAsync with progress is not implemented.");
+        }
 
         /// <summary>
         /// Makes sure the cache holds a range's symbol-days, returning no records: finds the cached ones by day file name and the archive's
@@ -201,6 +232,26 @@ namespace Databento.CSharpApiClient.Caching
         Task<EnsureCachedReport> EnsureCachedAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException("EnsureCachedAsync is not implemented.");
+        }
+
+        /// <summary>
+        /// Makes sure the cache holds a range's symbol-days, returning no records, as
+        /// <see cref="EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, CancellationToken)"/> does, telling where it is as it goes
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
+        /// <param name="schema">Databento schema the cache holds, e.g. <c>cbbo-1m</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive; its whole UTC day is made sure of</param>
+        /// <param name="endUtc">End of the range, exclusive; its whole UTC day is made sure of</param>
+        /// <param name="progress">What is told once the cache is searched and as each download's symbol-days are done; <c>null</c> for
+        /// nothing. A handler that throws loses its report and changes nothing.</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The symbol-days found cached, saved, and still not cached</returns>
+        /// <exception cref="Databento.CSharpApiClient.Exceptions.DatabentoHttpException">Databento refused a download; or, with <see cref="AvailableEndRefusal.Throw"/>, a
+        /// download was cut at the available end, thrown once the days before it are saved</exception>
+        Task<EnsureCachedReport> EnsureCachedAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, IProgress<EnsureCachedProgress> progress, CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException("EnsureCachedAsync with progress is not implemented.");
         }
 
         // as the client's own interface, every call reads the cache

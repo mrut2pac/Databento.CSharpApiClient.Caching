@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Logging;
+using Databento.CSharpApiClient.Caching.Progress;
 using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.Exceptions;
 
@@ -107,7 +108,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 throw new NotCachedException(dataset, schema.Name, pending.Select(symbolDay => new KeyValuePair<string, DateTime>(symbolDay.Symbol, symbolDay.Day)));
             }
 
-            await this.DownloadPendingAsync(schema, dataset, pending, cacheMode, served, cancellationToken).ConfigureAwait(false);
+            await this.DownloadPendingAsync(schema, dataset, pending, cacheMode, served, null, cancellationToken).ConfigureAwait(false);
             return Assemble(schema, distinctSymbols, days, served, startUtc.UtcDateTime, endUtc.UtcDateTime);
         }
 
@@ -120,19 +121,41 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <param name="symbols">Databento raw symbols</param>
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="progress">What is told once the cache is searched and as each download's symbol-days are done, or <c>null</c></param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The symbol-days found cached, saved and not saved</returns>
-        public async Task<EnsureCachedReport> EnsureCachedAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken cancellationToken)
+        public async Task<EnsureCachedReport> EnsureCachedAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, IProgress<EnsureCachedProgress> progress, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
             List<string> distinctSymbols = CheckRange(dataset, symbols, startUtc, endUtc);
+            long startTimestamp = this.options.TimeProvider.GetTimestamp();
             List<DateTime> days = GetDays(startUtc, endUtc);
             List<SymbolDay> asked = distinctSymbols.SelectMany(symbol => days.Select(day => new SymbolDay(symbol, day))).ToList();
             HashSet<SymbolDay> pending = new(asked);
             await this.ReadCachedAsync(schema, dataset, pending, null, cancellationToken).ConfigureAwait(false);
             List<SymbolDay> missing = asked.Where(pending.Contains).ToList();
-            DateTime? cutAtUtc = await this.DownloadPendingAsync(schema, dataset, pending, CacheMode.Use, null, cancellationToken).ConfigureAwait(false);
+
+            // the downloads' pace is their own: the search of the cache before them costs no download
+            long downloadTimestamp = this.options.TimeProvider.GetTimestamp();
+            int done = 0;
+            void Tell()
+            {
+                ProgressMath.Tell(progress, new EnsureCachedProgress(asked.Count, asked.Count - missing.Count, missing.Count, done, this.options.TimeProvider.GetElapsedTime(startTimestamp), this.options.TimeProvider.GetElapsedTime(downloadTimestamp)));
+            }
+
+            Action<int> symbolDaysDone = null;
+            if(progress != null)
+            {
+                Tell();
+                symbolDaysDone = count =>
+                {
+                    done += count;
+                    Tell();
+                };
+            }
+
+            DateTime? cutAtUtc = await this.DownloadPendingAsync(schema, dataset, pending, CacheMode.Use, null, symbolDaysDone, cancellationToken).ConfigureAwait(false);
 
             // what the download left uncached is found as the cached days were: by name and index
             HashSet<SymbolDay> notCached = new(missing);
@@ -173,10 +196,10 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <summary>
         /// Downloads the pending symbol-days, each claimed so one request at a time downloads it; a day another request was downloading is
         /// looked for in the cache once that request is done, and asked for again when it was not saved. With no <c>served</c>, no record is
-        /// kept once saved.
+        /// kept once saved. With a <c>symbolDaysDone</c>, it is told the symbol-days each download, or wait for another request's, has done.
         /// </summary>
         /// <returns>The earliest available end a download was cut at, or <c>null</c> when none was cut</returns>
-        private async Task<DateTime?> DownloadPendingAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, HashSet<SymbolDay> pending, CacheMode cacheMode, Dictionary<SymbolDay, TSource[]> served, CancellationToken cancellationToken)
+        private async Task<DateTime?> DownloadPendingAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, HashSet<SymbolDay> pending, CacheMode cacheMode, Dictionary<SymbolDay, TSource[]> served, Action<int> symbolDaysDone, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -204,7 +227,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 {
                     if(claimed.Count > 0)
                     {
-                        DateTime? cut = await this.DownloadAsync(schema, dataset, claimed, cacheMode, served, cancellationToken).ConfigureAwait(false);
+                        DateTime? cut = await this.DownloadAsync(schema, dataset, claimed, cacheMode, served, symbolDaysDone, cancellationToken).ConfigureAwait(false);
                         cutAtUtc = cut < cutAtUtc || cutAtUtc == null ? cut : cutAtUtc;
                     }
                 }
@@ -224,7 +247,12 @@ namespace Databento.CSharpApiClient.Caching.Client
                     await Task.WhenAll(releases).WaitAsync(cancellationToken).ConfigureAwait(false);
                     if(cacheMode == CacheMode.Use)
                     {
+                        int waitedFor = pending.Count;
                         await this.ReadCachedAsync(schema, dataset, pending, served, cancellationToken).ConfigureAwait(false);
+                        if(waitedFor > pending.Count)
+                        {
+                            symbolDaysDone?.Invoke(waitedFor - pending.Count);
+                        }
                     }
                 }
             }
@@ -347,7 +375,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// as <see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/> says.
         /// </summary>
         /// <returns>The earliest available end a chunk was cut at, or <c>null</c> when none was cut</returns>
-        private async Task<DateTime?> DownloadAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, List<SymbolDay> claimed, CacheMode cacheMode, Dictionary<SymbolDay, TSource[]> served, CancellationToken cancellationToken)
+        private async Task<DateTime?> DownloadAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, List<SymbolDay> claimed, CacheMode cacheMode, Dictionary<SymbolDay, TSource[]> served, Action<int> symbolDaysDone, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -411,6 +439,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                         }
                     }
 
+                    symbolDaysDone?.Invoke(chunk.Sum(symbol => daysBySymbol[symbol].Count));
                     if(endUtc < spanEndUtc && (cutAtUtc == null || endUtc < cutAtUtc))
                     {
                         cutAtUtc = endUtc;

@@ -1,0 +1,78 @@
+using System;
+
+namespace Databento.CSharpApiClient.Caching
+{
+    /// <summary>
+    /// Where a batch call is: told at each poll of a job Databento is running, as its files start downloading and about a hundred times while
+    /// they download, and as its day files start being saved and after each file read. A batch folder ingested on its own has only the
+    /// saving step. <see cref="PercentDone"/> is the step's: Databento's own while it runs the job, the bytes downloaded, then the files
+    /// read. No estimate of the whole is given, as Databento's queue and running time are not known ahead.
+    /// </summary>
+    public sealed class BatchProgress
+    {
+        internal BatchProgress(BatchPhase phase, string jobId, int jobNumber, int jobs, double percentDone, int filesDone, int files, long bytesDone, long plannedBytes, TimeSpan elapsed)
+        {
+            this.Phase = phase;
+            this.JobId = jobId;
+            this.JobNumber = jobNumber;
+            this.Jobs = jobs;
+            this.PercentDone = percentDone;
+            this.FilesDone = filesDone;
+            this.Files = files;
+            this.BytesDone = bytesDone;
+            this.PlannedBytes = plannedBytes;
+            this.Elapsed = elapsed;
+        }
+
+        /// <summary>
+        /// Gets the step the call is in.
+        /// </summary>
+        public BatchPhase Phase { get; }
+
+        /// <summary>
+        /// Gets Databento's id of the job the step is for; <c>null</c> for a batch folder ingested on its own.
+        /// </summary>
+        public string JobId { get; }
+
+        /// <summary>
+        /// Gets the job's number among the call's, from 1; 0 for a batch folder ingested on its own.
+        /// </summary>
+        public int JobNumber { get; }
+
+        /// <summary>
+        /// Gets the jobs the call downloads, reused and new; 0 for a batch folder ingested on its own.
+        /// </summary>
+        public int Jobs { get; }
+
+        /// <summary>
+        /// Gets how much of the step is done, from 0 to 100: Databento's own percent while it runs the job, 0 until it gives one; the
+        /// bytes downloaded against the sizes Databento lists for the job's files; then the files read against the files.
+        /// </summary>
+        public double PercentDone { get; }
+
+        /// <summary>
+        /// Gets the files of the step done so far: downloaded, or read and saved.
+        /// </summary>
+        public int FilesDone { get; }
+
+        /// <summary>
+        /// Gets the files of the step: the job's files to download, or the data files to read.
+        /// </summary>
+        public int Files { get; }
+
+        /// <summary>
+        /// Gets the bytes of the job's files downloaded so far; 0 outside <see cref="BatchPhase.DownloadingFiles"/>.
+        /// </summary>
+        public long BytesDone { get; }
+
+        /// <summary>
+        /// Gets the bytes of the job's files, as Databento lists them; 0 outside <see cref="BatchPhase.DownloadingFiles"/>.
+        /// </summary>
+        public long PlannedBytes { get; }
+
+        /// <summary>
+        /// Gets the time the call has spent so far.
+        /// </summary>
+        public TimeSpan Elapsed { get; }
+    }
+}

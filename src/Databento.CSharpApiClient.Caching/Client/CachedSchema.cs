@@ -74,9 +74,9 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         public Func<DatabentoClient, RangeRequest, Task<TRecord[]>> DownloadDbn { get; }
 
-        public Task<BatchCounts> IngestAsync(BatchIngestion ingestion, BatchFolder folder, CancellationToken cancellationToken)
+        public Task<BatchCounts> IngestAsync(BatchIngestion ingestion, BatchFolder folder, Action fileRead, CancellationToken cancellationToken)
         {
-            return ingestion.IngestAsync(this, folder, cancellationToken);
+            return ingestion.IngestAsync(this, folder, fileRead, cancellationToken);
         }
 
         public Task<bool> ContainsAsync(SymbolDayStore store, CacheMonthFolder folder, string symbol, DateTime day, bool strict, CancellationToken cancellationToken)
@@ -84,9 +84,9 @@ namespace Databento.CSharpApiClient.Caching.Client
             return store.ContainsAsync(this, folder, symbol, day, strict);
         }
 
-        public Task<EnsureCachedReport> EnsureCachedAsync(CachedTimeseries timeseries, string dataset, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken cancellationToken)
+        public Task<EnsureCachedReport> EnsureCachedAsync(CachedTimeseries timeseries, string dataset, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, IProgress<EnsureCachedProgress> progress, CancellationToken cancellationToken)
         {
-            return timeseries.EnsureCachedAsync(this, dataset, symbols, startUtc, endUtc, cancellationToken);
+            return timeseries.EnsureCachedAsync(this, dataset, symbols, startUtc, endUtc, progress, cancellationToken);
         }
     }
 }

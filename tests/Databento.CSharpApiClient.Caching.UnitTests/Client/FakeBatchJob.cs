@@ -82,7 +82,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 ["state"] = state,
                 ["ts_received"] = "2026-11-02T12:00:00.000000000Z",
                 ["ts_expiration"] = this.ExpiresUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'.000000000Z'", CultureInfo.InvariantCulture),
-                ["progress"] = state == "done" ? 100 : 0,
+                ["progress"] = state switch { "done" => 100, "processing" => 50, _ => null },
             });
         }
 

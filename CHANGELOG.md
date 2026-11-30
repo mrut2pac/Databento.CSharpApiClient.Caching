@@ -7,6 +7,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- Progress for the cached client's long calls, through new overloads that take an `IProgress<T>` (async on `CachedDatabentoClient` and `ICachedDatabentoClient`, synchronous in `CachedDatabentoClientExtensions`). Before, they told nothing until they returned. A handler that throws loses its report and changes nothing. See [docs/cached-client.md](docs/cached-client.md#hydrating-the-cache).
+  - `EnsureCachedAsync` tells an `EnsureCachedProgress` once the cache is searched and as each download's symbol-days are done: the symbol-days asked, found cached, to download and done, `PercentDone`, `Elapsed` and `EstimatedRemaining`, by the symbol-days to download.
+  - `RunBatchJobAsync` and `IngestBatchFolderAsync` tell a `BatchProgress` by `BatchPhase`. `WaitingForJob` comes at each poll, with Databento's own percent, 0 until it gives one. `DownloadingFiles` goes by the bytes Databento lists for the job's files. `SavingDayFiles` goes by the data files read. Each report names the job and its number.
+  - An implementation of `ICachedDatabentoClient` from outside the package keeps compiling: the new calls' default implementations throw `NotSupportedException`.
 - `ArchiveCompactionProgress.PercentDone`, `GroupsFinished`, `BytesDone` and `PlannedBytes`, so a consumer no longer works out a percent of its own. `PercentDone` goes by the same measure as `EstimatedRemaining`, from 0 to under 100. The new progress section of [docs/compaction.md](docs/compaction.md#progress) explains them.
 - Progress for the unpacker, the backup and the restore, like compaction's: a `Progress` option on `ArchiveUnpackerOptions`, `CacheBackupOptions` and `CacheRestoreOptions`, `null` by default. Before, a long unpack, backup or restore told nothing until it finished. Each report carries the bytes done and planned, `PercentDone`, `Elapsed` and `EstimatedRemaining`. A handler that throws loses its report and changes nothing.
   - `ArchiveUnpackProgress` is told as each group-month starts, by the bytes of the archive files unpacked, with the group-month and its number.

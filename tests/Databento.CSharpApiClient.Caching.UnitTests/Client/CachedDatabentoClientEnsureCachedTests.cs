@@ -29,6 +29,75 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         private static readonly string[] Symbols = { Call, Put, Third };
 
         [TestMethod]
+        public async Task EnsureCachedAsync_Progress_TellsTheSearchThenEachDownload()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.MaxSymbolsPerRequest = 1))
+            {
+                fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
+                fixture.Databento.List(Third);
+                fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Put, Day, 2), Cbbo(Third, Day, 3));
+                FakeProgress<EnsureCachedProgress> progress = new();
+
+                EnsureCachedReport report = await client.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayStart, DayEnd, progress);
+
+                Assert.AreEqual(2, report.Saved);
+                Assert.AreEqual(3, progress.Reports.Count, "the search, then each of the two requests");
+                EnsureCachedProgress searched = progress.Reports[0];
+                Assert.AreEqual(3, searched.SymbolDays);
+                Assert.AreEqual(1, searched.FoundCached);
+                Assert.AreEqual(2, searched.ToDownload);
+                Assert.AreEqual(0, searched.SymbolDaysDone);
+                Assert.AreEqual(0.0, searched.PercentDone);
+                Assert.IsNull(searched.EstimatedRemaining);
+                Assert.AreEqual(1, progress.Reports[1].SymbolDaysDone);
+                Assert.AreEqual(50.0, progress.Reports[1].PercentDone);
+                Assert.IsNotNull(progress.Reports[1].EstimatedRemaining, "the first request gives the pace");
+                Assert.AreEqual(2, progress.Reports[2].SymbolDaysDone);
+                Assert.AreEqual(100.0, progress.Reports[2].PercentDone);
+            }
+        }
+
+        [TestMethod]
+        public async Task EnsureCachedAsync_ProgressWithEveryDayCached_TellsTheSearchAtAHundred()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
+                FakeProgress<EnsureCachedProgress> progress = new();
+
+                await client.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call }, DayStart, DayEnd, progress);
+
+                EnsureCachedProgress searched = progress.Reports.Single();
+                Assert.AreEqual(1, searched.FoundCached);
+                Assert.AreEqual(0, searched.ToDownload);
+                Assert.AreEqual(100.0, searched.PercentDone);
+            }
+        }
+
+        [TestMethod]
+        public async Task EnsureCachedAsync_ProgressThatThrows_StillSavesEveryDay()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                fixture.Databento.List(Third);
+                fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Put, Day, 2), Cbbo(Third, Day, 3));
+                FakeProgress<EnsureCachedProgress> progress = new()
+                {
+                    Failure = new InvalidOperationException("The progress handler failed."),
+                };
+
+                EnsureCachedReport report = client.EnsureCached(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayStart, DayEnd, progress);
+
+                Assert.AreEqual(3, report.Saved);
+                Assert.AreEqual(2, progress.Reports.Count);
+                await Task.CompletedTask;
+            }
+        }
+
+        [TestMethod]
         public async Task EnsureCachedAsync_DaysCached_ReadsNoRecordAndAsksNothing()
         {
             using(CachedClientFixture fixture = new())
