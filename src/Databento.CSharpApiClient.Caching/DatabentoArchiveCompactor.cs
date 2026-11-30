@@ -310,10 +310,11 @@ namespace Databento.CSharpApiClient.Caching
             // the groups come one at a time from a lazy listing, so each month folder is listed right before its groups start
             await Parallel.ForEachAsync(this.EnumerateGroups(monthFolders, run), parallelOptions, async (group, groupCancellationToken) =>
             {
+                long bytes = CompactionWork.EstimateBytes(group.Request, run);
                 this.TellProgress(progress.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.TimeProvider.GetElapsedTime(startTimestamp)));
                 this.options.Logger.GroupStarted(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count);
                 await CompactGroupAsync(group, run, groupCancellationToken).ConfigureAwait(false);
-                progress.EndGroup(group.Request.DayFiles.Count);
+                progress.EndGroup(group.Request.DayFiles.Count, bytes);
             }).ConfigureAwait(false);
         }
 
@@ -372,7 +373,7 @@ namespace Databento.CSharpApiClient.Caching
             ArchiveCompactionReport planningReport = new(this.options.DryRun);
             int groups = 0;
             long dayFiles = 0;
-            bool paceByGroups = this.options.CompactionMode == CompactionMode.Rebuild;
+            long bytes = 0;
             foreach(MonthFolder monthFolder in monthFolders)
             {
                 try
@@ -381,7 +382,7 @@ namespace Databento.CSharpApiClient.Caching
                     {
                         ++groups;
                         dayFiles += request.DayFiles.Count;
-                        paceByGroups = paceByGroups || this.RewritesWithoutDayFilesToPaceBy(request, run);
+                        bytes += CompactionWork.EstimateBytes(request, run);
                     }
                 }
                 catch(Exception ex) when(ex is not OperationCanceledException)
@@ -391,21 +392,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             this.options.Logger.CompactionStarted(this.options.CacheRoot, this.options.CompactionMode, this.options.DryRun, groups, dayFiles);
-            return new CompactionProgress(groups, dayFiles, paceByGroups);
-        }
-
-        /// <summary>
-        /// Gets whether a group's compaction rewrites its archive whole for a reason other than its day files, so the run's day files say
-        /// little of its pace: it converts the group's version to the run's archive format (with day files or not, as each takes in the
-        /// whole version), or, with no day files, folds its delta in <see cref="CompactionMode.Full"/>
-        /// </summary>
-        private bool RewritesWithoutDayFilesToPaceBy(ArchiveGroupRequest request, CompactionRun run)
-        {
-            string prefix = ArchiveFileName.GetSearchPrefix(request.Dataset, request.Schema, request.Group, request.Year, request.Month, run.Cutoff);
-            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(request.ArchiveFiles, prefix);
-            return version != null
-                && (version.Format != run.ArchiveFormat
-                    || (request.DayFiles.Count == 0 && this.options.CompactionMode == CompactionMode.Full && version.DeltaPath != null));
+            return new CompactionProgress(groups, dayFiles, bytes);
         }
 
         /// <summary>

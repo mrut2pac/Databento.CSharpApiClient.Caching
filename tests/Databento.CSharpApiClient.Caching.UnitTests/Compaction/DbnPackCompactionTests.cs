@@ -32,6 +32,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private const string SpyCall = "SPY   261016C00600000";
 
+        private const string SpyPut = "SPY   261016P00600000";
+
         private const string FirstFile = "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261119T021530.full.dbnpack";
 
         private const string LaterFile = "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261119T031530.full.dbnpack";
@@ -161,44 +163,80 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task Compact_ConvertingGroupsWithNoDayFiles_EstimatesTheTimeLeftByGroups()
+        public async Task Compact_ConvertingGroupsWithNoDayFiles_PacesByTheArchiveBytesRead()
         {
-            // a conversion rewrites every group, none with day files after an earlier compaction, so groups are its pace
-            this.cache.SaveCbbo(Call, October16, 6600.25);
+            // a conversion rewrites every group, none with day files after an earlier compaction, so their archive files are its work
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5, 6600.75);
             this.cache.SaveCbbo(SpyCall, October16, 1.25);
             await this.CompactAsync(null);
             this.clock.Advance(TimeSpan.FromHours(1));
+            long spxw = this.ArchiveBytes("SPXW.OPT");
+            long spy = this.ArchiveBytes("SPY.OPT");
             FakeProgress<ArchiveCompactionProgress> progress = new();
 
             await this.CompactAsync(ArchiveFormat.DbnPack, configure: options => options.Progress = progress);
 
             Assert.AreEqual(2, progress.Reports.Count);
             Assert.AreEqual(0L, progress.Reports[1].PlannedDayFiles);
+            Assert.AreEqual(spxw + spy, progress.Reports[0].PlannedBytes);
             Assert.AreEqual(0.0, progress.Reports[0].PercentDone);
             Assert.AreEqual(1, progress.Reports[1].GroupsFinished);
-            Assert.AreEqual(50.0, progress.Reports[1].PercentDone);
+            Assert.AreEqual(spxw, progress.Reports[1].BytesDone);
+            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Reports[1].PercentDone, 1e-9);
             Assert.IsNotNull(progress.Reports[1].EstimatedRemaining, "the first group done gives the pace");
         }
 
         [TestMethod]
-        public async Task Compact_ConvertingGroupsSomeWithDayFiles_EstimatesTheTimeLeftByGroups()
+        public async Task Compact_ConvertingGroupsSomeWithDayFiles_PacesByEveryFileRead()
         {
-            // each converted group is rewritten whole, so its day files say little of what it costs
+            // each converted group reads its whole version, so a day file says little of what it costs
             this.cache.SaveCbbo(Call, October16, 6600.25);
             this.cache.SaveCbbo(SpyCall, October16, 1.25);
             await this.CompactAsync(null);
-            this.cache.SaveCbbo(SpyCall, October15, 1.5);
+            string dayFile = this.cache.SaveCbbo(SpyCall, October15, 1.5);
             this.clock.Advance(TimeSpan.FromHours(1));
+            long spxw = this.ArchiveBytes("SPXW.OPT");
+            long spy = this.ArchiveBytes("SPY.OPT") + new FileInfo(dayFile).Length;
             FakeProgress<ArchiveCompactionProgress> progress = new();
 
             await this.CompactAsync(ArchiveFormat.DbnPack, configure: options => options.Progress = progress);
 
             Assert.AreEqual(2, progress.Reports.Count);
             Assert.AreEqual(1L, progress.Reports[1].PlannedDayFiles);
+            Assert.AreEqual(spxw + spy, progress.Reports[1].PlannedBytes);
             Assert.AreEqual(0, progress.Reports[0].DayFiles, "the group without day files goes first");
             Assert.AreEqual(0L, progress.Reports[1].DayFilesDone);
-            Assert.AreEqual(50.0, progress.Reports[1].PercentDone, "one group of two, though no day file is done");
+            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Reports[1].PercentDone, 1e-9, "no day file is done, but the first group's version is");
             Assert.IsNotNull(progress.Reports[1].EstimatedRemaining, "the first group done gives the pace");
+        }
+
+        [TestMethod]
+        public async Task Compact_DbnPackAHandfulOfNewDayFiles_PacesByTheWholeFilesRebuilt()
+        {
+            // a DbnPack file has no delta: a group with one new day is rebuilt whole, so its file weighs in with its day files
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5, 6600.75, 6601.0, 6601.25);
+            this.cache.SaveCbbo(SpyCall, October16, 1.25);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            string spxwDayFile = this.cache.SaveCbbo(Call, October15, 6599.5);
+            string[] spyDayFiles =
+            {
+                this.cache.SaveCbbo(SpyCall, October15, 1.5),
+                this.cache.SaveCbbo(SpyPut, October15, 2.5),
+                this.cache.SaveCbbo(SpyPut, October16, 2.75),
+            };
+            this.clock.Advance(TimeSpan.FromHours(1));
+            long spxw = this.ArchiveBytes("SPXW.OPT") + new FileInfo(spxwDayFile).Length;
+            long spy = this.ArchiveBytes("SPY.OPT") + spyDayFiles.Sum(path => new FileInfo(path).Length);
+            FakeProgress<ArchiveCompactionProgress> progress = new();
+
+            await this.CompactAsync(null, configure: options => options.Progress = progress);
+
+            Assert.AreEqual(2, progress.Reports.Count);
+            Assert.AreEqual(4L, progress.Reports[1].PlannedDayFiles);
+            Assert.AreEqual(1L, progress.Reports[1].DayFilesDone);
+            Assert.AreEqual(spxw + spy, progress.Reports[1].PlannedBytes);
+            Assert.AreEqual(spxw, progress.Reports[1].BytesDone);
+            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Reports[1].PercentDone, 1e-9, "not 25%, one day file of four");
         }
 
         [TestMethod]
@@ -379,6 +417,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 RecordType = recordType,
                 TsEventUtc = new DateTime(2026, 10, 16, 13, 30, 0, DateTimeKind.Utc),
             };
+        }
+
+        /// <summary>
+        /// Gets the bytes of a group's archive files in the October 2026 CBBO folder
+        /// </summary>
+        private long ArchiveBytes(string group)
+        {
+            return this.cache.CbboArchiveFileNames()
+                .Where(name => name.Contains("_" + group + "_", StringComparison.Ordinal))
+                .Sum(name => new FileInfo(Path.Combine(this.cache.CbboDirectory, name)).Length);
         }
 
         private Task<ArchiveCompactionReport> CompactAsync(ArchiveFormat? format, CompactionMode mode = CompactionMode.Auto, Action<ArchiveCompactorOptions> configure = null)

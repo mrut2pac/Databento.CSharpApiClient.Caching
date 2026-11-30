@@ -7,10 +7,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
-- `ArchiveCompactionProgress.PercentDone` and `GroupsFinished`, so a consumer no longer works out a percent of its own: `PercentDone` goes by the same measure as `EstimatedRemaining`, from 0 to under 100. The new progress section of [docs/compaction.md](docs/compaction.md#progress) explains both.
+- `ArchiveCompactionProgress.PercentDone`, `GroupsFinished`, `BytesDone` and `PlannedBytes`, so a consumer no longer works out a percent of its own. `PercentDone` goes by the same measure as `EstimatedRemaining`, from 0 to under 100. The new progress section of [docs/compaction.md](docs/compaction.md#progress) explains them.
 
 ### Fixed
-- A compaction that rewrites groups whole with no day files to pace them by now goes by groups finished, as `Rebuild` did. That covers a run converting the archive to the other `ArchiveFormat`, a `Full` run folding a delta into a group with no day files, and a run that found no day files. Before, a conversion of a cache whose day files an earlier compaction had absorbed planned 0 day files: `EstimatedRemaining` stayed `null` for the whole run, and a percent worked out from `DayFilesDone` of `PlannedDayFiles` stayed at 0. With a handful of new day files, the estimate went by those few files and was far off.
+- A compaction's progress now goes by the bytes the run reads: each group's day files, plus the archive files it takes in (its full file and delta when rebuilt or converted, its previous delta when it gets the next one). Before, it went by day files, except in `Rebuild` mode, which went by groups. That gave no estimate, or a wrong one, whenever a group's work did not follow its day files. A conversion to the other `ArchiveFormat` of a cache whose day files an earlier compaction had absorbed planned 0 day files: `EstimatedRemaining` stayed `null` for the whole run, and a percent worked out from `DayFilesDone` of `PlannedDayFiles` stayed at 0. A DbnPack cache rebuilds a group's whole file for one new day file, so a few new day files spread over many groups made the estimate swing with the groups' sizes. The same held for a `Full` run folding deltas, and for an `Auto` run rebuilding Parquet files past their delta limits.
 
 ## [1.8.1] - 2026-11-30
 

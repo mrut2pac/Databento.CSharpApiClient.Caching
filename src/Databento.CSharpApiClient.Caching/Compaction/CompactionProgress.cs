@@ -3,9 +3,11 @@ using System;
 namespace Databento.CSharpApiClient.Caching.Compaction
 {
     /// <summary>
-    /// Tells how far a compaction run is and how long it should still take, by the day files compacted so far against those the planning
-    /// pass found, or by the groups finished for a run that rewrites groups whole with no day files to pace them by (a rebuild, a format
-    /// conversion, a delta folded in full mode) or that found no day files at all. Safe for groups compacted at once.
+    /// Tells how far a compaction run is and how long it should still take, by the bytes of the groups finished so far against the bytes
+    /// the planning pass found the run would read (<see cref="CompactionWork.EstimateBytes"/>): day files, and the archive files a group
+    /// rebuilds or extends. Groups differ in size by orders of magnitude, and a rebuild reads its whole version for one new day file, so
+    /// neither groups nor day files are a pace. A run that plans no bytes, or outgrows those it planned, goes by groups finished. Safe for
+    /// groups compacted at once.
     /// </summary>
     internal sealed class CompactionProgress
     {
@@ -15,7 +17,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         private readonly long plannedDayFiles;
 
-        private readonly bool paceByGroups;
+        private readonly long plannedBytes;
 
         private int groupsStarted;
 
@@ -23,15 +25,16 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         private long dayFilesDone;
 
+        private long bytesDone;
+
         /// <param name="plannedGroups">The groups the planning pass found</param>
         /// <param name="plannedDayFiles">The day files the planning pass found</param>
-        /// <param name="paceByGroups">Whether the estimate goes by groups finished rather than day files, for a run that rewrites groups
-        /// whole with no day files; a run that planned no day files goes by groups anyway</param>
-        public CompactionProgress(int plannedGroups, long plannedDayFiles, bool paceByGroups = false)
+        /// <param name="plannedBytes">The bytes the planning pass found the groups would read</param>
+        public CompactionProgress(int plannedGroups, long plannedDayFiles, long plannedBytes)
         {
             this.plannedGroups = plannedGroups;
             this.plannedDayFiles = plannedDayFiles;
-            this.paceByGroups = paceByGroups || plannedDayFiles <= 0;
+            this.plannedBytes = plannedBytes;
         }
 
         /// <summary>
@@ -47,41 +50,27 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             lock(this.updateLock)
             {
                 ++this.groupsStarted;
-                TimeSpan? remaining = null;
-                if(this.paceByGroups)
-                {
-                    if(this.groupsFinished > 0)
-                    {
-                        long groupsLeft = Math.Max(0, this.plannedGroups - this.groupsFinished);
-                        remaining = TimeSpan.FromTicks((long)((double)elapsed.Ticks * groupsLeft / this.groupsFinished));
-                    }
-                }
-                else if(this.dayFilesDone > 0)
-                {
-                    // day files saved during the run can outgrow the plan, which must not read as a negative wait
-                    long dayFilesLeft = Math.Max(0, this.plannedDayFiles - this.dayFilesDone);
-                    remaining = TimeSpan.FromTicks((long)((double)elapsed.Ticks * dayFilesLeft / this.dayFilesDone));
-                }
-
                 int groupsTotal = Math.Max(this.groupsStarted, this.plannedGroups);
 
-                // the group starting is not done, so a run whose day files outgrew the plan goes by groups and stays under 100
-                double percentDone = this.paceByGroups || this.dayFilesDone >= this.plannedDayFiles
-                    ? 100.0 * this.groupsFinished / groupsTotal
-                    : 100.0 * this.dayFilesDone / this.plannedDayFiles;
-                return new ArchiveCompactionProgress(relativeDirectory, group, dayFiles, this.groupsStarted, groupsTotal, this.groupsFinished, this.dayFilesDone, this.plannedDayFiles, percentDone, elapsed, remaining);
+                // bytes saved during the run can outgrow the plan, which goes by groups from then on: the group starting is not done
+                bool byBytes = this.bytesDone < this.plannedBytes;
+                long done = byBytes ? this.bytesDone : this.groupsFinished;
+                long total = byBytes ? this.plannedBytes : groupsTotal;
+                TimeSpan? remaining = done > 0 ? TimeSpan.FromTicks((long)((double)elapsed.Ticks * (total - done) / done)) : null;
+                return new ArchiveCompactionProgress(relativeDirectory, group, dayFiles, this.groupsStarted, groupsTotal, this.groupsFinished, this.dayFilesDone, this.plannedDayFiles, this.bytesDone, this.plannedBytes, 100.0 * done / total, elapsed, remaining);
             }
         }
 
         /// <summary>
-        /// Counts a finished group and its day files, compacted or failed alike
+        /// Counts a finished group, its day files and the bytes it was to read, compacted or failed alike
         /// </summary>
-        public void EndGroup(int dayFiles)
+        public void EndGroup(int dayFiles, long bytes)
         {
             lock(this.updateLock)
             {
                 ++this.groupsFinished;
                 this.dayFilesDone += dayFiles;
+                this.bytesDone += bytes;
             }
         }
     }
