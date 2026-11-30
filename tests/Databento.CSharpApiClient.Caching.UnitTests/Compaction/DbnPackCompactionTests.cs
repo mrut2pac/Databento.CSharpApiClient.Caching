@@ -30,6 +30,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private const string Put = "SPXW  261016P06600000";
 
+        private const string SpyCall = "SPY   261016C00600000";
+
         private const string FirstFile = "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261119T021530.full.dbnpack";
 
         private const string LaterFile = "OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261119T031530.full.dbnpack";
@@ -156,6 +158,47 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             CollectionAssert.AreEqual(new[] { LaterFile }, this.cache.CbboArchiveFileNames(), "the Parquet files it replaces are retired");
             CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
             Assert.AreEqual(12.5, (await this.cache.ReadServedCbboAsync(Put, October16)).Single().Price);
+        }
+
+        [TestMethod]
+        public async Task Compact_ConvertingGroupsWithNoDayFiles_EstimatesTheTimeLeftByGroups()
+        {
+            // a conversion rewrites every group, none with day files after an earlier compaction, so groups are its pace
+            this.cache.SaveCbbo(Call, October16, 6600.25);
+            this.cache.SaveCbbo(SpyCall, October16, 1.25);
+            await this.CompactAsync(null);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            FakeProgress<ArchiveCompactionProgress> progress = new();
+
+            await this.CompactAsync(ArchiveFormat.DbnPack, configure: options => options.Progress = progress);
+
+            Assert.AreEqual(2, progress.Reports.Count);
+            Assert.AreEqual(0L, progress.Reports[1].PlannedDayFiles);
+            Assert.AreEqual(0.0, progress.Reports[0].PercentDone);
+            Assert.AreEqual(1, progress.Reports[1].GroupsFinished);
+            Assert.AreEqual(50.0, progress.Reports[1].PercentDone);
+            Assert.IsNotNull(progress.Reports[1].EstimatedRemaining, "the first group done gives the pace");
+        }
+
+        [TestMethod]
+        public async Task Compact_ConvertingGroupsSomeWithDayFiles_EstimatesTheTimeLeftByGroups()
+        {
+            // each converted group is rewritten whole, so its day files say little of what it costs
+            this.cache.SaveCbbo(Call, October16, 6600.25);
+            this.cache.SaveCbbo(SpyCall, October16, 1.25);
+            await this.CompactAsync(null);
+            this.cache.SaveCbbo(SpyCall, October15, 1.5);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            FakeProgress<ArchiveCompactionProgress> progress = new();
+
+            await this.CompactAsync(ArchiveFormat.DbnPack, configure: options => options.Progress = progress);
+
+            Assert.AreEqual(2, progress.Reports.Count);
+            Assert.AreEqual(1L, progress.Reports[1].PlannedDayFiles);
+            Assert.AreEqual(0, progress.Reports[0].DayFiles, "the group without day files goes first");
+            Assert.AreEqual(0L, progress.Reports[1].DayFilesDone);
+            Assert.AreEqual(50.0, progress.Reports[1].PercentDone, "one group of two, though no day file is done");
+            Assert.IsNotNull(progress.Reports[1].EstimatedRemaining, "the first group done gives the pace");
         }
 
         [TestMethod]

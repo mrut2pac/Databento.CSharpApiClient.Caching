@@ -4,7 +4,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 {
     /// <summary>
     /// Tells how far a compaction run is and how long it should still take, by the day files compacted so far against those the planning
-    /// pass found, or by the groups finished for a run that rewrites every group. Safe for groups compacted at once.
+    /// pass found, or by the groups finished for a run that rewrites groups whole with no day files to pace them by (a rebuild, a format
+    /// conversion, a delta folded in full mode) or that found no day files at all. Safe for groups compacted at once.
     /// </summary>
     internal sealed class CompactionProgress
     {
@@ -24,13 +25,13 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         /// <param name="plannedGroups">The groups the planning pass found</param>
         /// <param name="plannedDayFiles">The day files the planning pass found</param>
-        /// <param name="paceByGroups">Whether the estimate goes by groups finished rather than day files, for a rebuild, which rewrites every
-        /// group, most with no day files</param>
+        /// <param name="paceByGroups">Whether the estimate goes by groups finished rather than day files, for a run that rewrites groups
+        /// whole with no day files; a run that planned no day files goes by groups anyway</param>
         public CompactionProgress(int plannedGroups, long plannedDayFiles, bool paceByGroups = false)
         {
             this.plannedGroups = plannedGroups;
             this.plannedDayFiles = plannedDayFiles;
-            this.paceByGroups = paceByGroups;
+            this.paceByGroups = paceByGroups || plannedDayFiles <= 0;
         }
 
         /// <summary>
@@ -62,7 +63,13 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                     remaining = TimeSpan.FromTicks((long)((double)elapsed.Ticks * dayFilesLeft / this.dayFilesDone));
                 }
 
-                return new ArchiveCompactionProgress(relativeDirectory, group, dayFiles, this.groupsStarted, Math.Max(this.groupsStarted, this.plannedGroups), this.dayFilesDone, this.plannedDayFiles, elapsed, remaining);
+                int groupsTotal = Math.Max(this.groupsStarted, this.plannedGroups);
+
+                // the group starting is not done, so a run whose day files outgrew the plan goes by groups and stays under 100
+                double percentDone = this.paceByGroups || this.dayFilesDone >= this.plannedDayFiles
+                    ? 100.0 * this.groupsFinished / groupsTotal
+                    : 100.0 * this.dayFilesDone / this.plannedDayFiles;
+                return new ArchiveCompactionProgress(relativeDirectory, group, dayFiles, this.groupsStarted, groupsTotal, this.groupsFinished, this.dayFilesDone, this.plannedDayFiles, percentDone, elapsed, remaining);
             }
         }
 

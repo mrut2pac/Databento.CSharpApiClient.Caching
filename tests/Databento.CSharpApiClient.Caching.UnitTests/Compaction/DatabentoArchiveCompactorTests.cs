@@ -1190,6 +1190,45 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Compact_FullModeDeltaToFoldAndAHandfulOfDayFiles_EstimatesTheTimeLeftByGroups()
+        {
+            // the delta's group is rebuilt whole with no day files, so the few day files of the other say nothing of the pace
+            this.cache.WriteCbboFile(PreviousBuiltUtc, 0, CacheFixture.CbboDay(OtherCall, 1));
+            this.cache.WriteCbboFile(PreviousBuiltUtc, 1, CacheFixture.CbboDay(Put, 2));
+            this.cache.SaveCbbo(SpyCall, October16, 1.25);
+            FakeProgress<ArchiveCompactionProgress> progress = new();
+
+            await this.CompactAsync(options =>
+            {
+                options.CompactionMode = CompactionMode.Full;
+                options.Progress = progress;
+            });
+
+            Assert.AreEqual(2, progress.Reports.Count);
+            Assert.AreEqual(1L, progress.Reports[1].PlannedDayFiles);
+            Assert.AreEqual(0, progress.Reports[0].DayFiles, "the group with only a delta goes first");
+            Assert.AreEqual(1, progress.Reports[1].GroupsFinished);
+            Assert.AreEqual(50.0, progress.Reports[1].PercentDone, "one group of two");
+            Assert.IsNotNull(progress.Reports[1].EstimatedRemaining, "the first group done gives the pace");
+        }
+
+        [TestMethod]
+        public async Task Compact_OnlyDayFilesToAbsorb_EstimatesTheTimeLeftByDayFiles()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            this.cache.SaveCbbo(Put, October16, 12.5);
+            this.cache.SaveCbbo(SpyCall, October16, 1.25);
+            FakeProgress<ArchiveCompactionProgress> progress = new();
+
+            await this.CompactAsync(options => options.Progress = progress);
+
+            Assert.AreEqual(2, progress.Reports.Count);
+            Assert.AreEqual(3L, progress.Reports[1].PlannedDayFiles);
+            Assert.AreEqual(2L, progress.Reports[1].DayFilesDone);
+            Assert.AreEqual(200.0 / 3, progress.Reports[1].PercentDone, 1e-9, "two day files of three, not one group of two");
+        }
+
+        [TestMethod]
         public async Task Compact_RebuildModeCanceledAfterTheFirstGroup_LeavesEachMonthOldOrNew()
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);

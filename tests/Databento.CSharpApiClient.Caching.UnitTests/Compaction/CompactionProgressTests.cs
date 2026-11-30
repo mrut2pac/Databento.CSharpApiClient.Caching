@@ -77,6 +77,51 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         }
 
         [TestMethod]
+        public void StartGroup_PacedByDayFiles_PercentDoneGoesByDayFiles()
+        {
+            CompactionProgress progress = new(4, 1_000);
+            progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
+            progress.EndGroup(250);
+
+            ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromMinutes(1));
+
+            Assert.AreEqual(1, started.GroupsFinished);
+            Assert.AreEqual(25.0, started.PercentDone);
+        }
+
+        [TestMethod]
+        public void StartGroup_PacedByGroups_PercentDoneGoesByGroups()
+        {
+            CompactionProgress progress = new(4, 1_000, paceByGroups: true);
+            progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
+            progress.EndGroup(1);
+
+            ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromMinutes(1));
+
+            Assert.AreEqual(1, started.GroupsFinished);
+            Assert.AreEqual(25.0, started.PercentDone);
+        }
+
+        [TestMethod]
+        public void StartGroup_MoreDoneThanPlanned_PercentDoneStaysBelowAHundred()
+        {
+            // the group starting is not done, so the run is not either
+            CompactionProgress progress = new(1, 100);
+            progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
+            progress.EndGroup(150);
+
+            ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromMinutes(1));
+
+            Assert.AreEqual(50.0, started.PercentDone, "the run outgrew its plan: one group of the two started");
+        }
+
+        [TestMethod]
+        public void StartGroup_NothingPlanned_PercentDoneIsZero()
+        {
+            Assert.AreEqual(0.0, new CompactionProgress(0, 0).StartGroup(Folder, Group, DayFiles, TimeSpan.Zero).PercentDone);
+        }
+
+        [TestMethod]
         public void StartGroup_FinishedGroupWithoutDayFiles_IsStillEstimating()
         {
             // a group with no day files, such as one only cleaned, says nothing of the pace

@@ -6,6 +6,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- `ArchiveCompactionProgress.PercentDone` and `GroupsFinished`, so a consumer no longer works out a percent of its own: `PercentDone` goes by the same measure as `EstimatedRemaining`, from 0 to under 100. The new progress section of [docs/compaction.md](docs/compaction.md#progress) explains both.
+
+### Fixed
+- A compaction that rewrites groups whole with no day files to pace them by now goes by groups finished, as `Rebuild` did. That covers a run converting the archive to the other `ArchiveFormat`, a `Full` run folding a delta into a group with no day files, and a run that found no day files. Before, a conversion of a cache whose day files an earlier compaction had absorbed planned 0 day files: `EstimatedRemaining` stayed `null` for the whole run, and a percent worked out from `DayFilesDone` of `PlannedDayFiles` stayed at 0. With a handful of new day files, the estimate went by those few files and was far off.
+
 ## [1.8.1] - 2026-11-30
 
 ### Fixed
