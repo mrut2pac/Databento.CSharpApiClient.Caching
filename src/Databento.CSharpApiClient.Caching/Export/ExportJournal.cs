@@ -197,8 +197,17 @@ namespace Databento.CSharpApiClient.Caching.Export
                 }
 
                 string path = PathOf(folder, relativePath);
-                File.Delete(path);
-                File.Delete(path + TemporarySuffix);
+                try
+                {
+                    File.Delete(path);
+                    File.Delete(path + TemporarySuffix);
+                }
+                catch(DirectoryNotFoundException)
+                {
+                    // its folder is gone, as after a left-out file or a delete stopped part way, so it is not there either; any other
+                    // failure still throws, so the journal is kept
+                }
+
                 parents.UnionWith(AncestorsOf(relativePath));
             }
 

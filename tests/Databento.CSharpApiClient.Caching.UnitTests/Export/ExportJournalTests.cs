@@ -99,6 +99,47 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CollectionAssert.AreEqual(Array.Empty<string>(), ExportJournal.FindForeign(this.folder, new[] { "a/b/c.parquet", "a/b/d.parquet" }, StringComparer.Ordinal));
         }
 
+        [TestMethod]
+        [DataRow("notes", "notes")]
+        [DataRow("notes/inner/deeper", "notes")]
+        [DataRow("a/empty", "a/empty")]
+        [DataRow("a/b/empty", "a/b/empty")]
+        public void FindForeign_AFolderHoldingNoFileOfTheExport_ForeignEvenWhenEmpty(string created, string foreign)
+        {
+            Directory.CreateDirectory(Path.Combine(this.folder, "a", "b"));
+            File.WriteAllText(Path.Combine(this.folder, "a", "b", "c.parquet"), "x");
+            Directory.CreateDirectory(ExportJournal.PathOf(this.folder, created));
+
+            CollectionAssert.AreEqual(new[] { foreign }, ExportJournal.FindForeign(this.folder, new[] { "a/b/c.parquet" }, StringComparer.Ordinal));
+        }
+
+        [TestMethod]
+        public void DeleteFiles_AFileWhoseFolderIsGone_PassedOver_TheRestDeleted()
+        {
+            Directory.CreateDirectory(Path.Combine(this.folder, "a", "b"));
+            File.WriteAllText(Path.Combine(this.folder, "a", "b", "x.parquet"), "x");
+
+            ExportJournal.DeleteFiles(this.folder, new[] { "gone/day=1/y.parquet", "a/b/x.parquet" });
+
+            CollectionAssert.AreEqual(Array.Empty<string>(), Directory.GetFileSystemEntries(this.folder));
+        }
+
+        [TestMethod]
+        public void DeleteFiles_TheFoldersItEmpties_Deleted_AFolderHoldingAnythingElse_Kept()
+        {
+            Directory.CreateDirectory(Path.Combine(this.folder, "a", "b"));
+            Directory.CreateDirectory(Path.Combine(this.folder, "a", "c", "mine"));
+            File.WriteAllText(Path.Combine(this.folder, "a", "b", "x.parquet"), "x");
+            File.WriteAllText(Path.Combine(this.folder, "a", "c", "y.parquet"), "x");
+
+            ExportJournal.DeleteFiles(this.folder, new[] { "a/b/x.parquet", "a/c/y.parquet" });
+
+            Assert.IsFalse(Directory.Exists(Path.Combine(this.folder, "a", "b")));
+            Assert.IsFalse(File.Exists(Path.Combine(this.folder, "a", "c", "y.parquet")));
+            Assert.IsTrue(Directory.Exists(Path.Combine(this.folder, "a", "c", "mine")), "an empty folder the files listed are not in is never deleted");
+            Assert.IsTrue(Directory.Exists(this.folder));
+        }
+
         private static void CreateJunction(string junction, string target)
         {
             using Process process = Process.Start(new ProcessStartInfo("cmd.exe", Invariant($"/c mklink /J \"{junction}\" \"{target}\""))
