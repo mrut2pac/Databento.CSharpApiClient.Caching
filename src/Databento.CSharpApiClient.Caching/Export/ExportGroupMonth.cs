@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using Databento.CSharpApiClient.Caching.Compaction;
 
@@ -79,5 +80,18 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// Gets the last day of the month the export covers.
         /// </summary>
         public DateOnly LastDay { get; }
+
+        /// <summary>
+        /// Gets the bytes an export of the group-month reads, for its progress: its day files, and its version's files in proportion to the
+        /// days of the month the export covers, as only those are read
+        /// </summary>
+        public static long EstimateBytes(ExportGroupMonth groupMonth)
+        {
+            long dayFileBytes = groupMonth.DayFiles.Sum(dayFile => dayFile.Length);
+            long versionBytes = groupMonth.VersionFiles.Sum(file => file.Length);
+            int coveredDays = groupMonth.LastDay.DayNumber - groupMonth.FirstDay.DayNumber + 1;
+            int daysInMonth = DateTime.DaysInMonth(groupMonth.Year, groupMonth.Month);
+            return dayFileBytes + (long)((double)versionBytes * coveredDays / daysInMonth);
+        }
     }
 }

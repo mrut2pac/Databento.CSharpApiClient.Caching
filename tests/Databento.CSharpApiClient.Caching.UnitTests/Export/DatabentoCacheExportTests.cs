@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Cache;
+using Databento.CSharpApiClient.DataModel;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -105,6 +106,108 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 
             Assert.AreEqual(Path.Combine(this.exports, "20261119T021532"), report.ExportDirectory);
             Assert.AreEqual(0, Directory.GetFileSystemEntries(Path.Combine(this.exports, Stamp)).Length, "the folder there is left alone");
+        }
+
+        [TestMethod]
+        public async Task Export_Progress_IsToldAsEachGroupMonthStarts_PacedByTheBytesRead()
+        {
+            long qqq = new FileInfo(this.cache.SaveCbbo("QQQ   261016C00500000", October16, 500.5)).Length;
+            long spxw = new FileInfo(this.cache.SaveCbbo(Call, October16, 6600.5, 6600.75, 6601.0)).Length;
+            long spy = new FileInfo(this.cache.SaveCbbo("SPY   261016C00600000", October16, 600.5)).Length;
+            FakeTimeProvider clock = new(NowUtc);
+            FakeProgress<CacheExportProgress> progress = new();
+
+            // each group-month takes ten minutes of the export's clock
+            CacheExportReport report = await this.ExportAsync(
+                options =>
+                {
+                    options.TimeProvider = clock;
+                    options.Progress = progress;
+                },
+                export => export.GroupMonthExported = () => clock.Advance(TimeSpan.FromMinutes(10)));
+
+            Assert.AreEqual(3, report.FilesWritten.Count);
+            Assert.AreEqual(3, progress.Reports.Count);
+            CacheExportProgress first = progress.Reports[0];
+            Assert.AreEqual(Datasets.OpraPillar, first.Dataset);
+            Assert.AreEqual(Schema.ConsolidatedBBO1Min, first.Schema);
+            Assert.AreEqual("QQQ.OPT", first.Group);
+            Assert.AreEqual(2026, first.Year);
+            Assert.AreEqual(10, first.Month);
+            Assert.AreEqual(1, first.GroupMonthNumber);
+            Assert.AreEqual(3, first.PlannedGroupMonths);
+            Assert.AreEqual(0, first.GroupMonthsFinished);
+            Assert.AreEqual(0L, first.BytesDone);
+            Assert.AreEqual(qqq + spxw + spy, first.PlannedBytes, "the day files read");
+            Assert.AreEqual(0.0, first.PercentDone);
+            Assert.AreEqual(TimeSpan.Zero, first.Elapsed);
+            Assert.IsNull(first.EstimatedRemaining, "nothing is done to estimate by");
+
+            CacheExportProgress last = progress.Reports[2];
+            Assert.AreEqual("SPY.OPT", last.Group);
+            Assert.AreEqual(3, last.GroupMonthNumber);
+            Assert.AreEqual(3, last.PlannedGroupMonths);
+            Assert.AreEqual(2, last.GroupMonthsFinished);
+            Assert.AreEqual(qqq + spxw, last.BytesDone);
+            Assert.AreEqual(100.0 * (qqq + spxw) / (qqq + spxw + spy), last.PercentDone, 1e-9, "not two group-months of three");
+            Assert.AreEqual(TimeSpan.FromMinutes(20), last.Elapsed);
+            Assert.AreEqual(TimeSpan.FromTicks((long)((double)TimeSpan.FromMinutes(20).Ticks * spy / (qqq + spxw))), last.EstimatedRemaining, "the bytes left at the pace so far");
+        }
+
+        [TestMethod]
+        public async Task Export_ProgressOfADayOfACompactedMonth_PlansThatDaysShareOfTheArchive()
+        {
+            this.cache.SaveCbbo(Call, October15, 6600.25);
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            await new DatabentoArchiveCompactor(this.cache.CreateOptions(new FakeTimeProvider(NowUtc))).CompactAsync();
+            long archiveBytes = this.cache.CbboArchiveFileNames().Sum(name => new FileInfo(Path.Combine(this.cache.CbboDirectory, name)).Length);
+            FakeProgress<CacheExportProgress> progress = new();
+
+            await this.ExportAsync(options =>
+            {
+                options.FirstDay = new DateOnly(2026, 10, 16);
+                options.LastDay = new DateOnly(2026, 10, 16);
+                options.Progress = progress;
+            });
+
+            Assert.AreEqual((long)((double)archiveBytes / 31), progress.Reports.Single().PlannedBytes, "one day of October's 31 is read");
+        }
+
+        [TestMethod]
+        public async Task Export_ProgressThatThrows_DoesNotStopTheExport()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            this.cache.SaveCbbo("SPY   261016C00600000", October16, 600.5);
+            FakeProgress<CacheExportProgress> progress = new()
+            {
+                Failure = new InvalidOperationException("The progress handler failed."),
+            };
+
+            CacheExportReport report = await this.ExportAsync(options => options.Progress = progress);
+
+            Assert.AreEqual(2, progress.Reports.Count);
+            Assert.AreEqual(2, report.FilesWritten.Count);
+            Assert.AreEqual(0, report.LeftOut.Count);
+            Assert.IsTrue(File.Exists(Path.Combine(report.ExportDirectory, "export-manifest.json")), "progress is diagnostic, so its failure leaves the export whole");
+        }
+
+        [TestMethod]
+        public async Task Export_ProgressSetAfterTheExportIsCreated_IsNotTold()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            CacheExportOptions options = new()
+            {
+                CacheRoot = this.cache.Root,
+                Directory = this.exports,
+                TimeProvider = new FakeTimeProvider(NowUtc),
+            };
+            DatabentoCacheExport export = new(options);
+            FakeProgress<CacheExportProgress> progress = new();
+            options.Progress = progress;
+
+            await export.ExportAsync();
+
+            Assert.AreEqual(0, progress.Reports.Count, "the options are copied");
         }
 
         [TestMethod]

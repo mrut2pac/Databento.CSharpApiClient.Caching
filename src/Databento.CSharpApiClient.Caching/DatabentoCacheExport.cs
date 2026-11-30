@@ -13,6 +13,7 @@ using System.Threading.Tasks;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Export;
 using Databento.CSharpApiClient.Caching.Logging;
+using Databento.CSharpApiClient.Caching.Progress;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -58,6 +59,7 @@ namespace Databento.CSharpApiClient.Caching
                 CompressionLevel = options.CompressionLevel,
                 TimeProvider = options.TimeProvider,
                 Logger = options.Logger == null ? null : NonThrowingLogger.Wrap(options.Logger),
+                Progress = options.Progress,
             };
             this.options.Validate();
         }
@@ -251,11 +253,17 @@ namespace Databento.CSharpApiClient.Caching
             {
                 IReadOnlyList<ExportGroupMonth> groupMonths = ExportListing.List(this.options, metadata?.DayCutoff ?? CacheMetadata.UtcCutoff);
                 this.options.Logger.ExportStarted(this.options.CacheRoot, journal.Folder, this.options.Partitioning, groupMonths.Count);
+                long groupMonthsStartTimestamp = clock.GetTimestamp();
+                long plannedBytes = groupMonths.Sum(ExportGroupMonth.EstimateBytes);
+                long bytesDone = 0;
+                int groupMonthNumber = 0;
                 foreach(ExportGroupMonth groupMonth in groupMonths)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     this.ThrowIfRestoreStarted();
+                    ProgressMath.Tell(this.options.Progress, new CacheExportProgress(groupMonth.Dataset, groupMonth.Schema, groupMonth.Group, groupMonth.Year, groupMonth.Month, ++groupMonthNumber, groupMonths.Count, bytesDone, plannedBytes, clock.GetElapsedTime(groupMonthsStartTimestamp)));
                     await groupMonth.Handler.ExportAsync(groupMonth, run, cancellationToken).ConfigureAwait(false);
+                    bytesDone += ExportGroupMonth.EstimateBytes(groupMonth);
                     this.GroupMonthExported?.Invoke();
                 }
 
