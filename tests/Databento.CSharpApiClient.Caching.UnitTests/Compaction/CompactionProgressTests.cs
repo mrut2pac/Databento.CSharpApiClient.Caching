@@ -45,7 +45,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         {
             CompactionProgress progress = new(3, 1_000, 1_000_000);
             progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
-            progress.EndGroup(10, 500_000);
+            progress.EndGroup(Folder, Group, 10, 500_000, 1, TimeSpan.Zero);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromMinutes(10));
 
@@ -63,7 +63,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         {
             CompactionProgress progress = new(2, 1_000, 1_000_000);
             progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
-            progress.EndGroup(900, 100_000);
+            progress.EndGroup(Folder, Group, 900, 100_000, 1, TimeSpan.Zero);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromHours(1));
 
@@ -77,7 +77,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
             // a conversion or a rebuild of a cache with no day files reads only archive files
             CompactionProgress progress = new(4, 0, 4_000);
             progress.StartGroup(Folder, Group, 0, TimeSpan.Zero);
-            progress.EndGroup(0, 1_000);
+            progress.EndGroup(Folder, Group, 0, 1_000, 1, TimeSpan.Zero);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, 0, TimeSpan.FromMinutes(10));
 
@@ -91,7 +91,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
             // a group only cleaned reads nothing, which says nothing of the pace
             CompactionProgress progress = new(2, 1_000, 1_000_000);
             progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
-            progress.EndGroup(0, 0);
+            progress.EndGroup(Folder, Group, 0, 0, 1, TimeSpan.Zero);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromMinutes(1));
 
@@ -106,7 +106,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
             // day files saved while the run goes on make the month folders hold more than the planning pass counted
             CompactionProgress progress = new(1, 100, 1_000);
             progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
-            progress.EndGroup(150, 1_500);
+            progress.EndGroup(Folder, Group, 150, 1_500, 1, TimeSpan.Zero);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, DayFiles, TimeSpan.FromMinutes(1));
 
@@ -124,12 +124,47 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
             // groups only cleaned read nothing
             CompactionProgress progress = new(4, 0, 0);
             progress.StartGroup(Folder, Group, 0, TimeSpan.Zero);
-            progress.EndGroup(0, 0);
+            progress.EndGroup(Folder, Group, 0, 0, 1, TimeSpan.Zero);
 
             ArchiveCompactionProgress started = progress.StartGroup(Folder, Group, 0, TimeSpan.FromMinutes(10));
 
             Assert.AreEqual(25.0, started.PercentDone);
             Assert.AreEqual(TimeSpan.FromMinutes(30), started.EstimatedRemaining);
+        }
+
+        [TestMethod]
+        public void EndGroup_WhileTheOtherGroupsRun_TellsTheBytesDone()
+        {
+            // every group starts at once when the run has fewer than MaxParallelGroups, so only their ends move the bar
+            CompactionProgress progress = new(3, 300, 3_000);
+            for(int i = 0; i < 3; ++i)
+            {
+                Assert.AreEqual(0.0, progress.StartGroup(Folder, Group, 100, TimeSpan.Zero).PercentDone);
+            }
+
+            ArchiveCompactionProgress ended = progress.EndGroup(Folder, Group, 100, 1_000, 2, TimeSpan.FromMinutes(5));
+
+            Assert.IsTrue(ended.GroupEnded);
+            Assert.AreEqual(2, ended.GroupNumber, "the group's own number, as its start told it");
+            Assert.AreEqual(1, ended.GroupsFinished);
+            Assert.AreEqual(100L, ended.DayFilesDone);
+            Assert.AreEqual(1_000L, ended.BytesDone);
+            Assert.AreEqual(100.0 / 3, ended.PercentDone, 1e-9);
+            Assert.AreEqual(TimeSpan.FromMinutes(10), ended.EstimatedRemaining, "two thirds left at the pace of the first");
+        }
+
+        [TestMethod]
+        public void EndGroup_LastGroup_IsAHundredWithNothingLeft()
+        {
+            CompactionProgress progress = new(2, 2, 2_000);
+            progress.StartGroup(Folder, Group, 1, TimeSpan.Zero);
+            progress.StartGroup(Folder, Group, 1, TimeSpan.Zero);
+            progress.EndGroup(Folder, Group, 1, 1_000, 1, TimeSpan.FromMinutes(1));
+
+            ArchiveCompactionProgress last = progress.EndGroup(Folder, Group, 1, 1_000, 2, TimeSpan.FromMinutes(2));
+
+            Assert.AreEqual(100.0, last.PercentDone);
+            Assert.AreEqual(TimeSpan.Zero, last.EstimatedRemaining);
         }
 
         [TestMethod]
@@ -158,7 +193,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
             {
                 for(int group = 0; group < 100_000; ++group)
                 {
-                    progress.EndGroup(1, 2);
+                    progress.EndGroup(Folder, Group, 1, 2, 1, TimeSpan.Zero);
                 }
             });
 

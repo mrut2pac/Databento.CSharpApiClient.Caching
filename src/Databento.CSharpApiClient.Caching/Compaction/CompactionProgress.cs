@@ -50,28 +50,41 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             lock(this.updateLock)
             {
                 ++this.groupsStarted;
-                int groupsTotal = Math.Max(this.groupsStarted, this.plannedGroups);
-
-                // bytes saved during the run can outgrow the plan, which goes by groups from then on: the group starting is not done
-                bool byBytes = this.bytesDone < this.plannedBytes;
-                long done = byBytes ? this.bytesDone : this.groupsFinished;
-                long total = byBytes ? this.plannedBytes : groupsTotal;
-                TimeSpan? remaining = done > 0 ? TimeSpan.FromTicks((long)((double)elapsed.Ticks * (total - done) / done)) : null;
-                return new ArchiveCompactionProgress(relativeDirectory, group, dayFiles, this.groupsStarted, groupsTotal, this.groupsFinished, this.dayFilesDone, this.plannedDayFiles, this.bytesDone, this.plannedBytes, 100.0 * done / total, elapsed, remaining);
+                return this.Snapshot(relativeDirectory, group, dayFiles, this.groupsStarted, elapsed, groupEnded: false);
             }
         }
 
         /// <summary>
-        /// Counts a finished group, its day files and the bytes it was to read, compacted or failed alike
+        /// Counts a finished group, its day files and the bytes it was to read, compacted or failed alike, and tells where the run is
         /// </summary>
-        public void EndGroup(int dayFiles, long bytes)
+        /// <param name="relativeDirectory">The group's month folder under the cache root</param>
+        /// <param name="group">The group</param>
+        /// <param name="dayFiles">The number of day files the group folded in</param>
+        /// <param name="bytes">The bytes the group was to read</param>
+        /// <param name="groupNumber">The group's number, as its start told it</param>
+        /// <param name="elapsed">Time the run has spent compacting so far</param>
+        /// <returns>The progress</returns>
+        public ArchiveCompactionProgress EndGroup(string relativeDirectory, string group, int dayFiles, long bytes, int groupNumber, TimeSpan elapsed)
         {
             lock(this.updateLock)
             {
                 ++this.groupsFinished;
                 this.dayFilesDone += dayFiles;
                 this.bytesDone += bytes;
+                return this.Snapshot(relativeDirectory, group, dayFiles, groupNumber, elapsed, groupEnded: true);
             }
+        }
+
+        private ArchiveCompactionProgress Snapshot(string relativeDirectory, string group, int dayFiles, int groupNumber, TimeSpan elapsed, bool groupEnded)
+        {
+            int groupsTotal = Math.Max(this.groupsStarted, this.plannedGroups);
+
+            // bytes saved during the run can outgrow the plan, which goes by groups from then on, so a group running is never counted done
+            bool byBytes = this.bytesDone < this.plannedBytes;
+            long done = byBytes ? this.bytesDone : this.groupsFinished;
+            long total = byBytes ? this.plannedBytes : groupsTotal;
+            TimeSpan? remaining = done > 0 ? TimeSpan.FromTicks((long)((double)elapsed.Ticks * Math.Max(0, total - done) / done)) : null;
+            return new ArchiveCompactionProgress(relativeDirectory, group, dayFiles, groupNumber, groupsTotal, this.groupsFinished, this.dayFilesDone, this.plannedDayFiles, this.bytesDone, this.plannedBytes, 100.0 * done / total, elapsed, remaining, groupEnded);
         }
     }
 }

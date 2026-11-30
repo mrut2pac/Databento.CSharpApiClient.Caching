@@ -1,6 +1,7 @@
 // Ignore Spelling: Cbbo
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -406,8 +407,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             ArchiveUnpackReport report = await this.CreateUnpacker(options => options.Progress = progress).UnpackAsync();
 
             Assert.AreEqual(2, report.GroupsUnpacked);
-            Assert.AreEqual(2, progress.Reports.Count);
-            ArchiveUnpackProgress first = progress.Reports[0];
+            Assert.AreEqual(2, progress.Started().Count);
+            ArchiveUnpackProgress first = progress.Started()[0];
             Assert.AreEqual(Path.Combine(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "10"), first.RelativeDirectory);
             Assert.AreEqual("SPXW.OPT", first.Group);
             Assert.AreEqual(1, first.GroupNumber);
@@ -418,13 +419,34 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(0.0, first.PercentDone);
             Assert.IsNull(first.EstimatedRemaining);
 
-            ArchiveUnpackProgress second = progress.Reports[1];
+            ArchiveUnpackProgress second = progress.Started()[1];
             Assert.AreEqual("SPY.OPT", second.Group);
             Assert.AreEqual(2, second.GroupNumber);
             Assert.AreEqual(1, second.GroupsFinished);
             Assert.AreEqual(spxw, second.BytesDone);
             Assert.AreEqual(100.0 * spxw / (spxw + spy), second.PercentDone, 1e-9);
             Assert.IsNotNull(second.EstimatedRemaining, "the first group-month done gives the pace");
+        }
+
+        [TestMethod]
+        public async Task Unpack_EveryGroupMonthAtOnce_ProgressIsAlsoToldAsEachEnds()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25);
+            this.cache.SaveCbbo(SpyCall, October16, 600.5);
+            await this.CompactAsync();
+            FakeProgress<ArchiveUnpackProgress> progress = new();
+
+            await this.CreateUnpacker(options =>
+            {
+                options.MaxParallelGroups = 8;
+                options.Progress = progress;
+            }).UnpackAsync();
+
+            List<ArchiveUnpackProgress> ended = progress.Reports.Where(report => report.GroupEnded).OrderBy(report => report.GroupsFinished).ToList();
+            Assert.AreEqual(4, progress.Reports.Count, "a start and an end for each group-month");
+            Assert.AreEqual(2, ended.Count);
+            Assert.IsTrue(ended[0].PercentDone > 0 && ended[0].PercentDone < 100, Invariant($"the first end tells its bytes: {ended[0].PercentDone}"));
+            Assert.AreEqual(100.0, ended[1].PercentDone, "the last end is the run done");
         }
 
         [TestMethod]
@@ -440,7 +462,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             ArchiveUnpackReport report = await this.CreateUnpacker(options => options.Progress = progress).UnpackAsync();
 
-            Assert.AreEqual(2, progress.Reports.Count);
+            Assert.AreEqual(2, progress.Started().Count);
             Assert.AreEqual(2, report.GroupsUnpacked);
             Assert.AreEqual(0, report.FailedGroups.Count);
             Assert.AreEqual(2, this.cache.DayFiles(this.cache.CbboDirectory).Length);

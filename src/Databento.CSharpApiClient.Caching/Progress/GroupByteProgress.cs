@@ -37,26 +37,35 @@ namespace Databento.CSharpApiClient.Caching.Progress
             lock(this.updateLock)
             {
                 ++this.groupsStarted;
-                int groupsTotal = Math.Max(this.groupsStarted, this.plannedGroups);
-
-                // the group starting is not done, so a run past its planned bytes goes by groups and stays under 100
-                bool byBytes = this.bytesDone < this.plannedBytes;
-                long done = byBytes ? this.bytesDone : this.groupsFinished;
-                long total = byBytes ? this.plannedBytes : groupsTotal;
-                return new GroupProgressSnapshot(this.groupsStarted, groupsTotal, this.groupsFinished, this.bytesDone, this.plannedBytes, ProgressMath.Percent(done, total), ProgressMath.Remaining(elapsed, done, total));
+                return this.Snapshot(this.groupsStarted, elapsed);
             }
         }
 
         /// <summary>
-        /// Counts a finished group and the bytes it was to read, done or failed alike
+        /// Counts a finished group and the bytes it was to read, done or failed alike, and tells where the run is
         /// </summary>
-        public void EndGroup(long bytes)
+        /// <param name="bytes">The bytes the group was to read</param>
+        /// <param name="groupNumber">The group's number, as its start told it</param>
+        /// <param name="elapsed">Time the run has spent on its groups so far</param>
+        public GroupProgressSnapshot EndGroup(long bytes, int groupNumber, TimeSpan elapsed)
         {
             lock(this.updateLock)
             {
                 ++this.groupsFinished;
                 this.bytesDone += bytes;
+                return this.Snapshot(groupNumber, elapsed);
             }
+        }
+
+        private GroupProgressSnapshot Snapshot(int groupNumber, TimeSpan elapsed)
+        {
+            int groupsTotal = Math.Max(this.groupsStarted, this.plannedGroups);
+
+            // a run past its planned bytes goes by groups, so a group running is never counted done
+            bool byBytes = this.bytesDone < this.plannedBytes;
+            long done = byBytes ? this.bytesDone : this.groupsFinished;
+            long total = byBytes ? this.plannedBytes : groupsTotal;
+            return new GroupProgressSnapshot(groupNumber, groupsTotal, this.groupsFinished, this.bytesDone, this.plannedBytes, ProgressMath.Percent(done, total), ProgressMath.Remaining(elapsed, done, total));
         }
     }
 

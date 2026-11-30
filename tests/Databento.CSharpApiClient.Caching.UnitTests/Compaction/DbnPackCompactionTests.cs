@@ -176,14 +176,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             await this.CompactAsync(ArchiveFormat.DbnPack, configure: options => options.Progress = progress);
 
-            Assert.AreEqual(2, progress.Reports.Count);
-            Assert.AreEqual(0L, progress.Reports[1].PlannedDayFiles);
-            Assert.AreEqual(spxw + spy, progress.Reports[0].PlannedBytes);
-            Assert.AreEqual(0.0, progress.Reports[0].PercentDone);
-            Assert.AreEqual(1, progress.Reports[1].GroupsFinished);
-            Assert.AreEqual(spxw, progress.Reports[1].BytesDone);
-            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Reports[1].PercentDone, 1e-9);
-            Assert.IsNotNull(progress.Reports[1].EstimatedRemaining, "the first group done gives the pace");
+            Assert.AreEqual(2, progress.Started().Count);
+            Assert.AreEqual(0L, progress.Started()[1].PlannedDayFiles);
+            Assert.AreEqual(spxw + spy, progress.Started()[0].PlannedBytes);
+            Assert.AreEqual(0.0, progress.Started()[0].PercentDone);
+            Assert.AreEqual(1, progress.Started()[1].GroupsFinished);
+            Assert.AreEqual(spxw, progress.Started()[1].BytesDone);
+            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Started()[1].PercentDone, 1e-9);
+            Assert.IsNotNull(progress.Started()[1].EstimatedRemaining, "the first group done gives the pace");
         }
 
         [TestMethod]
@@ -201,13 +201,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             await this.CompactAsync(ArchiveFormat.DbnPack, configure: options => options.Progress = progress);
 
-            Assert.AreEqual(2, progress.Reports.Count);
-            Assert.AreEqual(1L, progress.Reports[1].PlannedDayFiles);
-            Assert.AreEqual(spxw + spy, progress.Reports[1].PlannedBytes);
-            Assert.AreEqual(0, progress.Reports[0].DayFiles, "the group without day files goes first");
-            Assert.AreEqual(0L, progress.Reports[1].DayFilesDone);
-            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Reports[1].PercentDone, 1e-9, "no day file is done, but the first group's version is");
-            Assert.IsNotNull(progress.Reports[1].EstimatedRemaining, "the first group done gives the pace");
+            Assert.AreEqual(2, progress.Started().Count);
+            Assert.AreEqual(1L, progress.Started()[1].PlannedDayFiles);
+            Assert.AreEqual(spxw + spy, progress.Started()[1].PlannedBytes);
+            Assert.AreEqual(0, progress.Started()[0].DayFiles, "the group without day files goes first");
+            Assert.AreEqual(0L, progress.Started()[1].DayFilesDone);
+            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Started()[1].PercentDone, 1e-9, "no day file is done, but the first group's version is");
+            Assert.IsNotNull(progress.Started()[1].EstimatedRemaining, "the first group done gives the pace");
         }
 
         [TestMethod]
@@ -231,12 +231,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             await this.CompactAsync(null, configure: options => options.Progress = progress);
 
-            Assert.AreEqual(2, progress.Reports.Count);
-            Assert.AreEqual(4L, progress.Reports[1].PlannedDayFiles);
-            Assert.AreEqual(1L, progress.Reports[1].DayFilesDone);
-            Assert.AreEqual(spxw + spy, progress.Reports[1].PlannedBytes);
-            Assert.AreEqual(spxw, progress.Reports[1].BytesDone);
-            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Reports[1].PercentDone, 1e-9, "not 25%, one day file of four");
+            Assert.AreEqual(2, progress.Started().Count);
+            Assert.AreEqual(4L, progress.Started()[1].PlannedDayFiles);
+            Assert.AreEqual(1L, progress.Started()[1].DayFilesDone);
+            Assert.AreEqual(spxw + spy, progress.Started()[1].PlannedBytes);
+            Assert.AreEqual(spxw, progress.Started()[1].BytesDone);
+            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Started()[1].PercentDone, 1e-9, "not 25%, one day file of four");
         }
 
         [TestMethod]
