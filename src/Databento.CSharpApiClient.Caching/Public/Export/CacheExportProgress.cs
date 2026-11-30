@@ -4,11 +4,14 @@ namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
     /// Where an export is as it starts a group-month, told through <see cref="CacheExportOptions.Progress"/>. The export writes its
-    /// group-months one after another, in the order it listed them, and its percent and estimate go by group-months finished.
+    /// group-months one after another, in the order it listed them. Group-months differ in size by orders of magnitude, so
+    /// <see cref="PercentDone"/> and <see cref="EstimatedRemaining"/> go by the bytes the export reads (<see cref="PlannedBytes"/>), not by
+    /// group-months: each group-month's day files, and its archive files in proportion to the days of the month the export covers. An export
+    /// that reads no bytes goes by group-months finished.
     /// </summary>
     public sealed class CacheExportProgress
     {
-        internal CacheExportProgress(string dataset, string schema, string group, int year, int month, int groupMonthNumber, int plannedGroupMonths, TimeSpan elapsed)
+        internal CacheExportProgress(string dataset, string schema, string group, int year, int month, int groupMonthNumber, int plannedGroupMonths, long bytesDone, long plannedBytes, TimeSpan elapsed)
         {
             this.Dataset = dataset;
             this.Schema = schema;
@@ -18,12 +21,18 @@ namespace Databento.CSharpApiClient.Caching
             this.GroupMonthNumber = groupMonthNumber;
             this.PlannedGroupMonths = plannedGroupMonths;
             this.GroupMonthsFinished = groupMonthNumber - 1;
-            this.PercentDone = 100.0 * this.GroupMonthsFinished / plannedGroupMonths;
+            this.BytesDone = bytesDone;
+            this.PlannedBytes = plannedBytes;
             this.Elapsed = elapsed;
-            if(this.GroupMonthsFinished > 0)
+
+            // the group-month starting is not done, so the percent stays under 100
+            bool byBytes = bytesDone < plannedBytes;
+            long done = byBytes ? bytesDone : this.GroupMonthsFinished;
+            long total = byBytes ? plannedBytes : plannedGroupMonths;
+            this.PercentDone = total <= 0 ? 0 : 100.0 * done / total;
+            if(done > 0)
             {
-                long left = plannedGroupMonths - this.GroupMonthsFinished;
-                this.EstimatedRemaining = TimeSpan.FromTicks((long)((double)elapsed.Ticks * left / this.GroupMonthsFinished));
+                this.EstimatedRemaining = TimeSpan.FromTicks((long)((double)elapsed.Ticks * Math.Max(0, total - done) / done));
             }
         }
 
@@ -69,7 +78,19 @@ namespace Databento.CSharpApiClient.Caching
         public int GroupMonthsFinished { get; }
 
         /// <summary>
-        /// Gets how much of the export is done, from 0 to under 100: the group-months finished against those planned.
+        /// Gets the bytes of the group-months finished so far, as <see cref="PlannedBytes"/> counts them.
+        /// </summary>
+        public long BytesDone { get; }
+
+        /// <summary>
+        /// Gets the bytes the export plans to read: each group-month's day files, and its archive files in proportion to the days of the
+        /// month the export covers, as only those are read.
+        /// </summary>
+        public long PlannedBytes { get; }
+
+        /// <summary>
+        /// Gets how much of the export is done, from 0 to under 100: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>, or the
+        /// group-months finished against those planned when no bytes were planned.
         /// </summary>
         public double PercentDone { get; }
 
@@ -80,8 +101,8 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the export should still take, by its pace so far over group-months, before it writes its manifest; <c>null</c> until
-        /// a group-month has finished. Group-months differ in size, so the estimate settles as more of them finish.
+        /// Gets the time the export should still take, by its pace so far, before it writes its manifest; <c>null</c> until a group-month
+        /// that read bytes has finished.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
     }

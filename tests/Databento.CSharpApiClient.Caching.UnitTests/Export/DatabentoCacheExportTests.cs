@@ -109,11 +109,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         }
 
         [TestMethod]
-        public async Task Export_Progress_IsToldAsEachGroupMonthStarts_PacedByGroupMonths()
+        public async Task Export_Progress_IsToldAsEachGroupMonthStarts_PacedByTheBytesRead()
         {
-            this.cache.SaveCbbo("QQQ   261016C00500000", October16, 500.5);
-            this.cache.SaveCbbo(Call, October16, 6600.5);
-            this.cache.SaveCbbo("SPY   261016C00600000", October16, 600.5);
+            long qqq = new FileInfo(this.cache.SaveCbbo("QQQ   261016C00500000", October16, 500.5)).Length;
+            long spxw = new FileInfo(this.cache.SaveCbbo(Call, October16, 6600.5, 6600.75, 6601.0)).Length;
+            long spy = new FileInfo(this.cache.SaveCbbo("SPY   261016C00600000", October16, 600.5)).Length;
             FakeTimeProvider clock = new(NowUtc);
             FakeProgress<CacheExportProgress> progress = new();
 
@@ -137,6 +137,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             Assert.AreEqual(1, first.GroupMonthNumber);
             Assert.AreEqual(3, first.PlannedGroupMonths);
             Assert.AreEqual(0, first.GroupMonthsFinished);
+            Assert.AreEqual(0L, first.BytesDone);
+            Assert.AreEqual(qqq + spxw + spy, first.PlannedBytes, "the day files read");
             Assert.AreEqual(0.0, first.PercentDone);
             Assert.AreEqual(TimeSpan.Zero, first.Elapsed);
             Assert.IsNull(first.EstimatedRemaining, "nothing is done to estimate by");
@@ -146,9 +148,29 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             Assert.AreEqual(3, last.GroupMonthNumber);
             Assert.AreEqual(3, last.PlannedGroupMonths);
             Assert.AreEqual(2, last.GroupMonthsFinished);
-            Assert.AreEqual(200.0 / 3, last.PercentDone, 1e-9);
+            Assert.AreEqual(qqq + spxw, last.BytesDone);
+            Assert.AreEqual(100.0 * (qqq + spxw) / (qqq + spxw + spy), last.PercentDone, 1e-9, "not two group-months of three");
             Assert.AreEqual(TimeSpan.FromMinutes(20), last.Elapsed);
-            Assert.AreEqual(TimeSpan.FromMinutes(10), last.EstimatedRemaining, "one group-month left at ten minutes each");
+            Assert.AreEqual(TimeSpan.FromTicks((long)((double)TimeSpan.FromMinutes(20).Ticks * spy / (qqq + spxw))), last.EstimatedRemaining, "the bytes left at the pace so far");
+        }
+
+        [TestMethod]
+        public async Task Export_ProgressOfADayOfACompactedMonth_PlansThatDaysShareOfTheArchive()
+        {
+            this.cache.SaveCbbo(Call, October15, 6600.25);
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            await new DatabentoArchiveCompactor(this.cache.CreateOptions(new FakeTimeProvider(NowUtc))).CompactAsync();
+            long archiveBytes = this.cache.CbboArchiveFileNames().Sum(name => new FileInfo(Path.Combine(this.cache.CbboDirectory, name)).Length);
+            FakeProgress<CacheExportProgress> progress = new();
+
+            await this.ExportAsync(options =>
+            {
+                options.FirstDay = new DateOnly(2026, 10, 16);
+                options.LastDay = new DateOnly(2026, 10, 16);
+                options.Progress = progress;
+            });
+
+            Assert.AreEqual((long)((double)archiveBytes / 31), progress.Reports.Single().PlannedBytes, "one day of October's 31 is read");
         }
 
         [TestMethod]

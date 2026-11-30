@@ -268,13 +268,16 @@ namespace Databento.CSharpApiClient.Caching
                 IReadOnlyList<ExportGroupMonth> groupMonths = ExportListing.List(this.options, metadata?.DayCutoff ?? CacheMetadata.UtcCutoff);
                 this.options.Logger.ExportStarted(this.options.CacheRoot, journal.Folder, this.options.Partitioning, groupMonths.Count);
                 long groupMonthsStartTimestamp = clock.GetTimestamp();
+                long plannedBytes = groupMonths.Sum(ExportGroupMonth.EstimateBytes);
+                long bytesDone = 0;
                 int groupMonthNumber = 0;
                 foreach(ExportGroupMonth groupMonth in groupMonths)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     this.ThrowIfRestoreStarted();
-                    this.TellProgress(new CacheExportProgress(groupMonth.Dataset, groupMonth.Schema, groupMonth.Group, groupMonth.Year, groupMonth.Month, ++groupMonthNumber, groupMonths.Count, clock.GetElapsedTime(groupMonthsStartTimestamp)));
+                    this.TellProgress(new CacheExportProgress(groupMonth.Dataset, groupMonth.Schema, groupMonth.Group, groupMonth.Year, groupMonth.Month, ++groupMonthNumber, groupMonths.Count, bytesDone, plannedBytes, clock.GetElapsedTime(groupMonthsStartTimestamp)));
                     await groupMonth.Handler.ExportAsync(groupMonth, run, cancellationToken).ConfigureAwait(false);
+                    bytesDone += ExportGroupMonth.EstimateBytes(groupMonth);
                     this.GroupMonthExported?.Invoke();
                 }
 
