@@ -196,9 +196,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <summary>
         /// Downloads the pending symbol-days, each claimed so one request at a time downloads it; a day another request was downloading is
         /// looked for in the cache once that request is done, and asked for again when it was not saved. With no <c>served</c>, no record is
-        /// kept once saved.
+        /// kept once saved. With a <c>symbolDaysDone</c>, it is told the symbol-days each download, or wait for another request's, has done.
         /// </summary>
-        /// <param name="symbolDaysDone">What is told the symbol-days each download, or wait for another request's, has done, or <c>null</c></param>
         /// <returns>The earliest available end a download was cut at, or <c>null</c> when none was cut</returns>
         private async Task<DateTime?> DownloadPendingAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, HashSet<SymbolDay> pending, CacheMode cacheMode, Dictionary<SymbolDay, TSource[]> served, Action<int> symbolDaysDone, CancellationToken cancellationToken)
             where TSource : class, IRecord
