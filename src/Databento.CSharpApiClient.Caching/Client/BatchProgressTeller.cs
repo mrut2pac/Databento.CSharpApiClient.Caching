@@ -55,7 +55,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <summary>
         /// Tells a poll of the job Databento is running
         /// </summary>
-        /// <param name="databentoPercent">Databento's own percent of the job, or <c>null</c> when it gives none</param>
+        /// <param name="databentoPercent">Databento's own percent of the job, or <c>null</c> when it gives none, told as 0</param>
         public void Waiting(double? databentoPercent)
         {
             this.phase = BatchPhase.WaitingForJob;
@@ -63,7 +63,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             this.filesDone = 0;
             this.plannedBytes = 0;
             this.bytesDone = 0;
-            this.Tell(databentoPercent);
+            this.Tell(databentoPercent ?? 0);
         }
 
         /// <summary>
@@ -134,7 +134,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             return this.files > 0 ? 100.0 * this.filesDone / this.files : 100;
         }
 
-        private void Tell(double? percentDone)
+        private void Tell(double percentDone)
         {
             if(this.progress == null)
             {

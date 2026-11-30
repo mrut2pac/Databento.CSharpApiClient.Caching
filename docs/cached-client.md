@@ -65,7 +65,7 @@ In the process that owns the cache, one batch runs at a time, and a second waits
 `IngestBatchFolderAsync(path)` saves a batch download folder you already have, made by any tool, under the same rules: a symbol-day already cached is kept.
 
 Both take an `IProgress<BatchProgress>` in an overload, with `RunBatchJob` and `IngestBatchFolder` for the synchronous forms. A report names its `Phase`, one of three `BatchPhase` steps:
-- `WaitingForJob`: told at each poll of a job Databento runs, with Databento's own percent when it gives one.
+- `WaitingForJob`: told at each poll of a job Databento runs, with Databento's own percent, 0 until it gives one (a queued job has none).
 - `DownloadingFiles`: told as the job's files start downloading, about a hundred times while they download, and after each file. It goes by `BytesDone` of the `PlannedBytes` Databento lists for them.
 - `SavingDayFiles`: told as the saving starts and after each data file is read, by `FilesDone` of `Files`.
 

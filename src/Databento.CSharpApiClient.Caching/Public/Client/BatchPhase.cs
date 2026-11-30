@@ -6,7 +6,7 @@ namespace Databento.CSharpApiClient.Caching
     public enum BatchPhase
     {
         /// <summary>
-        /// Databento is running the job; told at each poll, with Databento's own percent when it gives one.
+        /// Databento is running the job; told at each poll, with Databento's own percent, 0 until it gives one.
         /// </summary>
         WaitingForJob,
 

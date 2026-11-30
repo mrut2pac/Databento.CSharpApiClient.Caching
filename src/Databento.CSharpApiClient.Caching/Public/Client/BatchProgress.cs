@@ -10,7 +10,7 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class BatchProgress
     {
-        internal BatchProgress(BatchPhase phase, string jobId, int jobNumber, int jobs, double? percentDone, int filesDone, int files, long bytesDone, long plannedBytes, TimeSpan elapsed)
+        internal BatchProgress(BatchPhase phase, string jobId, int jobNumber, int jobs, double percentDone, int filesDone, int files, long bytesDone, long plannedBytes, TimeSpan elapsed)
         {
             this.Phase = phase;
             this.JobId = jobId;
@@ -45,10 +45,10 @@ namespace Databento.CSharpApiClient.Caching
         public int Jobs { get; }
 
         /// <summary>
-        /// Gets how much of the step is done, from 0 to 100: Databento's own percent while it runs the job, or <c>null</c> when it gives
-        /// none; the bytes downloaded against the sizes Databento lists for the job's files; then the files read against the files.
+        /// Gets how much of the step is done, from 0 to 100: Databento's own percent while it runs the job, 0 until it gives one; the
+        /// bytes downloaded against the sizes Databento lists for the job's files; then the files read against the files.
         /// </summary>
-        public double? PercentDone { get; }
+        public double PercentDone { get; }
 
         /// <summary>
         /// Gets the files of the step done so far: downloaded, or read and saved.

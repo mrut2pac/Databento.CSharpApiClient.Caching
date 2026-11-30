@@ -43,6 +43,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.IsTrue(reports.All(told => told.JobId == jobId && told.JobNumber == 1 && told.Jobs == 1), "every step is the one job's");
                 CollectionAssert.AreEqual(reports.Select(told => told.Phase).Order().ToArray(), reports.Select(told => told.Phase).ToArray(), "the steps in order");
                 Assert.AreEqual(3, reports.Count(told => told.Phase == BatchPhase.WaitingForJob), "queued, processing, done: one report a poll");
+                CollectionAssert.AreEqual(new[] { 0.0, 50.0, 100.0 }, reports.Where(told => told.Phase == BatchPhase.WaitingForJob).Select(told => told.PercentDone).ToArray(), "Databento's own percent; none while queued, told as 0");
 
                 BatchProgress downloaded = reports.Last(told => told.Phase == BatchPhase.DownloadingFiles);
                 Assert.IsTrue(downloaded.Files > 0);
