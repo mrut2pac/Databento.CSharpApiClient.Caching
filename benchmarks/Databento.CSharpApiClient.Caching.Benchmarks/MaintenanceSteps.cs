@@ -20,34 +20,16 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             Console.WriteLine(Invariant($"Compacting {settings.CacheRoot} in {mode} mode with MaxParallelGroups {settings.MaxParallelGroups}"));
             long bytesBefore = FolderBytes(settings.CacheRoot);
             using ResourceSampler sampler = new();
-            ArchiveCompactionProgress last = null;
-            using Timer progress = new(
-                _ =>
-                {
-                    ArchiveCompactionProgress seen = Volatile.Read(ref last);
-                    if(seen != null)
-                    {
-                        // a rebuild rewrites every group, most with no day files, so groups are its progress
-                        if(mode == CompactionMode.Rebuild)
-                        {
-                            ProgressLine.Report(step, seen.GroupNumber, seen.PlannedGroups, sampler);
-                        }
-                        else
-                        {
-                            ProgressLine.Report(step, seen.DayFilesDone, seen.PlannedDayFiles, sampler);
-                        }
-                    }
-                },
-                null,
-                TimeSpan.FromSeconds(10),
-                TimeSpan.FromSeconds(10));
+            // the compactor paces by the bytes it reads, so a conversion or a rebuild with no day files shows its progress too
+            using ProgressWatch<ArchiveCompactionProgress> progress = new(seen => ProgressLine.Report(step, seen.PercentDone, seen.EstimatedRemaining,
+                Invariant($"group {seen.GroupNumber:N0} of {seen.PlannedGroups:N0}, {seen.DayFilesDone:N0} of {seen.PlannedDayFiles:N0} day files, {seen.BytesDone / 1e9:N2} of {seen.PlannedBytes / 1e9:N2} GB"), sampler));
             DatabentoArchiveCompactor compactor = new(new ArchiveCompactorOptions
             {
                 CacheRoot = settings.CacheRoot,
                 ArchiveFormat = settings.ArchiveFormat,
                 CompactionMode = mode,
                 MaxParallelGroups = settings.MaxParallelGroups,
-                Progress = new SynchronousProgress<ArchiveCompactionProgress>(report => Volatile.Write(ref last, report)),
+                Progress = progress,
             });
             ArchiveCompactionReport report = await compactor.CompactAsync(cancellationToken).ConfigureAwait(false);
 
@@ -76,12 +58,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         {
             Console.WriteLine(Invariant($"Backing up {settings.CacheRoot} to {settings.BackupFolder}"));
             using ResourceSampler sampler = new();
+            using ProgressWatch<CacheBackupProgress> progress = new(seen => ProgressLine.Report("backup", seen.PercentDone, seen.EstimatedRemaining,
+                Invariant($"{seen.Phase}, {seen.BytesDone / 1e9:N2} of {seen.PlannedBytes / 1e9:N2} GB"), sampler));
             DatabentoCacheBackup backup = new(new CacheBackupOptions
             {
                 CacheRoot = settings.CacheRoot,
                 Store = new LocalDirectoryBackupStore(settings.BackupFolder),
                 StagingFolder = settings.StagingFolder,
                 Retention = BackupRetention.KeepLast(1),
+                Progress = progress,
             });
             CacheBackupReport report = await backup.BackUpAsync(force: true, cancellationToken).ConfigureAwait(false);
 
@@ -106,12 +91,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
             Console.WriteLine(Invariant($"Restoring {backupName} into {settings.RestoredRoot}"));
             using ResourceSampler sampler = new();
+            using ProgressWatch<CacheRestoreProgress> progress = new(seen => ProgressLine.Report("restore", seen.PercentDone, seen.EstimatedRemaining,
+                Invariant($"{seen.Phase}, {seen.BytesDone / 1e9:N2} of {(seen.PlannedBytes.HasValue ? Invariant($"{seen.PlannedBytes.Value / 1e9:N2}") : "?")} GB"), sampler));
             DatabentoCacheRestore restore = new(new CacheRestoreOptions
             {
                 CacheRoot = settings.RestoredRoot,
                 Store = new LocalDirectoryBackupStore(settings.BackupFolder),
                 StagingFolder = settings.StagingFolder,
                 InUseChecker = new NotInUseChecker(),
+                Progress = progress,
             });
             CacheRestoreReport report = await restore.RestoreAsync(backupName, cancellationToken).ConfigureAwait(false);
 
@@ -142,8 +130,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             Console.WriteLine(Invariant($"Exporting {settings.CacheRoot} to {Path.Combine(settings.ExportFolder, name)} by {partitioning}{(firstDay.HasValue ? Invariant($", {firstDay:yyyy-MM-dd} to {lastDay:yyyy-MM-dd}") : string.Empty)}"));
             long cacheBytes = FolderBytes(settings.CacheRoot);
             using ResourceSampler sampler = new();
+            using ProgressWatch<CacheExportProgress> progress = new(seen => ProgressLine.Report(name, seen.PercentDone, seen.EstimatedRemaining,
+                Invariant($"group-month {seen.GroupMonthNumber:N0} of {seen.PlannedGroupMonths:N0}, {seen.BytesDone / 1e9:N2} of {seen.PlannedBytes / 1e9:N2} GB"), sampler));
             DatabentoCacheExport export = new(new CacheExportOptions
             {
+                Progress = progress,
                 CacheRoot = settings.CacheRoot,
                 Directory = settings.ExportFolder,
                 OutputDirectoryMode = OutputDirectoryMode.Fixed,
@@ -179,10 +170,13 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             Console.WriteLine(Invariant($"Unpacking {settings.RestoredRoot} with MaxParallelGroups {settings.MaxParallelGroups}"));
             long bytesBefore = FolderBytes(settings.RestoredRoot);
             using ResourceSampler sampler = new();
+            using ProgressWatch<ArchiveUnpackProgress> progress = new(seen => ProgressLine.Report("unpack", seen.PercentDone, seen.EstimatedRemaining,
+                Invariant($"group-month {seen.GroupNumber:N0} of {seen.PlannedGroups:N0}, {seen.BytesDone / 1e9:N2} of {seen.PlannedBytes / 1e9:N2} GB"), sampler));
             DatabentoArchiveUnpacker unpacker = new(new ArchiveUnpackerOptions
             {
                 CacheRoot = settings.RestoredRoot,
                 MaxParallelGroups = settings.MaxParallelGroups,
+                Progress = progress,
             });
             ArchiveUnpackReport report = await unpacker.UnpackAsync(cancellationToken).ConfigureAwait(false);
 
@@ -216,24 +210,6 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             public bool IsInUse()
             {
                 return false;
-            }
-        }
-
-        /// <summary>
-        /// Reports on the caller's thread, unlike <see cref="Progress{T}"/>, which posts to the thread pool
-        /// </summary>
-        private sealed class SynchronousProgress<T> : IProgress<T>
-        {
-            private readonly Action<T> report;
-
-            public SynchronousProgress(Action<T> report)
-            {
-                this.report = report;
-            }
-
-            public void Report(T value)
-            {
-                this.report(value);
             }
         }
     }

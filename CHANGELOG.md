@@ -6,6 +6,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+- The benchmark app's `compact`, `rebuild`, `unpack`, `export`, `backup` and `restore` steps print a progress line every 10 seconds, with the percent and the time left the package reports. Before, only `compact` and `rebuild` printed one, from day files or groups, which showed 0% for a conversion with no day files.
+
 ### Added
 - Compaction and unpack progress is also told as each group finishes, with `ArchiveCompactionProgress.GroupEnded` and `ArchiveUnpackProgress.GroupEnded` telling which. A run with fewer groups than `MaxParallelGroups` starts them all at once, so with reports only at starts it stayed at 0% until it ended. The last group's finish is told at 100.
 - Progress for the cached client's long calls, through new overloads that take an `IProgress<T>` (async on `CachedDatabentoClient` and `ICachedDatabentoClient`, synchronous in `CachedDatabentoClientExtensions`). Before, they told nothing until they returned. A handler that throws loses its report and changes nothing. See [docs/cached-client.md](docs/cached-client.md#hydrating-the-cache).
