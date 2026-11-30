@@ -311,7 +311,7 @@ namespace Databento.CSharpApiClient.Caching
             await Parallel.ForEachAsync(this.EnumerateGroups(monthFolders, run), parallelOptions, async (group, groupCancellationToken) =>
             {
                 long bytes = CompactionWork.EstimateBytes(group.Request, run);
-                ArchiveCompactionProgress started = progress.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.TimeProvider.GetElapsedTime(startTimestamp));
+                ArchiveCompactionProgress started = progress.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.TimeProvider.GetElapsedTime(startTimestamp), bytes);
                 this.TellProgress(started);
                 this.options.Logger.GroupStarted(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count);
                 await CompactGroupAsync(group, run, groupCancellationToken).ConfigureAwait(false);

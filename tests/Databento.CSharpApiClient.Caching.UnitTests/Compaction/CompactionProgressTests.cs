@@ -183,17 +183,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         [TestMethod]
         public void StartGroup_GroupsCompactedAtOnce_CountsEveryGroupDayFileAndByte()
         {
+            // 8 threads each compact 100,000 groups one after another, as MaxParallelGroups 8 does
             CompactionProgress progress = new(800_001, 1_600_000, 3_200_000);
 
-            Parallel.For(0, 800_000, new ParallelOptions { MaxDegreeOfParallelism = 8 }, group =>
-            {
-                progress.StartGroup(Folder, Group, DayFiles, TimeSpan.Zero);
-            });
             Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 8 }, thread =>
             {
                 for(int group = 0; group < 100_000; ++group)
                 {
-                    progress.EndGroup(Folder, Group, 1, 2, 1, TimeSpan.FromMinutes(10));
+                    int number = progress.StartGroup(Folder, Group, 1, TimeSpan.FromMinutes(10), 2).GroupNumber;
+                    progress.EndGroup(Folder, Group, 1, 2, number, TimeSpan.FromMinutes(10));
                 }
             });
 

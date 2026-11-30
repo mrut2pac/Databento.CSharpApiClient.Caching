@@ -24,6 +24,12 @@ namespace Databento.CSharpApiClient.Caching.Progress
 
         private readonly PaceWindow groupsPace = new();
 
+        /// <summary>
+        /// The groups running, credited in the pace with the work they have probably done, as groups run at once hold part of the run's
+        /// work until they end
+        /// </summary>
+        private readonly RunningGroups runningGroups = new();
+
         /// <param name="plannedGroups">The groups the run planned</param>
         /// <param name="plannedBytes">The bytes the run planned to read</param>
         public GroupByteProgress(int plannedGroups, long plannedBytes)
@@ -36,11 +42,14 @@ namespace Databento.CSharpApiClient.Caching.Progress
         /// Starts the next group and tells where the run is
         /// </summary>
         /// <param name="elapsed">Time the run has spent on its groups so far</param>
-        public GroupProgressSnapshot StartGroup(TimeSpan elapsed)
+        /// <param name="bytes">The bytes the group is to read, as its end will count them</param>
+        public GroupProgressSnapshot StartGroup(TimeSpan elapsed, long bytes = 0)
         {
             lock(this.updateLock)
             {
                 ++this.groupsStarted;
+                this.runningGroups.Start(this.groupsStarted, elapsed, bytes);
+                this.Sample(elapsed);
                 return this.Snapshot(this.groupsStarted, elapsed);
             }
         }
@@ -57,10 +66,39 @@ namespace Databento.CSharpApiClient.Caching.Progress
             {
                 ++this.groupsFinished;
                 this.bytesDone += bytes;
-                this.bytesPace.Add(elapsed, this.bytesDone);
-                this.groupsPace.Add(elapsed, this.groupsFinished);
+                this.runningGroups.End(groupNumber, elapsed, bytes);
+                if(this.groupsFinished == 1)
+                {
+                    // the work in flight is credited from the first group's pace on, so the points before it counted the work otherwise
+                    this.bytesPace.Restart();
+                    this.groupsPace.Restart();
+                }
+
+                this.Sample(elapsed);
                 return this.Snapshot(groupNumber, elapsed);
             }
+        }
+
+        /// <summary>
+        /// Samples the work done for the pace, the groups running credited with what they have probably done; groups count in thousandths
+        /// </summary>
+        private void Sample(TimeSpan elapsed)
+        {
+            this.bytesPace.Add(elapsed, this.bytesDone + this.runningGroups.CreditBytes(elapsed));
+            this.groupsPace.Add(elapsed, (1000L * this.groupsFinished) + this.runningGroups.CreditThousandthsOfGroups(elapsed));
+        }
+
+        /// <summary>
+        /// Gets the time left by the recent pace of the measure the percent goes by; nothing is known of it until a group has finished
+        /// </summary>
+        private TimeSpan? Remaining(bool byBytes, long total, TimeSpan elapsed)
+        {
+            if(byBytes)
+            {
+                return this.bytesDone > 0 ? this.bytesPace.Remaining(this.bytesDone + this.runningGroups.CreditBytes(elapsed), total) : null;
+            }
+
+            return this.groupsFinished > 0 ? this.groupsPace.Remaining((1000L * this.groupsFinished) + this.runningGroups.CreditThousandthsOfGroups(elapsed), 1000L * total) : null;
         }
 
         private GroupProgressSnapshot Snapshot(int groupNumber, TimeSpan elapsed)
@@ -71,7 +109,7 @@ namespace Databento.CSharpApiClient.Caching.Progress
             bool byBytes = this.bytesDone < this.plannedBytes;
             long done = byBytes ? this.bytesDone : this.groupsFinished;
             long total = byBytes ? this.plannedBytes : groupsTotal;
-            return new GroupProgressSnapshot(groupNumber, groupsTotal, this.groupsFinished, this.bytesDone, this.plannedBytes, ProgressMath.Percent(done, total), (byBytes ? this.bytesPace : this.groupsPace).Remaining(done, total));
+            return new GroupProgressSnapshot(groupNumber, groupsTotal, this.groupsFinished, this.bytesDone, this.plannedBytes, ProgressMath.Percent(done, total), this.Remaining(byBytes, total, elapsed));
         }
     }
 

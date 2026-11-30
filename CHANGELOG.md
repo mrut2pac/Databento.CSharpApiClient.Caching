@@ -7,7 +7,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Changed
-- Every progress report's `EstimatedRemaining` goes by the run's recent pace: the work of its last 200 steps (groups or group-months to finish, reports, downloads), against the time they took, rather than its average since the start. A run whose later months are larger, as a cache's usually are, was told it was nearly done long before it was.
+- Every progress report's `EstimatedRemaining` goes by the run's recent pace: the work of its last 200 steps (groups or group-months to finish, reports, downloads), against the time they took, rather than its average since the start. A run whose later months are larger, as a cache's usually are, was told it was nearly done long before it was. Compaction and unpack also credit each running group with the time it has run at a finished group's pace, at most 95% of its work; groups run at once hold part of the work until they end, and counting only finished ones made the estimate about 1.8 times too long on the mini benchmark's conversion.
 - The benchmark app's `compact`, `rebuild`, `unpack`, `export`, `backup` and `restore` steps print a progress line every 10 seconds, with the percent and the time left the package reports. Before, only `compact` and `rebuild` printed one, from day files or groups, which showed 0% for a conversion with no day files.
 
 ### Added

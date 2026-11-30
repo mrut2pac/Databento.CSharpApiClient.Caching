@@ -58,6 +58,20 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Progress
         }
 
         [TestMethod]
+        public void Remaining_StepsRunAtOnce_GoesByThePaceBetweenTheirEndsNotFromTheStart()
+        {
+            // 8 steps of 80 s each run at once, ending every 10 s from 80 s: the pace is 1 step per 10 s, as between the ends; from the
+            // start, with nothing yet in flight, it would look like 1 per 20 s at the 8th end
+            PaceWindow pace = new();
+            for(int done = 1; done <= 8; ++done)
+            {
+                pace.Add(TimeSpan.FromSeconds(70 + (10 * done)), done);
+            }
+
+            Assert.AreEqual(TimeSpan.FromSeconds(280), pace.Remaining(8, 36), "28 left at 10 s each");
+        }
+
+        [TestMethod]
         public void Remaining_NothingDone_IsNotKnown()
         {
             Assert.IsNull(new PaceWindow().Remaining(0, 1_000));

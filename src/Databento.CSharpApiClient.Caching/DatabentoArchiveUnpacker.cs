@@ -253,7 +253,7 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     bytes = MeasureBytes(group.Request.Version);
                     TimeSpan elapsed = this.TimeProvider.GetElapsedTime(startTimestamp);
-                    GroupProgressSnapshot started = progress.StartGroup(elapsed);
+                    GroupProgressSnapshot started = progress.StartGroup(elapsed, bytes);
                     groupNumber = started.GroupNumber;
                     this.TellProgress(group.Request, started, elapsed, groupEnded: false);
                 }
