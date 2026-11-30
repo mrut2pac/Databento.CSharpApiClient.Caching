@@ -30,6 +30,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             Assert.AreEqual(CompressionLevel.Optimal, options.CompressionLevel);
             Assert.AreSame(TimeProvider.System, options.TimeProvider);
             Assert.AreSame(NullLogger.Instance, options.Logger);
+            Assert.IsNull(options.Progress);
         }
 
         [TestMethod]

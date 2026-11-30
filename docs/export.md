@@ -53,6 +53,10 @@ The columns are the archive's: `raw_symbol` and `date` first, then the schema's 
 
 Each export is fresh and whole. It takes a snapshot of the cache when it starts and takes no lock, so the cached client, compaction and backup carry on, and it never changes the cache. It reads every symbol-day as the cached client serves it, its day file first, else the archive's copy in either format. A file whose cache files are gone, changed since the start or unreadable is left out whole, named with why in the report and the manifest, and the rest is published. The manifest is written last: a folder with one holds a complete export. An export refuses a cache being restored, and stops if a restore starts.
 
+## Progress
+
+An export writes the group-months of its snapshot one after another. Set `Progress` to be told a `CacheExportProgress` as each one starts. It carries the group-month (`Dataset`, `Schema`, `Group`, `Year`, `Month`), `GroupMonthNumber` of `PlannedGroupMonths`, `GroupMonthsFinished` and `PercentDone`. It also carries `Elapsed`, the time spent on group-months, not counting the cleanup and listing before them, and `EstimatedRemaining`, paced by group-months finished and `null` until one has finished. The last report comes as the last group-month starts; the manifest is written after it. Reports come on the export's thread, one at a time, and a handler that throws loses its report and changes nothing. Group-months differ in size, so the estimate settles as more of them finish. The log has events 7001 and 7002 at the start and the end, and nothing per group-month.
+
 ## Output folders
 
 `OutputDirectoryMode` chooses where in `Directory` an export goes, and an export never deletes a file it cannot prove an export wrote:

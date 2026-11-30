@@ -98,6 +98,13 @@ namespace Databento.CSharpApiClient.Caching
         public ILogger Logger { get; set; } = NullLogger.Instance;
 
         /// <summary>
+        /// Gets or sets what is told as each group-month starts: where the export is and how long it should still take; <c>null</c>, the
+        /// default, for nothing. It is told on the export's thread, one report at a time. A handler that throws loses its report and changes
+        /// nothing.
+        /// </summary>
+        public IProgress<CacheExportProgress> Progress { get; set; }
+
+        /// <summary>
         /// Throws when a setting is missing or out of range
         /// </summary>
         /// <exception cref="ArgumentException">A setting is missing or out of range; the message names it</exception>

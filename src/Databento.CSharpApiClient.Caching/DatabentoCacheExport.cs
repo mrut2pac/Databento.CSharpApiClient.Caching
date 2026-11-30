@@ -58,6 +58,7 @@ namespace Databento.CSharpApiClient.Caching
                 CompressionLevel = options.CompressionLevel,
                 TimeProvider = options.TimeProvider,
                 Logger = options.Logger == null ? null : NonThrowingLogger.Wrap(options.Logger),
+                Progress = options.Progress,
             };
             this.options.Validate();
         }
@@ -209,6 +210,21 @@ namespace Databento.CSharpApiClient.Caching
             }
         }
 
+        /// <summary>
+        /// Tells the progress, if any is to be told; an exception it throws is ignored, since progress is only diagnostic
+        /// </summary>
+        private void TellProgress(CacheExportProgress started)
+        {
+            try
+            {
+                this.options.Progress?.Report(started);
+            }
+            catch(Exception)
+            {
+                // a failing progress handler must not stop the export, nor leave a file out
+            }
+        }
+
         private async Task<CacheExportReport> RunExportAsync(LoggedRefusal refusal, CancellationToken cancellationToken)
         {
             TimeProvider clock = this.options.TimeProvider;
@@ -251,10 +267,13 @@ namespace Databento.CSharpApiClient.Caching
             {
                 IReadOnlyList<ExportGroupMonth> groupMonths = ExportListing.List(this.options, metadata?.DayCutoff ?? CacheMetadata.UtcCutoff);
                 this.options.Logger.ExportStarted(this.options.CacheRoot, journal.Folder, this.options.Partitioning, groupMonths.Count);
+                long groupMonthsStartTimestamp = clock.GetTimestamp();
+                int groupMonthNumber = 0;
                 foreach(ExportGroupMonth groupMonth in groupMonths)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     this.ThrowIfRestoreStarted();
+                    this.TellProgress(new CacheExportProgress(groupMonth.Dataset, groupMonth.Schema, groupMonth.Group, groupMonth.Year, groupMonth.Month, ++groupMonthNumber, groupMonths.Count, clock.GetElapsedTime(groupMonthsStartTimestamp)));
                     await groupMonth.Handler.ExportAsync(groupMonth, run, cancellationToken).ConfigureAwait(false);
                     this.GroupMonthExported?.Invoke();
                 }
