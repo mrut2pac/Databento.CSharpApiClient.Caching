@@ -9,6 +9,7 @@ using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Compaction;
 using Databento.CSharpApiClient.Caching.Logging;
+using Databento.CSharpApiClient.Caching.Progress;
 
 using Microsoft.Extensions.Logging;
 
@@ -47,6 +48,7 @@ namespace Databento.CSharpApiClient.Caching
                 DryRun = options.DryRun,
                 MaxParallelGroups = options.MaxParallelGroups,
                 Logger = NonThrowingLogger.Wrap(options.Logger),
+                Progress = options.Progress,
             };
             ArgumentException.ThrowIfNullOrEmpty(this.options.CacheRoot, nameof(options));
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(this.options.MaxParallelGroups, nameof(options));
@@ -125,6 +127,27 @@ namespace Databento.CSharpApiClient.Caching
         private static string WithEndingSeparator(string path)
         {
             return Path.EndsInDirectorySeparator(path) ? path : path + Path.DirectorySeparatorChar;
+        }
+
+        /// <summary>
+        /// Gets the bytes of a version's files, its full file and delta; a file gone since the listing counts for nothing, as its group then fails
+        /// </summary>
+        private static long MeasureBytes(ArchiveVersion version)
+        {
+            long bytes = 0;
+            foreach(string path in version.Paths)
+            {
+                try
+                {
+                    bytes += new FileInfo(path).Length;
+                }
+                catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // the group's unpack reports it
+                }
+            }
+
+            return bytes;
         }
 
         private static async Task UnpackGroupAsync(IArchiveSchemaHandler handler, ArchiveUnpackRequest request, UnpackRun run, CancellationToken cancellationToken)
@@ -206,9 +229,29 @@ namespace Databento.CSharpApiClient.Caching
                 CancellationToken = cancellationToken,
             };
 
-            await Parallel.ForEachAsync(this.EnumerateGroups(run.Cutoff, run.Report), parallelOptions, async (group, groupCancellationToken) =>
+            // with a progress to tell, the group-months are listed first, so the run knows its size
+            IEnumerable<(IArchiveSchemaHandler Handler, ArchiveUnpackRequest Request)> groups = this.EnumerateGroups(run.Cutoff, run.Report);
+            GroupByteProgress progress = null;
+            if(this.options.Progress != null)
             {
+                List<(IArchiveSchemaHandler Handler, ArchiveUnpackRequest Request)> listed = groups.ToList();
+                progress = new GroupByteProgress(listed.Count, listed.Sum(group => MeasureBytes(group.Request.Version)));
+                groups = listed;
+            }
+
+            long startTimestamp = this.TimeProvider.GetTimestamp();
+            await Parallel.ForEachAsync(groups, parallelOptions, async (group, groupCancellationToken) =>
+            {
+                long bytes = 0;
+                if(progress != null)
+                {
+                    bytes = MeasureBytes(group.Request.Version);
+                    GroupProgressSnapshot started = progress.StartGroup(this.TimeProvider.GetElapsedTime(startTimestamp));
+                    ProgressMath.Tell(this.options.Progress, new ArchiveUnpackProgress(group.Request.RelativeDirectory, group.Request.Group, started.GroupNumber, started.PlannedGroups, started.GroupsFinished, started.BytesDone, started.PlannedBytes, started.PercentDone, this.TimeProvider.GetElapsedTime(startTimestamp), started.EstimatedRemaining));
+                }
+
                 await UnpackGroupAsync(group.Handler, group.Request, run, groupCancellationToken).ConfigureAwait(false);
+                progress?.EndGroup(bytes);
             }).ConfigureAwait(false);
         }
 

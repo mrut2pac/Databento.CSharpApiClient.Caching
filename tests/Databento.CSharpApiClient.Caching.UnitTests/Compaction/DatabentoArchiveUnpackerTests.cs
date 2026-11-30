@@ -393,6 +393,69 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             return DayFile.ReadAsync(path, DayFileFormats.Cbbo1Min, CancellationToken.None).GetAwaiter().GetResult();
         }
 
+        [TestMethod]
+        public async Task Unpack_Progress_IsToldAsEachGroupMonthStartsByItsArchiveBytes()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5, 6600.75);
+            this.cache.SaveCbbo(SpyCall, October16, 600.5);
+            await this.CompactAsync();
+            long spxw = this.ArchiveBytes("SPXW.OPT");
+            long spy = this.ArchiveBytes("SPY.OPT");
+            FakeProgress<ArchiveUnpackProgress> progress = new();
+
+            ArchiveUnpackReport report = await this.CreateUnpacker(options => options.Progress = progress).UnpackAsync();
+
+            Assert.AreEqual(2, report.GroupsUnpacked);
+            Assert.AreEqual(2, progress.Reports.Count);
+            ArchiveUnpackProgress first = progress.Reports[0];
+            Assert.AreEqual(Path.Combine(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "10"), first.RelativeDirectory);
+            Assert.AreEqual("SPXW.OPT", first.Group);
+            Assert.AreEqual(1, first.GroupNumber);
+            Assert.AreEqual(2, first.PlannedGroups);
+            Assert.AreEqual(0, first.GroupsFinished);
+            Assert.AreEqual(0L, first.BytesDone);
+            Assert.AreEqual(spxw + spy, first.PlannedBytes);
+            Assert.AreEqual(0.0, first.PercentDone);
+            Assert.IsNull(first.EstimatedRemaining);
+
+            ArchiveUnpackProgress second = progress.Reports[1];
+            Assert.AreEqual("SPY.OPT", second.Group);
+            Assert.AreEqual(2, second.GroupNumber);
+            Assert.AreEqual(1, second.GroupsFinished);
+            Assert.AreEqual(spxw, second.BytesDone);
+            Assert.AreEqual(100.0 * spxw / (spxw + spy), second.PercentDone, 1e-9);
+            Assert.IsNotNull(second.EstimatedRemaining, "the first group-month done gives the pace");
+        }
+
+        [TestMethod]
+        public async Task Unpack_ProgressThatThrows_StillUnpacksEveryGroupMonth()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25);
+            this.cache.SaveCbbo(SpyCall, October16, 600.5);
+            await this.CompactAsync();
+            FakeProgress<ArchiveUnpackProgress> progress = new()
+            {
+                Failure = new InvalidOperationException("The progress handler failed."),
+            };
+
+            ArchiveUnpackReport report = await this.CreateUnpacker(options => options.Progress = progress).UnpackAsync();
+
+            Assert.AreEqual(2, progress.Reports.Count);
+            Assert.AreEqual(2, report.GroupsUnpacked);
+            Assert.AreEqual(0, report.FailedGroups.Count);
+            Assert.AreEqual(2, this.cache.DayFiles(this.cache.CbboDirectory).Length);
+        }
+
+        /// <summary>
+        /// Gets the bytes of a group's archive files in the October 2026 CBBO folder
+        /// </summary>
+        private long ArchiveBytes(string group)
+        {
+            return this.cache.CbboArchiveFileNames()
+                .Where(name => name.Contains("_" + group + "_", StringComparison.Ordinal))
+                .Sum(name => new FileInfo(Path.Combine(this.cache.CbboDirectory, name)).Length);
+        }
+
         private Task<ArchiveCompactionReport> CompactAsync()
         {
             return new DatabentoArchiveCompactor(this.cache.CreateOptions(new FakeTimeProvider(NowUtc))).CompactAsync();

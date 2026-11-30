@@ -8,6 +8,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 - `ArchiveCompactionProgress.PercentDone`, `GroupsFinished`, `BytesDone` and `PlannedBytes`, so a consumer no longer works out a percent of its own. `PercentDone` goes by the same measure as `EstimatedRemaining`, from 0 to under 100. The new progress section of [docs/compaction.md](docs/compaction.md#progress) explains them.
+- Progress for the unpacker, the backup and the restore, like compaction's: a `Progress` option on `ArchiveUnpackerOptions`, `CacheBackupOptions` and `CacheRestoreOptions`, `null` by default. Before, a long unpack, backup or restore told nothing until it finished. Each report carries the bytes done and planned, `PercentDone`, `Elapsed` and `EstimatedRemaining`. A handler that throws loses its report and changes nothing.
+  - `ArchiveUnpackProgress` is told as each group-month starts, by the bytes of the archive files unpacked, with the group-month and its number.
+  - `CacheBackupProgress` is told as each `CacheBackupPhase` starts (`WritingTar`, `CheckingTar`, `Storing`), and about a thousand times while the tar is written and checked. The store's own time is not measured, as `IBackupStore.PutAsync` tells no progress.
+  - `CacheRestoreProgress` is told as each `CacheRestorePhase` starts (`ReadingBackup`, `SwappingIn`), and about a thousand times while the tar is read, by its bytes. Its percent and estimate are `null` when the store's stream does not tell its length.
+
+  See [docs/compaction.md](docs/compaction.md#unpacking) and [docs/backup-restore.md](docs/backup-restore.md#progress).
 
 ### Fixed
 - A compaction's progress now goes by the bytes the run reads: each group's day files, plus the archive files it takes in (its full file and delta when rebuilt or converted, its previous delta when it gets the next one). Before, it went by day files, except in `Rebuild` mode, which went by groups. That gave no estimate, or a wrong one, whenever a group's work did not follow its day files. A conversion to the other `ArchiveFormat` of a cache whose day files an earlier compaction had absorbed planned 0 day files: `EstimatedRemaining` stayed `null` for the whole run, and a percent worked out from `DayFilesDone` of `PlannedDayFiles` stayed at 0. A DbnPack cache rebuilds a group's whole file for one new day file, so a few new day files spread over many groups made the estimate swing with the groups' sizes. The same held for a `Full` run folding deltas, and for an `Auto` run rebuilding Parquet files past their delta limits.

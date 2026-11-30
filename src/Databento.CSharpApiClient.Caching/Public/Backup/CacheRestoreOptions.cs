@@ -66,5 +66,12 @@ namespace Databento.CSharpApiClient.Caching
             get => this.logger;
             set => this.logger = value ?? NullLogger.Instance;
         }
+
+        /// <summary>
+        /// Gets or sets what is told as each step of the restore starts and as it reads the backup: where it is and how long it should
+        /// still take; <c>null</c>, the default, for nothing. It is told on the restore's thread, one report at a time. A handler that throws
+        /// loses its report and changes nothing.
+        /// </summary>
+        public IProgress<CacheRestoreProgress> Progress { get; set; }
     }
 }

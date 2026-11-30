@@ -746,6 +746,66 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.Fail("The restore was not canceled.");
         }
 
+        [TestMethod]
+        public async Task Restore_Progress_TellsTheBytesOfTheTarReadThenTheSwap()
+        {
+            byte[] tar = BackupTarTestFiles.CreateTar(BackupFiles);
+            this.PutBackup(tar);
+            FakeProgress<CacheRestoreProgress> progress = new();
+
+            await this.CreateRestore(change: options => options.Progress = progress).RestoreAsync(Name);
+
+            IReadOnlyList<CacheRestoreProgress> reports = progress.Reports;
+            CacheRestoreProgress first = reports[0];
+            Assert.AreEqual(CacheRestorePhase.ReadingBackup, first.Phase);
+            Assert.AreEqual(0L, first.BytesDone);
+            Assert.AreEqual((long)tar.Length, first.PlannedBytes, "the local store's stream tells its length");
+            Assert.AreEqual(0.0, first.PercentDone);
+            Assert.IsNull(first.EstimatedRemaining);
+            Assert.IsTrue(reports.Count(report => report.Phase == CacheRestorePhase.ReadingBackup) > 1, "told as the tar is read");
+
+            CacheRestoreProgress swap = reports[^1];
+            Assert.AreEqual(CacheRestorePhase.SwappingIn, swap.Phase);
+            Assert.AreEqual((long)tar.Length, swap.BytesDone);
+            Assert.AreEqual(100.0, swap.PercentDone);
+            for(int i = 1; i < reports.Count; ++i)
+            {
+                Assert.IsTrue(reports[i].BytesDone >= reports[i - 1].BytesDone, Invariant($"report {i} goes back"));
+            }
+        }
+
+        [TestMethod]
+        public async Task Restore_DryRunProgress_TellsOnlyTheReading()
+        {
+            byte[] tar = BackupTarTestFiles.CreateTar(BackupFiles);
+            this.PutBackup(tar);
+            FakeProgress<CacheRestoreProgress> progress = new();
+
+            await this.CreateRestore(dryRun: true, change: options => options.Progress = progress).RestoreAsync(Name);
+
+            Assert.IsTrue(progress.Reports.Count > 1);
+            Assert.IsTrue(progress.Reports.All(report => report.Phase == CacheRestorePhase.ReadingBackup), "a dry run swaps nothing in");
+        }
+
+        [TestMethod]
+        public async Task Restore_ProgressThatThrows_StillRestores()
+        {
+            this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
+            FakeProgress<CacheRestoreProgress> progress = new()
+            {
+                Failure = new InvalidOperationException("The progress handler failed."),
+            };
+
+            CacheRestoreReport report = await this.CreateRestore(change: options => options.Progress = progress).RestoreAsync(Name);
+
+            Assert.AreEqual(4, report.FileCount);
+            Assert.AreEqual(CacheRestorePhase.SwappingIn, progress.Reports[^1].Phase);
+            foreach(KeyValuePair<string, byte[]> file in BackupFiles)
+            {
+                CollectionAssert.AreEqual(file.Value, File.ReadAllBytes(this.CachePath(file.Key)), file.Key);
+            }
+        }
+
         private DatabentoCacheRestore CreateRestore(ICacheInUseChecker checker = null, bool dryRun = false, Action<CacheRestoreOptions> change = null)
         {
             CacheRestoreOptions options = new()

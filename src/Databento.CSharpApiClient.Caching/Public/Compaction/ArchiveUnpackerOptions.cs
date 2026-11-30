@@ -57,5 +57,12 @@ namespace Databento.CSharpApiClient.Caching
         /// its line and changes nothing.
         /// </summary>
         public ILogger Logger { get; set; } = NullLogger.Instance;
+
+        /// <summary>
+        /// Gets or sets what is told as each group-month starts: where the run is and how long it should still take; <c>null</c>, the
+        /// default, for nothing. It is told from the threads unpacking, one report at a time. A handler that throws loses its report and
+        /// changes nothing.
+        /// </summary>
+        public IProgress<ArchiveUnpackProgress> Progress { get; set; }
     }
 }

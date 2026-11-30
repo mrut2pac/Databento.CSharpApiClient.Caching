@@ -51,8 +51,9 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// <param name="tarPath">The tar to create; one already there is not overwritten</param>
         /// <param name="startUtc">When the backup started, recorded in the manifest</param>
         /// <param name="cancellationToken">Cancellation token</param>
+        /// <param name="bytesRead">What is told the bytes of each read of a cache file, for the run's progress, or <c>null</c></param>
         /// <returns>The manifest written</returns>
-        public static async Task<BackupManifest> WriteAsync(string cacheRoot, string tarPath, DateTime startUtc, CancellationToken cancellationToken)
+        public static async Task<BackupManifest> WriteAsync(string cacheRoot, string tarPath, DateTime startUtc, CancellationToken cancellationToken, Action<int> bytesRead = null)
         {
             BackupManifest manifest = new()
             {
@@ -80,7 +81,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
                             throw new IOException(Invariant($"{sourcePath} has the name of the backup's manifest, so the cache root cannot be backed up."));
                         }
 
-                        BackupManifestFile file = await WriteEntryAsync(writer, sourcePath, entryName, cancellationToken).ConfigureAwait(false);
+                        BackupManifestFile file = await WriteEntryAsync(writer, sourcePath, entryName, bytesRead, cancellationToken).ConfigureAwait(false);
                         if(file != null)
                         {
                             manifest.Files.Add(file);
@@ -105,6 +106,34 @@ namespace Databento.CSharpApiClient.Caching.Backup
             }
 
             return manifest;
+        }
+
+        /// <summary>
+        /// Gets the bytes of the cache root's files <see cref="WriteAsync"/> would write, for the run's progress; a file gone meanwhile counts
+        /// for nothing
+        /// </summary>
+        public static long MeasureBytes(string cacheRoot)
+        {
+            long bytes = 0;
+            foreach(string sourcePath in Directory.EnumerateFiles(cacheRoot, "*", SearchOption.AllDirectories))
+            {
+                string entryName = Path.GetRelativePath(cacheRoot, sourcePath).Replace(Path.DirectorySeparatorChar, '/');
+                if(IsLeftOut(sourcePath, entryName))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    bytes += new FileInfo(sourcePath).Length;
+                }
+                catch(Exception ex) when(ex is FileNotFoundException || ex is DirectoryNotFoundException)
+                {
+                    // a day file replaced, or an archive file a run retired, since the listing
+                }
+            }
+
+            return bytes;
         }
 
         /// <summary>
@@ -179,7 +208,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 || string.Equals(entryName, CacheRestoreMarker.FileName, StringComparison.Ordinal);
         }
 
-        private static async Task<BackupManifestFile> WriteEntryAsync(TarWriter writer, string sourcePath, string entryName, CancellationToken cancellationToken)
+        private static async Task<BackupManifestFile> WriteEntryAsync(TarWriter writer, string sourcePath, string entryName, Action<int> bytesRead, CancellationToken cancellationToken)
         {
             FileStream source;
             try
@@ -192,7 +221,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 return null;
             }
 
-            HashingReadStream hashing = new(source, length: source.Length);
+            HashingReadStream hashing = new(source, length: source.Length, bytesRead: bytesRead);
             await using(hashing.ConfigureAwait(false))
             {
                 PaxTarEntry entry = new(TarEntryType.RegularFile, entryName)

@@ -430,6 +430,55 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(Name, report.Name);
         }
 
+        [TestMethod]
+        public async Task BackUp_Progress_TellsEachStepByTheCachesBytes()
+        {
+            this.WriteCacheFiles();
+            long cacheBytes = this.RelativeCacheFiles().Sum(file => new FileInfo(this.CachePath(file)).Length);
+            FakeProgress<CacheBackupProgress> progress = new();
+
+            await this.CreateBackup(change: options => options.Progress = progress).BackUpAsync();
+
+            IReadOnlyList<CacheBackupProgress> reports = progress.Reports;
+            CacheBackupProgress first = reports[0];
+            Assert.AreEqual(CacheBackupPhase.WritingTar, first.Phase);
+            Assert.AreEqual(0L, first.BytesDone);
+            Assert.AreEqual(2 * cacheBytes, first.PlannedBytes, "the files written, then checked");
+            Assert.AreEqual(0.0, first.PercentDone);
+            Assert.IsNull(first.EstimatedRemaining);
+
+            CacheBackupProgress checking = reports.First(report => report.Phase == CacheBackupPhase.CheckingTar);
+            Assert.AreEqual(cacheBytes, checking.BytesDone, "every file is written");
+            Assert.AreEqual(50.0, checking.PercentDone);
+
+            CacheBackupProgress storing = reports[^1];
+            Assert.AreEqual(CacheBackupPhase.Storing, storing.Phase);
+            Assert.AreEqual(2 * cacheBytes, storing.BytesDone);
+            Assert.AreEqual(100.0, storing.PercentDone);
+            Assert.AreEqual(1, reports.Count(report => report.Phase == CacheBackupPhase.Storing));
+            CollectionAssert.AreEqual(reports.Select(report => report.Phase).Order().ToArray(), reports.Select(report => report.Phase).ToArray(), "the steps in order");
+            for(int i = 1; i < reports.Count; ++i)
+            {
+                Assert.IsTrue(reports[i].PercentDone >= reports[i - 1].PercentDone, Invariant($"report {i} goes back from {reports[i - 1].PercentDone} to {reports[i].PercentDone}"));
+            }
+        }
+
+        [TestMethod]
+        public async Task BackUp_ProgressThatThrows_StillStoresTheBackup()
+        {
+            this.WriteCacheFiles();
+            FakeProgress<CacheBackupProgress> progress = new()
+            {
+                Failure = new InvalidOperationException("The progress handler failed."),
+            };
+
+            CacheBackupReport report = await this.CreateBackup(change: options => options.Progress = progress).BackUpAsync();
+
+            Assert.AreEqual(Name, report.Name);
+            Assert.IsTrue(progress.Reports.Count >= 3);
+            this.AssertStoreHolds(Name);
+        }
+
         private DatabentoCacheBackup CreateBackup(BackupRetention retention = null, int maxBackupDayFiles = 10_000, IBackupStore store = null, string staging = null, Action<CacheBackupOptions> change = null)
         {
             CacheBackupOptions options = this.CreateOptions(retention ?? BackupRetention.KeepLast(5), maxBackupDayFiles, store, staging ?? this.StagingFolder);
