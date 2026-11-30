@@ -12,7 +12,7 @@ A disk cache and archive for [Databento.CSharpApiClient](https://github.com/mrut
 - **Archive:** a compactor folds the day files into Parquet that DuckDB, pandas or any Parquet reader can query, or into [DbnPack](#archive-formats), each symbol-day's DBN recoded into a compact block that a client read finds in one positional read and decodes back to the exact DBN. An unpacker turns the archive back into day files.
 - **Export:** the whole cache or a part of it, chosen by dataset, schema, group and date range, written fresh as Hive-partitioned Parquet by month or by day, for DuckDB, Spark or pandas; it reads a snapshot of the cache, so no compaction is needed first.
 - **Backup and restore:** the whole cache as one checked tar.
-- **Performance:** about 1.3 ms to read a contract's day from day files, and about 6,000 reads a second with 8 readers; [measured](#performance) on 2 million synthetic contract-days, for day files and for the archive.
+- **Performance:** about 0.8 ms to read a contract's day from day files and 1.7 ms from a DbnPack archive, and over 1,600 reads a second from the archive with 8 readers; [measured](#performance) on 2 million synthetic contract-days, for day files and both archive formats.
 
 See [CHANGELOG.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/CHANGELOG.md) for the version history.
 
@@ -67,7 +67,7 @@ BatchReport batch = await client.RunBatchJobAsync(
     maxCostUsd: 5m);
 ```
 
-For ranges too large for the time-series calls: it saves the final symbol-days the cache lacks through Databento batch jobs and returns once they are saved, and the time-series calls then serve them. Databento prices the jobs first; past `maxCostUsd` it throws `BatchJobTooExpensiveException` and submits nothing. A job submitted before that covers the range, and is not expired, is downloaded again at no cost. `IngestBatchFolderAsync` saves a batch download folder you already have, made by any tool.
+For ranges too large for the time-series calls. It first checks what the cache already holds, symbol by symbol, and asks Databento only for the final symbol-days it lacks, split into runs of consecutive missing days, so a cached day between two missing ones is not bought again. It returns once they are saved, and the time-series calls then serve them. Databento prices the jobs first; past `maxCostUsd` it throws `BatchJobTooExpensiveException` and submits nothing. A job on the account that already covers those days, submitted by this process, another one or any other tool, queued, running or done and not about to expire, is downloaded at no cost rather than bought again. `IngestBatchFolderAsync` saves a batch download folder you already have, made by any tool.
 
 ## The cache
 
@@ -86,14 +86,15 @@ Caches written by earlier versions are read as they are. The [cache files refere
 
 ## Compaction
 
-**Compaction is optional.** The archive takes far fewer files and less disk, and backs up and restores in seconds. Which form reads a contract's day fastest depends on the data: on real quotes, [DbnPack](#archive-formats) read 1-minute contract-days fastest and Parquet 1-second ones, with day files between the two. On the [benchmark](#performance)'s synthetic 1-minute cache, measured with 1.7.0 before DbnPack existed:
+**Compaction is optional.** The archive takes far fewer files and less disk, and backs up and restores in seconds. Which form reads a contract's day fastest depends on the data: on real quotes, [DbnPack](#archive-formats) read 1-minute contract-days fastest and Parquet 1-second ones, with day files between the two. On the [benchmark](#performance)'s synthetic 1-minute cache, with 1.8.0:
 
-| | Day files | Parquet archive |
-|---|--:|--:|
-| A random read of a contract's day, 1 reader | 1.3 ms | 6.5 ms |
-| Random reads a second, 8 readers | 6,081 | 495 |
-| Files | 2.07 million | 102 |
-| Disk | 17.9 GB | 10.1 GB |
+| | Day files | Parquet archive | DbnPack archive |
+|---|--:|--:|--:|
+| A random read of a contract's day, 1 reader | 0.8 ms | 4.3 ms | 1.7 ms |
+| Random reads a second, 8 readers | 8,234 | 474 | 1,644 |
+| Peak working set, 8 random readers | 0.4 GB | 5.9 GB | 1.4 GB |
+| Files | 2.07 million | 102 | 102 |
+| Disk | 17.9 GB | 10.1 GB | 10.0 GB |
 
 ```csharp
 DatabentoArchiveCompactor compactor = new DatabentoArchiveCompactor(new ArchiveCompactorOptions
@@ -110,7 +111,7 @@ Each new file is checked against its sources (record by record, by default) and 
 ### Archive formats
 
 - **`Parquet`**, the default: a column per field, for analytics with DuckDB, pandas or any Parquet reader, and for the client.
-- **`DbnPack`**: each symbol-day's DBN recoded into a block, shuffled and delta-encoded before zstd, that decodes back to the exact DBN bytes, with an index that finds it in one positional read, for a cache read by contract-day. The format is described in [docs/dbnpack-format.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/dbnpack-format.md).
+- **`DbnPack`**: each symbol-day's DBN recoded into a block, shuffled and delta-encoded before zstd, that decodes back to the exact DBN bytes, with an index that finds it in one positional read, for a cache read by contract-day. The format is described in [docs/dbnpack-format.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/dbnpack-format.md), and what its blocks would gain as a transport for historical data, measured on real data, in [docs/transport.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/transport.md).
 
 Set `ArchiveFormat` once: the cache records it, and a run converts each month it reaches. A cache set to DbnPack cannot be opened by versions before 1.8.0.
 
@@ -180,23 +181,25 @@ A backup is one tar of the whole cache with every file's SHA-256, read back befo
 
 Measured with the benchmark app in [`benchmarks/`](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md) on synthetic data: 740 trading days of SPXW and SPY options (cbbo-1m) and MES futures (bbo-1m), 2,074,220 contract-days and 811 million records, on an AMD Ryzen 9 3900X with an NVMe SSD, Windows 10, .NET 8 and Server GC. The app never calls Databento; run it to get the same report for your machine.
 
-Reading one contract's day in random order, first pass on a new client, with version 1.7.0:
+Reading one contract's day in random order, first pass on a new client, with version 1.8.0:
 
 | Cache | Readers | Mean | p99 | Reads/s |
 |---|--:|--:|--:|--:|
-| day files | 1 | 1.3 ms | 4.9 ms | 771 |
-| day files | 8 | 1.3 ms | 4.8 ms | 6,081 |
-| Parquet archive | 1 | 6.5 ms | 95.0 ms | 154 |
-| Parquet archive | 8 | 16.2 ms | 205.9 ms | 495 |
+| day files | 1 | 0.8 ms | 2.1 ms | 1,276 |
+| day files | 8 | 1.0 ms | 4.0 ms | 8,234 |
+| Parquet archive | 1 | 4.3 ms | 64.6 ms | 233 |
+| Parquet archive | 8 | 16.9 ms | 376.3 ms | 474 |
+| DbnPack archive | 1 | 1.7 ms | 33.5 ms | 595 |
+| DbnPack archive | 8 | 4.9 ms | 101.8 ms | 1,644 |
 
-| Step | Time | Rate |
+| Step | Parquet | DbnPack |
 |---|--:|--:|
-| Compact 2,074,220 day files into 102 Parquet files, 17.88 GB to 10.08 GB | 19:12 | 1,800 files/s |
-| Back up the archive: 103 files, 10.08 GB | 0:30 | 319 MB/s |
-| Restore it | 0:24 | 396 MB/s |
-| Unpack it back into 2,074,220 day files | 35:40 | 969 files/s |
+| Compact 2,074,220 day files, 17.88 GB, into 102 archive files | 16:14, to 10.08 GB | 16:02, to 10.03 GB |
+| Back up the archive: 103 files | 0:28 | 0:29 |
+| Restore it | 0:22 | 0:22 |
+| Unpack it back into 2,074,220 day files | 56:12 | 1:02:45 |
 
-Every record read back after the restore and the unpack matched what was generated. The [performance reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/performance.md) has sequential reads, memory, the comparison with 1.6 and what the numbers mean.
+Every record read back after the restore and the unpack matched what was generated. The [performance reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/performance.md) has sequential reads, memory, the comparison with 1.7.0 and what the numbers mean.
 
 ## Logging
 

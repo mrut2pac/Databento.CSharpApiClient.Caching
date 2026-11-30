@@ -161,7 +161,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             }
 
             QueryPassResult sequentialMany = archive.Queries.Where(pass => pass.Order == "sequential" && !pass.Repeat && pass.Readers > 1).OrderByDescending(pass => pass.Readers).FirstOrDefault();
-            if(sequential != null && sequentialMany != null && sequentialMany.QueriesPerSecond < 1.5 * sequential.QueriesPerSecond)
+            // only when more readers read no faster than one: a DbnPack archive's readers share its handle and do speed up
+            if(sequential != null && sequentialMany != null && sequentialMany.QueriesPerSecond <= sequential.QueriesPerSecond)
             {
                 text.AppendLine(Invariant($"- {sequentialMany.Readers} readers read the archive sequentially at {sequentialMany.QueriesPerSecond:N0} reads a second, against {sequential.QueriesPerSecond:N0} for 1: reads of one archive file take turns on its single open reader. Each reader count reads its own set of symbol-days, picked from the same seed."));
             }

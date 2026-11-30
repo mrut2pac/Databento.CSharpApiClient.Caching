@@ -33,6 +33,35 @@ Every other refusal (a schema not fully available, no license, ...) throws each 
 
 `EnsureCachedAsync(dataset, schema, symbols, startUtc, endUtc)` makes sure the cache holds a range's symbol-days and returns no records. It finds the cached ones by day file name and the archive's index, reading no record, and downloads the others as a `Use` call would, in as few requests as `MaxSymbolsPerRequest` allows, under the same saving rules and `AvailableEndRefusal`, keeping nothing in memory once saved. Its `EnsureCachedReport` counts the symbol-days found cached, saved, past the available end and not settled, and lists those the cache still lacks, so a host filling the cache for many symbols logs one line and knows which are there.
 
+## Downloading only what is missing
+
+Every call under `CacheMode.Use`, for one symbol or thousands, and `EnsureCachedAsync`, first looks for each of its symbol-days in the cache: the day file, else the archive. Only the symbol-days it does not find are downloaded, so a call over a range that is mostly cached buys only the gaps, and a call over a range wholly cached sends nothing to Databento. `CacheMode.Bypass` skips the cache and downloads every day it asks for.
+
+### Calls that ask for the same days at once
+
+Within a process, a symbol-day is downloaded by one call at a time. Each call claims the symbol-days it is about to download, per cache root, dataset, schema, symbol and day, and every client of the process on that cache root shares the claims:
+
+- **A call that finds a day claimed by another call waits for that call to finish,** then reads the day from the cache, so the day is downloaded once, however many calls ask for it. Event 1007 logs the wait at Debug.
+- **If the other call did not save the day,** because it is not settled, is past the available end or failed, the waiting call claims it and asks Databento for it itself.
+- **Under `CacheMode.Bypass` a waiting call downloads the day again** rather than reading it, as a bypass asks.
+
+**A cache is meant to have one owner: the process that downloads into it.** Other processes may read it, but downloads are not coordinated between processes: two that ask for the same missing day at the same moment both download it and each pays for it, and the second one to save keeps the day file already there.
+
+## Batch jobs
+
+`RunBatchJobAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd)` fills the cache through Databento's batch jobs, for ranges too large for the time-series calls:
+
+1. **What is missing.** For each symbol, it finds the days the cache already holds, by day file name and the archive's index, reading no record, and counts them as already cached.
+2. **Final days only.** It keeps the missing days Databento lists as final and leaves the others out of the jobs, for the time-series calls to fetch once they are final. The report lists the days left out.
+3. **Runs of missing days.** It splits each symbol's missing days into runs of consecutive days, so a cached day between two missing ones is not bought again. Symbols with the same run share a job query, at most `MaxSymbolsPerRequest` to a query.
+4. **Jobs already on the account.** A job that covers a query is used instead of a new one: one from the last 31 days, queued, running or done and not about to expire, whoever submitted it, this process, another one or any other tool. Its files are downloaded at no cost.
+5. **The price first.** Databento prices every new query. If the total is above `maxCostUsd`, it throws `BatchJobTooExpensiveException` and submits nothing.
+6. **Submit, wait, save.** It submits the new jobs, waits for them, downloads their files and saves each final symbol-day as a day file. A day file already there is kept.
+
+In the process that owns the cache, one batch runs at a time, and a second waits for the first, so it finds the days the first saved and buys none of them again. `BatchReport` names the jobs submitted and reused and the cost, counts the symbol-days saved, saved empty and already cached, and lists the days left out.
+
+`IngestBatchFolderAsync(path)` saves a batch download folder you already have, made by any tool, under the same rules: a symbol-day already cached is kept.
+
 ## Transport
 
 `DatabentoTransport.Dbn`, the default. `Json` is obsolete and will be removed in a later major version: the cache saves and serves the same DBN records either way, converting JSON records as they arrive, so it only costs time.
