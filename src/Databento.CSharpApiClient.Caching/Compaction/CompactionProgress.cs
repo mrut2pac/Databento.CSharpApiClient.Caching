@@ -1,5 +1,7 @@
 using System;
 
+using Databento.CSharpApiClient.Caching.Progress;
+
 namespace Databento.CSharpApiClient.Caching.Compaction
 {
     /// <summary>
@@ -26,6 +28,10 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         private long dayFilesDone;
 
         private long bytesDone;
+
+        private readonly PaceWindow bytesPace = new();
+
+        private readonly PaceWindow groupsPace = new();
 
         /// <param name="plannedGroups">The groups the planning pass found</param>
         /// <param name="plannedDayFiles">The day files the planning pass found</param>
@@ -71,6 +77,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 ++this.groupsFinished;
                 this.dayFilesDone += dayFiles;
                 this.bytesDone += bytes;
+                this.bytesPace.Add(elapsed, this.bytesDone);
+                this.groupsPace.Add(elapsed, this.groupsFinished);
                 return this.Snapshot(relativeDirectory, group, dayFiles, groupNumber, elapsed, groupEnded: true);
             }
         }
@@ -83,7 +91,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             bool byBytes = this.bytesDone < this.plannedBytes;
             long done = byBytes ? this.bytesDone : this.groupsFinished;
             long total = byBytes ? this.plannedBytes : groupsTotal;
-            TimeSpan? remaining = done > 0 ? TimeSpan.FromTicks((long)((double)elapsed.Ticks * Math.Max(0, total - done) / done)) : null;
+            TimeSpan? remaining = (byBytes ? this.bytesPace : this.groupsPace).Remaining(done, total);
             return new ArchiveCompactionProgress(relativeDirectory, group, dayFiles, groupNumber, groupsTotal, this.groupsFinished, this.dayFilesDone, this.plannedDayFiles, this.bytesDone, this.plannedBytes, 100.0 * done / total, elapsed, remaining, groupEnded);
         }
     }

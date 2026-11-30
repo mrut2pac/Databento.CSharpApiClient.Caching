@@ -10,7 +10,7 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class CacheRestoreProgress
     {
-        internal CacheRestoreProgress(CacheRestorePhase phase, long bytesDone, long? plannedBytes, TimeSpan elapsed)
+        internal CacheRestoreProgress(CacheRestorePhase phase, long bytesDone, long? plannedBytes, TimeSpan elapsed, TimeSpan? estimatedRemaining)
         {
             this.Phase = phase;
             this.BytesDone = bytesDone;
@@ -18,7 +18,7 @@ namespace Databento.CSharpApiClient.Caching
             if(plannedBytes.HasValue)
             {
                 this.PercentDone = Progress.ProgressMath.Percent(bytesDone, plannedBytes.Value);
-                this.EstimatedRemaining = Progress.ProgressMath.Remaining(elapsed, bytesDone, plannedBytes.Value);
+                this.EstimatedRemaining = estimatedRemaining;
             }
 
             this.Elapsed = elapsed;
@@ -51,7 +51,7 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time reading the backup should still take, by its pace so far; <c>null</c> until a byte is read, or when the size is not
+        /// Gets the time reading the backup should still take, by its recent pace (its last 200 reports, or since the start until then); <c>null</c> until a byte is read, or when the size is not
         /// known.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }

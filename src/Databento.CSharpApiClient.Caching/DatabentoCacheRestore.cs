@@ -518,6 +518,8 @@ namespace Databento.CSharpApiClient.Caching
 
             private long? plannedBytes;
 
+            private readonly PaceWindow pace = new();
+
             public RunProgress(IProgress<CacheRestoreProgress> progress, TimeProvider clock)
             {
                 this.progress = progress;
@@ -568,7 +570,10 @@ namespace Databento.CSharpApiClient.Caching
             {
                 if(this.progress != null)
                 {
-                    ProgressMath.Tell(this.progress, new CacheRestoreProgress(phase, this.bytesDone, this.plannedBytes, this.clock.GetElapsedTime(this.startTimestamp)));
+                    TimeSpan elapsed = this.clock.GetElapsedTime(this.startTimestamp);
+                    this.pace.Add(elapsed, this.bytesDone);
+                    TimeSpan? remaining = this.plannedBytes.HasValue ? this.pace.Remaining(this.bytesDone, this.plannedBytes.Value) : null;
+                    ProgressMath.Tell(this.progress, new CacheRestoreProgress(phase, this.bytesDone, this.plannedBytes, elapsed, remaining));
                 }
             }
         }

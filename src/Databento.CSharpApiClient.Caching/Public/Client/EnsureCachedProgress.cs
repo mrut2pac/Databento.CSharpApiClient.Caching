@@ -9,7 +9,7 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class EnsureCachedProgress
     {
-        internal EnsureCachedProgress(int symbolDays, int foundCached, int toDownload, int symbolDaysDone, TimeSpan elapsed, TimeSpan downloading)
+        internal EnsureCachedProgress(int symbolDays, int foundCached, int toDownload, int symbolDaysDone, TimeSpan elapsed, TimeSpan? estimatedRemaining)
         {
             this.SymbolDays = symbolDays;
             this.FoundCached = foundCached;
@@ -17,10 +17,7 @@ namespace Databento.CSharpApiClient.Caching
             this.SymbolDaysDone = symbolDaysDone;
             this.PercentDone = toDownload <= 0 ? 100 : Math.Min(100, 100.0 * symbolDaysDone / toDownload);
             this.Elapsed = elapsed;
-            if(symbolDaysDone > 0)
-            {
-                this.EstimatedRemaining = TimeSpan.FromTicks((long)((double)downloading.Ticks * Math.Max(0, toDownload - symbolDaysDone) / symbolDaysDone));
-            }
+            this.EstimatedRemaining = estimatedRemaining;
         }
 
         /// <summary>
@@ -56,7 +53,7 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the downloads should still take, by their pace so far; <c>null</c> until a symbol-day is done.
+        /// Gets the time the downloads should still take, by their recent pace (their last 200 downloads, or since the start until then); <c>null</c> until a symbol-day is done.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
     }

@@ -20,6 +20,10 @@ namespace Databento.CSharpApiClient.Caching.Progress
 
         private long bytesDone;
 
+        private readonly PaceWindow bytesPace = new();
+
+        private readonly PaceWindow groupsPace = new();
+
         /// <param name="plannedGroups">The groups the run planned</param>
         /// <param name="plannedBytes">The bytes the run planned to read</param>
         public GroupByteProgress(int plannedGroups, long plannedBytes)
@@ -53,6 +57,8 @@ namespace Databento.CSharpApiClient.Caching.Progress
             {
                 ++this.groupsFinished;
                 this.bytesDone += bytes;
+                this.bytesPace.Add(elapsed, this.bytesDone);
+                this.groupsPace.Add(elapsed, this.groupsFinished);
                 return this.Snapshot(groupNumber, elapsed);
             }
         }
@@ -65,7 +71,7 @@ namespace Databento.CSharpApiClient.Caching.Progress
             bool byBytes = this.bytesDone < this.plannedBytes;
             long done = byBytes ? this.bytesDone : this.groupsFinished;
             long total = byBytes ? this.plannedBytes : groupsTotal;
-            return new GroupProgressSnapshot(groupNumber, groupsTotal, this.groupsFinished, this.bytesDone, this.plannedBytes, ProgressMath.Percent(done, total), ProgressMath.Remaining(elapsed, done, total));
+            return new GroupProgressSnapshot(groupNumber, groupsTotal, this.groupsFinished, this.bytesDone, this.plannedBytes, ProgressMath.Percent(done, total), (byBytes ? this.bytesPace : this.groupsPace).Remaining(done, total));
         }
     }
 

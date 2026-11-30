@@ -11,7 +11,7 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class CacheExportProgress
     {
-        internal CacheExportProgress(string dataset, string schema, string group, int year, int month, int groupMonthNumber, int plannedGroupMonths, long bytesDone, long plannedBytes, TimeSpan elapsed)
+        internal CacheExportProgress(string dataset, string schema, string group, int year, int month, int groupMonthNumber, int plannedGroupMonths, long bytesDone, long plannedBytes, TimeSpan elapsed, Progress.PaceWindow bytesPace, Progress.PaceWindow groupMonthsPace)
         {
             this.Dataset = dataset;
             this.Schema = schema;
@@ -30,10 +30,7 @@ namespace Databento.CSharpApiClient.Caching
             long done = byBytes ? bytesDone : this.GroupMonthsFinished;
             long total = byBytes ? plannedBytes : plannedGroupMonths;
             this.PercentDone = total <= 0 ? 0 : 100.0 * done / total;
-            if(done > 0)
-            {
-                this.EstimatedRemaining = TimeSpan.FromTicks((long)((double)elapsed.Ticks * Math.Max(0, total - done) / done));
-            }
+            this.EstimatedRemaining = (byBytes ? bytesPace : groupMonthsPace).Remaining(done, total);
         }
 
         /// <summary>
@@ -101,7 +98,7 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the export should still take, by its pace so far, before it writes its manifest; <c>null</c> until a group-month
+        /// Gets the time the export should still take, by its recent pace (its last 200 group-months, or since the start until then), before it writes its manifest; <c>null</c> until a group-month
         /// that read bytes has finished.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
