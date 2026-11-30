@@ -114,7 +114,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         }
 
         [TestMethod]
-        public void DeleteFiles_AFileWhoseFolderIsGone_PassedOver_TheRestDeleted()
+        public void DeleteFiles_AnEntryDeletedWithItsFolder_PassedOver_TheRestDeleted()
         {
             Directory.CreateDirectory(Path.Combine(this.folder, "a", "b"));
             File.WriteAllText(Path.Combine(this.folder, "a", "b", "x.parquet"), "x");

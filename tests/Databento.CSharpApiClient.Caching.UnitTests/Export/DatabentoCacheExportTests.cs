@@ -389,17 +389,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         [TestMethod]
         [DataRow(OutputDirectoryMode.Timestamped, "a temporary file")]
         [DataRow(OutputDirectoryMode.Timestamped, "empty partition folders")]
-        [DataRow(OutputDirectoryMode.Timestamped, "a file whose folders are gone")]
+        [DataRow(OutputDirectoryMode.Timestamped, "an entry deleted with its folders")]
         [DataRow(OutputDirectoryMode.Fixed, "a temporary file")]
         [DataRow(OutputDirectoryMode.Fixed, "empty partition folders")]
-        [DataRow(OutputDirectoryMode.Fixed, "a file whose folders are gone")]
+        [DataRow(OutputDirectoryMode.Fixed, "an entry deleted with its folders")]
         public async Task Export_IncompleteExportWithNoManifest_EverythingItsJournalListsDeleted(OutputDirectoryMode mode, string left)
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
             bool fixedMode = mode == OutputDirectoryMode.Fixed;
             string folder = this.WriteInterruptedExport(fixedMode ? "Latest" : "20261101T000000");
 
-            // what else a stopped run leaves of a file it listed first: its journal line is all that says the export made it
+            // the day file listed first in the journal, and what a stopped run left of it: a temporary file, its empty folders, or nothing
             const string DayFile = "dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-15/SPXW.OPT.parquet";
             string dayFilePath = Path.Combine(folder, Relative(DayFile));
             switch(left)
