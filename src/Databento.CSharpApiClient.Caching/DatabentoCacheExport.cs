@@ -257,14 +257,19 @@ namespace Databento.CSharpApiClient.Caching
                 long plannedBytes = groupMonths.Sum(ExportGroupMonth.EstimateBytes);
                 long bytesDone = 0;
                 int groupMonthNumber = 0;
+                PaceWindow bytesPace = new();
+                PaceWindow groupMonthsPace = new();
                 foreach(ExportGroupMonth groupMonth in groupMonths)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     this.ThrowIfRestoreStarted();
-                    ProgressMath.Tell(this.options.Progress, new CacheExportProgress(groupMonth.Dataset, groupMonth.Schema, groupMonth.Group, groupMonth.Year, groupMonth.Month, ++groupMonthNumber, groupMonths.Count, bytesDone, plannedBytes, clock.GetElapsedTime(groupMonthsStartTimestamp)));
+                    ProgressMath.Tell(this.options.Progress, new CacheExportProgress(groupMonth.Dataset, groupMonth.Schema, groupMonth.Group, groupMonth.Year, groupMonth.Month, ++groupMonthNumber, groupMonths.Count, bytesDone, plannedBytes, clock.GetElapsedTime(groupMonthsStartTimestamp), bytesPace, groupMonthsPace));
                     await groupMonth.Handler.ExportAsync(groupMonth, run, cancellationToken).ConfigureAwait(false);
                     bytesDone += ExportGroupMonth.EstimateBytes(groupMonth);
                     this.GroupMonthExported?.Invoke();
+                    TimeSpan groupMonthEnded = clock.GetElapsedTime(groupMonthsStartTimestamp);
+                    bytesPace.Add(groupMonthEnded, bytesDone);
+                    groupMonthsPace.Add(groupMonthEnded, groupMonthNumber);
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();

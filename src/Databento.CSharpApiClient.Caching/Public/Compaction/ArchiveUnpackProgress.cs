@@ -9,7 +9,7 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class ArchiveUnpackProgress
     {
-        internal ArchiveUnpackProgress(string relativeDirectory, string group, int groupNumber, int plannedGroups, int groupsFinished, long bytesDone, long plannedBytes, double percentDone, TimeSpan elapsed, TimeSpan? estimatedRemaining)
+        internal ArchiveUnpackProgress(string relativeDirectory, string group, int groupNumber, int plannedGroups, int groupsFinished, long bytesDone, long plannedBytes, double percentDone, TimeSpan elapsed, TimeSpan? estimatedRemaining, bool groupEnded)
         {
             this.RelativeDirectory = relativeDirectory;
             this.Group = group;
@@ -21,6 +21,7 @@ namespace Databento.CSharpApiClient.Caching
             this.PercentDone = percentDone;
             this.Elapsed = elapsed;
             this.EstimatedRemaining = estimatedRemaining;
+            this.GroupEnded = groupEnded;
         }
 
         /// <summary>
@@ -60,7 +61,7 @@ namespace Databento.CSharpApiClient.Caching
         public long PlannedBytes { get; }
 
         /// <summary>
-        /// Gets how much of the run is done, from 0 to under 100: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>, or the
+        /// Gets how much of the run is done, from 0 to 100, which only the last group's finish reaches: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>, or the
         /// group-months finished against those planned when no bytes were planned.
         /// </summary>
         public double PercentDone { get; }
@@ -71,8 +72,15 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the run should still take, by its pace so far; <c>null</c> until a group-month has finished.
+        /// Gets the time the run should still take, by its recent pace (its last 200 group-months to finish, or since the start until then); <c>null</c> until a group-month has finished.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
+
+        /// <summary>
+        /// Gets whether the report is told as the group-month finishes, unpacked or failed, rather than as it starts. A run tells both, so it
+        /// reports while every group-month of a run with fewer of them than <see cref="ArchiveUnpackerOptions.MaxParallelGroups"/> is
+        /// running, and the last one's finish is told at 100.
+        /// </summary>
+        public bool GroupEnded { get; }
     }
 }

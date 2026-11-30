@@ -11,14 +11,14 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class CacheBackupProgress
     {
-        internal CacheBackupProgress(CacheBackupPhase phase, long bytesDone, long plannedBytes, TimeSpan elapsed)
+        internal CacheBackupProgress(CacheBackupPhase phase, long bytesDone, long plannedBytes, TimeSpan elapsed, TimeSpan? estimatedRemaining)
         {
             this.Phase = phase;
             this.BytesDone = bytesDone;
             this.PlannedBytes = plannedBytes;
             this.PercentDone = Progress.ProgressMath.Percent(bytesDone, plannedBytes);
             this.Elapsed = elapsed;
-            this.EstimatedRemaining = Progress.ProgressMath.Remaining(elapsed, bytesDone, plannedBytes);
+            this.EstimatedRemaining = estimatedRemaining;
         }
 
         /// <summary>
@@ -49,7 +49,7 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the tar's writing and check should still take, by their pace so far; <c>null</c> until a byte is read. The store's
+        /// Gets the time the tar's writing and check should still take, by their recent pace (their last 200 reports, or since the start until then); <c>null</c> until a byte is read. The store's
         /// time is not in it.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }

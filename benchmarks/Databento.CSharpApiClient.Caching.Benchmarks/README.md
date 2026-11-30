@@ -47,6 +47,8 @@ Its numbers compare with another run of the mini suite on the same machine, not 
 | `export` | Exports the cache to Parquet with `DatabentoCacheExport` three times, into `export/` under the work folder: the whole cache by month, by day, and its first month alone. Not part of `all`. |
 | `report` | Writes `report.md` into the run's results folder from its saved results. |
 
+Every long step prints a progress line every 10 seconds. `seed` prints the day files written and its own rate. `compact`, `rebuild`, `unpack`, `export`, `backup` and `restore` print the percent and the time left that the package's `Progress` reports, by the bytes each reads, with the group or step it is in.
+
 ### Runs
 
 Each run keeps its results and report in a folder of its own, `WorkFolder/results/<run>`, so earlier runs stay to compare with. `all` and `seed` start a new run, named by its UTC start time (`20261128T192321`); any other step adds to the latest run, by name; `--run <name>` names the run to start or add to, and `report --run <name>` writes an earlier run's report again.

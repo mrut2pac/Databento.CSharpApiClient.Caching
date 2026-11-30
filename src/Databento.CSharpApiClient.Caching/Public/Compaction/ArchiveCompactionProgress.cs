@@ -11,7 +11,7 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class ArchiveCompactionProgress
     {
-        internal ArchiveCompactionProgress(string relativeDirectory, string group, int dayFiles, int groupNumber, int plannedGroups, int groupsFinished, long dayFilesDone, long plannedDayFiles, long bytesDone, long plannedBytes, double percentDone, TimeSpan elapsed, TimeSpan? estimatedRemaining)
+        internal ArchiveCompactionProgress(string relativeDirectory, string group, int dayFiles, int groupNumber, int plannedGroups, int groupsFinished, long dayFilesDone, long plannedDayFiles, long bytesDone, long plannedBytes, double percentDone, TimeSpan elapsed, TimeSpan? estimatedRemaining, bool groupEnded)
         {
             this.RelativeDirectory = relativeDirectory;
             this.Group = group;
@@ -26,6 +26,7 @@ namespace Databento.CSharpApiClient.Caching
             this.PercentDone = percentDone;
             this.Elapsed = elapsed;
             this.EstimatedRemaining = estimatedRemaining;
+            this.GroupEnded = groupEnded;
         }
 
         /// <summary>
@@ -80,7 +81,7 @@ namespace Databento.CSharpApiClient.Caching
         public long PlannedBytes { get; }
 
         /// <summary>
-        /// Gets how much of the run is done, from 0 to under 100: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>. A run that
+        /// Gets how much of the run is done, from 0 to 100, which only the last group's finish reaches: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>. A run that
         /// planned no bytes, or whose day files saved meanwhile outgrow its plan, goes by groups finished against those planned.
         /// </summary>
         public double PercentDone { get; }
@@ -91,9 +92,16 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the run should still take, by its pace so far over the measure <see cref="PercentDone"/> goes by; <c>null</c> until
+        /// Gets the time the run should still take, by its recent pace (its last 200 groups to finish, or since the start until then) over the measure <see cref="PercentDone"/> goes by; <c>null</c> until
         /// a group that read bytes has finished, or, for a run that goes by groups, until any group has finished.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
+
+        /// <summary>
+        /// Gets whether the report is told as <see cref="Group"/> finishes, compacted or failed, rather than as it starts. A run tells both,
+        /// so it reports while every group of a run with fewer groups than <see cref="ArchiveCompactorOptions.MaxParallelGroups"/> is
+        /// running, and the last group's finish is told at 100.
+        /// </summary>
+        public bool GroupEnded { get; }
     }
 }

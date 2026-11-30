@@ -150,6 +150,11 @@ namespace Databento.CSharpApiClient.Caching
             return bytes;
         }
 
+        private void TellProgress(ArchiveUnpackRequest request, GroupProgressSnapshot snapshot, TimeSpan elapsed, bool groupEnded)
+        {
+            ProgressMath.Tell(this.options.Progress, new ArchiveUnpackProgress(request.RelativeDirectory, request.Group, snapshot.GroupNumber, snapshot.PlannedGroups, snapshot.GroupsFinished, snapshot.BytesDone, snapshot.PlannedBytes, snapshot.PercentDone, elapsed, snapshot.EstimatedRemaining, groupEnded));
+        }
+
         private static async Task UnpackGroupAsync(IArchiveSchemaHandler handler, ArchiveUnpackRequest request, UnpackRun run, CancellationToken cancellationToken)
         {
             try
@@ -243,15 +248,22 @@ namespace Databento.CSharpApiClient.Caching
             await Parallel.ForEachAsync(groups, parallelOptions, async (group, groupCancellationToken) =>
             {
                 long bytes = 0;
+                int groupNumber = 0;
                 if(progress != null)
                 {
                     bytes = MeasureBytes(group.Request.Version);
-                    GroupProgressSnapshot started = progress.StartGroup(this.TimeProvider.GetElapsedTime(startTimestamp));
-                    ProgressMath.Tell(this.options.Progress, new ArchiveUnpackProgress(group.Request.RelativeDirectory, group.Request.Group, started.GroupNumber, started.PlannedGroups, started.GroupsFinished, started.BytesDone, started.PlannedBytes, started.PercentDone, this.TimeProvider.GetElapsedTime(startTimestamp), started.EstimatedRemaining));
+                    TimeSpan elapsed = this.TimeProvider.GetElapsedTime(startTimestamp);
+                    GroupProgressSnapshot started = progress.StartGroup(elapsed, bytes);
+                    groupNumber = started.GroupNumber;
+                    this.TellProgress(group.Request, started, elapsed, groupEnded: false);
                 }
 
                 await UnpackGroupAsync(group.Handler, group.Request, run, groupCancellationToken).ConfigureAwait(false);
-                progress?.EndGroup(bytes);
+                if(progress != null)
+                {
+                    TimeSpan elapsed = this.TimeProvider.GetElapsedTime(startTimestamp);
+                    this.TellProgress(group.Request, progress.EndGroup(bytes, groupNumber, elapsed), elapsed, groupEnded: true);
+                }
             }).ConfigureAwait(false);
         }
 

@@ -20,7 +20,7 @@ A restore unpacks the backup into the staging folder and checks every file and t
 
 ## Progress
 
-Set `Progress` on either run's options to follow it; a handler that throws loses its report and changes nothing.
+Set `Progress` on either run's options to follow it; a handler that throws loses its report and changes nothing. Both estimate the time left by their recent pace, the bytes of their last 200 reports.
 
 - **A backup** tells a `CacheBackupProgress` as each step starts, and about a thousand times within each step that reads bytes. The steps (`Phase`) are `WritingTar`, `CheckingTar` and `Storing`. It goes by the cache's bytes, read twice: once as the files go into the tar, and once more as the tar is read back, counted in proportion to the files it holds. So `PercentDone` is 50 when the tar is written, and `BytesDone` of `PlannedBytes`, `Elapsed` and `EstimatedRemaining` follow from it. `IBackupStore.PutAsync` tells no progress, so `Storing` is told once, as it starts, at 100%, and the store's time is not in the estimate.
 - **A restore** tells a `CacheRestoreProgress` as it starts reading the backup, about a thousand times while it reads, and as it starts moving the files in. The steps are `ReadingBackup` and `SwappingIn`; a dry run has only the first. It goes by the bytes of the backup's tar. `PlannedBytes`, `PercentDone` and `EstimatedRemaining` are `null` when the store's stream does not tell its length; `LocalDirectoryBackupStore`'s does.

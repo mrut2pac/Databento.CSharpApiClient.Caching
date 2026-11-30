@@ -1184,9 +1184,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 options.Progress = progress;
             });
 
-            Assert.AreEqual(2, progress.Reports.Count);
-            Assert.AreEqual(0L, progress.Reports[1].PlannedDayFiles);
-            Assert.IsNotNull(progress.Reports[1].EstimatedRemaining, "the first group done gives the pace");
+            Assert.AreEqual(2, progress.Started().Count);
+            Assert.AreEqual(0L, progress.Started()[1].PlannedDayFiles);
+            Assert.IsNotNull(progress.Started()[1].EstimatedRemaining, "the first group done gives the pace");
         }
 
         [TestMethod]
@@ -1206,14 +1206,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 options.Progress = progress;
             });
 
-            Assert.AreEqual(2, progress.Reports.Count);
-            Assert.AreEqual(1L, progress.Reports[1].PlannedDayFiles);
-            Assert.AreEqual(0, progress.Reports[0].DayFiles, "the group with only a delta goes first");
-            Assert.AreEqual(1, progress.Reports[1].GroupsFinished);
-            Assert.AreEqual(spxw + spy, progress.Reports[1].PlannedBytes);
-            Assert.AreEqual(spxw, progress.Reports[1].BytesDone);
-            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Reports[1].PercentDone, 1e-9);
-            Assert.IsNotNull(progress.Reports[1].EstimatedRemaining, "the first group done gives the pace");
+            Assert.AreEqual(2, progress.Started().Count);
+            Assert.AreEqual(1L, progress.Started()[1].PlannedDayFiles);
+            Assert.AreEqual(0, progress.Started()[0].DayFiles, "the group with only a delta goes first");
+            Assert.AreEqual(1, progress.Started()[1].GroupsFinished);
+            Assert.AreEqual(spxw + spy, progress.Started()[1].PlannedBytes);
+            Assert.AreEqual(spxw, progress.Started()[1].BytesDone);
+            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Started()[1].PercentDone, 1e-9);
+            Assert.IsNotNull(progress.Started()[1].EstimatedRemaining, "the first group done gives the pace");
         }
 
         [TestMethod]
@@ -1235,7 +1235,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             });
 
             Assert.AreEqual(rebuild ? 1 : 0, report.FullFilesWritten, "the group was compacted as planned");
-            Assert.AreEqual(expected, progress.Reports.Single().PlannedBytes);
+            Assert.AreEqual(expected, progress.Started().Single().PlannedBytes);
         }
 
         [TestMethod]
@@ -1253,11 +1253,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             await this.CompactAsync(options => options.Progress = progress);
 
-            Assert.AreEqual(2, progress.Reports.Count);
-            Assert.AreEqual(3L, progress.Reports[1].PlannedDayFiles);
-            Assert.AreEqual(2L, progress.Reports[1].DayFilesDone);
-            Assert.AreEqual(spxw + spy, progress.Reports[1].PlannedBytes);
-            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Reports[1].PercentDone, 1e-9);
+            Assert.AreEqual(2, progress.Started().Count);
+            Assert.AreEqual(3L, progress.Started()[1].PlannedDayFiles);
+            Assert.AreEqual(2L, progress.Started()[1].DayFilesDone);
+            Assert.AreEqual(spxw + spy, progress.Started()[1].PlannedBytes);
+            Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Started()[1].PercentDone, 1e-9);
         }
 
         [TestMethod]

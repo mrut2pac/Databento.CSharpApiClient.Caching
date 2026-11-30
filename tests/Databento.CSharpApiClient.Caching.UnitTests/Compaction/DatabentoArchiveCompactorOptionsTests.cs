@@ -495,8 +495,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             await compactor.CompactAsync();
 
             string folder = Path.Combine(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "10");
-            Assert.AreEqual(2, progress.Reports.Count);
-            ArchiveCompactionProgress first = progress.Reports[0];
+            Assert.AreEqual(2, progress.Started().Count);
+            ArchiveCompactionProgress first = progress.Started()[0];
             Assert.AreEqual(folder, first.RelativeDirectory);
             Assert.AreEqual("SPXW.OPT", first.Group);
             Assert.AreEqual(2, first.DayFiles);
@@ -510,7 +510,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(TimeSpan.Zero, first.Elapsed);
             Assert.IsNull(first.EstimatedRemaining);
 
-            ArchiveCompactionProgress second = progress.Reports[1];
+            ArchiveCompactionProgress second = progress.Started()[1];
             Assert.AreEqual(folder, second.RelativeDirectory);
             Assert.AreEqual("SPY.OPT", second.Group);
             Assert.AreEqual(1, second.DayFiles);
@@ -526,6 +526,29 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Compact_EveryGroupAtOnce_ProgressIsAlsoToldAsEachGroupEnds()
+        {
+            // with fewer groups than MaxParallelGroups, every group starts before any ends: only the ends can tell how far the run is
+            this.cache.SaveCbbo(Call, October16, 1);
+            this.cache.SaveCbbo("SPY   261016C00600000", October16, 3);
+            FakeProgress<ArchiveCompactionProgress> progress = new();
+
+            await this.CompactAsync(options =>
+            {
+                options.MaxParallelGroups = 8;
+                options.Progress = progress;
+            });
+
+            List<ArchiveCompactionProgress> ended = progress.Reports.Where(report => report.GroupEnded).OrderBy(report => report.GroupsFinished).ToList();
+            Assert.AreEqual(4, progress.Reports.Count, "a start and an end for each group");
+            Assert.AreEqual(2, ended.Count);
+            Assert.IsTrue(ended[0].PercentDone > 0 && ended[0].PercentDone < 100, Invariant($"the first end tells its bytes: {ended[0].PercentDone}"));
+            Assert.IsNotNull(ended[0].EstimatedRemaining);
+            Assert.AreEqual(100.0, ended[1].PercentDone, "the last end is the run done");
+            CollectionAssert.AreEquivalent(new[] { "SPXW.OPT", "SPY.OPT" }, ended.Select(report => report.Group).ToArray());
+        }
+
+        [TestMethod]
         public async Task Compact_ProgressThatThrows_DoesNotStopTheRun()
         {
             this.cache.SaveCbbo(Call, October16, 1);
@@ -537,7 +560,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             ArchiveCompactionReport report = await this.CompactAsync(options => options.Progress = progress);
 
-            Assert.AreEqual(2, progress.Reports.Count);
+            Assert.AreEqual(2, progress.Started().Count);
             Assert.AreEqual(2, report.GroupsCompacted);
             Assert.AreEqual(0, report.FailedGroups.Count, "progress is diagnostic, so its failure fails no group either");
             Assert.AreEqual(0, this.cache.DayFiles(this.cache.CbboDirectory).Length);

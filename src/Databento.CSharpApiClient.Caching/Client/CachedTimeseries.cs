@@ -139,9 +139,11 @@ namespace Databento.CSharpApiClient.Caching.Client
             // the downloads' pace is their own: the search of the cache before them costs no download
             long downloadTimestamp = this.options.TimeProvider.GetTimestamp();
             int done = 0;
+            PaceWindow pace = new();
             void Tell()
             {
-                ProgressMath.Tell(progress, new EnsureCachedProgress(asked.Count, asked.Count - missing.Count, missing.Count, done, this.options.TimeProvider.GetElapsedTime(startTimestamp), this.options.TimeProvider.GetElapsedTime(downloadTimestamp)));
+                pace.Add(this.options.TimeProvider.GetElapsedTime(downloadTimestamp), done);
+                ProgressMath.Tell(progress, new EnsureCachedProgress(asked.Count, asked.Count - missing.Count, missing.Count, done, this.options.TimeProvider.GetElapsedTime(startTimestamp), pace.Remaining(done, missing.Count)));
             }
 
             Action<int> symbolDaysDone = null;

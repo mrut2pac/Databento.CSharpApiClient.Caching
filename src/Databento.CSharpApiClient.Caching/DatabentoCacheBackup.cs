@@ -185,9 +185,12 @@ namespace Databento.CSharpApiClient.Caching
                     long progressStart = this.options.TimeProvider.GetTimestamp();
                     long cacheBytes = this.options.Progress == null ? 0 : BackupTar.MeasureBytes(this.options.CacheRoot);
                     long plannedBytes = 2 * cacheBytes;
+                    PaceWindow pace = new();
                     void Tell(CacheBackupPhase phase, long bytesDone)
                     {
-                        ProgressMath.Tell(this.options.Progress, new CacheBackupProgress(phase, bytesDone, plannedBytes, this.options.TimeProvider.GetElapsedTime(progressStart)));
+                        TimeSpan elapsed = this.options.TimeProvider.GetElapsedTime(progressStart);
+                        pace.Add(elapsed, bytesDone);
+                        ProgressMath.Tell(this.options.Progress, new CacheBackupProgress(phase, bytesDone, plannedBytes, elapsed, pace.Remaining(bytesDone, plannedBytes)));
                     }
 
                     ByteProgress writing = null;
