@@ -13,6 +13,7 @@ using System.Threading.Tasks;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Export;
 using Databento.CSharpApiClient.Caching.Logging;
+using Databento.CSharpApiClient.Caching.Progress;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -210,21 +211,6 @@ namespace Databento.CSharpApiClient.Caching
             }
         }
 
-        /// <summary>
-        /// Tells the progress, if any is to be told; an exception it throws is ignored, since progress is only diagnostic
-        /// </summary>
-        private void TellProgress(CacheExportProgress progress)
-        {
-            try
-            {
-                this.options.Progress?.Report(progress);
-            }
-            catch(Exception)
-            {
-                // a failing progress handler must not stop the export, nor leave a file out
-            }
-        }
-
         private async Task<CacheExportReport> RunExportAsync(LoggedRefusal refusal, CancellationToken cancellationToken)
         {
             TimeProvider clock = this.options.TimeProvider;
@@ -275,7 +261,7 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     this.ThrowIfRestoreStarted();
-                    this.TellProgress(new CacheExportProgress(groupMonth.Dataset, groupMonth.Schema, groupMonth.Group, groupMonth.Year, groupMonth.Month, ++groupMonthNumber, groupMonths.Count, bytesDone, plannedBytes, clock.GetElapsedTime(groupMonthsStartTimestamp)));
+                    ProgressMath.Tell(this.options.Progress, new CacheExportProgress(groupMonth.Dataset, groupMonth.Schema, groupMonth.Group, groupMonth.Year, groupMonth.Month, ++groupMonthNumber, groupMonths.Count, bytesDone, plannedBytes, clock.GetElapsedTime(groupMonthsStartTimestamp)));
                     await groupMonth.Handler.ExportAsync(groupMonth, run, cancellationToken).ConfigureAwait(false);
                     bytesDone += ExportGroupMonth.EstimateBytes(groupMonth);
                     this.GroupMonthExported?.Invoke();
