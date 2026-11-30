@@ -46,7 +46,7 @@ A whole options chain, one day: 8 responses of 642 to 2,333 contracts, 227.6 MB 
 | zstd 19 | 25.43 MB | 70.8% | 155,248 ms | 623 ms | 157.91 s | 156.07 s |
 | **DbnBlock, a block per contract** | **28.74 MB** | **80.1%** | **621 ms** | **443 ms** | **3.36 s** | **1.29 s** |
 
-- **Grouping by instrument is what does it.** The shuffle and delta of the [block encoding](dbnpack-format.md#encoding-1-shuffle--delta) applied to a chain's time-ordered stream made it larger (105% of zstd 3), as consecutive records there belong to different contracts. A 128 MB zstd window added nothing either.
+- **Grouping by instrument is what does it.** The delta and shuffle of the [block encoding](dbnpack-format.md#encoding-1-delta--shuffle) applied to a chain's time-ordered stream made it larger (105% of zstd 3), as consecutive records there belong to different contracts. A 128 MB zstd window added nothing either.
 - **A chain's stream already compresses better than one symbol's** (6.3 times against 5.1), as zstd finds the many contracts quoting the same minute, so blocks save a fifth there rather than a third.
 - **Only zstd 19 is smaller on chains,** at about 225 times zstd 3's encode time: fine for files built once and downloaded many times, too slow for a server answering requests.
 

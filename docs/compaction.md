@@ -24,7 +24,7 @@ A DbnPack month has no delta: it is rebuilt whole, with its new days in their pl
 `ArchiveFormat` chooses what the archive files are written in, one format per cache:
 
 - **`Parquet`**, the default: a column per field, for analytics with DuckDB, pandas or any Parquet reader, and for the client.
-- **`DbnPack`**: each symbol-day's DBN recoded into a block, shuffled and delta-encoded before zstd, that decodes back to the exact DBN bytes, with an index that finds a block in one positional read, for a cache read by contract-day. A month is one `.dbnpack` file. `DbnBlockOrder` keeps a file's symbol-days by symbol then day (the default, which suits reading one contract over consecutive days) or by day then symbol. The format is described in [dbnpack-format.md](dbnpack-format.md).
+- **`DbnPack`**: each symbol-day's DBN recoded into a block, delta-encoded and shuffled before zstd, that decodes back to the exact DBN bytes, with an index that finds a block in one positional read, for a cache read by contract-day. A month is one `.dbnpack` file. `DbnBlockOrder` keeps a file's symbol-days by symbol then day (the default, which suits reading one contract over consecutive days) or by day then symbol. The format is described in [dbnpack-format.md](dbnpack-format.md).
 
 The format is recorded in `metadata.json` when a run that is no dry run starts with another format than the one recorded, so later runs keep it with the option left unset. A run set to the other format converts each group-month it reaches, with or without new day files, and the client reads both formats meanwhile. Unpacking, export, backup and restore handle both. Recording a format makes the cache format version 3 ([format versions](cache-files.md#format-versions-and-earlier-caches)).
 

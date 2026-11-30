@@ -2,14 +2,14 @@
 
 How `CachedDatabentoClient` decides what to download, what to save and what to serve. The [README](../README.md#the-cached-client) has the quick start.
 
-## Calls and days
+## Methods and days
 
-- **Calls:** cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d and statistics, async and sync, for one symbol or several. They take the client's arguments plus a `CacheMode`, and return the client's record interfaces (`ICbboRecord`, `ITradeRecord`, ...) in time order. For several symbols, only the symbol-days the cache lacks are downloaded, at most 2,000 symbols a request (`MaxSymbolsPerRequest`).
+- **Methods:** cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d and statistics, async and sync, for one symbol or several. They take the client's arguments plus a `CacheMode`, and return the client's record interfaces (`ICbboRecord`, `ITradeRecord`, ...) in time order. For several symbols, only the symbol-days the cache lacks are downloaded, at most 2,000 symbols a request (`MaxSymbolsPerRequest`).
 - **Days:** a record's day is the UTC date of the timestamp Databento filters a range on: `ts_recv` where the schema has one, else `ts_event`. A day with records is saved once it has ended plus `SettleDelay` (15 minutes by default, at most 24 hours); a newer day is served but not saved. A symbol's download covers its first to its last missing day in one request, so ask for runs of days rather than scattered ones.
 
 ## Cache modes
 
-- **`CacheMode.Use`**, the default: each symbol-day from its day file, else from the archive, else downloaded and saved.
+- **`CacheMode.Use`**, the default: each symbol-day from its day file, else from the archive, else downloaded and, once [final](#methods-and-days), saved as a new day file.
 - **`CacheMode.CacheOnly`**: serves what the cache holds and never asks Databento anything; a missing symbol-day throws `NotCachedException`, naming them. Use it to work from a restored backup at no cost, or while Databento should not be reached.
 - **`CacheMode.Bypass`**: downloads the days again, serves the download, and replaces a cached day once it is settled and its condition is `available`, whatever the record counts, so a cached day holding duplicates is corrected. `BypassMissAction` says what happens to a cached day Databento now answers with no records.
 
@@ -29,15 +29,15 @@ The cache asks for whole UTC days, so a request for today ends at tomorrow 00:00
 
 Every other refusal (a schema not fully available, no license, ...) throws each time, and nothing of the refused request is saved. `CheckAvailabilityFirst = true` reads the dataset range and the conditions of the days not yet known final before each download instead: the request is cut at the available end, days past it are served empty, and only days whose condition is `available`, or that have none listed, are saved.
 
-## Filling the cache without reading it
+## Hydrating the cache
 
-`EnsureCachedAsync(dataset, schema, symbols, startUtc, endUtc)` makes sure the cache holds a range's symbol-days and returns no records. It finds the cached ones by day file name and the archive's index, reading no record, and downloads the others as a `Use` call would, in as few requests as `MaxSymbolsPerRequest` allows, under the same saving rules and `AvailableEndRefusal`, keeping nothing in memory once saved. Its `EnsureCachedReport` counts the symbol-days found cached, saved, past the available end and not settled, and lists those the cache still lacks, so a host filling the cache for many symbols logs one line and knows which are there.
+`EnsureCachedAsync(dataset, schema, symbols, startUtc, endUtc)` makes sure the cache holds a range's symbol-days and returns no records: it hydrates the cache ahead of the reads that will need it. It finds the cached ones by day file name and the archive's index, reading no record, and downloads the others as a `Use` call would, in as few requests as `MaxSymbolsPerRequest` allows, under the same saving rules and `AvailableEndRefusal`, keeping nothing in memory once saved. Its `EnsureCachedReport` counts the symbol-days found cached, saved, past the available end and not settled, and lists those the cache still lacks, so a host hydrating the cache for many symbols logs one line and knows which are there.
 
 ## Downloading only what is missing
 
 Every call under `CacheMode.Use`, for one symbol or thousands, and `EnsureCachedAsync`, first looks for each of its symbol-days in the cache: the day file, else the archive. Only the symbol-days it does not find are downloaded, so a call over a range that is mostly cached buys only the gaps, and a call over a range wholly cached sends nothing to Databento. `CacheMode.Bypass` skips the cache and downloads every day it asks for.
 
-### Calls that ask for the same days at once
+### Asking for the same days at once
 
 Within a process, a symbol-day is downloaded by one call at a time. Each call claims the symbol-days it is about to download, per cache root, dataset, schema, symbol and day, and every client of the process on that cache root shares the claims:
 
@@ -49,7 +49,7 @@ Within a process, a symbol-day is downloaded by one call at a time. Each call cl
 
 ## Batch jobs
 
-`RunBatchJobAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd)` fills the cache through Databento's batch jobs, for ranges too large for the time-series calls:
+`RunBatchJobAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd)` hydrates the cache through Databento's batch jobs, for ranges too large for the time-series calls:
 
 1. **What is missing.** For each symbol, it finds the days the cache already holds, by day file name and the archive's index, reading no record, and counts them as already cached.
 2. **Final days only.** It keeps the missing days Databento lists as final and leaves the others out of the jobs, for the time-series calls to fetch once they are final. The report lists the days left out.

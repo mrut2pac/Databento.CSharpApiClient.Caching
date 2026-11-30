@@ -18,7 +18,7 @@ using ZstdSharp;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 {
     /// <summary>
-    /// A block of a DbnPack file decodes back to the exact DBN its day file holds, shuffled and delta-encoded when the day's records
+    /// A block of a DbnPack file decodes back to the exact DBN its day file holds, delta-encoded and shuffled when the day's records
     /// are all of one size, the day file as it is when they are not.
     /// </summary>
     [TestClass]
@@ -48,7 +48,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             byte[] block = DbnBlock.FromDbn(dbn);
 
-            Assert.AreEqual((byte)DbnBlockEncoding.ShuffleDeltaZstd, block[0]);
+            Assert.AreEqual((byte)DbnBlockEncoding.DeltaShuffleZstd, block[0]);
             CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
         }
 
@@ -59,7 +59,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             byte[] block = DbnBlock.FromDbn(dbn);
 
-            Assert.AreEqual((byte)DbnBlockEncoding.ShuffleDeltaZstd, block[0]);
+            Assert.AreEqual((byte)DbnBlockEncoding.DeltaShuffleZstd, block[0]);
             CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
         }
 
@@ -71,7 +71,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             byte[] block = DbnBlock.FromDbn(dbn);
 
-            Assert.AreEqual((byte)DbnBlockEncoding.ShuffleDeltaZstd, block[0]);
+            Assert.AreEqual((byte)DbnBlockEncoding.DeltaShuffleZstd, block[0]);
             CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
         }
 
@@ -112,7 +112,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         {
             // a shuffled block whose records do not divide by the length its first byte gives
             byte[] arranged = Dbn(Record(16, 1, 2)).Concat(new byte[] { 0 }).ToArray();
-            byte[] block = new byte[] { (byte)DbnBlockEncoding.ShuffleDeltaZstd }.Concat(Compress(arranged)).ToArray();
+            byte[] block = new byte[] { (byte)DbnBlockEncoding.DeltaShuffleZstd }.Concat(Compress(arranged)).ToArray();
 
             Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(block));
         }
@@ -129,7 +129,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void ToDbn_BodyNoZstd_Throws()
         {
-            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(new byte[] { (byte)DbnBlockEncoding.ShuffleDeltaZstd, 1, 2, 3, 4 }));
+            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(new byte[] { (byte)DbnBlockEncoding.DeltaShuffleZstd, 1, 2, 3, 4 }));
             Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(Array.Empty<byte>()));
         }
 

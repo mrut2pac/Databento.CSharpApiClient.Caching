@@ -7,7 +7,7 @@ Two file formats for [DBN](https://databento.com/docs/standards-and-conventions/
 | DbnBlock | `.dbnblock` | one symbol's records over one time slice, such as a day | one [block](#block): an encoding byte, then a zstd frame |
 | DbnPack | `.dbnpack` | many blocks | a magic, blocks, an [index](#dbnpack-index) and a [trailer](#dbnpack-trailer) |
 
-A block holds the DBN records of one symbol over one time slice, such as a day, shuffled and delta-encoded before zstd, so a schema's regular fields cost almost nothing, while it still decodes on its own and gives back the exact DBN bytes. A `.dbnblock` file is a block and nothing else: its symbol and slice are in its name, as a `.dbn.zst` day file's symbol and day are, and it is read with one open and one read. A `.dbnpack` file pays for an index once, to hold many blocks and find any of them by its symbol and slice with one positional read; the cache writes one per dataset, schema, group and month, as it does a Parquet archive file. The formats know nothing of the cache.
+A block holds the DBN records of one symbol over one time slice, such as a day, delta-encoded and shuffled before zstd, so a schema's regular fields cost almost nothing, while it still decodes on its own and gives back the exact DBN bytes. A `.dbnblock` file is a block and nothing else: its symbol and slice are in its name, as a `.dbn.zst` day file's symbol and day are, and it is read with one open and one read. A `.dbnpack` file pays for an index once, to hold many blocks and find any of them by its symbol and slice with one positional read; the cache writes one per dataset, schema, group and month, as it does a Parquet archive file. The formats know nothing of the cache.
 
 On three months of real OPRA and CME data, 195,834 symbol-days, `.dbnblock` files took 65.6% of the size of the same days as `.dbn.zst` day files, and month `.dbnpack` files 66.0% (50.5% on disk, where a pack wastes no cluster per day); a Parquet archive of the same months took 76.1% (58.3% on disk). See [#44](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/44) for the measurements, and [DbnBlock as a transport](transport.md) for what blocks would gain as a transport for historical data, and how each form reads part of a day.
 
@@ -73,11 +73,11 @@ A block, alone in a `.dbnblock` file or one of many in a `.dbnpack` file, starts
 | Byte | Encoding | Written when |
 |--:|---|---|
 | 0 | zstd-compressed DBN, as a `.dbn.zst` day file holds it | the slice's records are not all of one size, a whole number of 8-byte words |
-| 1 | shuffle + delta, then zstd | the slice's records are all of one size, as a schema's are |
+| 1 | delta + shuffle, then zstd | the slice's records are all of one size, as a schema's are |
 
 The rest of the block is one zstd frame. A slice with no records is a DBN header alone, and is still encoding 1.
 
-## Encoding 1: shuffle + delta
+## Encoding 1: delta + shuffle
 
 The DBN of a block's slice is a header ("DBN", a version byte, the metadata's length as u32, the metadata) followed by its records. A record's first byte is its length in 4-byte units; within a schema every record has the same length, 80 bytes for bbo-1m and cbbo-1m.
 
