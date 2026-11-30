@@ -220,11 +220,11 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Tells the progress, if any is to be told; an exception it throws is ignored, since progress is only diagnostic
         /// </summary>
-        private static void TellProgress(IProgress<ArchiveCompactionProgress> progress, ArchiveCompactionProgress started)
+        private void TellProgress(ArchiveCompactionProgress progress)
         {
             try
             {
-                progress?.Report(started);
+                this.options.Progress?.Report(progress);
             }
             catch(Exception)
             {
@@ -310,7 +310,7 @@ namespace Databento.CSharpApiClient.Caching
             // the groups come one at a time from a lazy listing, so each month folder is listed right before its groups start
             await Parallel.ForEachAsync(this.EnumerateGroups(monthFolders, run), parallelOptions, async (group, groupCancellationToken) =>
             {
-                TellProgress(this.options.Progress, progress.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.TimeProvider.GetElapsedTime(startTimestamp)));
+                this.TellProgress(progress.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.TimeProvider.GetElapsedTime(startTimestamp)));
                 this.options.Logger.GroupStarted(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count);
                 await CompactGroupAsync(group, run, groupCancellationToken).ConfigureAwait(false);
                 progress.EndGroup(group.Request.DayFiles.Count);
