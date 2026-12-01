@@ -20,33 +20,53 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     {
         private const string NotMeasured = "\u2014";
 
-        public static string Write(BenchmarkSettings settings, SyntheticMarket market, IReadOnlyDictionary<string, StepResult> results)
+        /// <summary>
+        /// Writes the report of a run
+        /// </summary>
+        /// <param name="settings">The run's settings</param>
+        /// <param name="market">The generated data, or <c>null</c> for a run on a real cache</param>
+        /// <param name="real">The imported reference of a run on a real cache, or <c>null</c>: on generated data, or before the import</param>
+        /// <param name="results">The steps' saved results</param>
+        public static string Write(BenchmarkSettings settings, SyntheticMarket market, RealCache real, IReadOnlyDictionary<string, StepResult> results)
         {
             StringBuilder text = new();
             text.AppendLine("# Databento.CSharpApiClient.Caching benchmark");
             text.AppendLine();
-            text.AppendLine("Made by the benchmark app in this repository's `benchmarks/` folder, on synthetic data it generates from `benchmark.json`: no market data is downloaded and Databento is never called. Run it to get this report for your own machine and settings.");
+            text.AppendLine(settings.IsRealCache
+                ? "Made by the benchmark app in this repository's `benchmarks/` folder, on a copy of an existing cache that `SourceCache` in its settings names: the data is the cache owner's own, so this report stays with them. Databento is never called."
+                : "Made by the benchmark app in this repository's `benchmarks/` folder, on synthetic data it generates from `benchmark.json`: no market data is downloaded and Databento is never called. Run it to get this report for your own machine and settings.");
             text.AppendLine();
             text.AppendLine(Invariant($"Machine: {CpuName()}, {Environment.ProcessorCount} logical cores, {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1024.0 / 1024.0 / 1024.0:N0} GB RAM, {RuntimeInformation.OSDescription}, {RuntimeInformation.FrameworkDescription}, {(GCSettings.IsServerGC ? "Server" : "Workstation")} GC."));
             text.AppendLine();
             text.AppendLine(Invariant($"Disk: {DiskLine(settings)}; the cache, the backup and the restored copy are all on it."));
             text.AppendLine();
-            text.AppendLine(Invariant($"Data: synthetic, {market.TradingDays.Count:N0} trading days from {settings.StartDate:yyyy-MM-dd} to {settings.EndDate:yyyy-MM-dd}, seed {settings.Seed}."));
-            text.AppendLine();
+            if(!settings.IsRealCache)
+            {
+                text.AppendLine(Invariant($"Data: synthetic, {market.TradingDays.Count:N0} trading days from {settings.StartDate:yyyy-MM-dd} to {settings.EndDate:yyyy-MM-dd}, seed {settings.Seed}."));
+                text.AppendLine();
+            }
+
             // what the query steps ran with, as they recorded it; a result saved before they recorded it names neither
             StepResult[] queried = results.Values.Where(step => step.Name.StartsWith("query-", StringComparison.Ordinal)).ToArray();
             string versions = string.Join(", ", queried.Select(step => step.PackageVersion).Where(version => version != null).Distinct(StringComparer.Ordinal));
             string budgets = string.Join(", ", queried.Where(step => step.Values.ContainsKey("ArchiveMemoryBudgetMiB")).Select(step => Invariant($"{step.Values["ArchiveMemoryBudgetMiB"]:N0} MiB")).Distinct(StringComparer.Ordinal));
             text.AppendLine(Invariant($"Package: Databento.CSharpApiClient.Caching {(versions.Length > 0 ? versions : "not recorded")}; the client's `ArchiveMemoryBudget` {(budgets.Length > 0 ? budgets : "not recorded")}, as the query steps ran."));
             text.AppendLine();
-            text.AppendLine("| Root | Schema | Contracts a day | Records a contract-day | Symbol-days |");
-            text.AppendLine("|---|---|--:|--:|--:|");
-            foreach(InstrumentSettings instrument in settings.Instruments)
+            if(settings.IsRealCache)
             {
-                text.AppendLine(Invariant($"| {instrument.Root} | {SyntheticMarket.GetDataset(instrument)} {SyntheticMarket.GetSchema(instrument)} | {instrument.ContractsPerDay:N0} | {instrument.RecordsPerDay:N0} | {(long)instrument.ContractsPerDay * market.TradingDays.Count:N0} |"));
+                AppendRealData(text, settings, real);
+            }
+            else
+            {
+                text.AppendLine("| Root | Schema | Contracts a day | Records a contract-day | Symbol-days |");
+                text.AppendLine("|---|---|--:|--:|--:|");
+                foreach(InstrumentSettings instrument in settings.Instruments)
+                {
+                    text.AppendLine(Invariant($"| {instrument.Root} | {SyntheticMarket.GetDataset(instrument)} {SyntheticMarket.GetSchema(instrument)} | {instrument.ContractsPerDay:N0} | {instrument.RecordsPerDay:N0} | {(long)instrument.ContractsPerDay * market.TradingDays.Count:N0} |"));
+                }
             }
 
-            AppendSummary(text, results);
+            AppendSummary(text, settings, results);
             text.AppendLine();
             text.AppendLine("## Steps");
             text.AppendLine();
@@ -55,8 +75,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             int stepsTable = text.Length;
             text.AppendLine("| Step | What | Time | Rate | Peak working set | Peak committed | Cores busy |");
             text.AppendLine("|---|---|--:|--:|--:|--:|--:|");
+            AppendStep(text, results, "import", step => Invariant($"{step.Values["SourceFiles"]:N0} files, {step.Values["SourceBytes"] / 1e9:N2} GB copied, {step.Values["ArchiveFilesUnpacked"]:N0} archive files unpacked, {step.Values["DayFiles"]:N0} day files, {step.Values["DayFileBytes"] / 1e9:N2} GB"), step => Invariant($"{step.Values["DayFilesPerSecond"]:N0} files/s"));
             AppendStep(text, results, "seed", step => Invariant($"{step.Values["DayFilesWritten"]:N0} day files, {step.Values["BytesWritten"] / 1e9:N2} GB"), step => Invariant($"{step.Values["DayFilesPerSecond"]:N0} files/s"));
-            AppendStep(text, results, "compact", step => Invariant($"{step.Values["DayFilesAbsorbed"]:N0} day files into {step.Values["FullFilesWritten"]:N0} {settings.ArchiveFormat ?? ArchiveFormat.Parquet} files, {step.Values["BytesBefore"] / 1e9:N2} GB to {step.Values["BytesAfter"] / 1e9:N2} GB"), step => Invariant($"{step.Values["DayFilesPerSecond"]:N0} files/s, {step.Values["RowsPerSecond"] / 1e6:N1} M rows/s"));
+            AppendStep(text, results, "compact", step => Invariant($"{step.Values["DayFilesAbsorbed"]:N0} day files into {step.Values["FullFilesWritten"]:N0} {CompactedFormat(settings, step)} files, {step.Values["BytesBefore"] / 1e9:N2} GB to {step.Values["BytesAfter"] / 1e9:N2} GB"), step => Invariant($"{step.Values["DayFilesPerSecond"]:N0} files/s, {step.Values["RowsPerSecond"] / 1e6:N1} M rows/s"));
             AppendStep(text, results, "rebuild", step => Invariant($"{step.Values["GroupsCompacted"]:N0} group-months rewritten, {step.Values["BytesBefore"] / 1e9:N2} GB to {step.Values["BytesAfter"] / 1e9:N2} GB"), step => Invariant($"{step.Values["RowsPerSecond"] / 1e6:N1} M rows/s"));
             AppendStep(text, results, "backup", step => Invariant($"{step.Values["Files"]:N0} files, {step.Values["Bytes"] / 1e9:N2} GB"), step => MegabytesPerSecond(step.Values["MBPerSecond"]));
             AppendStep(text, results, "restore", step => Invariant($"{step.Values["Files"]:N0} files, {step.Values["Bytes"] / 1e9:N2} GB"), step => MegabytesPerSecond(step.Values["MBPerSecond"]));
@@ -66,16 +87,18 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine();
             text.AppendLine("## Reading a contract's day");
             text.AppendLine();
-            text.AppendLine("One call per symbol-day, `CacheMode.CacheOnly`. *Random* picks symbol-days anywhere in the data; *sequential* reads runs of up to 200 neighboring contracts of one day, calls and puts in strike order, expiration by expiration. *First* is a new client; *repeat* is the same reads again on it. *Allocated a read* is the garbage each read leaves for the collector; *heap kept* is the managed heap after the pass and a full collection, with the client still open.");
+            text.AppendLine(settings.IsRealCache
+                ? Invariant($"One call per symbol-day, `CacheMode.CacheOnly`, the passes run for each dataset and schema of the cache. *Random* picks symbol-days anywhere in the schema's data; *sequential* reads runs of up to {RealCache.SequentialRunLength} symbols of one day in name order, which for options is root, expiration, call or put, then strike. *First* is a new client; *repeat* is the same reads again on it. *Allocated a read* is the garbage each read leaves for the collector; *heap kept* is the managed heap after the pass and a full collection, with the client still open.")
+                : "One call per symbol-day, `CacheMode.CacheOnly`. *Random* picks symbol-days anywhere in the data; *sequential* reads runs of up to 200 neighboring contracts of one day, calls and puts in strike order, expiration by expiration. *First* is a new client; *repeat* is the same reads again on it. *Allocated a read* is the garbage each read leaves for the collector; *heap kept* is the managed heap after the pass and a full collection, with the client still open.");
             text.AppendLine();
             int queriesTable = text.Length;
-            text.AppendLine("| Cache | Order | Readers | Pass | Mean | p50 | p95 | p99 | Reads/s | Records/s | Allocated a read | Heap kept | Peak working set | Peak committed |");
-            text.AppendLine("|---|---|--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|");
+            text.AppendLine(Invariant($"| Cache |{SchemaHeader(settings)} Order | Readers | Pass | Mean | p50 | p95 | p99 | Reads/s | Records/s | Allocated a read | Heap kept | Peak working set | Peak committed |"));
+            text.AppendLine(Invariant($"|---|{SchemaRule(settings)}---|--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|"));
             foreach(StepResult step in results.Values.Where(step => step.Name.StartsWith("query-", StringComparison.Ordinal)).OrderBy(step => step.FinishedUtc))
             {
                 foreach(QueryPassResult pass in step.Queries)
                 {
-                    text.AppendLine(Invariant($"| {CacheName(step.Name.Substring(6))} | {pass.Order} | {pass.Readers} | {(pass.Repeat ? "repeat" : "first")} | {pass.MeanMs:N2} ms | {pass.P50Ms:N2} ms | {pass.P95Ms:N2} ms | {pass.P99Ms:N2} ms | {pass.QueriesPerSecond:N0} | {Records(pass.RecordsPerSecond)} | {pass.AllocatedBytesPerRead / 1024:N0} KB | {pass.RetainedHeapMB:N0} MB | {Megabytes(pass.PeakWorkingSetMB)} | {pass.PeakPrivateMemoryMB:N0} MB |"));
+                    text.AppendLine(Invariant($"| {CacheName(step.Name.Substring(6))} |{SchemaCell(pass)} {pass.Order} | {pass.Readers} | {(pass.Repeat ? "repeat" : "first")} | {pass.MeanMs:N2} ms | {pass.P50Ms:N2} ms | {pass.P95Ms:N2} ms | {pass.P99Ms:N2} ms | {pass.QueriesPerSecond:N0} | {Records(pass.RecordsPerSecond)} | {pass.AllocatedBytesPerRead / 1024:N0} KB | {pass.RetainedHeapMB:N0} MB | {Megabytes(pass.PeakWorkingSetMB)} | {pass.PeakPrivateMemoryMB:N0} MB |"));
                 }
             }
 
@@ -84,7 +107,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             return text.ToString();
         }
 
-        private static void AppendSummary(StringBuilder text, IReadOnlyDictionary<string, StepResult> results)
+        private static void AppendSummary(StringBuilder text, BenchmarkSettings settings, IReadOnlyDictionary<string, StepResult> results)
         {
             List<(string Cache, QueryPassResult Pass)> passes = new();
             foreach(string cache in new[] { "dayfiles", "archive", "unpacked" })
@@ -106,11 +129,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine("Reading one contract's day, first pass on a new client. *Day files* is the cache as downloads leave it; *archive* is after compaction into monthly archive files, in the format the compact step names; *unpacked* is the restored archive unpacked back into day files.");
             text.AppendLine();
             int summaryTable = text.Length;
-            text.AppendLine("| Cache | Order | Readers | Mean | p99 | Reads/s | Peak working set |");
-            text.AppendLine("|---|---|--:|--:|--:|--:|--:|");
+            text.AppendLine(Invariant($"| Cache |{SchemaHeader(settings)} Order | Readers | Mean | p99 | Reads/s | Peak working set |"));
+            text.AppendLine(Invariant($"|---|{SchemaRule(settings)}---|--:|--:|--:|--:|--:|"));
             foreach((string cache, QueryPassResult pass) in passes)
             {
-                text.AppendLine(Invariant($"| {CacheName(cache)} | {pass.Order} | {pass.Readers} | {pass.MeanMs:N1} ms | {pass.P99Ms:N1} ms | {pass.QueriesPerSecond:N0} | {Megabytes(pass.PeakWorkingSetMB)} |"));
+                text.AppendLine(Invariant($"| {CacheName(cache)} |{SchemaCell(pass)} {pass.Order} | {pass.Readers} | {pass.MeanMs:N1} ms | {pass.P99Ms:N1} ms | {pass.QueriesPerSecond:N0} | {Megabytes(pass.PeakWorkingSetMB)} |"));
             }
 
             AppendNotMeasuredNote(text, summaryTable);
@@ -121,7 +144,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             if(results.TryGetValue(restoredArchive ? "query-archive" : "query-dayfiles", out StepResult archive) && results.TryGetValue("query-restored", out StepResult restored))
             {
                 double[] ratios = restored.Queries
-                    .Select(pass => (Restored: pass, Original: archive.Queries.FirstOrDefault(before => before.Order == pass.Order && before.Readers == pass.Readers && before.Repeat == pass.Repeat)))
+                    .Select(pass => (Restored: pass, Original: archive.Queries.FirstOrDefault(before => before.Dataset == pass.Dataset && before.Schema == pass.Schema && before.Order == pass.Order && before.Readers == pass.Readers && before.Repeat == pass.Repeat)))
                     .Where(pair => pair.Original != null && pair.Original.MeanMs > 0)
                     .Select(pair => pair.Restored.MeanMs / pair.Original.MeanMs)
                     .ToArray();
@@ -131,7 +154,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     long checkedReads = restored.Queries.Where(pass => !pass.Repeat).Sum(pass => (long)pass.Queries);
                     string matched = restored.Values.TryGetValue("Mismatches", out double mismatches) ? Invariant($", {mismatches:N0} mismatched") : string.Empty;
                     text.AppendLine();
-                    text.AppendLine(Invariant($"After a backup and a restore, the restored copy was read with the same queries: {checkedReads:N0} reads checked against the generated records{matched}, and pass means from {ratios.Min() * 100:N0}% to {ratios.Max() * 100:N0}% of those on the {original} it was backed up from."));
+                    text.AppendLine(Invariant($"After a backup and a restore, the restored copy was read with the same queries: {checkedReads:N0} reads checked against {(settings.IsRealCache ? "the imported day files" : "the generated records")}{matched}, and pass means from {ratios.Min() * 100:N0}% to {ratios.Max() * 100:N0}% of those on the {original} it was backed up from."));
                 }
             }
         }
@@ -142,7 +165,17 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine("## Reading these numbers");
             text.AppendLine();
             text.AppendLine("- *First* passes are not cold reads: the operating system's file cache keeps what earlier passes and steps read, and a machine with more RAM than the archive serves most of it from memory.");
-            if(results.TryGetValue("compact", out StepResult compact) && compact.Values.TryGetValue("BytesAfter", out double bytes) && compact.Values.TryGetValue("RowsWritten", out double rows) && rows > 0)
+            double heldBefore = results.Values.Where(step => step.Values.ContainsKey("HeapBeforeReadsMB")).Select(step => step.Values["HeapBeforeReadsMB"]).DefaultIfEmpty().Max();
+            if(heldBefore > 0)
+            {
+                text.AppendLine(Invariant($"- *Heap kept* counts the {heldBefore:N0} MB the app held before its first read, most of it the listing of the reference's symbol-days, which the query passes pick from."));
+            }
+
+            if(settings.IsRealCache)
+            {
+                text.AppendLine("- Reads are checked against the reference's day files: the source's own where it held day files, and where it held archive files, the day files the unpacker wrote from them, so a fault shared by the archive's writer and its unpacker would not show as a mismatch.");
+            }
+            if(results.TryGetValue("compact", out StepResult compact) && !settings.IsRealCache && compact.Values.TryGetValue("BytesAfter", out double bytes) && compact.Values.TryGetValue("RowsWritten", out double rows) && rows > 0)
             {
                 text.AppendLine(Invariant($"- The synthetic quotes are random walks, and the archive holds {bytes / rows:N1} bytes a record here. Real quotes compress differently, so an archive of real data has another size for the same records."));
             }
@@ -152,25 +185,87 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 return;
             }
 
-            QueryPassResult random = FindPass(archive, "random", 1);
-            QueryPassResult sequential = FindPass(archive, "sequential", 1);
-            if(random != null && sequential != null && random.MeanMs > 5 * sequential.MeanMs)
+            // on a real cache each dataset and schema has passes of its own; generated data has one set, of neither
+            foreach((string dataset, string schema) in archive.Queries.Select(pass => (pass.Dataset, pass.Schema)).Distinct())
             {
-                string files = compact != null && compact.Values.TryGetValue("FullFilesWritten", out double written) ? Invariant($"; the archive here has {written:N0} full files") : string.Empty;
-                text.AppendLine(Invariant($"- Random reads over the archive took {random.MeanMs:N1} ms on average with 1 reader (p99 {random.P99Ms:N0} ms), sequential ones {sequential.MeanMs:N1} ms. The client keeps the archive versions it reads open with their indexes, one for each dataset, schema, root and month, a full file with its delta{files}, up to the `ArchiveMemoryBudget` above. A read beyond them closes the least recently used and opens its file again, parsing its footer, while sequential reads stay in one file and reuse its index."));
-            }
-
-            QueryPassResult sequentialMany = archive.Queries.Where(pass => pass.Order == "sequential" && !pass.Repeat && pass.Readers > 1).OrderByDescending(pass => pass.Readers).FirstOrDefault();
-            // only when more readers read no faster than one: a DbnPack archive's readers share its handle and do speed up
-            if(sequential != null && sequentialMany != null && sequentialMany.QueriesPerSecond <= sequential.QueriesPerSecond)
-            {
-                text.AppendLine(Invariant($"- {sequentialMany.Readers} readers read the archive sequentially at {sequentialMany.QueriesPerSecond:N0} reads a second, against {sequential.QueriesPerSecond:N0} for 1: reads of one archive file take turns on its single open reader. Each reader count reads its own set of symbol-days, picked from the same seed."));
+                AppendArchiveCaveats(text, archive, compact, dataset, schema);
             }
         }
 
-        private static QueryPassResult FindPass(StepResult step, string order, int readers)
+        /// <summary>
+        /// Notes what the archive passes of one dataset and schema show, when they show it: random reads far slower than sequential ones,
+        /// more readers no faster
+        /// </summary>
+        private static void AppendArchiveCaveats(StringBuilder text, StepResult archive, StepResult compact, string dataset, string schema)
         {
-            return step.Queries.FirstOrDefault(pass => pass.Order == order && pass.Readers == readers && !pass.Repeat);
+            string of = schema == null ? string.Empty : Invariant($" of {dataset} {schema}");
+            QueryPassResult random = FindPass(archive, dataset, schema, "random", 1);
+            QueryPassResult sequential = FindPass(archive, dataset, schema, "sequential", 1);
+            if(random != null && sequential != null && random.MeanMs > 5 * sequential.MeanMs)
+            {
+                string files = compact != null && compact.Values.TryGetValue("FullFilesWritten", out double written) ? Invariant($"; the archive here has {written:N0} full files") : string.Empty;
+                text.AppendLine(Invariant($"- Random reads{of} over the archive took {random.MeanMs:N1} ms on average with 1 reader (p99 {random.P99Ms:N0} ms), sequential ones {sequential.MeanMs:N1} ms. The client keeps the archive versions it reads open with their indexes, one for each dataset, schema, root and month, a full file with its delta{files}, up to the `ArchiveMemoryBudget` above. A read beyond them closes the least recently used and opens its file again, parsing its footer, while sequential reads stay in one file and reuse its index."));
+            }
+
+            QueryPassResult sequentialMany = archive.Queries.Where(pass => pass.Dataset == dataset && pass.Schema == schema && pass.Order == "sequential" && !pass.Repeat && pass.Readers > 1).OrderByDescending(pass => pass.Readers).FirstOrDefault();
+            // only when more readers read no faster than one: a DbnPack archive's readers share its handle and do speed up
+            if(sequential != null && sequentialMany != null && sequentialMany.QueriesPerSecond <= sequential.QueriesPerSecond)
+            {
+                text.AppendLine(Invariant($"- {sequentialMany.Readers} readers read the archive{of} sequentially at {sequentialMany.QueriesPerSecond:N0} reads a second, against {sequential.QueriesPerSecond:N0} for 1: reads of one archive file take turns on its single open reader. Each reader count reads its own set of symbol-days, picked from the same seed."));
+            }
+        }
+
+        private static QueryPassResult FindPass(StepResult step, string dataset, string schema, string order, int readers)
+        {
+            return step.Queries.FirstOrDefault(pass => pass.Dataset == dataset && pass.Schema == schema && pass.Order == order && pass.Readers == readers && !pass.Repeat);
+        }
+
+        /// <summary>
+        /// Gets the format the compact step wrote, as it recorded it; a result saved before it recorded one goes by the settings
+        /// </summary>
+        private static ArchiveFormat CompactedFormat(BenchmarkSettings settings, StepResult step)
+        {
+            return step.Values.TryGetValue("ArchiveFormat", out double format) ? (ArchiveFormat)(int)format : settings.ArchiveFormat ?? ArchiveFormat.Parquet;
+        }
+
+        /// <summary>
+        /// Describes the data of a run on a real cache: its datasets and schemas, with their symbol-days and days, from the imported reference
+        /// </summary>
+        private static void AppendRealData(StringBuilder text, BenchmarkSettings settings, RealCache real)
+        {
+            if(real == null)
+            {
+                text.AppendLine(Invariant($"Data: a copy of an existing cache, not imported yet: {settings.ReferenceRoot} holds no reference."));
+                return;
+            }
+
+            int days = real.Groups.SelectMany(group => group.Days).Distinct().Count();
+            text.AppendLine(Invariant($"Data: a copy of an existing cache, {real.SymbolDayCount:N0} symbol-days on {days:N0} days, seed {settings.Seed} for the queries; every read is checked against the day files imported from it."));
+            text.AppendLine();
+            text.AppendLine("| Dataset | Schema | Symbol-days | Days | First day | Last day |");
+            text.AppendLine("|---|---|--:|--:|---|---|");
+            foreach(SchemaGroup group in real.Groups)
+            {
+                text.AppendLine(Invariant($"| {group.Dataset} | {group.Schema} | {group.SymbolDays.Count:N0} | {group.Days.Count:N0} | {group.Days[0]:yyyy-MM-dd} | {group.Days[^1]:yyyy-MM-dd} |"));
+            }
+        }
+
+        /// <summary>
+        /// Gets a query table's schema column header, which a run on a real cache has and generated data does not
+        /// </summary>
+        private static string SchemaHeader(BenchmarkSettings settings)
+        {
+            return settings.IsRealCache ? " Schema |" : string.Empty;
+        }
+
+        private static string SchemaRule(BenchmarkSettings settings)
+        {
+            return settings.IsRealCache ? "---|" : string.Empty;
+        }
+
+        private static string SchemaCell(QueryPassResult pass)
+        {
+            return pass.Schema == null ? string.Empty : Invariant($" {pass.Dataset} {pass.Schema} |");
         }
 
         private static void AppendNotMeasuredNote(StringBuilder text, int tableStart)

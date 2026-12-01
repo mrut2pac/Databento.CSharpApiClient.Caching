@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+using Databento.CSharpApiClient.DataModel;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
+{
+    [TestClass]
+    public sealed class ReportWriterTests
+    {
+        private static readonly DateTime Day = new(2026, 10, 16, 0, 0, 0, DateTimeKind.Utc);
+
+        [TestMethod]
+        public void Write_RealCache_DescribesItsSchemasAndGivesEveryQueryRowItsSchema()
+        {
+            using TestCache source = new();
+            source.WriteCbbo("SPXW  261016C06600000", Day);
+            source.WriteBbo("MESZ6", Day);
+            BenchmarkSettings settings = Settings(source, real: true);
+            Dictionary<string, StepResult> results = new() { ["query-archive"] = Queries(("GLBX.MDP3", "bbo-1m"), ("OPRA.PILLAR", "cbbo-1m")) };
+
+            string report = ReportWriter.Write(settings, null, RealCache.List(source.Root), results);
+
+            StringAssert.Contains(report, "| GLBX.MDP3 | bbo-1m | 1 | 1 | 2026-10-16 | 2026-10-16 |");
+            StringAssert.Contains(report, "| OPRA.PILLAR | cbbo-1m | 1 | 1 | 2026-10-16 | 2026-10-16 |");
+            StringAssert.Contains(report, "| archive | GLBX.MDP3 bbo-1m | random |");
+            AssertTablesAreSquare(report);
+            Assert.IsFalse(report.Contains("synthetic", StringComparison.Ordinal), "a real cache's report calls nothing synthetic");
+        }
+
+        [TestMethod]
+        public void Write_TwoDatasetsOfOneSchema_NotesEachDatasetsArchiveReadsOnItsOwn()
+        {
+            using TestCache source = new();
+            source.WriteBbo("MESZ6", Day);
+            Dictionary<string, StepResult> results = new() { ["query-archive"] = Queries(("GLBX.MDP3", "bbo-1m"), ("XNAS.ITCH", "bbo-1m")) };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, RealCache.List(source.Root), results);
+
+            StringAssert.Contains(report, "- Random reads of GLBX.MDP3 bbo-1m over the archive");
+            StringAssert.Contains(report, "- Random reads of XNAS.ITCH bbo-1m over the archive");
+        }
+
+        [TestMethod]
+        public void Write_SyntheticData_HasNoSchemaColumn()
+        {
+            using TestCache source = new();
+            BenchmarkSettings settings = Settings(source, real: false);
+            Dictionary<string, StepResult> results = new() { ["query-archive"] = Queries((null, null)) };
+
+            string report = ReportWriter.Write(settings, new SyntheticMarket(settings), null, results);
+
+            StringAssert.Contains(report, "| Cache | Order | Readers | Pass | Mean |");
+            StringAssert.Contains(report, "| archive | random | 1 | first |");
+            StringAssert.Contains(report, "- Random reads over the archive took");
+            AssertTablesAreSquare(report);
+        }
+
+        [TestMethod]
+        public void Write_CompactStep_NamesTheFormatItRecorded()
+        {
+            using TestCache source = new();
+            StepResult compact = new() { Name = "compact", Resources = new ResourceUse() };
+            foreach(string key in new[] { "DayFilesAbsorbed", "FullFilesWritten", "BytesBefore", "BytesAfter", "DayFilesPerSecond", "RowsPerSecond" })
+            {
+                compact.Values[key] = 1;
+            }
+
+            compact.Values["ArchiveFormat"] = (int)ArchiveFormat.DbnPack;
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, null, new Dictionary<string, StepResult> { ["compact"] = compact });
+
+            StringAssert.Contains(report, "DbnPack files");
+        }
+
+        /// <summary>
+        /// Asserts every row of every table has as many cells as its header
+        /// </summary>
+        private static void AssertTablesAreSquare(string report)
+        {
+            int header = 0;
+            foreach(string line in report.Split('\n').Select(line => line.TrimEnd('\r')))
+            {
+                if(!line.StartsWith('|'))
+                {
+                    header = 0;
+                    continue;
+                }
+
+                int cells = line.Count(character => character == '|');
+                if(header == 0)
+                {
+                    header = cells;
+                }
+
+                Assert.AreEqual(header, cells, line);
+            }
+        }
+
+        /// <summary>
+        /// A query step's results: for each dataset and schema, random reads far slower than sequential ones, with 1 and 8 readers
+        /// </summary>
+        private static StepResult Queries(params (string Dataset, string Schema)[] sets)
+        {
+            StepResult step = new() { Name = "query-archive" };
+            foreach((string dataset, string schema) in sets)
+            {
+                foreach(int readers in new[] { 1, 8 })
+                {
+                    foreach(string order in new[] { "random", "sequential" })
+                    {
+                        step.Queries.Add(new QueryPassResult
+                        {
+                            Dataset = dataset,
+                            Schema = schema,
+                            Order = order,
+                            Readers = readers,
+                            Queries = 10,
+                            MeanMs = order == "random" ? 10 : 1,
+                            QueriesPerSecond = 100,
+                        });
+                    }
+                }
+            }
+
+            return step;
+        }
+
+        private static BenchmarkSettings Settings(TestCache source, bool real)
+        {
+            string path = Path.Combine(source.Folder, "settings.json");
+            string work = Path.Combine(source.Folder, "work").Replace("\\", "\\\\", StringComparison.Ordinal);
+            string root = source.Root.Replace("\\", "\\\\", StringComparison.Ordinal);
+            File.WriteAllText(path, real
+                ? Invariant($$"""{ "WorkFolder": "{{work}}", "SourceCache": "{{root}}" }""")
+                : Invariant($$"""{ "WorkFolder": "{{work}}", "StartDate": "2026-10-12", "EndDate": "2026-10-16", "Instruments": [ { "Root": "SPY", "Kind": "Option" } ] }"""));
+            BenchmarkSettings settings = BenchmarkSettings.Read(path);
+            settings.RunName = "test";
+            return settings;
+        }
+    }
+}
