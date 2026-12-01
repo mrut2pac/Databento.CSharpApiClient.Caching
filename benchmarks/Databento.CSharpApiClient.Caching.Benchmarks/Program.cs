@@ -175,6 +175,21 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 case "export":
                     await MaintenanceSteps.ExportAsync(settings, cancellationToken).ConfigureAwait(false);
                     break;
+                case "sliceprobe":
+                    await SliceProbe.RunAsync(settings, cancellationToken).ConfigureAwait(false);
+                    break;
+                case "dictprobe":
+                    await DictProbe.RunAsync(settings, cancellationToken).ConfigureAwait(false);
+                    break;
+                case "encodingprobe":
+                    await EncodingProbe.RunAsync(settings, cancellationToken).ConfigureAwait(false);
+                    break;
+                case "dayblockprobe":
+                    await DayBlockProbe.RunAsync(settings, cancellationToken).ConfigureAwait(false);
+                    break;
+                case "slicetransportprobe":
+                    await SliceTransportProbe.RunAsync(settings, cancellationToken).ConfigureAwait(false);
+                    break;
                 case "report":
                     string report = ReportWriter.Write(settings, market, StepResult.ReadAll(settings.ResultsFolder));
                     string path = Path.Combine(settings.ResultsFolder, "report.md");
