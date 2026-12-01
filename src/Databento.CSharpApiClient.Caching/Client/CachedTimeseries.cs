@@ -94,7 +94,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 throw new ArgumentOutOfRangeException(nameof(cacheMode), cacheMode, null);
             }
 
-            cacheMode = ReaderRefusals.GetReadMode(this.options, cacheMode);
+            cacheMode = NonOwnerRefusals.GetReadMode(this.options, cacheMode);
 
             this.logger.TimeseriesRequested(schema.Name, dataset, distinctSymbols, startUtc, endUtc, cacheMode);
             List<DateTime> days = GetDays(startUtc, endUtc);
@@ -130,7 +130,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            ReaderRefusals.ThrowIfNotOwner(this.options, nameof(CachedDatabentoClient.EnsureCachedAsync));
+            NonOwnerRefusals.ThrowIfNotOwner(this.options, nameof(CachedDatabentoClient.EnsureCachedAsync));
             List<string> distinctSymbols = CheckRange(dataset, symbols, startUtc, endUtc);
             long startTimestamp = this.options.TimeProvider.GetTimestamp();
             List<DateTime> days = GetDays(startUtc, endUtc);

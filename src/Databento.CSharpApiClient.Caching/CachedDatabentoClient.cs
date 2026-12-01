@@ -164,7 +164,7 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets the JSON client the metadata and symbology calls are passed through
         /// </summary>
         /// <exception cref="InvalidOperationException">The client is offline</exception>
-        private DatabentoJsonClient PassThrough => this.jsonClient
+        private DatabentoJsonClient PassThroughJsonClient => this.jsonClient
             ?? throw new InvalidOperationException(Invariant($"This cached client is in Offline mode: it reads only {this.cacheRoot} and makes no call to Databento, so Databento's metadata and symbology calls are not available. Open it as {nameof(CacheRole.Reader)}, with an API key, to make them."));
 
         private static CachedDatabentoClientOptions CopyChecked(CachedDatabentoClientOptions options)

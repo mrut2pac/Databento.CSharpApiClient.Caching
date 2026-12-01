@@ -6,7 +6,7 @@ namespace Databento.CSharpApiClient.Caching.Client
     /// What a <see cref="CacheRole.Reader"/> or <see cref="CacheRole.Offline"/> client refuses: the calls that download or save days,
     /// which only the cache's owner makes
     /// </summary>
-    internal static class ReaderRefusals
+    internal static class NonOwnerRefusals
     {
         /// <summary>
         /// Gets the cache mode a time-series call reads with: its own for an owner; for a reader <see cref="CacheMode.CacheOnly"/>, which
