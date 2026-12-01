@@ -24,8 +24,9 @@ A cache has one owner: the process that downloads into it. Other processes may r
   - **The calls that save days throw** `InvalidOperationException`: `EnsureCachedAsync`, `RunBatchJobAsync` and `IngestBatchFolderAsync`, in every form.
   - **It never writes `metadata.json`.** An owner marks an older (version 1) cache with the current format version when it opens it. A reader instead refuses such a cache when it opens, until its owner has opened it once.
   - **A day file that cannot be parsed is kept**, where an owner deletes it and downloads the day again.
-  - **It needs no API key to read the cache:** `Databento` may be `null` or have no key. The metadata and symbology pass-throughs touch no cache data. They work when a key is given; without one, they throw `InvalidOperationException`.
+  - **It needs an API key**, as the owner does, and fails when it opens without one. The key serves only the metadata and symbology pass-throughs, which touch no cache data; a reader creates no download client.
   - **It takes no lock**, so any number of readers open beside the owner and beside each other.
+- **`CacheRole.Offline`** reads exactly as a reader does, but makes no call to Databento at all, for a machine with no key or no connection. `Databento` may be `null` or have no key, and a key given is ignored: an offline client creates no Databento client. The metadata and symbology calls throw `InvalidOperationException`, saying the client is in Offline mode. Like a reader, it takes no lock.
 
 ## Empty days and the condition guard
 
@@ -111,5 +112,5 @@ The defaults suit a backtest or research host. Change one when its row describes
 | `CheckAvailabilityFirst` | `false` | You prefer a metadata read before every download over an occasional refused request, or want only `available` days saved. It costs up to two metadata calls per download, which a burst of downloads can find rate-limited. |
 | `EmptyDays` | `CacheWhenNotListed` | `CacheAlways` saves every settled empty day whose condition is `available`, so weekends and quiet contracts are never asked for again; `Never` saves no empty day. |
 | `ArchiveMemoryBudget` | 2 GiB | Your reads range over more group-months than it holds and the host has memory to spare (larger), or the host is short of memory (smaller). An open month of real SPXW options is estimated at about 50 MB, a month of one stock under 1 MB; at most 256 group-months stay open whatever the budget. |
-| `Role` | `Owner` | The process only reads a cache another process downloads into: `Reader` never downloads or writes, and needs no API key. |
+| `Role` | `Owner` | The process only reads a cache another process downloads into: `Reader` never downloads or writes, and its API key serves only the metadata and symbology calls. `Offline` reads the same way with no key and no call to Databento. |
 | `MaxSymbolsPerRequest` | 2,000 | You want smaller requests, for example to spread a large download over more, shorter calls. |

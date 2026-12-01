@@ -50,7 +50,7 @@ The first call downloads the whole UTC day of 2026-10-15 for that symbol, saves 
 - **Only final days are saved:** a day is saved once it has ended plus `SettleDelay` (15 minutes by default), and an empty day, or a replacement of a cached one, only when Databento lists its condition as `available`. Anything else is served but not saved, and asked for again next time.
 - **Cache modes:** `CacheMode.Use`, the default, serves the cache and downloads what it lacks; `CacheOnly` never asks Databento, for working from a backup at no cost; `Bypass` downloads again and corrects a cached day.
 - **Interfaces:** the client is also an `IDatabentoTimeseriesClient`, the Databento client's own interface, so code written against it takes the cache unchanged.
-- **Owner and readers:** one process owns a cache and downloads into it, holding `owner.lock` in its root, so a second owner fails when it opens. Other processes open it with `Role = CacheRole.Reader`: a reader serves only what is cached, never downloads or writes, and needs no API key.
+- **Owner and readers:** one process owns a cache and downloads into it, holding `owner.lock` in its root, so a second owner fails when it opens. Other processes open it with `Role = CacheRole.Reader`: a reader serves only what is cached and never downloads or writes; its API key serves only Databento's metadata and symbology calls. `CacheRole.Offline` reads the same way with no key and no call to Databento at all.
 
 The [cached client reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/cached-client.md) has the saving rules, requests past the available end, `EnsureCachedAsync` for hydrating the cache without reading it, and when to change each option.
 

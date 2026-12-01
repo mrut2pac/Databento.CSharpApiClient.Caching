@@ -5,7 +5,7 @@ using System.Linq;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Thrown by a <see cref="CacheMode.CacheOnly"/> call, or any time-series call of a <see cref="CacheRole.Reader"/>, when the cache lacks
+    /// Thrown by a <see cref="CacheMode.CacheOnly"/> call, or any time-series call of a <see cref="CacheRole.Reader"/> or <see cref="CacheRole.Offline"/> client, when the cache lacks
     /// some of the symbol-days the range needs. Nothing was
     /// downloaded, so nothing was billed.
     /// </summary>

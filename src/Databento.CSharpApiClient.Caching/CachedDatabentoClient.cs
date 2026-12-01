@@ -28,7 +28,7 @@ namespace Databento.CSharpApiClient.Caching
     public sealed partial class CachedDatabentoClient : ICachedDatabentoClient
     {
         /// <summary>
-        /// The JSON client the metadata calls and JSON downloads go through, or null for a reader given no API key
+        /// The JSON client the metadata calls and JSON downloads go through, or null for an offline client
         /// </summary>
         private readonly DatabentoJsonClient jsonClient;
 
@@ -63,7 +63,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="options">Settings; read once, so later changes to them are not seen</param>
         /// <exception cref="ArgumentException">A setting is missing or out of range</exception>
         /// <exception cref="InvalidOperationException">A restore of the cache is in progress; another owner holds the cache root; an
-        /// owner cannot write the cache root; or a reader opens a version 1 cache, which only its owner marks</exception>
+        /// owner cannot write the cache root; or a reader or offline client opens a version 1 cache, which only its owner marks</exception>
         /// <exception cref="System.IO.InvalidDataException">The cache root's <c>metadata.json</c> is not one this build accepts</exception>
         public CachedDatabentoClient(CachedDatabentoClientOptions options)
             : this(options, null)
@@ -76,8 +76,8 @@ namespace Databento.CSharpApiClient.Caching
         internal CachedDatabentoClient(CachedDatabentoClientOptions options, IHttpTransport transport)
         {
             CachedDatabentoClientOptions settings = CopyChecked(options);
-            bool reader = settings.Role == CacheRole.Reader;
-            if(!reader)
+            bool readOnly = settings.Role != CacheRole.Owner;
+            if(!readOnly)
             {
                 // taken before the restore marker is looked for, so a restore that writes its marker after this sees the lock, and before the
                 // metadata is read, so only the owner ever marks it
@@ -87,7 +87,7 @@ namespace Databento.CSharpApiClient.Caching
             try
             {
                 CacheRestoreMarker.ThrowIfPresent(settings.CacheRoot, "The cached client");
-                if(reader)
+                if(readOnly)
                 {
                     CacheMetadata.ReadUnmarked(settings.CacheRoot);
                 }
@@ -98,10 +98,15 @@ namespace Databento.CSharpApiClient.Caching
 
                 this.cacheRoot = settings.CacheRoot;
                 this.logger = settings.Logger;
-                if(!reader || !string.IsNullOrWhiteSpace(settings.Databento?.ApiKey))
+                if(settings.Role != CacheRole.Offline)
                 {
                     this.jsonClient = new DatabentoJsonClient(settings.Databento, transport);
-                    this.dbnClient = settings.Transport == DatabentoTransport.Dbn ? new DatabentoClient(settings.Databento, transport) : null;
+                }
+
+                if(settings.Role == CacheRole.Owner && settings.Transport == DatabentoTransport.Dbn)
+                {
+                    // a reader's key serves only the metadata and symbology calls; only the owner downloads
+                    this.dbnClient = new DatabentoClient(settings.Databento, transport);
                 }
 
                 if(settings.Transport != DatabentoTransport.Dbn)
@@ -111,7 +116,7 @@ namespace Databento.CSharpApiClient.Caching
                 }
 
                 this.catalog = new ArchiveCatalog(settings.TimeProvider, this.OnArchiveFileUnreadable, settings.Logger, settings.ArchiveMemoryBudget);
-                this.store = new SymbolDayStore(settings.CacheRoot, CacheMetadata.UtcCutoff, this.catalog, settings.Logger, keepUnparseable: reader);
+                this.store = new SymbolDayStore(settings.CacheRoot, CacheMetadata.UtcCutoff, this.catalog, settings.Logger, keepUnparseable: readOnly);
                 DatasetAvailability availability = new();
                 this.timeseries = new CachedTimeseries(settings, this.jsonClient, this.dbnClient, this.store, availability);
                 this.batchJobs = new BatchJobs(settings, this.jsonClient, this.store, availability, new BatchIngestion(settings, this.jsonClient, this.store));
@@ -158,9 +163,9 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets the JSON client the metadata and symbology calls are passed through
         /// </summary>
-        /// <exception cref="InvalidOperationException">The client is a reader given no API key</exception>
+        /// <exception cref="InvalidOperationException">The client is offline</exception>
         private DatabentoJsonClient PassThrough => this.jsonClient
-            ?? throw new InvalidOperationException(Invariant($"This cached client is a reader of {this.cacheRoot} given no API key, so Databento's metadata and symbology calls are not available; give it Databento settings with an API key to make them."));
+            ?? throw new InvalidOperationException(Invariant($"This cached client is in Offline mode: it reads only {this.cacheRoot} and makes no call to Databento, so Databento's metadata and symbology calls are not available. Open it as {nameof(CacheRole.Reader)}, with an API key, to make them."));
 
         private static CachedDatabentoClientOptions CopyChecked(CachedDatabentoClientOptions options)
         {
@@ -170,9 +175,9 @@ namespace Databento.CSharpApiClient.Caching
                 throw new ArgumentException(Invariant($"Role {options.Role} must be one of its values."), nameof(options));
             }
 
-            if(options.Databento == null && options.Role == CacheRole.Owner)
+            if(options.Role != CacheRole.Offline && string.IsNullOrWhiteSpace(options.Databento?.ApiKey))
             {
-                throw new ArgumentException("Databento settings are needed.", nameof(options));
+                throw new ArgumentException(Invariant($"Databento settings with an API key are needed for the {options.Role} role. A client that only reads the cache, with no key and no connection, opens as {nameof(CacheRole.Offline)}."), nameof(options));
             }
 
             if(string.IsNullOrWhiteSpace(options.CacheRoot))

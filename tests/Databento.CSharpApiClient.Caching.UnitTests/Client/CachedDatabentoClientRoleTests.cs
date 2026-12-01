@@ -41,10 +41,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task Reader_EveryDayCached_IsServedWithoutAskingDatabento()
+        [DataRow(CacheRole.Reader, DisplayName = "Reader")]
+        [DataRow(CacheRole.Offline, DisplayName = "Offline")]
+        public async Task Reader_EveryDayCached_IsServedWithoutAskingDatabento(CacheRole role)
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient reader = CreateReader(fixture))
+            using(CachedDatabentoClient reader = CreateReader(fixture, role))
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1), Cbbo(Call, Day, 2));
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Put, Day, Cbbo(Put, Day, 3));
@@ -57,12 +59,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        [DataRow(CacheMode.Use, DisplayName = "Use, the default")]
-        [DataRow(CacheMode.CacheOnly, DisplayName = "CacheOnly")]
-        public async Task Reader_DayMissing_ThrowsNotCached_AndDownloadsNothing(CacheMode cacheMode)
+        [DataRow(CacheRole.Reader, CacheMode.Use, DisplayName = "Reader, Use, the default")]
+        [DataRow(CacheRole.Reader, CacheMode.CacheOnly, DisplayName = "Reader, CacheOnly")]
+        [DataRow(CacheRole.Offline, CacheMode.Use, DisplayName = "Offline, Use, the default")]
+        [DataRow(CacheRole.Offline, CacheMode.CacheOnly, DisplayName = "Offline, CacheOnly")]
+        public async Task Reader_DayMissing_ThrowsNotCached_AndDownloadsNothing(CacheRole role, CacheMode cacheMode)
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient reader = CreateReader(fixture))
+            using(CachedDatabentoClient reader = CreateReader(fixture, role))
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Put, Day, 2));
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -77,10 +81,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task Reader_ThroughTheClientsOwnInterface_DayMissing_ThrowsNotCached_AndDownloadsNothing()
+        [DataRow(CacheRole.Reader, DisplayName = "Reader")]
+        [DataRow(CacheRole.Offline, DisplayName = "Offline")]
+        public async Task Reader_ThroughTheClientsOwnInterface_DayMissing_ThrowsNotCached_AndDownloadsNothing(CacheRole role)
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient reader = CreateReader(fixture))
+            using(CachedDatabentoClient reader = CreateReader(fixture, role))
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Put, Day, 2));
                 IDatabentoTimeseriesClient timeseries = reader;
@@ -93,10 +99,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task Reader_ThroughTheClientsOwnInterface_EveryDayCached_IsServed()
+        [DataRow(CacheRole.Reader, DisplayName = "Reader")]
+        [DataRow(CacheRole.Offline, DisplayName = "Offline")]
+        public async Task Reader_ThroughTheClientsOwnInterface_EveryDayCached_IsServed(CacheRole role)
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient reader = CreateReader(fixture))
+            using(CachedDatabentoClient reader = CreateReader(fixture, role))
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
                 RefuseEveryRequest(fixture);
@@ -109,40 +117,47 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task Reader_Bypass_Throws_AndAsksNothing()
+        [DataRow(CacheRole.Reader, DisplayName = "Reader")]
+        [DataRow(CacheRole.Offline, DisplayName = "Offline")]
+        public async Task Reader_Bypass_Throws_AndAsksNothing(CacheRole role)
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient reader = CreateReader(fixture))
+            using(CachedDatabentoClient reader = CreateReader(fixture, role))
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
                 RefuseEveryRequest(fixture);
 
                 InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => reader.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.Bypass));
 
-                StringAssert.Contains(ex.Message, "reader");
+                StringAssert.Contains(ex.Message, role.ToString());
                 StringAssert.Contains(ex.Message, "Bypass");
             }
         }
 
         [TestMethod]
-        public async Task Reader_EnsureCachedAsync_Throws_AndAsksNothing()
+        [DataRow(CacheRole.Reader, DisplayName = "Reader")]
+        [DataRow(CacheRole.Offline, DisplayName = "Offline")]
+        public async Task Reader_EnsureCachedAsync_Throws_AndAsksNothing(CacheRole role)
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient reader = CreateReader(fixture))
+            using(CachedDatabentoClient reader = CreateReader(fixture, role))
             {
                 RefuseEveryRequest(fixture);
 
                 InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => reader.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayStart, DayEnd));
 
                 StringAssert.Contains(ex.Message, "EnsureCachedAsync");
+                StringAssert.Contains(ex.Message, role.ToString());
             }
         }
 
         [TestMethod]
-        public async Task Reader_RunBatchJobAsync_Throws_AndAsksNothing()
+        [DataRow(CacheRole.Reader, DisplayName = "Reader")]
+        [DataRow(CacheRole.Offline, DisplayName = "Offline")]
+        public async Task Reader_RunBatchJobAsync_Throws_AndAsksNothing(CacheRole role)
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient reader = CreateReader(fixture))
+            using(CachedDatabentoClient reader = CreateReader(fixture, role))
             {
                 RefuseEveryRequest(fixture);
 
@@ -150,14 +165,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.ThrowsException<InvalidOperationException>(() => reader.RunBatchJob(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayStart, DayEnd, 10m));
 
                 StringAssert.Contains(ex.Message, "RunBatchJobAsync");
+                StringAssert.Contains(ex.Message, role.ToString());
             }
         }
 
         [TestMethod]
-        public async Task Reader_IngestBatchFolderAsync_Throws_AndSavesNothing()
+        [DataRow(CacheRole.Reader, DisplayName = "Reader")]
+        [DataRow(CacheRole.Offline, DisplayName = "Offline")]
+        public async Task Reader_IngestBatchFolderAsync_Throws_AndSavesNothing(CacheRole role)
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient reader = CreateReader(fixture))
+            using(CachedDatabentoClient reader = CreateReader(fixture, role))
             {
                 string folder = Path.Combine(FakeDatabento.SamplesFolder, "A_dbn_zstd_day");
 
@@ -165,12 +183,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.ThrowsException<InvalidOperationException>(() => reader.IngestBatchFolder(folder));
 
                 StringAssert.Contains(ex.Message, "IngestBatchFolderAsync");
+                StringAssert.Contains(ex.Message, role.ToString());
                 Assert.AreEqual(0, Directory.GetDirectories(fixture.Cache.Root).Length, "no day file is saved");
             }
         }
 
         [TestMethod]
-        public async Task Reader_LeavesMetadataUnchanged()
+        [DataRow(CacheRole.Reader, DisplayName = "Reader")]
+        [DataRow(CacheRole.Offline, DisplayName = "Offline")]
+        public async Task Reader_LeavesMetadataUnchanged(CacheRole role)
         {
             using(CachedClientFixture fixture = new())
             {
@@ -179,7 +200,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 byte[] before = File.ReadAllBytes(metadataPath);
                 DateTime writtenUtc = File.GetLastWriteTimeUtc(metadataPath);
 
-                using(CachedDatabentoClient reader = CreateReader(fixture))
+                using(CachedDatabentoClient reader = CreateReader(fixture, role))
                 {
                     await reader.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
                     await Assert.ThrowsExceptionAsync<NotCachedException>(() => reader.GetCbbo1mAsync(Datasets.OpraPillar, Put, DayStart, DayEnd));
@@ -191,7 +212,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public void Reader_VersionOneCache_IsRefused_AndLeftUnmarked()
+        [DataRow(CacheRole.Reader, DisplayName = "Reader")]
+        [DataRow(CacheRole.Offline, DisplayName = "Offline")]
+        public void Reader_VersionOneCache_IsRefused_AndLeftUnmarked(CacheRole role)
         {
             using(CachedClientFixture fixture = new())
             {
@@ -199,7 +222,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 File.WriteAllText(metadataPath, "{\n  \"format_version\": 1,\n  \"day_cutoff\": \"UTC\"\n}");
                 byte[] before = File.ReadAllBytes(metadataPath);
 
-                InvalidOperationException ex = Assert.ThrowsException<InvalidOperationException>(() => CreateReader(fixture));
+                InvalidOperationException ex = Assert.ThrowsException<InvalidOperationException>(() => CreateReader(fixture, role));
 
                 StringAssert.Contains(ex.Message, "owner");
                 CollectionAssert.AreEqual(before, File.ReadAllBytes(metadataPath), "a reader never marks the cache");
@@ -223,10 +246,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task Reader_UnparseableDayFile_IsKept()
+        [DataRow(CacheRole.Reader, DisplayName = "Reader")]
+        [DataRow(CacheRole.Offline, DisplayName = "Offline")]
+        public async Task Reader_UnparseableDayFile_IsKept(CacheRole role)
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient reader = CreateReader(fixture))
+            using(CachedDatabentoClient reader = CreateReader(fixture, role))
             {
                 string path = fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
                 File.WriteAllBytes(path, new byte[] { 1, 2, 3 });
@@ -240,12 +265,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         [DataRow(false, DisplayName = "no Databento settings")]
         [DataRow(true, DisplayName = "no API key")]
-        public async Task Reader_WithoutAnApiKey_ReadsTheCache(bool settingsWithoutKey)
+        public async Task Offline_WithoutAnApiKey_ReadsTheCache(bool settingsWithoutKey)
         {
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient reader = fixture.CreateClient(options =>
             {
-                options.Role = CacheRole.Reader;
+                options.Role = CacheRole.Offline;
                 options.Databento = settingsWithoutKey ? new DatabentoOptions() : null;
             }))
             {
@@ -259,19 +284,59 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task Reader_WithoutAnApiKey_MetadataCall_Throws()
+        [DataRow(false, DisplayName = "no Databento settings")]
+        [DataRow(true, DisplayName = "no API key")]
+        public void Reader_WithoutAnApiKey_FailsWhenItOpens_NamingOffline(bool settingsWithoutKey)
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient reader = fixture.CreateClient(options =>
             {
-                options.Role = CacheRole.Reader;
-                options.Databento = null;
+                ArgumentException ex = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options =>
+                {
+                    options.Role = CacheRole.Reader;
+                    options.Databento = settingsWithoutKey ? new DatabentoOptions() : null;
+                }));
+
+                StringAssert.Contains(ex.Message, nameof(CacheRole.Offline));
+            }
+        }
+
+        [TestMethod]
+        [DataRow(0, DisplayName = "with an API key")]
+        [DataRow(1, DisplayName = "no API key")]
+        [DataRow(2, DisplayName = "no Databento settings")]
+        public async Task Offline_MetadataCalls_ThrowOfflineMode_AndAskNothing(int settings)
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient offline = fixture.CreateClient(options =>
+            {
+                options.Role = CacheRole.Offline;
+                options.Databento = settings switch
+                {
+                    0 => options.Databento,
+                    1 => new DatabentoOptions(),
+                    _ => null,
+                };
             }))
             {
-                InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => reader.ListDatasetsAsync());
+                InvalidOperationException listing = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => offline.ListDatasetsAsync());
+                InvalidOperationException cost = Assert.ThrowsException<InvalidOperationException>(() => ((ICachedDatabentoClient)offline).GetCost(Datasets.OpraPillar, new[] { Call }, Schema.ConsolidatedBBO1Min, DayStart, DayEnd));
 
-                StringAssert.Contains(ex.Message, "API key");
-                Assert.AreEqual(0, fixture.Databento.RequestsTo("metadata.list_datasets").Count);
+                StringAssert.Contains(listing.Message, "Offline mode");
+                StringAssert.Contains(cost.Message, "Offline mode");
+                Assert.IsNull(offline.DbnClient, "an offline client creates no Databento client");
+                Assert.AreEqual(0, fixture.Databento.RequestsTo("metadata.list_datasets").Count + fixture.Databento.RequestsTo("metadata.get_cost").Count);
+            }
+        }
+
+        [TestMethod]
+        public void Reader_CreatesNoDownloadClient_AndTheOwnerDoes()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient owner = fixture.CreateClient())
+            using(CachedDatabentoClient reader = CreateReader(fixture))
+            {
+                Assert.IsNotNull(owner.DbnClient);
+                Assert.IsNull(reader.DbnClient, "a reader's key serves only the metadata and symbology calls");
             }
         }
 
@@ -374,7 +439,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient owner = fixture.CreateClient())
             using(CachedDatabentoClient reader = CreateReader(fixture))
-            using(CachedDatabentoClient secondReader = CreateReader(fixture))
+            using(CachedDatabentoClient secondReader = CreateReader(fixture, CacheRole.Offline))
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
 
@@ -389,7 +454,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public void Reader_RootNotThere_OpensWithoutCreatingIt()
+        [DataRow(CacheRole.Reader, DisplayName = "Reader")]
+        [DataRow(CacheRole.Offline, DisplayName = "Offline")]
+        public void Reader_RootNotThere_OpensWithoutCreatingIt(CacheRole role)
         {
             using(CachedClientFixture fixture = new())
             {
@@ -397,7 +464,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 using(fixture.CreateClient(options =>
                 {
-                    options.Role = CacheRole.Reader;
+                    options.Role = role;
                     options.CacheRoot = root;
                 }))
                 {
@@ -407,9 +474,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             }
         }
 
-        private static CachedDatabentoClient CreateReader(CachedClientFixture fixture)
+        private static CachedDatabentoClient CreateReader(CachedClientFixture fixture, CacheRole role = CacheRole.Reader)
         {
-            return fixture.CreateClient(options => options.Role = CacheRole.Reader);
+            return fixture.CreateClient(options => options.Role = role);
         }
 
         private static void RefuseEveryRequest(CachedClientFixture fixture)

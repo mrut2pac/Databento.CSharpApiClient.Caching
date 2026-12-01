@@ -9,14 +9,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 **Upgrading:** nothing to do for a host with one cached client per cache root, which it disposes before opening the next. Three cases need a change, since the owner, the default role, now holds `owner.lock` in the cache root:
 - **Two clients open on one root at once,** in one process or two: the second now fails when it opens. Open the others with `Role = CacheRole.Reader`.
 - **A client left undisposed:** it holds the lock until it is finalized, so the next client on its root fails. Dispose each one.
-- **A cache root the host cannot write,** such as a read-only copy: an owner now fails when it opens, as it cannot create its lock. Open it with `Role = CacheRole.Reader`. A reader refuses a version 1 cache, so have its owner open a version 1 cache once, while it can be written, before it is copied.
+- **A cache root the host cannot write,** such as a read-only copy: an owner now fails when it opens, as it cannot create its lock. Open it with `Role = CacheRole.Reader`, or `CacheRole.Offline` with no key. Both refuse a version 1 cache, so have its owner open a version 1 cache once, while it can be written, before it is copied.
 
 ### Added
-- `CachedDatabentoClientOptions.Role`, a `CacheRole`: `Owner`, the default, or `Reader`. A reader serves only what the cache holds, and writes nothing to it:
+- `CachedDatabentoClientOptions.Role`, a `CacheRole`: `Owner`, the default, `Reader` or `Offline`. A reader serves only what the cache holds, and writes nothing to it:
   - Every call reads as `CacheMode.CacheOnly`, the `IDatabentoTimeseriesClient` calls included, so a missing day throws `NotCachedException`.
   - `CacheMode.Bypass`, `EnsureCachedAsync`, `RunBatchJobAsync` and `IngestBatchFolderAsync` throw `InvalidOperationException`.
   - It never writes `metadata.json`, and refuses a version 1 cache that only its owner may mark.
-  - It needs no API key, except for the metadata and symbology pass-throughs.
+  - It needs an API key, which serves only the metadata and symbology pass-throughs; it creates no download client.
+
+  `Offline` reads exactly as a reader does, but needs no key, ignores one given and creates no Databento client, for a machine with no key or no connection. Its metadata and symbology calls throw `InvalidOperationException`, saying the client is in Offline mode.
 
   Before, nothing made a client read-only as a whole: one handed out as an `IDatabentoTimeseriesClient` downloaded whatever was missing. See [docs/cached-client.md](docs/cached-client.md#owner-and-readers).
 

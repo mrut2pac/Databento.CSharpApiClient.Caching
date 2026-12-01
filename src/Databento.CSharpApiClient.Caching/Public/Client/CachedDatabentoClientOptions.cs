@@ -38,8 +38,9 @@ namespace Databento.CSharpApiClient.Caching
         private ILogger logger = NullLogger.Instance;
 
         /// <summary>
-        /// Gets or sets the settings of the Databento clients the downloads go through: API key, base URI, timeout and retries. Required
-        /// for the owner; a <see cref="CacheRole.Reader"/> needs them, with an API key, only for Databento's metadata and symbology calls.
+        /// Gets or sets the settings of the Databento clients the downloads go through: API key, base URI, timeout and retries. Required,
+        /// with an API key, for the owner and a <see cref="CacheRole.Reader"/>, which uses them only for Databento's metadata and symbology
+        /// calls; ignored by <see cref="CacheRole.Offline"/>.
         /// </summary>
         public DatabentoOptions Databento { get; set; }
 
@@ -49,7 +50,8 @@ namespace Databento.CSharpApiClient.Caching
         public string CacheRoot { get; set; }
 
         /// <summary>
-        /// Gets or sets what the client may do to the cache: download and save into it as its one owner, or read it beside the owner.
+        /// Gets or sets what the client may do to the cache: download and save into it as its one owner, read it beside the owner, or read it
+        /// with no connection to Databento.
         /// Default <see cref="CacheRole.Owner"/>.
         /// </summary>
         public CacheRole Role { get; set; } = CacheRole.Owner;

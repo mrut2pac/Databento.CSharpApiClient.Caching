@@ -80,14 +80,14 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Opens a reader of the cache, which never reaches Databento, so it needs no API key
+        /// Opens the cache offline: it never reaches Databento, so it needs no API key
         /// </summary>
         private static CachedDatabentoClient OpenClient(string cacheRoot, int? archiveMemoryBudgetMiB)
         {
             return new CachedDatabentoClient(new CachedDatabentoClientOptions
             {
                 CacheRoot = cacheRoot,
-                Role = CacheRole.Reader,
+                Role = CacheRole.Offline,
                 ArchiveMemoryBudget = archiveMemoryBudgetMiB.HasValue ? archiveMemoryBudgetMiB.Value * 1024L * 1024L : CachedDatabentoClientOptions.DefaultArchiveMemoryBudget,
             });
         }

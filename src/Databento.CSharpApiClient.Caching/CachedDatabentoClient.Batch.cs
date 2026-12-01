@@ -15,7 +15,7 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         /// <remarks>
         /// Runs on one cache root take turns; a second owner of the root fails when it opens, so no other process runs one beside them.
-        /// A <see cref="CacheRole.Reader"/> throws <see cref="InvalidOperationException"/>.
+        /// A client that is not the cache's <see cref="CacheRole.Owner"/> throws <see cref="InvalidOperationException"/>.
         /// </remarks>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
         /// <param name="schema">Databento schema the cache holds, e.g. <c>cbbo-1m</c></param>
@@ -26,7 +26,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="ct">Cancellation token; a job already submitted keeps running and is reused by the next call</param>
         /// <returns>What was saved, the jobs and what they cost</returns>
         /// <exception cref="BatchJobTooExpensiveException">The new jobs would cost more than <paramref name="maxCostUsd"/>; nothing was submitted</exception>
-        /// <exception cref="InvalidOperationException">A job expired before it was downloaded, or the client is a <see cref="CacheRole.Reader"/></exception>
+        /// <exception cref="InvalidOperationException">A job expired before it was downloaded, or the client is not the cache's <see cref="CacheRole.Owner"/></exception>
         /// <exception cref="InvalidDataException">A downloaded file does not match its SHA-256</exception>
         public Task<BatchReport> RunBatchJobAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, CancellationToken ct = default)
         {
@@ -49,7 +49,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="ct">Cancellation token; a job already submitted keeps running and is reused by the next call</param>
         /// <returns>What was saved, the jobs and what they cost</returns>
         /// <exception cref="BatchJobTooExpensiveException">The new jobs would cost more than <paramref name="maxCostUsd"/>; nothing was submitted</exception>
-        /// <exception cref="InvalidOperationException">A job expired before it was downloaded, or the client is a <see cref="CacheRole.Reader"/></exception>
+        /// <exception cref="InvalidOperationException">A job expired before it was downloaded, or the client is not the cache's <see cref="CacheRole.Owner"/></exception>
         /// <exception cref="InvalidDataException">A downloaded file does not match its SHA-256</exception>
         public Task<BatchReport> RunBatchJobAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, IProgress<BatchProgress> progress, CancellationToken ct = default)
         {
@@ -81,7 +81,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>What was saved, and the days left out</returns>
         /// <exception cref="InvalidDataException">The folder is not one the cache takes: no metadata, CSV files, symbols other than raw, or a
         /// schema the cache does not hold</exception>
-        /// <exception cref="InvalidOperationException">The client is a <see cref="CacheRole.Reader"/></exception>
+        /// <exception cref="InvalidOperationException">The client is not the cache's <see cref="CacheRole.Owner"/></exception>
         public Task<BatchReport> IngestBatchFolderAsync(string folder, CancellationToken ct = default)
         {
             return this.batchJobs.IngestFolderAsync(folder, null, ct);
@@ -98,7 +98,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>What was saved, and the days left out</returns>
         /// <exception cref="InvalidDataException">The folder is not one the cache takes: no metadata, CSV files, symbols other than raw, or a
         /// schema the cache does not hold</exception>
-        /// <exception cref="InvalidOperationException">The client is a <see cref="CacheRole.Reader"/></exception>
+        /// <exception cref="InvalidOperationException">The client is not the cache's <see cref="CacheRole.Owner"/></exception>
         public Task<BatchReport> IngestBatchFolderAsync(string folder, IProgress<BatchProgress> progress, CancellationToken ct = default)
         {
             return this.batchJobs.IngestFolderAsync(folder, progress, ct);
