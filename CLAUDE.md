@@ -15,10 +15,11 @@ src/
     Exceptions/                                 ← the public exceptions
     Archive/, Backup/, Cache/, Client/, Compaction/, Logging/  ← internal
 benchmarks/
-  Databento.CSharpApiClient.Caching.Benchmarks/ ← console app: synthetic data, times the cache, writes a Markdown report
+  Databento.CSharpApiClient.Caching.Benchmarks/ ← console app: synthetic data or a copy of an existing cache, times the cache, writes a Markdown report
 tests/
   Databento.CSharpApiClient.Caching.UnitTests/  ← deterministic, no network
   Databento.CSharpApiClient.Caching.IntegrationTests/  ← live Databento, costs money; Inconclusive without DATABENTO_API_KEY
+  Databento.CSharpApiClient.Caching.Benchmarks.UnitTests/  ← the benchmark app's own tests, on invented day files
 .github/workflows/ci.yml                        ← CI: build + unit tests on every push/PR
 .github/workflows/publish.yml                   ← packs and pushes to NuGet.org on a v* tag, then creates the tag's GitHub Release from its CHANGELOG section
 ```
@@ -49,6 +50,7 @@ Zero warnings required. `GenerateDocumentationFile=true` is enabled and `CS1591`
 
 ```bash
 dotnet test tests/Databento.CSharpApiClient.Caching.UnitTests
+dotnet test tests/Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 ```
 
 The unit tests write into temporary folders and never touch the network. A test that needs Windows file locking (an open handle that blocks a delete) is `Inconclusive` elsewhere; the rest run on every OS, the delete retries through a test hook.

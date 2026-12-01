@@ -14,7 +14,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     /// <summary>
     /// Reads whole symbol-days through the cached client in <see cref="CacheMode.CacheOnly"/>, as a caller asks for a contract's day, in
     /// random order and in runs of neighboring contracts, and times each read. Every field of every record read is checked against the
-    /// records the generator makes for it, so a fast wrong answer cannot pass.
+    /// records the generator makes for it, or on a real cache against its imported day file, so a fast wrong answer cannot pass.
     /// </summary>
     internal static class QueryStep
     {
@@ -23,16 +23,22 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// </summary>
         private const int SequentialRunLength = 200;
 
-        private static readonly PropertyInfo[] CbboFields = RecordFields(typeof(ICbboRecord));
-
-        private static readonly PropertyInfo[] BboFields = RecordFields(typeof(IBboRecord));
-
         /// <summary>
         /// The first mismatch a check found, for the step's output, or <c>null</c>
         /// </summary>
         private static string firstMismatch;
 
-        public static async Task RunAsync(BenchmarkSettings settings, SyntheticMarket market, string cacheRoot, string label, CancellationToken cancellationToken)
+        /// <summary>
+        /// Runs the query passes on a cache: on generated data, one set of passes over every instrument; on a real cache, one set for each
+        /// dataset and schema it holds, as a second's data reads far slower than a minute's
+        /// </summary>
+        /// <param name="settings">The run's settings</param>
+        /// <param name="market">The generated data, or <c>null</c> on a real cache</param>
+        /// <param name="real">The imported reference of a real cache, or <c>null</c> on generated data</param>
+        /// <param name="cacheRoot">The cache read</param>
+        /// <param name="label">What the cache is, which names the step: <c>dayfiles</c>, <c>archive</c>, <c>restored</c> or <c>unpacked</c></param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        public static async Task RunAsync(BenchmarkSettings settings, SyntheticMarket market, RealCache real, string cacheRoot, string label, CancellationToken cancellationToken)
         {
             Console.WriteLine(Invariant($"Querying {cacheRoot} ({label})"));
             using ResourceSampler sampler = new();
@@ -44,39 +50,90 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
             // recorded as the step ran, so a report written later names the budget its reads had
             result.Values["ArchiveMemoryBudgetMiB"] = settings.ArchiveMemoryBudgetMiB ?? (CachedDatabentoClientOptions.DefaultArchiveMemoryBudget / (1024 * 1024));
-            long mismatches = 0;
-            foreach(int readers in settings.QueryParallelism)
+            if(real != null)
             {
-                foreach(string order in new[] { "random", "sequential" })
-                {
-                    int seed = settings.Seed + (readers * 7919) + (order == "random" ? 0 : 1);
-                    List<(SyntheticContract Contract, DateTime Day)> queries = order == "random"
-                        ? PickRandom(settings, market, settings.RandomQueries, seed)
-                        : PickSequential(settings, market, settings.SequentialQueries, seed);
-                    using CachedDatabentoClient client = OpenClient(cacheRoot, settings.ArchiveMemoryBudgetMiB);
-                    foreach(bool repeat in new[] { false, true })
-                    {
-                        (QueryPassResult pass, _) = await RunPassAsync(client, market, queries, readers, false, cancellationToken).ConfigureAwait(false);
-                        pass.Order = order;
-                        pass.Repeat = repeat;
-                        result.Queries.Add(pass);
-                        Console.WriteLine(Invariant($"  {order,-10} readers {readers,2} {(repeat ? "repeat" : "first "),-6}: mean {pass.MeanMs,7:N2} ms, p50 {pass.P50Ms,7:N2}, p95 {pass.P95Ms,7:N2}, p99 {pass.P99Ms,7:N2}, {pass.QueriesPerSecond,8:N0} reads/s, {pass.RecordsPerSecond / 1e6,6:N2} M records/s, {pass.AllocatedBytesPerRead / 1024,6:N0} KB allocated a read, {pass.RetainedHeapMB,5:N0} MB heap kept, peak {pass.PeakWorkingSetMB,5:N0} MB working set, {pass.PeakPrivateMemoryMB,5:N0} MB committed"));
-                    }
+                // the reference listing stays in memory through every pass, so the heap each pass keeps counts it too
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                result.Values["HeapBeforeReadsMB"] = GC.GetTotalMemory(forceFullCollection: true) / 1024.0 / 1024.0;
+            }
 
-                    // the check regenerates every record read, so it runs as a pass of its own, outside the timing
-                    (_, long passMismatches) = await RunPassAsync(client, market, queries, readers, true, cancellationToken).ConfigureAwait(false);
-                    mismatches += passMismatches;
+            long mismatches = 0;
+            foreach(QuerySet set in real == null ? new[] { SyntheticSet(settings, market) } : real.Groups.Select((group, index) => RealSet(settings, real, group, index)))
+            {
+                foreach(int readers in settings.QueryParallelism)
+                {
+                    foreach(string order in new[] { "random", "sequential" })
+                    {
+                        List<Query> queries = set.Pick(readers, order);
+                        using CachedDatabentoClient client = OpenClient(cacheRoot, settings.ArchiveMemoryBudgetMiB);
+                        foreach(bool repeat in new[] { false, true })
+                        {
+                            (QueryPassResult pass, _) = await RunPassAsync(client, queries, readers, null, cancellationToken).ConfigureAwait(false);
+                            pass.Dataset = set.Dataset;
+                            pass.Schema = set.Schema;
+                            pass.Order = order;
+                            pass.Repeat = repeat;
+                            result.Queries.Add(pass);
+                            Console.WriteLine(Invariant($"  {(set.Schema == null ? string.Empty : set.Schema + " ")}{order,-10} readers {readers,2} {(repeat ? "repeat" : "first "),-6}: mean {pass.MeanMs,7:N2} ms, p50 {pass.P50Ms,7:N2}, p95 {pass.P95Ms,7:N2}, p99 {pass.P99Ms,7:N2}, {pass.QueriesPerSecond,8:N0} reads/s, {pass.RecordsPerSecond / 1e6,6:N2} M records/s, {pass.AllocatedBytesPerRead / 1024,6:N0} KB allocated a read, {pass.RetainedHeapMB,5:N0} MB heap kept, peak {pass.PeakWorkingSetMB,5:N0} MB working set, {pass.PeakPrivateMemoryMB,5:N0} MB committed"));
+                        }
+
+                        // the check reads every expected record again, so it runs as a pass of its own, outside the timing
+                        (_, long passMismatches) = await RunPassAsync(client, queries, readers, set.ExpectedAsync, cancellationToken).ConfigureAwait(false);
+                        mismatches += passMismatches;
+                    }
                 }
             }
 
             result.Resources = sampler.Stop();
             result.Values["Mismatches"] = mismatches;
-            Console.WriteLine(Invariant($"  every read checked against the generated records: {mismatches} mismatched{(firstMismatch == null ? string.Empty : "; the first: " + firstMismatch)}"));
+            Console.WriteLine(Invariant($"  every read checked against {(real == null ? "the generated records" : "the imported day files")}: {mismatches} mismatched{(firstMismatch == null ? string.Empty : "; the first: " + firstMismatch)}"));
             result.Save(settings.ResultsFolder);
             if(mismatches > 0)
             {
-                throw new InvalidDataException(Invariant($"{mismatches} reads did not return the records generated for them."));
+                throw new InvalidDataException(Invariant($"{mismatches} reads did not return the records expected of them."));
             }
+        }
+
+        /// <summary>
+        /// The passes over generated data: every instrument together, picked as the synthetic market lists its contracts
+        /// </summary>
+        private static QuerySet SyntheticSet(BenchmarkSettings settings, SyntheticMarket market)
+        {
+            return new QuerySet
+            {
+                Pick = (readers, order) =>
+                {
+                    int seed = settings.Seed + (readers * 7919) + (order == "random" ? 0 : 1);
+                    List<(SyntheticContract Contract, DateTime Day)> picked = order == "random"
+                        ? PickRandom(settings, market, settings.RandomQueries, seed)
+                        : PickSequential(settings, market, settings.SequentialQueries, seed);
+                    return picked.Select(pick => new Query(new SymbolDay(SyntheticMarket.GetDataset(pick.Contract.Instrument), SyntheticMarket.GetSchema(pick.Contract.Instrument), pick.Contract.Symbol, pick.Day), pick.Contract)).ToList();
+                },
+                ExpectedAsync = (query, _) => Task.FromResult(Array.ConvertAll(market.CreateRecords(query.Contract, query.SymbolDay.Day), record => (IRecord)record)),
+            };
+        }
+
+        /// <summary>
+        /// The passes over one dataset and schema of a real cache, picked from its imported symbol-days and checked against their day files
+        /// </summary>
+        private static QuerySet RealSet(BenchmarkSettings settings, RealCache real, SchemaGroup group, int groupIndex)
+        {
+            return new QuerySet
+            {
+                Dataset = group.Dataset,
+                Schema = group.Schema,
+                Pick = (readers, order) =>
+                {
+                    // seeds of their own for each schema, so two schemas of as many symbol-days are not read at the same positions
+                    int seed = settings.Seed + (readers * 7919) + (order == "random" ? 0 : 1) + (groupIndex * 104729);
+                    List<SymbolDay> picked = order == "random"
+                        ? RealCache.PickRandom(group.SymbolDays, settings.RandomQueries, seed)
+                        : RealCache.PickSequential(group.SymbolDays, settings.SequentialQueries, seed);
+                    return picked.Select(symbolDay => new Query(symbolDay, null)).ToList();
+                },
+                ExpectedAsync = (query, ct) => real.ReadExpectedAsync(query.SymbolDay, ct),
+            };
         }
 
         /// <summary>
@@ -92,7 +149,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             });
         }
 
-        private static async Task<(QueryPassResult Pass, long Mismatches)> RunPassAsync(CachedDatabentoClient client, SyntheticMarket market, List<(SyntheticContract Contract, DateTime Day)> queries, int readers, bool check, CancellationToken cancellationToken)
+        /// <summary>
+        /// Reads every query once with the readers given and times each read; with <paramref name="expected"/>, checks each read against it
+        /// instead, its time not counted
+        /// </summary>
+        private static async Task<(QueryPassResult Pass, long Mismatches)> RunPassAsync(CachedDatabentoClient client, List<Query> queries, int readers, Func<Query, CancellationToken, Task<IRecord[]>> expected, CancellationToken cancellationToken)
         {
             double[] latencies = new double[queries.Count];
             long records = 0;
@@ -103,19 +164,22 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             ParallelOptions options = new() { MaxDegreeOfParallelism = readers, CancellationToken = cancellationToken };
             await Parallel.ForEachAsync(Enumerable.Range(0, queries.Count), options, async (index, ct) =>
             {
-                (SyntheticContract contract, DateTime day) = queries[index];
-                string dataset = SyntheticMarket.GetDataset(contract.Instrument);
-                string[] symbols = { contract.Symbol };
-                DateTimeOffset start = new(day, TimeSpan.Zero);
+                Query query = queries[index];
+                RecordSchema schema = RecordSchema.Get(query.SymbolDay.Schema);
                 long started = Stopwatch.GetTimestamp();
-                IRecord[] read = contract.Instrument.Kind == InstrumentKind.Option
-                    ? await client.GetCbbo1mAsync(dataset, symbols, start, start.AddDays(1), CacheMode.CacheOnly, ct).ConfigureAwait(false)
-                    : await client.GetBbo1mAsync(dataset, symbols, start, start.AddDays(1), CacheMode.CacheOnly, ct).ConfigureAwait(false);
+                Task reading = schema.StartReadCached(client, query.SymbolDay, ct);
+                await reading.ConfigureAwait(false);
                 latencies[index] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                IRecord[] read = schema.RecordsOf(reading);
                 Interlocked.Add(ref records, read.Length);
-                if(check && !Matches(read, market.CreateRecords(contract, day), contract.Symbol))
+                if(expected != null)
                 {
-                    Interlocked.Increment(ref mismatches);
+                    string mismatch = ReadCheck.Compare(read, await expected(query, ct).ConfigureAwait(false), schema, query.SymbolDay);
+                    if(mismatch != null)
+                    {
+                        Interlocked.CompareExchange(ref firstMismatch, mismatch, null);
+                        Interlocked.Increment(ref mismatches);
+                    }
                 }
             }).ConfigureAwait(false);
             wall.Stop();
@@ -144,58 +208,6 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 PeakWorkingSetMB = use.PeakWorkingSetMB,
             };
             return (pass, mismatches);
-        }
-
-        /// <summary>
-        /// Checks the records read are the ones generated, field by field: every property of the record's interface but the symbol, which
-        /// must be the one asked for or none, as a day file of a download without <c>map_symbols</c> holds none and the archive sets it
-        /// </summary>
-        private static bool Matches(IRecord[] read, object[] generated, string symbol)
-        {
-            if(read.Length != generated.Length)
-            {
-                return Mismatch(Invariant($"{symbol}: {read.Length} records read, {generated.Length} generated"));
-            }
-
-            for(int index = 0; index < read.Length; ++index)
-            {
-                PropertyInfo[] fields = read[index] switch
-                {
-                    ICbboRecord when generated[index] is ICbboRecord => CbboFields,
-                    IBboRecord when generated[index] is IBboRecord => BboFields,
-                    _ => null,
-                };
-                if(fields == null || (read[index].Symbol != null && !string.Equals(read[index].Symbol, symbol, StringComparison.Ordinal)))
-                {
-                    return Mismatch(Invariant($"{symbol}: record {index} is a {read[index].GetType().Name} for {read[index].Symbol}"));
-                }
-
-                foreach(PropertyInfo field in fields)
-                {
-                    object readValue = field.GetValue(read[index]);
-                    object generatedValue = field.GetValue(generated[index]);
-                    if(!Equals(readValue, generatedValue))
-                    {
-                        return Mismatch(Invariant($"{symbol}: record {index} {field.Name} read {readValue ?? "null"}, generated {generatedValue ?? "null"}"));
-                    }
-                }
-            }
-
-            return true;
-        }
-
-        private static bool Mismatch(string description)
-        {
-            Interlocked.CompareExchange(ref firstMismatch, description, null);
-            return false;
-        }
-
-        private static PropertyInfo[] RecordFields(Type recordInterface)
-        {
-            return recordInterface.GetProperties()
-                .Concat(recordInterface.GetInterfaces().SelectMany(baseInterface => baseInterface.GetProperties()))
-                .Where(property => property.Name != nameof(IRecord.Symbol))
-                .ToArray();
         }
 
         /// <summary>
@@ -275,6 +287,37 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             }
 
             return (settings.Instruments[^1], day);
+        }
+
+        /// <summary>
+        /// A symbol-day to read, with the generated contract it is of on generated data
+        /// </summary>
+        private sealed record Query(SymbolDay SymbolDay, SyntheticContract Contract);
+
+        /// <summary>
+        /// One set of query passes: what it reads and what each read must return
+        /// </summary>
+        private sealed class QuerySet
+        {
+            /// <summary>
+            /// Gets the dataset every query of the set reads, or <c>null</c> for generated data, which mixes them.
+            /// </summary>
+            public string Dataset { get; init; }
+
+            /// <summary>
+            /// Gets the schema every query of the set reads, or <c>null</c> for generated data, which mixes them.
+            /// </summary>
+            public string Schema { get; init; }
+
+            /// <summary>
+            /// Gets what picks the queries of a pass from its readers and its order, <c>random</c> or <c>sequential</c>.
+            /// </summary>
+            public Func<int, string, List<Query>> Pick { get; init; }
+
+            /// <summary>
+            /// Gets what reads the records a query must return.
+            /// </summary>
+            public Func<Query, CancellationToken, Task<IRecord[]>> ExpectedAsync { get; init; }
         }
     }
 }

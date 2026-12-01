@@ -32,3 +32,9 @@ jobs:
           dotnet test tests/Databento.CSharpApiClient.Caching.UnitTests/Databento.CSharpApiClient.Caching.UnitTests.csproj \
             -c Debug --no-build --no-restore --nologo \
             --logger "console;verbosity=normal"
+
+      - name: Benchmark unit tests
+        run: |
+          dotnet test tests/Databento.CSharpApiClient.Caching.Benchmarks.UnitTests/Databento.CSharpApiClient.Caching.Benchmarks.UnitTests.csproj \
+            -c Debug --no-build --no-restore --nologo \
+            --logger "console;verbosity=normal"

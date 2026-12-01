@@ -4,6 +4,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Databento.CSharpApiClient.Caching.Cache;
+
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
@@ -44,6 +46,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Values["BytesBefore"] = bytesBefore;
             result.Values["BytesAfter"] = FolderBytes(settings.CacheRoot);
             result.Values["FailedGroups"] = report.FailedGroups.Count;
+
+            // as the cache records it: with no ArchiveFormat set, the compactor keeps the one an imported cache came with
+            result.Values["ArchiveFormat"] = (int)CacheMetadata.Read(settings.CacheRoot, mark: false).ArchiveFormat;
             result.Values["DayFilesPerSecond"] = report.DayFilesAbsorbed / Math.Max(0.001, use.ElapsedSeconds);
             result.Values["RowsPerSecond"] = report.RowsWritten / Math.Max(0.001, use.ElapsedSeconds);
             result.Save(settings.ResultsFolder);
@@ -116,9 +121,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// Exports the cache to Parquet three times, each into a folder of its own under <see cref="BenchmarkSettings.ExportFolder"/>: the
         /// whole cache by month, the whole cache by day, and its first month alone by month
         /// </summary>
-        public static async Task ExportAsync(BenchmarkSettings settings, CancellationToken cancellationToken)
+        /// <param name="settings">The settings of the run</param>
+        /// <param name="firstMonth">The first day of the first month of the data</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        public static async Task ExportAsync(BenchmarkSettings settings, DateOnly firstMonth, CancellationToken cancellationToken)
         {
-            DateOnly firstMonth = new(settings.StartDate.Year, settings.StartDate.Month, 1);
             await ExportOnceAsync(settings, "export-month", ExportPartitioning.Month, null, null, cancellationToken).ConfigureAwait(false);
             await ExportOnceAsync(settings, "export-day", ExportPartitioning.Day, null, null, cancellationToken).ConfigureAwait(false);
             await ExportOnceAsync(settings, "export-one-month", ExportPartitioning.Month, firstMonth, firstMonth.AddMonths(1).AddDays(-1), cancellationToken).ConfigureAwait(false);

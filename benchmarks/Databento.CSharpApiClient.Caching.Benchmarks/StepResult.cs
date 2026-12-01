@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
@@ -36,6 +37,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// Gets or sets the query passes, for a query step.
         /// </summary>
         public List<QueryPassResult> Queries { get; set; } = new List<QueryPassResult>();
+
+        /// <summary>
+        /// Gets or sets the datasets and schemas an import listed, for the import step; <c>null</c> for any other.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<ImportedSchema> Imported { get; set; }
 
         /// <summary>
         /// Gets or sets the package version the step ran with, informational, so a build of unreleased code is told from a release.

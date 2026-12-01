@@ -80,7 +80,23 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public List<InstrumentSettings> Instruments { get; set; } = new List<InstrumentSettings>();
 
         /// <summary>
-        /// Gets the cache the seed writes and the queries read.
+        /// Gets or sets an existing cache to measure on instead of generated data, day files or compacted; optional. The run imports a copy
+        /// of it and never changes it; <see cref="StartDate"/>, <see cref="EndDate"/> and <see cref="Instruments"/> are then left out.
+        /// </summary>
+        public string SourceCache { get; set; }
+
+        /// <summary>
+        /// Gets whether the run measures a copy of <see cref="SourceCache"/> rather than generated data.
+        /// </summary>
+        public bool IsRealCache => !string.IsNullOrWhiteSpace(this.SourceCache);
+
+        /// <summary>
+        /// Gets the day files a run on a real cache imports, every read checked against them; the cache the steps measure starts as a copy.
+        /// </summary>
+        public string ReferenceRoot => Path.Combine(this.WorkFolder, "reference");
+
+        /// <summary>
+        /// Gets the cache the seed or the import writes and the queries read.
         /// </summary>
         public string CacheRoot => Path.Combine(this.WorkFolder, "cache");
 
@@ -148,14 +164,24 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 throw new InvalidDataException(Invariant($"Set WorkFolder in {path}: the folder everything is written under."));
             }
 
-            if(settings.StartDate == default || settings.EndDate == default)
+            if(settings.IsRealCache)
             {
-                throw new InvalidDataException("StartDate and EndDate must both be set.");
-            }
+                if(settings.StartDate != default || settings.EndDate != default || settings.Instruments?.Count > 0)
+                {
+                    throw new InvalidDataException("A run on SourceCache takes its days and symbols from the cache: leave StartDate, EndDate and Instruments out.");
+                }
 
-            if(settings.EndDate < settings.StartDate)
+                // the work folder's data is deleted by all --clean and written by every step, so it must hold no part of the source
+                string source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(settings.SourceCache));
+                string work = Path.TrimEndingDirectorySeparator(Path.GetFullPath(settings.WorkFolder));
+                if(IsSameOrInside(source, work) || IsSameOrInside(work, source))
+                {
+                    throw new InvalidDataException(Invariant($"SourceCache {source} and WorkFolder {work} overlap: put the work folder beside the source, never in it or around it."));
+                }
+            }
+            else
             {
-                throw new InvalidDataException(Invariant($"EndDate {settings.EndDate:yyyy-MM-dd} is before StartDate {settings.StartDate:yyyy-MM-dd}."));
+                CheckSynthetic(settings);
             }
 
             if(settings.Parallelism < 1 || settings.MaxParallelGroups < 1 || settings.QueryParallelism == null || settings.QueryParallelism.Length == 0 || settings.QueryParallelism.Any(count => count < 1))
@@ -171,6 +197,34 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             if(settings.ArchiveMemoryBudgetMiB < 1)
             {
                 throw new InvalidDataException("ArchiveMemoryBudgetMiB must be at least 1 when set.");
+            }
+
+            return settings;
+        }
+
+        /// <summary>
+        /// Tells whether a full path is a folder or inside it, case-insensitively on Windows, whose paths are
+        /// </summary>
+        private static bool IsSameOrInside(string path, string folder)
+        {
+            StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            return string.Equals(path, folder, comparison) || path.StartsWith(folder + Path.DirectorySeparatorChar, comparison);
+        }
+
+        /// <summary>
+        /// Checks the settings of a run on generated data: its days and its instruments
+        /// </summary>
+        /// <exception cref="InvalidDataException">A setting is missing or out of range</exception>
+        private static void CheckSynthetic(BenchmarkSettings settings)
+        {
+            if(settings.StartDate == default || settings.EndDate == default)
+            {
+                throw new InvalidDataException("StartDate and EndDate must both be set.");
+            }
+
+            if(settings.EndDate < settings.StartDate)
+            {
+                throw new InvalidDataException(Invariant($"EndDate {settings.EndDate:yyyy-MM-dd} is before StartDate {settings.StartDate:yyyy-MM-dd}."));
             }
 
             if(settings.Instruments == null || settings.Instruments.Count == 0 || settings.Instruments.Any(instrument => instrument == null))
@@ -190,8 +244,6 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             {
                 instrument.Check();
             }
-
-            return settings;
         }
     }
 }

@@ -12,6 +12,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Databento.CSharpApiClient.Caching.Benchmarks.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Databento.CSharpApiClient.Caching\Databento.CSharpApiClient.Caching.csproj" />
   </ItemGroup>
 

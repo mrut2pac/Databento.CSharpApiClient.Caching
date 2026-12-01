@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
@@ -5,6 +7,18 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     /// </summary>
     internal sealed class QueryPassResult
     {
+        /// <summary>
+        /// Gets or sets the dataset the pass read, on a real cache; <c>null</c> on generated data, whose passes mix them.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Dataset { get; set; }
+
+        /// <summary>
+        /// Gets or sets the schema the pass read, on a real cache; <c>null</c> on generated data, whose passes mix them.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Schema { get; set; }
+
         /// <summary>
         /// Gets or sets the order the symbol-days were read in: <c>random</c>, or <c>sequential</c> for runs of consecutive strikes of a day.
         /// </summary>

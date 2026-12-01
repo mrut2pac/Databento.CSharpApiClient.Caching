@@ -1,0 +1,139 @@
+// Ignore Spelling: Bbo Cbbo Tcbbo Ohlcv
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Databento.CSharpApiClient.Caching.Cache;
+using Databento.CSharpApiClient.DataModel;
+
+namespace Databento.CSharpApiClient.Caching.Benchmarks
+{
+    /// <summary>
+    /// A schema the cached client serves, as the benchmark reads it: a symbol-day through the client, a day file directly, and the record
+    /// fields a read is checked on
+    /// </summary>
+    internal sealed class RecordSchema
+    {
+        private static readonly Dictionary<string, RecordSchema> ByName = new[]
+        {
+            Create(DayFileFormats.Cbbo1Sec, (client, dataset, symbols, start, end, ct) => client.GetCbbo1sAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Cbbo1Min, (client, dataset, symbols, start, end, ct) => client.GetCbbo1mAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Bbo1Sec, (client, dataset, symbols, start, end, ct) => client.GetBbo1sAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Bbo1Min, (client, dataset, symbols, start, end, ct) => client.GetBbo1mAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Tcbbo, (client, dataset, symbols, start, end, ct) => client.GetTcbboAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Trades, (client, dataset, symbols, start, end, ct) => client.GetTradesAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Ohlcv1Sec, (client, dataset, symbols, start, end, ct) => client.GetOhlcv1sAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Ohlcv1Min, (client, dataset, symbols, start, end, ct) => client.GetOhlcv1mAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Ohlcv1Hour, (client, dataset, symbols, start, end, ct) => client.GetOhlcv1hAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Ohlcv1Day, (client, dataset, symbols, start, end, ct) => client.GetOhlcv1dAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Statistics, (client, dataset, symbols, start, end, ct) => client.GetStatisticsAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+        }.ToDictionary(schema => schema.Name, StringComparer.Ordinal);
+
+        private readonly Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task> startCached;
+
+        private readonly Func<Task, IRecord[]> recordsOf;
+
+        private readonly Func<string, CancellationToken, Task<IRecord[]>> readDayFile;
+
+        private RecordSchema(string name, Type recordInterface, Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task> startCached, Func<Task, IRecord[]> recordsOf, Func<string, CancellationToken, Task<IRecord[]>> readDayFile)
+        {
+            this.Name = name;
+            this.RecordInterface = recordInterface;
+            this.startCached = startCached;
+            this.recordsOf = recordsOf;
+            this.readDayFile = readDayFile;
+
+            // every value of the schema's record interface but the symbol, which a day file of a download without map_symbols does not hold
+            this.Fields = recordInterface.GetProperties()
+                .Concat(recordInterface.GetInterfaces().SelectMany(baseInterface => baseInterface.GetProperties()))
+                .Where(property => property.Name != nameof(IRecord.Symbol))
+                .ToArray();
+        }
+
+        /// <summary>
+        /// Gets Databento's name of the schema, e.g. <c>cbbo-1m</c>.
+        /// </summary>
+        public string Name { get; }
+
+        /// <summary>
+        /// Gets the interface every record of the schema carries, whichever class reads it, e.g. <see cref="ICbboRecord"/>.
+        /// </summary>
+        public Type RecordInterface { get; }
+
+        /// <summary>
+        /// Gets the values a read is checked on: the record interface's, the symbol left out.
+        /// </summary>
+        public IReadOnlyList<PropertyInfo> Fields { get; }
+
+        /// <summary>
+        /// Finds a schema the cached client serves
+        /// </summary>
+        /// <returns><c>false</c> for a schema the cache does not hold, such as <c>definition</c></returns>
+        public static bool TryGet(string name, out RecordSchema schema)
+        {
+            return ByName.TryGetValue(name ?? string.Empty, out schema);
+        }
+
+        /// <summary>
+        /// Gets a schema the cached client serves
+        /// </summary>
+        /// <exception cref="ArgumentException">The cache does not hold the schema</exception>
+        public static RecordSchema Get(string name)
+        {
+            return TryGet(name, out RecordSchema schema) ? schema : throw new ArgumentException(Invariant($"The cache holds no {name} records."), nameof(name));
+        }
+
+        /// <summary>
+        /// Starts a read of a symbol-day through the cached client, one call for its UTC day in <see cref="CacheMode.CacheOnly"/>, as a caller
+        /// asks for it. The task returned is the client's own, so timing it measures the client and nothing of the benchmark's.
+        /// </summary>
+        /// <returns>The read, whose records <see cref="RecordsOf"/> gets once it completes</returns>
+        public Task StartReadCached(CachedDatabentoClient client, SymbolDay symbolDay, CancellationToken cancellationToken)
+        {
+            DateTimeOffset start = new(symbolDay.Day, TimeSpan.Zero);
+            return this.startCached(client, symbolDay.Dataset, new[] { symbolDay.Symbol }, start, start.AddDays(1), cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets the records of a completed read that <see cref="StartReadCached"/> started
+        /// </summary>
+        public IRecord[] RecordsOf(Task completedRead)
+        {
+            return this.recordsOf(completedRead);
+        }
+
+        /// <summary>
+        /// Reads a symbol-day through the cached client, as <see cref="StartReadCached"/> does, and gets its records
+        /// </summary>
+        public async Task<IRecord[]> ReadCachedAsync(CachedDatabentoClient client, SymbolDay symbolDay, CancellationToken cancellationToken)
+        {
+            Task read = this.StartReadCached(client, symbolDay, cancellationToken);
+            await read.ConfigureAwait(false);
+            return this.RecordsOf(read);
+        }
+
+        /// <summary>
+        /// Reads a day file of the schema directly, past the cached client
+        /// </summary>
+        public Task<IRecord[]> ReadDayFileAsync(string path, CancellationToken cancellationToken)
+        {
+            return this.readDayFile(path, cancellationToken);
+        }
+
+        private static RecordSchema Create<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task<TSource[]>> read)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            return new RecordSchema(
+                format.Schema,
+                typeof(TSource),
+                (client, dataset, symbols, start, end, ct) => read(client, dataset, symbols, start, end, ct),
+                completedRead => ((Task<TSource[]>)completedRead).Result,
+                async (path, ct) => await DayFile.ReadAsync(path, format, ct).ConfigureAwait(false));
+        }
+    }
+}

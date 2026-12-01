@@ -1,6 +1,6 @@
 # Benchmarks
 
-A console app that measures the cache on your own machine: writing day files, reading a contract's day from day files and from the archive, in Parquet or DbnPack, compaction, backup, restore and unpacking the archive back into day files. It runs on **synthetic data only**. Every quote is generated from a seed in `benchmark.json`, nothing is downloaded, and no step calls Databento, so it costs nothing and needs no API key.
+A console app that measures the cache on your own machine: writing day files, reading a contract's day from day files and from the archive, in Parquet or DbnPack, compaction, backup, restore and unpacking the archive back into day files. It runs on **synthetic data** by default: every quote is generated from a seed in `benchmark.json`. It can also run on [a copy of a cache you already have](#on-your-own-cache). Nothing is downloaded and no step calls Databento, so it costs nothing and needs no API key.
 
 ## What it generates
 
@@ -60,3 +60,34 @@ To measure a cache kept as day files instead, run `seed`, `query`, `backup`, `re
 Every query step also checks every field of each read against the records the generator makes for it, in a pass outside the timing, and fails if any differ. The data and the queries come from `Seed`, so two runs with the same settings generate and read the same records.
 
 The app runs at below-normal priority with Server GC, so other work on the machine keeps its share. The query timings include the operating system's file cache: the first pass on a new client may find files the previous pass read.
+
+## On your own cache
+
+Synthetic random-walk quotes compress and read differently from real ones, so the app can measure a cache of real data instead. Name it with `SourceCache` and leave out `StartDate`, `EndDate` and `Instruments`, which the cache answers:
+
+```json
+{
+  "WorkFolder": "D:\\CacheBench",
+  "SourceCache": "D:\\MarketData\\Cache",
+  "MaxParallelGroups": 8,
+  "RandomQueries": 2000,
+  "SequentialQueries": 2000,
+  "QueryParallelism": [ 1, 8 ],
+  "Seed": 20261127
+}
+```
+
+The source may hold day files, archive files or both, of any schema the cached client serves; it is only read, so its owner can keep it open, but not while a compaction, an unpack or a backup runs on it, which `import` refuses. The work folder must lie outside it, and it outside the work folder. `all` then runs `import` in place of `seed`:
+
+| Step | What it does |
+|---|---|
+| `import` | Copies the source into `WorkFolder/reference`, leaving out its locks, unpacks any archive file in that copy into day files with `DatabentoArchiveUnpacker`, and copies the reference into `WorkFolder/cache`, which the steps after it measure. |
+
+The other steps run as on generated data, with two differences:
+
+- **Each schema has its own passes.** A second's data reads far slower than a minute's, so the query passes run once for each dataset and schema of the cache, and the report gives each its rows. A random pass picks symbol-days anywhere in the schema's data; a sequential one reads runs of up to 200 symbols of one day in name order, which for options is root, expiration, call or put, then strike.
+- **Reads are checked against the reference.** Every record read is compared, value by value, with the symbol-day's day file in `reference`, read directly rather than through the cache. Where the source held archive files, those day files are what the unpacker wrote from them.
+
+The report describes the cache by dataset and schema: its symbol-days, days, first and last day. The work folder holds the cache twice, as the reference and as the cache measured, both day files, beside the backup and the restored copy. The settings, the work folder and the report stay on your machine: the data is yours, and so are reports of it.
+
+`seed` refuses settings with `SourceCache`, and `import` settings without it.
