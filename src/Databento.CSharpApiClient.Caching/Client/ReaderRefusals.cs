@@ -34,7 +34,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <param name="options">The client's settings</param>
         /// <param name="call">The call, as the message names it</param>
         /// <exception cref="InvalidOperationException">The client is not the cache's owner</exception>
-        public static void ThrowIfReader(CachedDatabentoClientOptions options, string call)
+        public static void ThrowIfNotOwner(CachedDatabentoClientOptions options, string call)
         {
             if(options.Role != CacheRole.Owner)
             {

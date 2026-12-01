@@ -75,7 +75,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         public async Task<BatchReport> RunAsync(string dataset, string schemaName, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, IProgress<BatchProgress> progress, CancellationToken cancellationToken)
         {
-            ReaderRefusals.ThrowIfReader(this.options, nameof(CachedDatabentoClient.RunBatchJobAsync));
+            ReaderRefusals.ThrowIfNotOwner(this.options, nameof(CachedDatabentoClient.RunBatchJobAsync));
             ArgumentException.ThrowIfNullOrEmpty(dataset);
             ArgumentNullException.ThrowIfNull(symbols);
             if(!CachedSchemas.TryGet(schemaName, out ICachedSchema schema))
@@ -121,7 +121,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <exception cref="InvalidDataException">The folder is not one the cache takes, or holds a schema it does not hold</exception>
         public async Task<BatchReport> IngestFolderAsync(string path, IProgress<BatchProgress> progress, CancellationToken cancellationToken)
         {
-            ReaderRefusals.ThrowIfReader(this.options, nameof(CachedDatabentoClient.IngestBatchFolderAsync));
+            ReaderRefusals.ThrowIfNotOwner(this.options, nameof(CachedDatabentoClient.IngestBatchFolderAsync));
             BatchFolder folder = BatchFolder.Read(path);
             if(!CachedSchemas.TryGet(folder.Schema, out ICachedSchema schema))
             {

@@ -130,7 +130,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            ReaderRefusals.ThrowIfReader(this.options, nameof(CachedDatabentoClient.EnsureCachedAsync));
+            ReaderRefusals.ThrowIfNotOwner(this.options, nameof(CachedDatabentoClient.EnsureCachedAsync));
             List<string> distinctSymbols = CheckRange(dataset, symbols, startUtc, endUtc);
             long startTimestamp = this.options.TimeProvider.GetTimestamp();
             List<DateTime> days = GetDays(startUtc, endUtc);
