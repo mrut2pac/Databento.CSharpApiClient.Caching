@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -26,13 +27,35 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             string reference = Path.Combine(source.Folder, "reference");
             string cache = Path.Combine(source.Folder, "cache");
 
-            ImportResult result = await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, CancellationToken.None);
+            ImportResult result = await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, null, CancellationToken.None);
 
             CollectionAssert.AreEqual(before, TestCache.Snapshot(source.Root));
             CollectionAssert.AreEqual(before, TestCache.Snapshot(reference));
             CollectionAssert.AreEqual(before, TestCache.Snapshot(cache));
             Assert.AreEqual(0, result.ArchiveFilesUnpacked);
             Assert.AreEqual(2, result.DayFiles);
+        }
+
+        [TestMethod]
+        public async Task ImportAsync_CopyProgress_TellsEachCopyThroughToItsLastFile()
+        {
+            using TestCache source = new();
+            source.WriteCbbo("SPXW  261016C06600000", Day);
+            source.WriteCbbo("SPXW  261016P06600000", Day);
+            source.WriteBbo("MESZ6", Day);
+            ConcurrentQueue<ImportCopyProgress> seen = new();
+
+            ImportResult result = await ImportStep.ImportAsync(source.Root, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, new Collect<ImportCopyProgress>(seen), null, CancellationToken.None);
+
+            ImportCopyProgress[][] copies = seen.GroupBy(report => report.Copy).Select(copy => copy.ToArray()).ToArray();
+            Assert.AreEqual(2, copies.Length);
+            foreach(ImportCopyProgress[] copy in copies)
+            {
+                Assert.AreEqual(result.SourceFiles, copy.Length);
+                Assert.AreEqual(result.SourceFiles, copy.Max(report => report.FilesDone));
+                Assert.AreEqual(result.SourceBytes, copy.Max(report => report.BytesDone));
+                Assert.IsTrue(copy.All(report => report.Files == result.SourceFiles && report.Bytes == result.SourceBytes && report.BytesDone <= report.Bytes));
+            }
         }
 
         [TestMethod]
@@ -50,7 +73,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             string reference = Path.Combine(source.Folder, "reference");
             string cache = Path.Combine(source.Folder, "cache");
 
-            ImportResult result = await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, CancellationToken.None);
+            ImportResult result = await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, null, CancellationToken.None);
 
             CollectionAssert.AreEqual(compacted, TestCache.Snapshot(source.Root));
             Assert.AreEqual(2, result.ArchiveFilesUnpacked);
@@ -73,7 +96,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             string reference = Path.Combine(source.Folder, "reference");
             string cache = Path.Combine(source.Folder, "cache");
 
-            await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, CancellationToken.None);
+            await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, null, CancellationToken.None);
 
             foreach(string root in new[] { reference, cache })
             {
@@ -92,7 +115,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             Directory.CreateDirectory(reference);
             File.WriteAllText(Path.Combine(reference, "left.txt"), "an earlier import");
 
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ImportStep.ImportAsync(source.Root, reference, Path.Combine(source.Folder, "cache"), 2, null, CancellationToken.None));
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ImportStep.ImportAsync(source.Root, reference, Path.Combine(source.Folder, "cache"), 2, null, null, CancellationToken.None));
         }
 
         [TestMethod]
@@ -102,7 +125,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             string folder = Path.Combine(source.Folder, "nothing");
             Directory.CreateDirectory(folder);
 
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ImportStep.ImportAsync(folder, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, CancellationToken.None));
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ImportStep.ImportAsync(folder, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, null, CancellationToken.None));
         }
 
         [TestMethod]
@@ -112,7 +135,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             source.WriteCbbo("SPXW  261016C06600000", Day);
             File.WriteAllText(Path.Combine(source.Root, CacheRootLock.FileName), string.Empty);
 
-            InvalidDataException refused = await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ImportStep.ImportAsync(source.Root, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, CancellationToken.None));
+            InvalidDataException refused = await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ImportStep.ImportAsync(source.Root, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, null, CancellationToken.None));
 
             StringAssert.Contains(refused.Message, "compaction, backup or unpack");
         }
@@ -122,7 +145,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         {
             using TestCache source = new();
 
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ImportStep.ImportAsync(source.Root, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, CancellationToken.None));
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ImportStep.ImportAsync(source.Root, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, null, CancellationToken.None));
         }
 
         [TestMethod]
@@ -135,7 +158,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             string reference = Path.Combine(source.Folder, "reference");
             string cache = Path.Combine(source.Folder, "cache");
 
-            ImportResult result = await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, CancellationToken.None);
+            ImportResult result = await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, null, CancellationToken.None);
 
             Assert.AreEqual(1, result.DayFiles);
             StringAssert.Contains(File.ReadAllText(metadata), "\"format_version\": 1");
@@ -148,6 +171,24 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             return Directory.EnumerateFiles(root, "*" + DayFileName.Extension, SearchOption.AllDirectories)
                 .Select(path => Path.GetRelativePath(root, path))
                 .ToArray();
+        }
+
+        /// <summary>
+        /// Keeps every report on the thread that tells it, as the import's copies tell them
+        /// </summary>
+        private sealed class Collect<T> : IProgress<T>
+        {
+            private readonly ConcurrentQueue<T> seen;
+
+            public Collect(ConcurrentQueue<T> seen)
+            {
+                this.seen = seen;
+            }
+
+            public void Report(T value)
+            {
+                this.seen.Enqueue(value);
+            }
         }
     }
 }

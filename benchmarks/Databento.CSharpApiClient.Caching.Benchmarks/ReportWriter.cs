@@ -25,9 +25,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// </summary>
         /// <param name="settings">The run's settings</param>
         /// <param name="market">The generated data, or <c>null</c> for a run on a real cache</param>
-        /// <param name="real">The imported reference of a run on a real cache, or <c>null</c>: on generated data, or before the import</param>
         /// <param name="results">The steps' saved results</param>
-        public static string Write(BenchmarkSettings settings, SyntheticMarket market, RealCache real, IReadOnlyDictionary<string, StepResult> results)
+        public static string Write(BenchmarkSettings settings, SyntheticMarket market, IReadOnlyDictionary<string, StepResult> results)
         {
             StringBuilder text = new();
             text.AppendLine("# Databento.CSharpApiClient.Caching benchmark");
@@ -54,7 +53,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine();
             if(settings.IsRealCache)
             {
-                AppendRealData(text, settings, real);
+                AppendRealData(text, settings, results);
             }
             else
             {
@@ -231,22 +230,21 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// <summary>
         /// Describes the data of a run on a real cache: its datasets and schemas, with their symbol-days and days, from the imported reference
         /// </summary>
-        private static void AppendRealData(StringBuilder text, BenchmarkSettings settings, RealCache real)
+        private static void AppendRealData(StringBuilder text, BenchmarkSettings settings, IReadOnlyDictionary<string, StepResult> results)
         {
-            if(real == null)
+            if(!results.TryGetValue("import", out StepResult import) || import.Imported == null)
             {
-                text.AppendLine(Invariant($"Data: a copy of an existing cache, not imported yet: {settings.ReferenceRoot} holds no reference."));
+                text.AppendLine("Data: a copy of an existing cache, not imported yet: the run has no import result.");
                 return;
             }
 
-            int days = real.Groups.SelectMany(group => group.Days).Distinct().Count();
-            text.AppendLine(Invariant($"Data: a copy of an existing cache, {real.SymbolDayCount:N0} symbol-days on {days:N0} days, seed {settings.Seed} for the queries; every read is checked against the day files imported from it."));
+            text.AppendLine(Invariant($"Data: a copy of an existing cache, {import.Values["DayFiles"]:N0} symbol-days on {import.Values["Days"]:N0} days, seed {settings.Seed} for the queries; every read is checked against the day files imported from it."));
             text.AppendLine();
             text.AppendLine("| Dataset | Schema | Symbol-days | Days | First day | Last day |");
             text.AppendLine("|---|---|--:|--:|---|---|");
-            foreach(SchemaGroup group in real.Groups)
+            foreach(ImportedSchema schema in import.Imported)
             {
-                text.AppendLine(Invariant($"| {group.Dataset} | {group.Schema} | {group.SymbolDays.Count:N0} | {group.Days.Count:N0} | {group.Days[0]:yyyy-MM-dd} | {group.Days[^1]:yyyy-MM-dd} |"));
+                text.AppendLine(Invariant($"| {schema.Dataset} | {schema.Schema} | {schema.SymbolDays:N0} | {schema.Days:N0} | {schema.FirstDay:yyyy-MM-dd} | {schema.LastDay:yyyy-MM-dd} |"));
             }
         }
 

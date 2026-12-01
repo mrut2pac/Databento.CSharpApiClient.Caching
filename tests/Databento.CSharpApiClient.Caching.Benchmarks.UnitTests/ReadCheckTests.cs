@@ -27,7 +27,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             source.WriteBbo("MESZ6", Day);
             string reference = Path.Combine(source.Folder, "reference");
             string cache = Path.Combine(source.Folder, "cache");
-            await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, CancellationToken.None);
+            await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, null, CancellationToken.None);
             if(format.HasValue)
             {
                 await new DatabentoArchiveCompactor(new ArchiveCompactorOptions { CacheRoot = cache, ArchiveFormat = format }).CompactAsync(CancellationToken.None);
@@ -61,7 +61,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             source.WriteCbbo(Symbol, Day);
             string reference = Path.Combine(source.Folder, "reference");
             string cache = Path.Combine(source.Folder, "cache");
-            await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, CancellationToken.None);
+            await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, null, CancellationToken.None);
             RealCache listed = RealCache.List(reference);
             SymbolDay symbolDay = listed.Groups[0].SymbolDays[0];
             await TestCache.ChangeFirstBidSizeAsync(listed.PathOf(symbolDay), Symbol, Day);

@@ -40,7 +40,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public int SymbolDayCount => this.paths.Count;
 
         /// <summary>
-        /// Lists the day files of a cache root, of every schema the cached client serves; any other file, an archive file included, is left out
+        /// Lists the day files of a cache root, of every schema the cached client serves; any other file, an archive file or a day file outside
+        /// the folder its name puts it in included, is left out
         /// </summary>
         /// <exception cref="InvalidDataException">The folder holds no cache: it has no metadata</exception>
         public static RealCache List(string root)
@@ -70,6 +71,14 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                         string name = Path.GetFileName(path);
                         bool current = DayFileName.TryParse(name, cutoff, out string symbol, out DateTime day);
                         if(!current && !DayFileName.TryParseLegacy(name, cutoff, out symbol, out day))
+                        {
+                            continue;
+                        }
+
+                        // the cache reads a day file only from the folder its name puts it in, so one anywhere else is not part of what it serves
+                        string monthFolder = DayFileName.GetMonthDirectory(root, dataset, schema, day.Year, day.Month);
+                        string expected = current ? DayFileName.GetPath(monthFolder, symbol, day, cutoff) : DayFileName.GetLegacyPath(monthFolder, symbol, day, cutoff);
+                        if(!string.Equals(Path.GetFullPath(expected), Path.GetFullPath(path), StringComparison.Ordinal))
                         {
                             continue;
                         }

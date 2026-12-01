@@ -53,6 +53,20 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         }
 
         [TestMethod]
+        public void List_DayFileInAnotherDaysFolder_LeavesItOutAsTheCacheDoes()
+        {
+            using TestCache cache = new();
+            string kept = cache.WriteCbbo("SPY   261016C00600000", Day1);
+            string otherDay = cache.WriteCbbo("SPY   261016P00600000", Day2);
+            File.Copy(kept, Path.Combine(Path.GetDirectoryName(otherDay), Path.GetFileName(kept)));
+
+            RealCache listed = RealCache.List(cache.Root);
+
+            Assert.AreEqual(2, listed.SymbolDayCount);
+            Assert.AreEqual(kept, listed.PathOf(listed.Groups[0].SymbolDays[0]));
+        }
+
+        [TestMethod]
         public void List_NoMetadata_Throws()
         {
             using TestCache cache = new();

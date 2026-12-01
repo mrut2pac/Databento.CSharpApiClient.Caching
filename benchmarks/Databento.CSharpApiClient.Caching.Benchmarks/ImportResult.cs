@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
@@ -29,5 +31,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// Gets or sets the bytes of the reference, as copied into the cache the steps measure.
         /// </summary>
         public long DayFileBytes { get; set; }
+
+        /// <summary>
+        /// Gets or sets the UTC days with at least one symbol-day, of any schema.
+        /// </summary>
+        public int Days { get; set; }
+
+        /// <summary>
+        /// Gets or sets the datasets and schemas the reference holds, as listed.
+        /// </summary>
+        public IReadOnlyList<ImportedSchema> Schemas { get; set; }
     }
 }

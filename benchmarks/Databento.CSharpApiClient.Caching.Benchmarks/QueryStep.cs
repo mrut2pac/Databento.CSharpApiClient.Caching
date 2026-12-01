@@ -167,8 +167,10 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 Query query = queries[index];
                 RecordSchema schema = RecordSchema.Get(query.SymbolDay.Schema);
                 long started = Stopwatch.GetTimestamp();
-                IRecord[] read = await schema.ReadCachedAsync(client, query.SymbolDay, ct).ConfigureAwait(false);
+                Task reading = schema.StartReadCached(client, query.SymbolDay, ct);
+                await reading.ConfigureAwait(false);
                 latencies[index] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                IRecord[] read = schema.RecordsOf(reading);
                 Interlocked.Add(ref records, read.Length);
                 if(expected != null)
                 {

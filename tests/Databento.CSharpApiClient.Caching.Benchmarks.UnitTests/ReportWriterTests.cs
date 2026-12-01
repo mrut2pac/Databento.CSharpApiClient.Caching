@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.DataModel;
 
@@ -15,16 +17,21 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         private static readonly DateTime Day = new(2026, 10, 16, 0, 0, 0, DateTimeKind.Utc);
 
         [TestMethod]
-        public void Write_RealCache_DescribesItsSchemasAndGivesEveryQueryRowItsSchema()
+        public async Task Write_RealCache_DescribesTheSchemasItsImportListedAndGivesEveryQueryRowItsSchema()
         {
             using TestCache source = new();
             source.WriteCbbo("SPXW  261016C06600000", Day);
             source.WriteBbo("MESZ6", Day);
             BenchmarkSettings settings = Settings(source, real: true);
-            Dictionary<string, StepResult> results = new() { ["query-archive"] = Queries(("GLBX.MDP3", "bbo-1m"), ("OPRA.PILLAR", "cbbo-1m")) };
+            await ImportStep.RunAsync(settings, CancellationToken.None);
+            Dictionary<string, StepResult> results = StepResult.ReadAll(settings.ResultsFolder);
+            results["query-archive"] = Queries(("GLBX.MDP3", "bbo-1m"), ("OPRA.PILLAR", "cbbo-1m"));
 
-            string report = ReportWriter.Write(settings, null, RealCache.List(source.Root), results);
+            // a later import changes the reference; the report still describes the data this run read
+            Directory.Delete(settings.ReferenceRoot, recursive: true);
+            string report = ReportWriter.Write(settings, null, results);
 
+            StringAssert.Contains(report, "2 symbol-days on 1 days");
             StringAssert.Contains(report, "| GLBX.MDP3 | bbo-1m | 1 | 1 | 2026-10-16 | 2026-10-16 |");
             StringAssert.Contains(report, "| OPRA.PILLAR | cbbo-1m | 1 | 1 | 2026-10-16 | 2026-10-16 |");
             StringAssert.Contains(report, "| archive | GLBX.MDP3 bbo-1m | random |");
@@ -39,7 +46,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             source.WriteBbo("MESZ6", Day);
             Dictionary<string, StepResult> results = new() { ["query-archive"] = Queries(("GLBX.MDP3", "bbo-1m"), ("XNAS.ITCH", "bbo-1m")) };
 
-            string report = ReportWriter.Write(Settings(source, real: true), null, RealCache.List(source.Root), results);
+            string report = ReportWriter.Write(Settings(source, real: true), null, results);
 
             StringAssert.Contains(report, "- Random reads of GLBX.MDP3 bbo-1m over the archive");
             StringAssert.Contains(report, "- Random reads of XNAS.ITCH bbo-1m over the archive");
@@ -52,7 +59,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             BenchmarkSettings settings = Settings(source, real: false);
             Dictionary<string, StepResult> results = new() { ["query-archive"] = Queries((null, null)) };
 
-            string report = ReportWriter.Write(settings, new SyntheticMarket(settings), null, results);
+            string report = ReportWriter.Write(settings, new SyntheticMarket(settings), results);
 
             StringAssert.Contains(report, "| Cache | Order | Readers | Pass | Mean |");
             StringAssert.Contains(report, "| archive | random | 1 | first |");
@@ -72,7 +79,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 
             compact.Values["ArchiveFormat"] = (int)ArchiveFormat.DbnPack;
 
-            string report = ReportWriter.Write(Settings(source, real: true), null, null, new Dictionary<string, StepResult> { ["compact"] = compact });
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["compact"] = compact });
 
             StringAssert.Contains(report, "DbnPack files");
         }

@@ -33,15 +33,18 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             Create(DayFileFormats.Statistics, (client, dataset, symbols, start, end, ct) => client.GetStatisticsAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
         }.ToDictionary(schema => schema.Name, StringComparer.Ordinal);
 
-        private readonly Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task<IRecord[]>> readCached;
+        private readonly Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task> startCached;
+
+        private readonly Func<Task, IRecord[]> recordsOf;
 
         private readonly Func<string, CancellationToken, Task<IRecord[]>> readDayFile;
 
-        private RecordSchema(string name, Type recordInterface, Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task<IRecord[]>> readCached, Func<string, CancellationToken, Task<IRecord[]>> readDayFile)
+        private RecordSchema(string name, Type recordInterface, Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task> startCached, Func<Task, IRecord[]> recordsOf, Func<string, CancellationToken, Task<IRecord[]>> readDayFile)
         {
             this.Name = name;
             this.RecordInterface = recordInterface;
-            this.readCached = readCached;
+            this.startCached = startCached;
+            this.recordsOf = recordsOf;
             this.readDayFile = readDayFile;
 
             // every value of the schema's record interface but the symbol, which a day file of a download without map_symbols does not hold
@@ -85,12 +88,32 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Reads a symbol-day through the cached client, one call for its UTC day in <see cref="CacheMode.CacheOnly"/>, as a caller asks for it
+        /// Starts a read of a symbol-day through the cached client, one call for its UTC day in <see cref="CacheMode.CacheOnly"/>, as a caller
+        /// asks for it. The task returned is the client's own, so timing it measures the client and nothing of the benchmark's.
         /// </summary>
-        public Task<IRecord[]> ReadCachedAsync(CachedDatabentoClient client, SymbolDay symbolDay, CancellationToken cancellationToken)
+        /// <returns>The read, whose records <see cref="RecordsOf"/> gets once it completes</returns>
+        public Task StartReadCached(CachedDatabentoClient client, SymbolDay symbolDay, CancellationToken cancellationToken)
         {
             DateTimeOffset start = new(symbolDay.Day, TimeSpan.Zero);
-            return this.readCached(client, symbolDay.Dataset, new[] { symbolDay.Symbol }, start, start.AddDays(1), cancellationToken);
+            return this.startCached(client, symbolDay.Dataset, new[] { symbolDay.Symbol }, start, start.AddDays(1), cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets the records of a completed read that <see cref="StartReadCached"/> started
+        /// </summary>
+        public IRecord[] RecordsOf(Task completedRead)
+        {
+            return this.recordsOf(completedRead);
+        }
+
+        /// <summary>
+        /// Reads a symbol-day through the cached client, as <see cref="StartReadCached"/> does, and gets its records
+        /// </summary>
+        public async Task<IRecord[]> ReadCachedAsync(CachedDatabentoClient client, SymbolDay symbolDay, CancellationToken cancellationToken)
+        {
+            Task read = this.StartReadCached(client, symbolDay, cancellationToken);
+            await read.ConfigureAwait(false);
+            return this.RecordsOf(read);
         }
 
         /// <summary>
@@ -108,7 +131,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             return new RecordSchema(
                 format.Schema,
                 typeof(TSource),
-                async (client, dataset, symbols, start, end, ct) => await read(client, dataset, symbols, start, end, ct).ConfigureAwait(false),
+                (client, dataset, symbols, start, end, ct) => read(client, dataset, symbols, start, end, ct),
+                completedRead => ((Task<TSource[]>)completedRead).Result,
                 async (path, ct) => await DayFile.ReadAsync(path, format, ct).ConfigureAwait(false));
         }
     }

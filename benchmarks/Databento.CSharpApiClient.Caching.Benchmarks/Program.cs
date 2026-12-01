@@ -184,8 +184,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     await MaintenanceSteps.ExportAsync(settings, new DateOnly(firstDay.Year, firstDay.Month, 1), cancellationToken).ConfigureAwait(false);
                     break;
                 case "report":
-                    RealCache real = settings.IsRealCache && Directory.Exists(settings.ReferenceRoot) ? ListReference(settings) : null;
-                    string report = ReportWriter.Write(settings, market, real, StepResult.ReadAll(settings.ResultsFolder));
+                    string report = ReportWriter.Write(settings, market, StepResult.ReadAll(settings.ResultsFolder));
                     string path = Path.Combine(settings.ResultsFolder, "report.md");
                     File.WriteAllText(path, report);
                     Console.WriteLine(report);

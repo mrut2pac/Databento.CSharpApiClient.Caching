@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -20,17 +22,30 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         {
             Console.WriteLine(Invariant($"Importing {settings.SourceCache} into {settings.ReferenceRoot} and {settings.CacheRoot}"));
             using ResourceSampler sampler = new();
-            using ProgressWatch<ArchiveUnpackProgress> progress = new(seen => ProgressLine.Report("import", seen.PercentDone, seen.EstimatedRemaining,
-                Invariant($"unpacking the copy, group-month {seen.GroupNumber:N0} of {seen.PlannedGroups:N0}, {seen.BytesDone / 1e9:N2} of {seen.PlannedBytes / 1e9:N2} GB"), sampler));
-            ImportResult import = await ImportAsync(settings.SourceCache, settings.ReferenceRoot, settings.CacheRoot, settings.MaxParallelGroups, progress, cancellationToken).ConfigureAwait(false);
+            // one watch for the copies and the unpack, so it prints whichever is running, never the last report of one that is done
+            using ProgressWatch<object> progress = new(seen =>
+            {
+                if(seen is ImportCopyProgress copy)
+                {
+                    ProgressLine.Report("import", copy.PercentDone, copy.EstimatedRemaining,
+                        Invariant($"copying {copy.Copy}, {copy.FilesDone:N0} of {copy.Files:N0} files, {copy.BytesDone / 1e9:N2} of {copy.Bytes / 1e9:N2} GB"), sampler);
+                }
+                else if(seen is ArchiveUnpackProgress unpack)
+                {
+                    ProgressLine.Report("import", unpack.PercentDone, unpack.EstimatedRemaining,
+                        Invariant($"unpacking the copy, group-month {unpack.GroupNumber:N0} of {unpack.PlannedGroups:N0}, {unpack.BytesDone / 1e9:N2} of {unpack.PlannedBytes / 1e9:N2} GB"), sampler);
+                }
+            });
+            ImportResult import = await ImportAsync(settings.SourceCache, settings.ReferenceRoot, settings.CacheRoot, settings.MaxParallelGroups, progress, progress, cancellationToken).ConfigureAwait(false);
 
             ResourceUse use = sampler.Stop();
-            StepResult result = new() { Name = "import", Resources = use };
+            StepResult result = new() { Name = "import", Resources = use, Imported = import.Schemas.ToList() };
             result.Values["SourceFiles"] = import.SourceFiles;
             result.Values["SourceBytes"] = import.SourceBytes;
             result.Values["ArchiveFilesUnpacked"] = import.ArchiveFilesUnpacked;
             result.Values["DayFiles"] = import.DayFiles;
             result.Values["DayFileBytes"] = import.DayFileBytes;
+            result.Values["Days"] = import.Days;
             result.Values["DayFilesPerSecond"] = import.DayFiles / Math.Max(0.001, use.ElapsedSeconds);
             result.Save(settings.ResultsFolder);
             Console.WriteLine(Invariant($"Import done: {import.SourceFiles:N0} files, {import.SourceBytes / 1e9:N2} GB copied, {import.ArchiveFilesUnpacked:N0} archive files unpacked, {import.DayFiles:N0} day files, {import.DayFileBytes / 1e9:N2} GB, in {use.ElapsedSeconds:N0} s"));
@@ -44,11 +59,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// <param name="reference">The folder of the day files reads are checked against; must be empty or missing</param>
         /// <param name="cache">The cache the steps measure; must be empty or missing</param>
         /// <param name="maxParallelGroups">The unpacker's <see cref="ArchiveUnpackerOptions.MaxParallelGroups"/>, and the files copied at once</param>
+        /// <param name="copyProgress">The copies' progress, told after each file, or <c>null</c></param>
         /// <param name="unpackProgress">The unpacker's progress, or <c>null</c></param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <exception cref="InvalidDataException">The source is no cache, is being restored, has a compaction, backup or unpack running, or holds
         /// nothing the cached client serves; or a target folder holds files</exception>
-        public static async Task<ImportResult> ImportAsync(string source, string reference, string cache, int maxParallelGroups, IProgress<ArchiveUnpackProgress> unpackProgress, CancellationToken cancellationToken)
+        public static async Task<ImportResult> ImportAsync(string source, string reference, string cache, int maxParallelGroups, IProgress<ImportCopyProgress> copyProgress, IProgress<ArchiveUnpackProgress> unpackProgress, CancellationToken cancellationToken)
         {
             if(!File.Exists(Path.Combine(source, CacheMetadata.FileName)))
             {
@@ -74,7 +90,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 }
             }
 
-            (long sourceFiles, long sourceBytes) = await CopyAsync(source, reference, maxParallelGroups, cancellationToken).ConfigureAwait(false);
+            (long sourceFiles, long sourceBytes) = await CopyAsync(source, reference, "the source into the reference", maxParallelGroups, copyProgress, cancellationToken).ConfigureAwait(false);
 
             // the copy is the benchmark's own, so a version 1 cache is marked as its owner would mark it, for the steps to read it
             CacheMetadata.Read(reference, mark: true);
@@ -94,13 +110,14 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 }
             }
 
-            int dayFiles = RealCache.List(reference).SymbolDayCount;
+            RealCache listed = RealCache.List(reference);
+            int dayFiles = listed.SymbolDayCount;
             if(dayFiles == 0)
             {
                 throw new InvalidDataException(Invariant($"{source} holds no symbol-day of a schema the cached client serves: there is nothing to measure."));
             }
 
-            (_, long dayFileBytes) = await CopyAsync(reference, cache, maxParallelGroups, cancellationToken).ConfigureAwait(false);
+            (_, long dayFileBytes) = await CopyAsync(reference, cache, "the reference into the cache", maxParallelGroups, copyProgress, cancellationToken).ConfigureAwait(false);
             return new ImportResult
             {
                 SourceFiles = sourceFiles,
@@ -108,26 +125,56 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 ArchiveFilesUnpacked = archiveFiles,
                 DayFiles = dayFiles,
                 DayFileBytes = dayFileBytes,
+                Days = listed.Groups.SelectMany(group => group.Days).Distinct().Count(),
+                Schemas = Describe(listed),
             };
+        }
+
+        /// <summary>
+        /// Describes a listed reference by dataset and schema, as an import saves it for the report
+        /// </summary>
+        public static List<ImportedSchema> Describe(RealCache listed)
+        {
+            return listed.Groups.Select(group => new ImportedSchema
+            {
+                Dataset = group.Dataset,
+                Schema = group.Schema,
+                SymbolDays = group.SymbolDays.Count,
+                Days = group.Days.Count,
+                FirstDay = group.Days[0],
+                LastDay = group.Days[^1],
+            }).ToList();
         }
 
         /// <summary>
         /// Copies every file of a cache root into another, in the same folders, except the locks of the process that has it open
         /// </summary>
         /// <returns>The files copied and their bytes</returns>
-        private static async Task<(long Files, long Bytes)> CopyAsync(string from, string to, int parallelism, CancellationToken cancellationToken)
+        private static async Task<(long Files, long Bytes)> CopyAsync(string from, string to, string copy, int parallelism, IProgress<ImportCopyProgress> progress, CancellationToken cancellationToken)
         {
-            string[] files = Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories)
-                .Where(path => !(CacheRootLock.IsLockFile(path) && Path.GetDirectoryName(Path.GetRelativePath(from, path)).Length == 0))
+            FileInfo[] files = new DirectoryInfo(from).EnumerateFiles("*", SearchOption.AllDirectories)
+                .Where(file => !(CacheRootLock.IsLockFile(file.FullName) && Path.GetDirectoryName(Path.GetRelativePath(from, file.FullName)).Length == 0))
                 .ToArray();
+            long planned = files.Sum(file => file.Length);
+            long filesDone = 0;
             long bytes = 0;
+            Stopwatch clock = Stopwatch.StartNew();
             ParallelOptions options = new() { MaxDegreeOfParallelism = parallelism, CancellationToken = cancellationToken };
-            await Parallel.ForEachAsync(files, options, (path, _) =>
+            await Parallel.ForEachAsync(files, options, (file, _) =>
             {
-                string target = Path.Combine(to, Path.GetRelativePath(from, path));
+                string target = Path.Combine(to, Path.GetRelativePath(from, file.FullName));
                 Directory.CreateDirectory(Path.GetDirectoryName(target));
-                File.Copy(path, target);
-                Interlocked.Add(ref bytes, new FileInfo(target).Length);
+                File.Copy(file.FullName, target);
+                long done = Interlocked.Add(ref bytes, new FileInfo(target).Length);
+                progress?.Report(new ImportCopyProgress
+                {
+                    Copy = copy,
+                    FilesDone = Interlocked.Increment(ref filesDone),
+                    Files = files.Length,
+                    BytesDone = done,
+                    Bytes = Math.Max(planned, done),
+                    Elapsed = clock.Elapsed,
+                });
                 return ValueTask.CompletedTask;
             }).ConfigureAwait(false);
 
