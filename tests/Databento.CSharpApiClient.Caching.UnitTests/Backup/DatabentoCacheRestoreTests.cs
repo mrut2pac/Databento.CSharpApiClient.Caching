@@ -407,6 +407,35 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Restore_OwnerLockHeld_IsRefusedWithoutAMarker()
+        {
+            this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
+            Dictionary<string, byte[]> before = this.CacheContents();
+            using(CacheOwnerLock.Take(this.cache.Root))
+            {
+                InvalidOperationException exception = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => this.CreateRestore().RestoreAsync(Name));
+
+                StringAssert.Contains(exception.Message, CacheOwnerLock.FileName);
+                Assert.IsFalse(File.Exists(this.MarkerPath));
+            }
+
+            this.AssertCacheIs(before);
+        }
+
+        [TestMethod]
+        public async Task Restore_DeletingTheCache_OwnerLockLeftUnheld_IsRestoredAndKept()
+        {
+            // a process killed on Linux leaves the file, unlocked
+            this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
+            File.WriteAllBytes(Path.Combine(this.cache.Root, CacheOwnerLock.FileName), Array.Empty<byte>());
+
+            CacheRestoreReport report = await this.CreateRestore(change: options => options.ExistingFiles = ExistingCacheFiles.Delete).RestoreAsync(Name);
+
+            Assert.AreEqual(BackupFiles.Length, report.FileCount);
+            Assert.IsTrue(File.Exists(Path.Combine(this.cache.Root, CacheOwnerLock.FileName)), "the lock file is the root's, not the cache's, so it is not cleared");
+        }
+
+        [TestMethod]
         public async Task Restore_MarkerLeftByAStoppedRestoreAndTheBackupFailing_KeepsTheMarker()
         {
             // the cache that marker guards may be half swapped, so it stays closed until a restore finishes

@@ -23,6 +23,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="ct">Cancellation token</param>
         /// <returns>The symbol-days found cached, saved, and still not cached</returns>
         /// <exception cref="ArgumentException">The cache holds no such schema, or a symbol or the range is not one a time-series call takes</exception>
+        /// <exception cref="InvalidOperationException">The client is a <see cref="CacheRole.Reader"/></exception>
         /// <exception cref="Databento.CSharpApiClient.Exceptions.DatabentoHttpException">Databento refused a download; or, with <see cref="AvailableEndRefusal.Throw"/>, a
         /// download was cut at the available end, thrown once the days before it are saved</exception>
         public Task<EnsureCachedReport> EnsureCachedAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken ct = default)
@@ -45,6 +46,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="ct">Cancellation token</param>
         /// <returns>The symbol-days found cached, saved, and still not cached</returns>
         /// <exception cref="ArgumentException">The cache holds no such schema, or a symbol or the range is not one a time-series call takes</exception>
+        /// <exception cref="InvalidOperationException">The client is a <see cref="CacheRole.Reader"/></exception>
         /// <exception cref="Databento.CSharpApiClient.Exceptions.DatabentoHttpException">Databento refused a download; or, with <see cref="AvailableEndRefusal.Throw"/>, a
         /// download was cut at the available end, thrown once the days before it are saved</exception>
         public Task<EnsureCachedReport> EnsureCachedAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, IProgress<EnsureCachedProgress> progress, CancellationToken ct = default)

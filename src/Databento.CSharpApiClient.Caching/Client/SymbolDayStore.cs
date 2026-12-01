@@ -37,14 +37,20 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         private readonly ConcurrentDictionary<string, MonthFolderListing> listings = new(StringComparer.Ordinal);
 
+        /// <summary>
+        /// Whether a day file that cannot be parsed is kept rather than deleted, as a reader of the cache writes nothing
+        /// </summary>
+        private readonly bool keepUnparseable;
+
         private long monthFolderListings;
 
-        public SymbolDayStore(string cacheRoot, string cutoff, ArchiveCatalog catalog, ILogger logger)
+        public SymbolDayStore(string cacheRoot, string cutoff, ArchiveCatalog catalog, ILogger logger, bool keepUnparseable = false)
         {
             this.cacheRoot = cacheRoot;
             this.Cutoff = cutoff;
             this.catalog = catalog;
             this.logger = logger;
+            this.keepUnparseable = keepUnparseable;
         }
 
         /// <summary>
@@ -252,7 +258,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Reads a day file opened by name; one that cannot be parsed is deleted, so the day is downloaded again
+        /// Reads a day file opened by name; one that cannot be parsed is deleted, so the day is downloaded again, unless the store keeps it
         /// </summary>
         /// <returns>The records, or <c>null</c> when the file is not there, cannot be parsed or cannot be read</returns>
         private async Task<TRecord[]> TryReadDayFileAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string path, CancellationToken cancellationToken)
@@ -270,6 +276,11 @@ namespace Databento.CSharpApiClient.Caching.Client
             catch(InvalidDataException ex) when(ex.InnerException is OverflowException)
             {
                 // a legacy file of a value the record interface cannot give: whole, only not convertible, so kept as the compactor keeps it
+                this.logger.DayFileNotRead(path, ex.Message);
+            }
+            catch(Exception ex) when((ex is InvalidDataException || ex is JsonException) && this.keepUnparseable)
+            {
+                // the owner deletes it and downloads the day again
                 this.logger.DayFileNotRead(path, ex.Message);
             }
             catch(Exception ex) when(ex is InvalidDataException || ex is JsonException)

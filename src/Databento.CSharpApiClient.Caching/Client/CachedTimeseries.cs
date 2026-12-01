@@ -53,7 +53,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         private readonly ILogger logger;
 
         /// <summary>
-        /// Shared by every client of the process, so two clients on one cache root download a symbol-day once between them
+        /// Shared by every client of the process, keyed by cache root; a root has one owner, so its calls are the ones that meet here
         /// </summary>
         private static readonly DownloadClaims Claims = new();
 
@@ -94,6 +94,8 @@ namespace Databento.CSharpApiClient.Caching.Client
                 throw new ArgumentOutOfRangeException(nameof(cacheMode), cacheMode, null);
             }
 
+            cacheMode = ReaderRefusals.GetReadMode(this.options, cacheMode);
+
             this.logger.TimeseriesRequested(schema.Name, dataset, distinctSymbols, startUtc, endUtc, cacheMode);
             List<DateTime> days = GetDays(startUtc, endUtc);
             Dictionary<SymbolDay, TSource[]> served = new();
@@ -128,6 +130,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
+            ReaderRefusals.ThrowIfReader(this.options, nameof(CachedDatabentoClient.EnsureCachedAsync));
             List<string> distinctSymbols = CheckRange(dataset, symbols, startUtc, endUtc);
             long startTimestamp = this.options.TimeProvider.GetTimestamp();
             List<DateTime> days = GetDays(startUtc, endUtc);

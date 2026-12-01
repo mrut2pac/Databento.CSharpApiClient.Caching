@@ -17,8 +17,8 @@ namespace Databento.CSharpApiClient.Caching
     /// Restores a cache root from a backup in the store. The tar is unpacked into the staging folder and every file, the tar's SHA-256 and its
     /// <c>metadata.json</c> checked there; only then is the cache cleared as <see cref="CacheRestoreOptions.ExistingFiles"/> says and the
     /// backup's files moved in: by default its archive and temporary files are deleted and its day files kept. Throughout, the root's lock keeps
-    /// compactions and backups off and the marker <c>RESTORE_IN_PROGRESS</c> keeps new cached clients off; a client already running is
-    /// what <see cref="CacheRestoreOptions.InUseChecker"/> is for. A dry run unpacks and checks the backup into its own folder instead.
+    /// compactions and backups off and the marker <c>RESTORE_IN_PROGRESS</c> keeps new cached clients off; an owner already running is
+    /// seen by the <c>owner.lock</c> it holds, and a reader, which takes no lock, is what <see cref="CacheRestoreOptions.InUseChecker"/> is for. A dry run unpacks and checks the backup into its own folder instead.
     /// </summary>
     public sealed class DatabentoCacheRestore
     {
@@ -84,7 +84,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cancellationToken">Cancellation token; once the files are being swapped the restore runs to its end</param>
         /// <returns>What the restore did, or for a dry run what a real one would do to the cache</returns>
         /// <exception cref="ArgumentException">The name is no backup's, or the store holds no backup of that name</exception>
-        /// <exception cref="InvalidOperationException">The in-use checker reports the cache in use, an archive file is open (seen on Windows only), or a compaction, backup, restore or unpack holds the root's lock</exception>
+        /// <exception cref="InvalidOperationException">The in-use checker reports the cache in use, the cache's owner holds <c>owner.lock</c>, an archive file is open (seen on Windows only), or a compaction, backup, restore or unpack holds the root's lock</exception>
         /// <exception cref="InvalidDataException">The backup is damaged, differs from its manifest, or holds no <c>metadata.json</c> this package accepts</exception>
         /// <exception cref="IOException">The store cannot be read, or a file cannot be moved into the cache; during the swap the marker stays</exception>
         public async Task<CacheRestoreReport> RestoreAsync(string backupName, CancellationToken cancellationToken = default)
@@ -288,6 +288,11 @@ namespace Databento.CSharpApiClient.Caching
                 throw this.Refuse(refusal, backupName, new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use, as its in-use checker reports, so it was not restored; stop what uses it and restore again.")));
             }
 
+            if(CacheOwnerLock.IsHeld(this.options.CacheRoot))
+            {
+                throw this.Refuse(refusal, backupName, new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: its owner, a cached client, holds {CacheOwnerLock.FileName}, so it was not restored; stop what uses it and restore again.")));
+            }
+
             List<string> held = this.ListHeldArchiveFiles();
             if(held.Count > 0)
             {
@@ -478,12 +483,12 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Lists the cache root's files and folders a clean restore clears: everything but the root's lock and the restore's marker
+        /// Lists the cache root's files and folders a clean restore clears: everything but the root's locks and the restore's marker
         /// </summary>
         private List<string> ListClearedEntries()
         {
             return Directory.EnumerateFileSystemEntries(this.options.CacheRoot)
-                .Where(entry => !string.Equals(Path.GetFileName(entry), CacheRootLock.FileName, StringComparison.Ordinal) && !string.Equals(Path.GetFileName(entry), CacheRestoreMarker.FileName, StringComparison.Ordinal))
+                .Where(entry => !CacheRootLock.IsLockFile(entry) && !string.Equals(Path.GetFileName(entry), CacheRestoreMarker.FileName, StringComparison.Ordinal))
                 .ToList();
         }
 

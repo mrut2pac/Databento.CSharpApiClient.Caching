@@ -70,11 +70,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Backup
         }
 
         [TestMethod]
-        public async Task Write_RestoreMarkerAndLockInTheCacheRoot_AreLeftOut()
+        public async Task Write_RestoreMarkerAndLocksInTheCacheRoot_AreLeftOut()
         {
             this.WriteCacheFile("metadata.json", 1);
             this.WriteCacheFile(CacheRestoreMarker.FileName, 2);
             this.WriteCacheFile(CacheRootLock.FileName, 3);
+            this.WriteCacheFile(CacheOwnerLock.FileName, 4);
 
             BackupManifest written = await BackupTar.WriteAsync(this.CacheRoot, this.TarPath, BackupTarTestFiles.StartUtc, CancellationToken.None);
 
@@ -209,6 +210,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Backup
 
         [TestMethod]
         [DataRow("cache.lock", DisplayName = "the lock")]
+        [DataRow("owner.lock", DisplayName = "the owner's lock")]
         [DataRow("RESTORE_IN_PROGRESS", DisplayName = "the marker")]
         [DataRow("restore_in_progress", DisplayName = "the marker in another case")]
         public async Task Read_EntryNamedLikeARunsFile_Throws(string name)

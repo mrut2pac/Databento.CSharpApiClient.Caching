@@ -199,12 +199,12 @@ namespace Databento.CSharpApiClient.Caching.Backup
         }
 
         /// <summary>
-        /// Gets whether a cache root's file stays out of its backup: a temporary file still being written, the root's lock, or a restore's marker
+        /// Gets whether a cache root's file stays out of its backup: a temporary file still being written, the root's locks, or a restore's marker
         /// </summary>
         private static bool IsLeftOut(string sourcePath, string entryName)
         {
             return sourcePath.EndsWith(ArchiveFileName.TemporaryFileExtension, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(entryName, CacheRootLock.FileName, StringComparison.Ordinal)
+                || (!entryName.Contains('/') && CacheRootLock.IsLockFile(entryName))
                 || string.Equals(entryName, CacheRestoreMarker.FileName, StringComparison.Ordinal);
         }
 
@@ -309,9 +309,9 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 throw new InvalidDataException(Invariant($"The backup's entry {entryName} is not a path inside the cache root."));
             }
 
-            if(names.Length == 1 && (string.Equals(names[0], CacheRootLock.FileName, StringComparison.OrdinalIgnoreCase) || string.Equals(names[0], CacheRestoreMarker.FileName, StringComparison.OrdinalIgnoreCase)))
+            if(names.Length == 1 && (string.Equals(names[0], CacheRootLock.FileName, StringComparison.OrdinalIgnoreCase) || string.Equals(names[0], CacheOwnerLock.FileName, StringComparison.OrdinalIgnoreCase) || string.Equals(names[0], CacheRestoreMarker.FileName, StringComparison.OrdinalIgnoreCase)))
             {
-                throw new InvalidDataException(Invariant($"The backup holds {entryName}, a file only a running compaction, backup or restore writes."));
+                throw new InvalidDataException(Invariant($"The backup holds {entryName}, a file only a running cached client, compaction, backup or restore writes."));
             }
 
             return Path.Combine(names);

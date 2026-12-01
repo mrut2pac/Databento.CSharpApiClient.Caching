@@ -418,29 +418,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task GetCbbo1mAsync_TwoClientsOnOneRootAtOnce_DownloadOnce()
-        {
-            using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient firstClient = fixture.CreateClient())
-            using(CachedDatabentoClient secondClient = fixture.CreateClient())
-            {
-                fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
-                TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                fixture.Databento.BeforeTimeseries = () => gate.Task;
-
-                Task<ICbboRecord[]> first = firstClient.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
-                await WaitForAsync(() => fixture.Databento.TimeseriesRequests.Count == 1);
-                Task<ICbboRecord[]> second = secondClient.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
-                await Task.Delay(50);
-                gate.SetResult();
-
-                Assert.AreEqual(1, (await first).Length);
-                Assert.AreEqual(1, (await second).Length);
-                Assert.AreEqual(1, fixture.Databento.TimeseriesRequests.Count);
-            }
-        }
-
-        [TestMethod]
         public async Task GetCbbo1mAsync_TheDownloadWaitedOnFails_TheWaitingCallDownloadsItself()
         {
             using(CachedClientFixture fixture = new())

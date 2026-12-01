@@ -43,11 +43,12 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Gets whether a path is a cache root's lock file
+        /// Gets whether a path is one of a cache root's lock files: this lock's, or the owner's <see cref="CacheOwnerLock"/>
         /// </summary>
         public static bool IsLockFile(string path)
         {
-            return string.Equals(Path.GetFileName(path), FileName, StringComparison.Ordinal);
+            string name = Path.GetFileName(path);
+            return string.Equals(name, FileName, StringComparison.Ordinal) || string.Equals(name, CacheOwnerLock.FileName, StringComparison.Ordinal);
         }
 
         public void Dispose()

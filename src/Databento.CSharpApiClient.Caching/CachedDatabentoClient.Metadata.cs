@@ -17,7 +17,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>The dataset codes</returns>
         public Task<string[]> ListDatasetsAsync(CancellationToken ct = default)
         {
-            return this.jsonClient.ListDatasetsAsync(ct);
+            return this.PassThrough.ListDatasetsAsync(ct);
         }
 
         /// <summary>
@@ -28,7 +28,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>The schema names</returns>
         public Task<string[]> ListSchemasAsync(string dataset, CancellationToken ct = default)
         {
-            return this.jsonClient.ListSchemasAsync(dataset, ct);
+            return this.PassThrough.ListSchemasAsync(dataset, ct);
         }
 
         /// <summary>
@@ -38,7 +38,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>Each publisher: its id, dataset and venue</returns>
         public Task<PublisherInfo[]> ListPublishersAsync(CancellationToken ct = default)
         {
-            return this.jsonClient.ListPublishersAsync(ct);
+            return this.PassThrough.ListPublishersAsync(ct);
         }
 
         /// <summary>
@@ -49,7 +49,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>Each field's name and type</returns>
         public Task<FieldInfo[]> ListFieldsAsync(string schema, CancellationToken ct = default)
         {
-            return this.jsonClient.ListFieldsAsync(schema, ct);
+            return this.PassThrough.ListFieldsAsync(schema, ct);
         }
 
         /// <summary>
@@ -60,7 +60,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>The unit prices of each feed mode</returns>
         public Task<UnitPriceInfo[]> ListUnitPricesAsync(string dataset, CancellationToken ct = default)
         {
-            return this.jsonClient.ListUnitPricesAsync(dataset, ct);
+            return this.PassThrough.ListUnitPricesAsync(dataset, ct);
         }
 
         /// <summary>
@@ -72,7 +72,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>The day's condition, or <c>null</c></returns>
         public Task<DatasetCondition> GetDatasetConditionAsync(string dataset, string dateStr = null, CancellationToken ct = default)
         {
-            return this.jsonClient.GetDatasetConditionAsync(dataset, dateStr, ct);
+            return this.PassThrough.GetDatasetConditionAsync(dataset, dateStr, ct);
         }
 
         /// <summary>
@@ -83,7 +83,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>The dataset's range and each schema's</returns>
         public Task<DateRange> GetDatasetRangeAsync(string dataset, CancellationToken ct = default)
         {
-            return this.jsonClient.GetDatasetRangeAsync(dataset, ct);
+            return this.PassThrough.GetDatasetRangeAsync(dataset, ct);
         }
 
         /// <summary>
@@ -96,7 +96,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>Each day's condition</returns>
         public Task<DatasetCondition[]> ListConditionsAsync(string dataset, string startDateStr = null, string endDateStr = null, CancellationToken ct = default)
         {
-            return this.jsonClient.ListConditionsAsync(dataset, startDateStr, endDateStr, ct);
+            return this.PassThrough.ListConditionsAsync(dataset, startDateStr, endDateStr, ct);
         }
 
         /// <summary>
@@ -111,7 +111,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>The record count</returns>
         public Task<long> GetRecordCountAsync(string dataset, IReadOnlyList<string> symbols, string schema, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken ct = default)
         {
-            return this.jsonClient.GetRecordCountAsync(dataset, symbols, schema, startUtc, endUtc, ct);
+            return this.PassThrough.GetRecordCountAsync(dataset, symbols, schema, startUtc, endUtc, ct);
         }
 
         /// <summary>
@@ -126,7 +126,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>The size in bytes</returns>
         public Task<long> GetBillableSizeAsync(string dataset, IReadOnlyList<string> symbols, string schema, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken ct = default)
         {
-            return this.jsonClient.GetBillableSizeAsync(dataset, symbols, schema, startUtc, endUtc, ct);
+            return this.PassThrough.GetBillableSizeAsync(dataset, symbols, schema, startUtc, endUtc, ct);
         }
 
         /// <summary>
@@ -141,7 +141,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>The cost in USD</returns>
         public Task<double> GetCostAsync(string dataset, IReadOnlyList<string> symbols, string schema, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken ct = default)
         {
-            return this.jsonClient.GetCostAsync(dataset, symbols, schema, startUtc, endUtc, ct);
+            return this.PassThrough.GetCostAsync(dataset, symbols, schema, startUtc, endUtc, ct);
         }
 
         /// <summary>
@@ -152,7 +152,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>Each symbol's mappings, and the symbols not found</returns>
         public Task<SymbologyResolution> ResolveSymbolsAsync(SymbologyRequest request, CancellationToken ct = default)
         {
-            return this.jsonClient.ResolveSymbolsAsync(request, ct);
+            return this.PassThrough.ResolveSymbolsAsync(request, ct);
         }
     }
 }
