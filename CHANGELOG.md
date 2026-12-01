@@ -6,8 +6,25 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+**Upgrading:** nothing to do for a host with one cached client per cache root, which it disposes before opening the next. Three cases need a change, since the owner, the default role, now holds `owner.lock` in the cache root:
+- **Two clients open on one root at once,** in one process or two: the second now fails when it opens. Open the others with `Role = CacheRole.Reader`.
+- **A client left undisposed:** it holds the lock until it is finalized, so the next client on its root fails. Dispose each one.
+- **A cache root the host cannot write,** such as a read-only copy: an owner now fails when it opens, as it cannot create its lock. Open it with `Role = CacheRole.Reader`, or `CacheRole.Offline` with no key. Both refuse a version 1 cache, so have its owner open a version 1 cache once, while it can be written, before it is copied.
+
+### Added
+- `CachedDatabentoClientOptions.Role`, a `CacheRole`: `Owner`, the default, `Reader` or `Offline`. A reader serves only what the cache holds, and writes nothing to it:
+  - Every call reads as `CacheMode.CacheOnly`, the `IDatabentoTimeseriesClient` calls included, so a missing day throws `NotCachedException`.
+  - `CacheMode.Bypass`, `EnsureCachedAsync`, `RunBatchJobAsync` and `IngestBatchFolderAsync` throw `InvalidOperationException`.
+  - It never writes `metadata.json`, and refuses a version 1 cache that only its owner may mark.
+  - It needs an API key, which serves only the metadata and symbology pass-throughs; it creates no download client.
+
+  `Offline` reads exactly as a reader does, but needs no key, ignores one given and creates no Databento client, for a machine with no key or no connection. Its metadata and symbology calls throw `InvalidOperationException`, saying the client is in Offline mode.
+
+  Before, nothing made a client read-only as a whole: one handed out as an `IDatabentoTimeseriesClient` downloaded whatever was missing. See [docs/cached-client.md](docs/cached-client.md#owner-and-readers).
+
 ### Changed
 - The cached client keeps each month folder's archive listing across requests. Before, every request that reached the archive listed its month folder again, so a host asking for one symbol-day a call paid for a listing on every archive read. Now a request checks the folder's last-write time, one file-system call, and lists the folder again only when that time has moved, as a compaction or an unpack moves it by creating, renaming or deleting archive files, or when the listing was taken within 2 seconds of the folder's last change. A request keeps the listing it started with until it finds it stale, whatever other requests list in the meantime. A folder never read is never listed. Reads served from day files touch no listing, as before. On the full benchmark's DbnPack archive, the median read with one reader went from 0.90-1.09 ms to 0.74-0.77 ms on a first random pass, and from 0.88-0.91 ms to 0.56-0.58 ms on a first sequential one; Parquet reads, where decoding dominates, and day-file reads moved within the noise between runs.
+- The owner holds `owner.lock` in the cache root while it is open, so a second owner of the root fails when it opens with an `InvalidOperationException`. Before, two processes asking for the same missing day both paid for it. The owner creates the root when it opens, rather than with the first file it saves. A backup leaves `owner.lock` out. A restore holds `owner.lock` itself while it runs, so it refuses to start while an owner is open, on Linux as well as Windows, and an owner opening during it fails, saying a restore is in progress.
 
 ## [1.9.0] - 2026-11-30
 

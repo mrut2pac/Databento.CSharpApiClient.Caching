@@ -14,8 +14,8 @@ namespace Databento.CSharpApiClient.Caching
     /// <summary>
     /// The calls of <see cref="CachedDatabentoClient"/>: the client's time-series calls with a <see cref="CacheMode"/>, the batch jobs,
     /// Databento's metadata and symbology calls, passed through uncached, and the event for unreadable archive files. Code written against it can be handed a fake in tests. As an
-    /// <see cref="IDatabentoTimeseriesClient"/> it serves every call with <see cref="CacheMode.Use"/>, so code that takes either client
-    /// takes the cache too. <see cref="CachedDatabentoClientExtensions"/> adds the one-symbol and synchronous forms of each call.
+    /// <see cref="IDatabentoTimeseriesClient"/> it serves every call with <see cref="CacheMode.Use"/> (as <see cref="CacheMode.CacheOnly"/>
+    /// on a <see cref="CacheRole.Reader"/> or <see cref="CacheRole.Offline"/> client), so code that takes either client takes the cache too. <see cref="CachedDatabentoClientExtensions"/> adds the one-symbol and synchronous forms of each call.
     /// </summary>
     /// <remarks>
     /// An implementation writes only the calls with a <see cref="CacheMode"/>: default implementations here serve the client's own calls
@@ -227,6 +227,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="endUtc">End of the range, exclusive; its whole UTC day is made sure of</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The symbol-days found cached, saved, and still not cached</returns>
+        /// <exception cref="InvalidOperationException">The client is not the cache's <see cref="CacheRole.Owner"/></exception>
         /// <exception cref="Databento.CSharpApiClient.Exceptions.DatabentoHttpException">Databento refused a download; or, with <see cref="AvailableEndRefusal.Throw"/>, a
         /// download was cut at the available end, thrown once the days before it are saved</exception>
         Task<EnsureCachedReport> EnsureCachedAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken cancellationToken = default)
@@ -247,6 +248,7 @@ namespace Databento.CSharpApiClient.Caching
         /// nothing. A handler that throws loses its report and changes nothing.</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The symbol-days found cached, saved, and still not cached</returns>
+        /// <exception cref="InvalidOperationException">The client is not the cache's <see cref="CacheRole.Owner"/></exception>
         /// <exception cref="Databento.CSharpApiClient.Exceptions.DatabentoHttpException">Databento refused a download; or, with <see cref="AvailableEndRefusal.Throw"/>, a
         /// download was cut at the available end, thrown once the days before it are saved</exception>
         Task<EnsureCachedReport> EnsureCachedAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, IProgress<EnsureCachedProgress> progress, CancellationToken cancellationToken = default)

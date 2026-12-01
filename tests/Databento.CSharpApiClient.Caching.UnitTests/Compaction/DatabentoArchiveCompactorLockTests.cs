@@ -148,6 +148,19 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             CollectionAssert.AreEqual(new[] { Path.Combine(empty, "cache.lock") }, Directory.GetFileSystemEntries(empty), "nothing is written");
         }
 
+        [TestMethod]
+        public async Task Compact_RootHoldingOnlyTheOwnersLock_HasNothingToDo()
+        {
+            // an owner opened on a new root holds its lock there before anything is saved
+            string empty = Path.Combine(this.cache.Folder, "Empty");
+            using(CacheOwnerLock.Take(empty))
+            {
+                ArchiveCompactionReport report = await this.CreateCompactor(options => options.CacheRoot = empty).CompactAsync();
+
+                Assert.AreEqual(0, report.GroupsCompacted);
+            }
+        }
+
         private void AssertLockReleased()
         {
             Assert.IsFalse(File.Exists(this.LockPath), "the lock file is deleted as it is released");

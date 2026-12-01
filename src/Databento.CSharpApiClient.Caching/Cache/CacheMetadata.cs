@@ -110,6 +110,24 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
+        /// Reads a cache root's metadata for a reader of the cache, which writes nothing to it
+        /// </summary>
+        /// <param name="cacheRoot">Cache root</param>
+        /// <returns>The metadata, or <c>null</c> when the root has none</returns>
+        /// <exception cref="InvalidDataException">The file is not metadata this build accepts</exception>
+        /// <exception cref="InvalidOperationException">The cache is version 1, which only its owner marks version 2</exception>
+        public static CacheMetadata ReadUnmarked(string cacheRoot)
+        {
+            CacheMetadata onDisk = ReadOnDisk(cacheRoot, out string path);
+            if(onDisk?.FormatVersion == LegacyFormatVersion)
+            {
+                throw new InvalidOperationException(Invariant($"{path} says format version {LegacyFormatVersion}, which the cache's owner marks version {CurrentFormatVersion} when it opens it, and a reader writes nothing; open the cache once as its owner, then read it."));
+            }
+
+            return onDisk;
+        }
+
+        /// <summary>
         /// Reads a cache root's metadata, writing it first when the root has none, so the first file saved into an empty root finds it
         /// there, and marking a version 1 cache version 2 before anything is saved into it. Of two writers at once, the first rename wins
         /// and the other reads its file.

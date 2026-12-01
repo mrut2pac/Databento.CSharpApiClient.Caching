@@ -53,6 +53,20 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task BackUp_OwnerLockHeld_LeavesItOut()
+        {
+            this.WriteCacheFiles();
+            using(CacheOwnerLock.Take(this.cache.Root))
+            {
+                await this.CreateBackup().BackUpAsync();
+            }
+
+            List<KeyValuePair<string, byte[]>> entries = BackupTarTestFiles.ReadEntries(this.BackupTar);
+            Assert.IsFalse(entries.Any(entry => entry.Key == CacheOwnerLock.FileName));
+            CollectionAssert.AreEqual(this.RelativeCacheFiles().Append("manifest.json").ToArray(), entries.Select(entry => entry.Key).ToArray());
+        }
+
+        [TestMethod]
         public async Task BackUp_Cache_IsATarOfEveryFileAndItsManifest()
         {
             this.WriteCacheFiles();

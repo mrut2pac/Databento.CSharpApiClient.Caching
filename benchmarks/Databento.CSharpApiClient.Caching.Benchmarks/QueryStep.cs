@@ -80,18 +80,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Opens a cached client that can only read the cache: <see cref="CacheMode.CacheOnly"/> never reaches Databento, so the key is a placeholder
+        /// Opens the cache offline: it never reaches Databento, so it needs no API key
         /// </summary>
         private static CachedDatabentoClient OpenClient(string cacheRoot, int? archiveMemoryBudgetMiB)
         {
             return new CachedDatabentoClient(new CachedDatabentoClientOptions
             {
                 CacheRoot = cacheRoot,
+                Role = CacheRole.Offline,
                 ArchiveMemoryBudget = archiveMemoryBudgetMiB.HasValue ? archiveMemoryBudgetMiB.Value * 1024L * 1024L : CachedDatabentoClientOptions.DefaultArchiveMemoryBudget,
-                Databento = new DatabentoOptions
-                {
-                    ApiKey = "db-benchmark-never-sent",
-                },
             });
         }
 

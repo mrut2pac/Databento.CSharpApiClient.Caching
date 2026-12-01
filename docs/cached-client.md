@@ -13,6 +13,21 @@ How `CachedDatabentoClient` decides what to download, what to save and what to s
 - **`CacheMode.CacheOnly`**: serves what the cache holds and never asks Databento anything; a missing symbol-day throws `NotCachedException`, naming them. Use it to work from a restored backup at no cost, or while Databento should not be reached.
 - **`CacheMode.Bypass`**: downloads the days again, serves the download, and replaces a cached day once it is settled and its condition is `available`, whatever the record counts, so a cached day holding duplicates is corrected. `BypassMissAction` says what happens to a cached day Databento now answers with no records.
 
+## Owner and readers
+
+A cache has one owner: the process that downloads into it. Other processes may read it beside the owner. `CachedDatabentoClientOptions.Role` says which a client is:
+
+- **`CacheRole.Owner`**, the default, works as described on this page. While it is open, it holds `owner.lock` in the cache root, opened with no sharing, and it creates the root for it if needed, so an owner needs a root it can write: open a read-only copy as a reader (of a cache at version 2, as a reader refuses version 1; see below). A second owner of the same root, in this process or another, fails when it opens with an `InvalidOperationException` naming the file. Otherwise both would pay for the days the first one is downloading. The lock is released when the owner is disposed, or by the operating system when its process dies; on Linux a killed process leaves the file behind unlocked, and the next owner takes it. Dispose an owner before opening the next one on its root: one left to the garbage collector holds the lock until it is finalized. A file system that takes no locks, such as some network mounts, does not keep two owners apart. The lock is separate from `cache.lock`, which compaction, unpack, backup and restore hold for a run. A backup leaves `owner.lock` out. A restore holds `owner.lock` itself while it runs, as it replaces the cache: it refuses to start while an owner is open, and an owner opening during it fails, saying a restore is in progress.
+- **`CacheRole.Reader`** serves what the cache holds and writes nothing to it:
+  - **Every call reads as `CacheOnly` does**, `Use` (the default argument) and the `IDatabentoTimeseriesClient` calls included. A missing symbol-day throws `NotCachedException`, and nothing is downloaded. `Use` cannot be refused here: it is every call's default argument and the mode the interface calls pass, so a call written without a mode would fail.
+  - **`CacheMode.Bypass` throws** `InvalidOperationException`, since it always downloads.
+  - **The calls that save days throw** `InvalidOperationException`: `EnsureCachedAsync`, `RunBatchJobAsync` and `IngestBatchFolderAsync`, in every form.
+  - **It never writes `metadata.json`.** An owner marks an older (version 1) cache with the current format version when it opens it. A reader instead refuses such a cache when it opens, until its owner has opened it once.
+  - **A day file that cannot be parsed is kept**, where an owner deletes it and downloads the day again.
+  - **It needs an API key**, as the owner does, and fails when it opens without one. The key serves only the metadata and symbology pass-throughs, which touch no cache data; a reader creates no download client.
+  - **It takes no lock**, so any number of readers open beside the owner and beside each other.
+- **`CacheRole.Offline`** reads exactly as a reader does, but makes no call to Databento at all, for a machine with no key or no connection. `Databento` may be `null` or have no key, and a key given is ignored: an offline client creates no Databento client. The metadata and symbology calls throw `InvalidOperationException`, saying the client is in Offline mode. Like a reader, it takes no lock.
+
 ## Empty days and the condition guard
 
 - **Empty days:** by default (`EmptyDayPolicy.CacheWhenNotListed`) a day with no records is saved as empty only when Databento's free symbology lookup confirms the symbol was not listed that day, and its condition is `available`. An empty answer for a listed symbol, such as a weekend, is served but not saved.
@@ -47,7 +62,7 @@ Within a process, a symbol-day is downloaded by one call at a time. Each call cl
 - **If the other call did not save the day,** because it is not settled, is past the available end or failed, the waiting call claims it and asks Databento for it itself.
 - **Under `CacheMode.Bypass` a waiting call downloads the day again** rather than reading it, as a bypass asks.
 
-**A cache is meant to have one owner: the process that downloads into it.** Other processes may read it, but downloads are not coordinated between processes: two that ask for the same missing day at the same moment both download it and each pays for it, and the second one to save keeps the day file already there.
+**A cache has one owner: the process that downloads into it.** Downloads are not coordinated between processes, so a second owner of a cache root fails when it opens (see [Owner and readers](#owner-and-readers)). Other processes read the cache as readers, which never download.
 
 ## Batch jobs
 
@@ -77,7 +92,7 @@ Both take an `IProgress<BatchProgress>` in an overload, with `RunBatchJob` and `
 
 ## Interfaces
 
-`CachedDatabentoClient` is an `ICachedDatabentoClient`, whose calls take a `CacheMode`, and an `IDatabentoTimeseriesClient`, the Databento client's own interface, whose calls read the cache (`Use`). Code that takes an `IDatabentoTimeseriesClient` takes the cache or either Databento client, chosen by configuration; code that needs `Bypass` or batch jobs takes an `ICachedDatabentoClient`, and tests can hand either a fake.
+`CachedDatabentoClient` is an `ICachedDatabentoClient`, whose calls take a `CacheMode`, and an `IDatabentoTimeseriesClient`, the Databento client's own interface, whose calls read the cache (`Use`, which a [reader](#owner-and-readers) serves as `CacheOnly`). Code that takes an `IDatabentoTimeseriesClient` takes the cache or either Databento client, chosen by configuration; code that needs `Bypass` or batch jobs takes an `ICachedDatabentoClient`, and tests can hand either a fake.
 
 An implementation of either writes only the 11 async calls for several symbols, with a `CacheMode` for `ICachedDatabentoClient`: the client's own calls are bridged to those with `Use`, and extension methods add the one-symbol and synchronous forms. Two differences from the Databento clients: the cache refuses `ALL_SYMBOLS`, as it needs the raw symbols, and its own methods name the cancellation token `ct` where the interfaces say `cancellationToken`.
 
@@ -97,4 +112,5 @@ The defaults suit a backtest or research host. Change one when its row describes
 | `CheckAvailabilityFirst` | `false` | You prefer a metadata read before every download over an occasional refused request, or want only `available` days saved. It costs up to two metadata calls per download, which a burst of downloads can find rate-limited. |
 | `EmptyDays` | `CacheWhenNotListed` | `CacheAlways` saves every settled empty day whose condition is `available`, so weekends and quiet contracts are never asked for again; `Never` saves no empty day. |
 | `ArchiveMemoryBudget` | 2 GiB | Your reads range over more group-months than it holds and the host has memory to spare (larger), or the host is short of memory (smaller). An open month of real SPXW options is estimated at about 50 MB, a month of one stock under 1 MB; at most 256 group-months stay open whatever the budget. |
+| `Role` | `Owner` | The process only reads a cache another process downloads into: `Reader` never downloads or writes, and its API key serves only the metadata and symbology calls. `Offline` reads the same way with no key and no call to Databento. |
 | `MaxSymbolsPerRequest` | 2,000 | You want smaller requests, for example to spread a large download over more, shorter calls. |
