@@ -6,7 +6,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
     /// <summary>
     /// The exclusive lock a cache's owner holds on its root while it lives, so two processes never download into one cache: the file
     /// <c>owner.lock</c> in the root, held open with no sharing and deleted when it is closed, so the lock is released however the process
-    /// ends. Apart from <see cref="CacheRootLock"/>, which a compaction, a backup or a restore holds for a run.
+    /// ends. A restore holds it too while it runs, as it replaces the cache. Apart from <see cref="CacheRootLock"/>, which a compaction,
+    /// a backup or a restore holds for a run.
     /// </summary>
     internal sealed class CacheOwnerLock : IDisposable
     {
@@ -23,18 +24,22 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Takes the owner's lock of a cache root, creating the root when it is missing
+        /// Takes the owner's lock of a cache root for a cached client, creating the root when it is missing
         /// </summary>
         /// <param name="cacheRoot">Cache root</param>
         /// <returns>The lock, released when disposed</returns>
-        /// <exception cref="InvalidOperationException">The lock cannot be taken, as when another owner holds it or the root cannot be written</exception>
+        /// <exception cref="InvalidOperationException">The lock cannot be taken, as when another owner or a restore holds it or the root
+        /// cannot be written</exception>
         public static CacheOwnerLock Take(string cacheRoot)
         {
             string path = GetPath(cacheRoot);
             try
             {
-                Directory.CreateDirectory(cacheRoot);
-                return new CacheOwnerLock(new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose));
+                return Open(cacheRoot);
+            }
+            catch(IOException ex) when(CacheRestoreMarker.Exists(cacheRoot))
+            {
+                throw new InvalidOperationException(Invariant($"{path} is held by a restore of the cache, so the cached client does not open: a restore is in progress. Open it once the restore has finished. {ex.Message}"), ex);
             }
             catch(UnauthorizedAccessException ex)
             {
@@ -47,27 +52,16 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Gets whether something holds a cache root's owner lock. Windows and Linux both lock it for other processes; a file system that
-        /// takes no locks, such as some network mounts, or <c>DOTNET_SYSTEM_IO_DISABLEFILELOCKING</c>, shows only a holder in this process.
+        /// Opens the owner's lock of a cache root, creating the root when it is missing, and throws as opening the file does
         /// </summary>
-        public static bool IsHeld(string cacheRoot)
+        /// <param name="cacheRoot">Cache root</param>
+        /// <returns>The lock, released when disposed</returns>
+        /// <exception cref="IOException">Something else holds the lock</exception>
+        /// <exception cref="UnauthorizedAccessException">The cache root cannot be written</exception>
+        public static CacheOwnerLock Open(string cacheRoot)
         {
-            string path = GetPath(cacheRoot);
-            try
-            {
-                using(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
-                {
-                    return false;
-                }
-            }
-            catch(Exception ex) when(ex is FileNotFoundException || ex is DirectoryNotFoundException)
-            {
-                return false;
-            }
-            catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
-            {
-                return true;
-            }
+            Directory.CreateDirectory(cacheRoot);
+            return new CacheOwnerLock(new FileStream(GetPath(cacheRoot), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose));
         }
 
         public void Dispose()

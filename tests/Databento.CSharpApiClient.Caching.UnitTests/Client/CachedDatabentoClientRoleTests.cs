@@ -378,12 +378,30 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 Assert.ThrowsException<InvalidOperationException>(() => fixture.CreateClient());
 
-                Assert.IsFalse(CacheOwnerLock.IsHeld(fixture.Cache.Root));
+                using(CacheOwnerLock.Take(fixture.Cache.Root))
+                {
+                }
+
                 File.Delete(marker);
                 using(fixture.CreateClient())
                 {
-                    Assert.IsTrue(CacheOwnerLock.IsHeld(fixture.Cache.Root));
+                    Assert.ThrowsException<InvalidOperationException>(() => CacheOwnerLock.Take(fixture.Cache.Root));
                 }
+            }
+        }
+
+        [TestMethod]
+        public void Owner_OpeningWhileARestoreHoldsTheLock_IsToldARestoreIsInProgress()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CacheOwnerLock.Take(fixture.Cache.Root))
+            {
+                File.WriteAllText(Path.Combine(fixture.Cache.Root, CacheRestoreMarker.FileName), "backup 20261119T021530");
+
+                InvalidOperationException ex = Assert.ThrowsException<InvalidOperationException>(() => fixture.CreateClient());
+
+                StringAssert.Contains(ex.Message, "restore");
+                Assert.IsFalse(ex.Message.Contains("another owner", StringComparison.Ordinal), ex.Message);
             }
         }
 

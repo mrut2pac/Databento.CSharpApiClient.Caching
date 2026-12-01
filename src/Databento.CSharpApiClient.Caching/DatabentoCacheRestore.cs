@@ -17,8 +17,10 @@ namespace Databento.CSharpApiClient.Caching
     /// Restores a cache root from a backup in the store. The tar is unpacked into the staging folder and every file, the tar's SHA-256 and its
     /// <c>metadata.json</c> checked there; only then is the cache cleared as <see cref="CacheRestoreOptions.ExistingFiles"/> says and the
     /// backup's files moved in: by default its archive and temporary files are deleted and its day files kept. Throughout, the root's lock keeps
-    /// compactions and backups off and the marker <c>RESTORE_IN_PROGRESS</c> keeps new cached clients off; an owner already running is
-    /// seen by the <c>owner.lock</c> it holds, and a reader, which takes no lock, is what <see cref="CacheRestoreOptions.InUseChecker"/> is for. A dry run unpacks and checks the backup into its own folder instead.
+    /// compactions and backups off and the marker <c>RESTORE_IN_PROGRESS</c> keeps new cached clients off. The restore holds
+    /// <c>owner.lock</c> while it runs, so it does not start beside a running owner and no owner opens during it; a reader, which takes no
+    /// lock, is what <see cref="CacheRestoreOptions.InUseChecker"/> is for. A dry run unpacks and checks the backup into its own folder
+    /// instead.
     /// </summary>
     public sealed class DatabentoCacheRestore
     {
@@ -150,6 +152,7 @@ namespace Databento.CSharpApiClient.Caching
             this.ThrowIfInUse(refusal, backupName);
             Directory.CreateDirectory(this.options.CacheRoot);
             using(this.TakeLock(refusal, backupName))
+            using(this.TakeOwnerLock(refusal, backupName))
             {
                 // a marker left by a stopped restore stays until a restore finishes, since the cache it guards may be half swapped
                 bool markerWasLeft = CacheRestoreMarker.Exists(this.options.CacheRoot);
@@ -288,11 +291,6 @@ namespace Databento.CSharpApiClient.Caching
                 throw this.Refuse(refusal, backupName, new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use, as its in-use checker reports, so it was not restored; stop what uses it and restore again.")));
             }
 
-            if(CacheOwnerLock.IsHeld(this.options.CacheRoot))
-            {
-                throw this.Refuse(refusal, backupName, new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: its owner, a cached client, holds {CacheOwnerLock.FileName}, so it was not restored; stop what uses it and restore again.")));
-            }
-
             List<string> held = this.ListHeldArchiveFiles();
             if(held.Count > 0)
             {
@@ -337,6 +335,22 @@ namespace Databento.CSharpApiClient.Caching
         {
             this.options.Logger.RestoreRefused(this.options.CacheRoot, backupName, exception.Message);
             return refusal.Note(exception);
+        }
+
+        /// <summary>
+        /// Takes the cache's owner lock for the run, so no cached client opens as its owner while the cache is replaced, refusing when its
+        /// owner holds it
+        /// </summary>
+        private CacheOwnerLock TakeOwnerLock(LoggedRefusal refusal, string backupName)
+        {
+            try
+            {
+                return CacheOwnerLock.Open(this.options.CacheRoot);
+            }
+            catch(IOException ex)
+            {
+                throw this.Refuse(refusal, backupName, new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: its owner, a cached client, holds {CacheOwnerLock.FileName}, so it was not restored; stop what uses it and restore again."), ex));
+            }
         }
 
         /// <summary>

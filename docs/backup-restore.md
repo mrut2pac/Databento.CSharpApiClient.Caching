@@ -27,7 +27,7 @@ Set `Progress` on either run's options to follow it; a handler that throws loses
 
 ## Shut the application down first
 
-While a restore runs, `RESTORE_IN_PROGRESS` in the cache root keeps new cached clients, compactions, unpacks, exports and backups from starting, but a client already running is not stopped by it, and the archive files it holds open keep the restore from moving folders on Windows. So the restore refuses, with an `InvalidOperationException` and before it touches anything, while the cache's owner holds `owner.lock` (on Windows and Linux alike; see [Owner and readers](cached-client.md#owner-and-readers)), while an `ICacheInUseChecker` reports the application running, or while any archive file is open (it names them). The archive file check works on Windows, which refuses an exclusive open of a file another process holds, but not on Linux, where only `owner.lock` is locked. Readers take no lock, so a reader in another process is seen only on Windows, by its open archive files: shut it down, or give the restore an `ICacheInUseChecker`.
+While a restore runs, `RESTORE_IN_PROGRESS` in the cache root keeps new cached clients, compactions, unpacks, exports and backups from starting, but a client already running is not stopped by it, and the archive files it holds open keep the restore from moving folders on Windows. So the restore refuses, with an `InvalidOperationException` and before it touches anything, while the cache's owner holds `owner.lock` (on Windows and Linux alike; the restore holds that lock itself while it runs, so no owner opens during it; see [Owner and readers](cached-client.md#owner-and-readers)), while an `ICacheInUseChecker` reports the application running, or while any archive file is open (it names them). The archive file check works on Windows, which refuses an exclusive open of a file another process holds, but not on Linux, where only `owner.lock` is locked. Readers take no lock, so a reader in another process is seen only on Windows, by its open archive files: shut it down, or give the restore an `ICacheInUseChecker`.
 
 ## Extending
 
@@ -114,7 +114,7 @@ Pass it as the `Store` of both `CacheBackupOptions` and `CacheRestoreOptions`. `
 
 ### Telling the restore the cache is in use
 
-A restore sees a running owner by its `owner.lock`, but not a reader in another process, nor anything else of yours that uses the cache. Implement `ICacheInUseChecker` to tell it: its one method, `IsInUse()`, is asked before the restore writes its `RESTORE_IN_PROGRESS` marker, again after, and once more just before the cache changes. While it returns `true` the restore refuses with an `InvalidOperationException`, changing nothing, and an exception it throws stops the restore the same way.
+A restore sees a running owner by its `owner.lock`, which it takes for its run, but not a reader in another process, nor anything else of yours that uses the cache. Implement `ICacheInUseChecker` to tell it: its one method, `IsInUse()`, is asked before the restore writes its `RESTORE_IN_PROGRESS` marker, again after, and once more just before the cache changes. While it returns `true` the restore refuses with an `InvalidOperationException`, changing nothing, and an exception it throws stops the restore the same way.
 
 A host that runs as a Windows service can be checked by the service's status (the `System.ServiceProcess.ServiceController` package):
 
