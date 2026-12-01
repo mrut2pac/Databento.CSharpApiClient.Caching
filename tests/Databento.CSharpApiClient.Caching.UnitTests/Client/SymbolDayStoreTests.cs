@@ -96,6 +96,51 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
+        public async Task ReadAsync_AnotherRequestListedTheChangedFolderAfterThisOne_ServesTheDayTheChangeAdded()
+        {
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance, CachedDatabentoClientOptions.DefaultArchiveMemoryBudget))
+            {
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
+                Directory.SetLastWriteTimeUtc(cache.CbboDirectory, DateTime.UtcNow.AddHours(-2));
+                CacheMonthFolder first = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                Assert.IsNotNull(await store.ReadAsync(CachedSchemas.Cbbo1Min, first, Call, Day, CancellationToken.None));
+
+                // a compaction adds the day, and a second request lists the folder before the first one misses it
+                cache.WriteCbboFile(NovemberBuild, 1, new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
+                Directory.SetLastWriteTimeUtc(cache.CbboDirectory, DateTime.UtcNow.AddHours(-1));
+                CacheMonthFolder second = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                Assert.IsNotNull(await store.ReadAsync(CachedSchemas.Cbbo1Min, second, Put, Day, CancellationToken.None));
+                ICbboRecord[] served = await store.ReadAsync(CachedSchemas.Cbbo1Min, first, Put, Day, CancellationToken.None);
+
+                CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Put, Day, 2)), ReceivedTimes(served));
+                Assert.AreEqual(2, store.MonthFolderListings);
+            }
+        }
+
+        [TestMethod]
+        public async Task ContainsAsync_StrictAndAnotherRequestListedANewDeltaAfterThisOne_FindsTheDayWithoutThrowing()
+        {
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance, CachedDatabentoClientOptions.DefaultArchiveMemoryBudget))
+            {
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
+                Directory.SetLastWriteTimeUtc(cache.CbboDirectory, DateTime.UtcNow.AddHours(-2));
+                CacheMonthFolder first = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                Assert.IsTrue(await store.ContainsAsync(CachedSchemas.Cbbo1Min, first, Call, Day, strict: true));
+
+                cache.WriteCbboFile(NovemberBuild, 1, new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
+                Directory.SetLastWriteTimeUtc(cache.CbboDirectory, DateTime.UtcNow.AddHours(-1));
+                CacheMonthFolder second = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                Assert.IsTrue(await store.ContainsAsync(CachedSchemas.Cbbo1Min, second, Put, Day, strict: true));
+
+                Assert.IsTrue(await store.ContainsAsync(CachedSchemas.Cbbo1Min, first, Put, Day, strict: true));
+            }
+        }
+
+        [TestMethod]
         public async Task ReadAsync_DayNotCachedInAFolderUnchangedSinceItWasListed_ListsItOnce()
         {
             using(CacheFixture cache = new())

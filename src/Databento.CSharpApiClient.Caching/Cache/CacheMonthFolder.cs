@@ -1,48 +1,54 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
-
-using Databento.CSharpApiClient.Caching.Archive;
 
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// One schema's month folder as a request finds it. Its archive files are listed the first time they are asked for, so a request served
-    /// from day files alone never lists the folder, and a request reading many of its days lists it once. Day files are not listed: a read
-    /// opens its day file by name.
+    /// One schema's month folder as a request finds it. Its archive files are looked at the first time they are asked for, so a request served
+    /// from day files alone never touches the folder, and a request reading many of its days looks once. The look reuses the folder's
+    /// listing kept from earlier requests while the folder's last-write time shows no change since, and lists it otherwise; the request then
+    /// keeps that listing until it finds it stale, whatever other requests list meanwhile. Day files are not listed: a read opens its day
+    /// file by name.
     /// </summary>
     internal sealed class CacheMonthFolder
     {
-        /// <summary>
-        /// How soon after the folder's last change a listing may have missed a change in the same tick of its last-write time
-        /// </summary>
-        private static readonly TimeSpan TimestampResolution = TimeSpan.FromSeconds(2);
-
         private readonly object sync = new();
 
-        private readonly Action listed;
+        private readonly MonthFolderListing listing;
 
+        /// <summary>
+        /// Whether this request has looked at the archive files yet
+        /// </summary>
+        private bool looked;
+
+        /// <summary>
+        /// The listing this request uses, or <c>null</c> until it looks, and once it found the listing stale
+        /// </summary>
         private IReadOnlyList<string> archiveFiles;
 
         /// <summary>
-        /// The folder's last-write time read just before the last listing
+        /// Which listing of the folder <see cref="archiveFiles"/> is
         /// </summary>
-        private DateTime listedWriteTimeUtc;
+        private long generation;
 
         /// <summary>
-        /// When the last listing was taken
+        /// Creates a folder with a listing of its own, shared with no other request, as tests read one
         /// </summary>
-        private DateTime listedAtUtc;
+        public CacheMonthFolder(string cacheRoot, string dataset, string schema, int year, int month, string cutoff)
+            : this(dataset, schema, year, month, cutoff, new MonthFolderListing(DayFileName.GetMonthDirectory(cacheRoot, dataset, schema, year, month)))
+        {
+        }
 
-        public CacheMonthFolder(string cacheRoot, string dataset, string schema, int year, int month, string cutoff, Action listed = null)
+        /// <summary>
+        /// Creates a request's view of a folder whose listing is kept across requests
+        /// </summary>
+        public CacheMonthFolder(string dataset, string schema, int year, int month, string cutoff, MonthFolderListing listing)
         {
             this.Dataset = dataset;
             this.Schema = schema;
             this.Year = year;
             this.Month = month;
             this.Cutoff = cutoff;
-            this.Directory = DayFileName.GetMonthDirectory(cacheRoot, dataset, schema, year, month);
-            this.listed = listed;
+            this.listing = listing;
         }
 
         /// <summary>
@@ -73,11 +79,12 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <summary>
         /// Gets the folder's path.
         /// </summary>
-        public string Directory { get; }
+        public string Directory => this.listing.Directory;
 
         /// <summary>
-        /// Gets the full paths of the folder's archive files as last listed, listing them on the first look; empty while the folder does not
-        /// exist. A folder that cannot be listed throws, as any other I/O failure does.
+        /// Gets the full paths of the folder's archive files as this request listed them; its first look lists them again when the folder may
+        /// have changed since the kept listing. Empty while the folder does not exist. A folder that cannot be listed throws, as any other I/O
+        /// failure does.
         /// </summary>
         public IReadOnlyList<string> ArchiveFiles
         {
@@ -87,17 +94,13 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 {
                     if(this.archiveFiles == null)
                     {
-                        this.listed?.Invoke();
-                        this.listedWriteTimeUtc = System.IO.Directory.GetLastWriteTimeUtc(this.Directory);
-                        this.listedAtUtc = DateTime.UtcNow;
-                        try
+                        if(!this.looked)
                         {
-                            this.archiveFiles = ArchiveFileName.ListArchiveFiles(this.Directory);
+                            this.listing.RefreshIfChanged();
+                            this.looked = true;
                         }
-                        catch(DirectoryNotFoundException)
-                        {
-                            this.archiveFiles = Array.Empty<string>();
-                        }
+
+                        (this.archiveFiles, this.generation) = this.listing.Get();
                     }
 
                     return this.archiveFiles;
@@ -106,38 +109,43 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Lists the archive files again on the next look when the folder may have changed since they were listed: its last-write time has
-        /// moved, or the listing was taken so soon after its last change that another change could share its timestamp
+        /// Lists the archive files again on the next look when the folder may have changed since this request's listing: another request has
+        /// listed it since, its last-write time has moved, or the listing was taken so soon after its last change that another change could
+        /// share its timestamp
         /// </summary>
-        /// <returns><c>true</c> when the next look lists the archive files again</returns>
+        /// <returns><c>true</c> when the next look takes another listing; <c>false</c> before the request first looked</returns>
         public bool RefreshIfChanged()
         {
             lock(this.sync)
             {
-                if(this.archiveFiles == null)
+                if(!this.looked)
                 {
                     return false;
                 }
 
-                bool changed = System.IO.Directory.GetLastWriteTimeUtc(this.Directory) != this.listedWriteTimeUtc
-                    || this.listedAtUtc - this.listedWriteTimeUtc < TimestampResolution;
-                if(changed)
+                if(this.archiveFiles == null || this.listing.Generation != this.generation || this.listing.RefreshIfChanged())
                 {
                     this.archiveFiles = null;
+                    return true;
                 }
 
-                return changed;
+                return false;
             }
         }
 
         /// <summary>
-        /// Lists the archive files again on the next look, for a file of the last listing found gone
+        /// Lists the archive files again on the next look, for a file of this request's listing found gone; a newer listing another request
+        /// took is used as it is
         /// </summary>
         public void Refresh()
         {
             lock(this.sync)
             {
-                this.archiveFiles = null;
+                if(this.archiveFiles != null)
+                {
+                    this.listing.Drop(this.generation);
+                    this.archiveFiles = null;
+                }
             }
         }
     }

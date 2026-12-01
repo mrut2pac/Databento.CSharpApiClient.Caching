@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
@@ -31,6 +32,11 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         private volatile bool metadataWritten;
 
+        /// <summary>
+        /// Each month folder's archive listing, kept across requests, by the folder's path; a folder no request looked at has none
+        /// </summary>
+        private readonly ConcurrentDictionary<string, MonthFolderListing> listings = new(StringComparer.Ordinal);
+
         private long monthFolderListings;
 
         public SymbolDayStore(string cacheRoot, string cutoff, ArchiveCatalog catalog, ILogger logger)
@@ -57,11 +63,14 @@ namespace Databento.CSharpApiClient.Caching.Client
         internal long MonthFolderListings => Interlocked.Read(ref this.monthFolderListings);
 
         /// <summary>
-        /// Gets a schema's month folder for one request, which lists its archive files the first time they are asked for
+        /// Gets a schema's month folder for one request: the first time it is asked for its archive files, it checks the folder's
+        /// last-write time against the listing kept from earlier requests, and lists the folder again only when it may have changed
         /// </summary>
         public CacheMonthFolder GetMonth(string dataset, string schema, DateTime day)
         {
-            return new CacheMonthFolder(this.cacheRoot, dataset, schema, day.Year, day.Month, this.Cutoff, () => Interlocked.Increment(ref this.monthFolderListings));
+            string directory = DayFileName.GetMonthDirectory(this.cacheRoot, dataset, schema, day.Year, day.Month);
+            MonthFolderListing listing = this.listings.GetOrAdd(directory, static (path, store) => new MonthFolderListing(path, store.OnListed), this);
+            return new CacheMonthFolder(dataset, schema, day.Year, day.Month, this.Cutoff, listing);
         }
 
         /// <summary>
@@ -281,6 +290,11 @@ namespace Databento.CSharpApiClient.Caching.Client
             }
 
             return null;
+        }
+
+        private void OnListed()
+        {
+            Interlocked.Increment(ref this.monthFolderListings);
         }
 
         /// <summary>
