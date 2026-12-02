@@ -357,6 +357,101 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             await AssertTableFitsAsync(DayFileFormats.Statistics);
         }
 
+        [TestMethod]
+        public async Task WriteAsync_CopiedDay_WritesItsBlocksAsTheyAreBesideAnEncodedDay()
+        {
+            CbboRecordDbn[] call = Cbbo1SecReceivedAt(DaySeconds);
+            (string sourcePath, _) = await this.WriteAsync(DayFileFormats.Cbbo1Sec, Identity(schema: Schema.ConsolidatedBBO1Sec), new ArchiveSymbolDay<ICbboRecord>(Call, October16, call));
+            DbnPackDay copied;
+            using(DbnPackReader source = await DbnPackReader.OpenAsync(sourcePath, CancellationToken.None))
+            {
+                copied = await source.ReadDayAsync(Call, 16, CancellationToken.None);
+            }
+
+            ArchiveFileIdentity identity = new(CacheFixture.Opra, Schema.ConsolidatedBBO1Sec, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc.AddHours(1), 0, ArchiveFormat.DbnPack);
+            string path = Path.Combine(this.folder, identity.FileName);
+            ArchiveIndex index;
+            await using(FileStream stream = File.Create(path))
+            {
+                DbnPackArchiveDay<ICbboRecord>[] days =
+                {
+                    DbnPackArchiveDay<ICbboRecord>.Copied(Call, October16, copied, DbnPackSliceLength.FifteenMinutes),
+                    DbnPackArchiveDay<ICbboRecord>.Encoded(new ArchiveSymbolDay<ICbboRecord>(Put, October16, Cbbo1SecReceivedAt(60))),
+                };
+                index = await DbnPackArchive.WriteAsync(stream, DayFileFormats.Cbbo1Sec, identity, DbnBlockOrder.BySymbolThenDay, ToAsync(days), CancellationToken.None);
+            }
+
+            CollectionAssert.AreEqual(new[] { (Call, 16, call.Length), (Put, 16, 1) }, index.Entries.Select(entry => (entry.Symbol, entry.Day, entry.RecordCount)).ToArray());
+            using(DbnPackReader written = await DbnPackReader.OpenAsync(path, CancellationToken.None))
+            {
+                DbnPackDay read = await written.ReadDayAsync(Call, 16, CancellationToken.None);
+                CollectionAssert.AreEqual(copied.HeaderBlock.ToArray(), read.HeaderBlock.ToArray());
+                CollectionAssert.AreEqual(copied.Slices.Select(slice => Convert.ToHexString(slice.Block.Span)).ToArray(), read.Slices.Select(slice => Convert.ToHexString(slice.Block.Span)).ToArray());
+            }
+
+            await using(DbnPackArchiveReader<ICbboRecord, CbboRecordDbn> reader = await DbnPackArchiveReader<ICbboRecord, CbboRecordDbn>.OpenAsync(path, DayFileFormats.Cbbo1Sec, 1))
+            {
+                CollectionAssert.AreEqual(call.Select(record => record.TsReceivedUtc).ToArray(), (await reader.ReadSymbolDayAsync(Call, October16)).Select(record => record.TsReceivedUtc).ToArray());
+            }
+        }
+
+        [TestMethod]
+        public async Task WriteAsync_CopiedDayOfAnotherSliceLength_Throws()
+        {
+            CbboRecordDbn[] records = CacheFixture.CreateCbboRecords(2);
+            byte[] dbn = await DayFile.EncodeDbnAsync(DayFileFormats.Cbbo1Min, CacheFixture.Opra, Call, October16, records, CancellationToken.None);
+            DbnPackDay day = DbnPackArchive.SliceDay(DayFileFormats.Cbbo1Min, Call, October16, records, dbn, DbnPackSliceLength.Day);
+            DbnPackArchiveDay<ICbboRecord>[] days = { DbnPackArchiveDay<ICbboRecord>.Copied(Call, October16, day, DbnPackSliceLength.Day) };
+
+            await using(MemoryStream stream = new())
+            {
+                // a whole day's one slice, numbered 0, would read as its first 15 minutes alone
+                await Assert.ThrowsExceptionAsync<ArgumentException>(() => DbnPackArchive.WriteAsync(stream, DayFileFormats.Cbbo1Sec, Identity(schema: Schema.ConsolidatedBBO1Sec), DbnBlockOrder.BySymbolThenDay, ToAsync(days), CancellationToken.None));
+            }
+        }
+
+        [TestMethod]
+        [DataRow("as written", true)]
+        [DataRow("a slice in plain zstd", true)]
+        [DataRow("the header block in another encoding", false)]
+        [DataRow("a header of another DBN version", false)]
+        [DataRow("a slice in encoding 1", false)]
+        public async Task IsAsWrittenNow_DayBlocks_TellsWhetherCompactionWritesThemSoToday(string blocks, bool expected)
+        {
+            CbboRecordDbn[] records = Cbbo1SecReceivedAt(DaySeconds);
+            byte[] dbn = await DayFile.EncodeDbnAsync(DayFileFormats.Cbbo1Sec, CacheFixture.Opra, Call, October16, records, CancellationToken.None);
+            DbnPackDay day = DbnPackArchive.SliceDay(DayFileFormats.Cbbo1Sec, Call, October16, records, dbn, DbnPackSliceLength.FifteenMinutes);
+            List<DbnPackSlice> slices = day.Slices.ToList();
+            switch(blocks)
+            {
+                case "a slice in plain zstd":
+                    slices[1] = slices[1] with { Block = DbnBlock.FromBytesAsTheyAre(DbnBlock.Decode(slices[1].Block.Span)) };
+                    day = day with { Slices = slices };
+                    break;
+                case "the header block in another encoding":
+                    day = day with { HeaderBlock = WithEncoding(day.HeaderBlock, DbnBlockEncoding.DeltaShuffleZstd) };
+                    break;
+                case "a header of another DBN version":
+                    byte[] header = DbnBlock.Decode(day.HeaderBlock.Span);
+                    header[3] = DayFile.DbnVersion - 1;
+                    day = day with { HeaderBlock = DbnBlock.FromBytesAsTheyAre(header) };
+                    break;
+                case "a slice in encoding 1":
+                    slices[1] = slices[1] with { Block = WithEncoding(slices[1].Block, DbnBlockEncoding.DeltaShuffleZstd) };
+                    day = day with { Slices = slices };
+                    break;
+            }
+
+            Assert.AreEqual(expected, DbnPackArchive.IsAsWrittenNow(day));
+        }
+
+        private static byte[] WithEncoding(ReadOnlyMemory<byte> block, DbnBlockEncoding encoding)
+        {
+            byte[] bytes = block.ToArray();
+            bytes[0] = (byte)encoding;
+            return bytes;
+        }
+
         private static async Task AssertTableFitsAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format)
             where TSource : class, IRecord
             where TRecord : class, TSource, new()

@@ -167,6 +167,210 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        [DataRow(CompactionMode.Auto)]
+        [DataRow(CompactionMode.Full)]
+        [DataRow(CompactionMode.Delta)]
+        public async Task Compact_MonthGainsADay_CopiesTheBlocksOfTheDaysItHad(CompactionMode mode)
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
+            this.cache.SaveCbbo(Call, October15);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            string firstPath = Path.Combine(this.cache.CbboDirectory, FirstFile);
+            await RewriteDaysAsync(firstPath, WithUntransformedSlices);
+            string[] callBefore = await BlocksOfAsync(firstPath, Call, 16);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            this.cache.SaveCbbo(Put, October16, 12.5);
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, mode);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            CollectionAssert.AreEqual(new[] { LaterFile }, this.cache.CbboArchiveFileNames());
+            string laterPath = Path.Combine(this.cache.CbboDirectory, LaterFile);
+            CollectionAssert.AreEqual(callBefore, await BlocksOfAsync(laterPath, Call, 16), "copied as they were, not encoded by the table again");
+            CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
+            Assert.AreEqual(0, (await this.cache.ReadServedCbboAsync(Call, October15)).Length, "an empty day is copied as its header block alone");
+            Assert.AreEqual(12.5, (await this.cache.ReadServedCbboAsync(Put, October16)).Single().Price);
+            Assert.AreEqual(3L, report.SymbolDaysWritten);
+            Assert.AreEqual(3L, report.RowsWritten);
+        }
+
+        [TestMethod]
+        public async Task Compact_Cbbo1SecMonthGainsADay_CopiesEverySliceAndARangeStillFindsTheRecordKeptBehind()
+        {
+            DateTime day = DateTime.SpecifyKind(October16, DateTimeKind.Utc);
+            int[] seconds = { 5, 20 * 60, (13 * 3600) + (30 * 60), (13 * 3600) + (29 * 60), (24 * 3600) - 1 };
+            this.cache.SaveDayFile(CacheFixture.Opra, Schema.ConsolidatedBBO1Sec, Call, October16, seconds.Select(second => Cbbo1SecAt(Call, day.AddSeconds(second))).ToArray());
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            string firstPath = this.Cbbo1SecArchiveFiles().Single();
+            await RewriteDaysAsync(firstPath, WithUntransformedSlices);
+            string[] callBefore = await BlocksOfAsync(firstPath, Call, 16);
+            Assert.AreEqual(5, callBefore.Length, "the header and slices 0, 1, 54 and 95");
+            this.clock.Advance(TimeSpan.FromHours(1));
+            this.cache.SaveDayFile(CacheFixture.Opra, Schema.ConsolidatedBBO1Sec, Put, October16, Cbbo1SecAt(Put, day.AddHours(10)));
+
+            ArchiveCompactionReport report = await this.CompactAsync(null);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            string laterPath = this.Cbbo1SecArchiveFiles().Single();
+            CollectionAssert.AreEqual(callBefore, await BlocksOfAsync(laterPath, Call, 16));
+            await using(DbnPackArchiveReader<ICbboRecord, CbboRecordDbn> reader = await DbnPackArchiveReader<ICbboRecord, CbboRecordDbn>.OpenAsync(laterPath, DayFileFormats.Cbbo1Sec, 1))
+            {
+                CbboRecordDbn[] range = await reader.ReadSymbolDayAsync(Call, October16, new ArchiveTimeRange(day.AddHours(13), day.AddHours(13).AddMinutes(30)));
+                CollectionAssert.Contains(range.Select(record => record.TsReceivedUtc).ToArray(), (DateTime?)day.AddSeconds((13 * 3600) + (29 * 60)), "the copy keeps the slice's flag");
+            }
+        }
+
+        [TestMethod]
+        public async Task Compact_ByDayThenSymbolMonthGainsADay_CopiesTheDaysItHadInThatOrder()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25);
+            this.cache.SaveCbbo(Put, October15, 12.5);
+            await this.CompactAsync(ArchiveFormat.DbnPack, configure: options => options.DbnBlockOrder = DbnBlockOrder.ByDayThenSymbol);
+            string firstPath = Path.Combine(this.cache.CbboDirectory, FirstFile);
+            await RewriteDaysAsync(firstPath, WithUntransformedSlices);
+            string[] callBefore = await BlocksOfAsync(firstPath, Call, 16);
+            string[] putBefore = await BlocksOfAsync(firstPath, Put, 15);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            this.cache.SaveCbbo(Call, October15, 6599.5);
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, configure: options => options.DbnBlockOrder = DbnBlockOrder.ByDayThenSymbol);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            string laterPath = Path.Combine(this.cache.CbboDirectory, LaterFile);
+            CollectionAssert.AreEqual(callBefore, await BlocksOfAsync(laterPath, Call, 16));
+            CollectionAssert.AreEqual(putBefore, await BlocksOfAsync(laterPath, Put, 15));
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(laterPath, CancellationToken.None))
+            {
+                CollectionAssert.AreEqual(new[] { (Call, 15), (Put, 15), (Call, 16) }, reader.Index.ListByOffset().Select(entry => (entry.Symbol, (int)entry.Entry.Day)).ToArray());
+            }
+
+            Assert.AreEqual(6599.5, (await this.cache.ReadServedCbboAsync(Call, October15)).Single().Price);
+        }
+
+        [TestMethod]
+        public async Task Compact_EmptyDaysDroppedAndAnEmptyDayToCopy_LeavesItOut()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25);
+            this.cache.SaveCbbo(Call, October15);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            this.cache.SaveCbbo(Put, October16, 12.5);
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, configure: options => options.EmptyDayArchiving = EmptyDayArchiving.Drop);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            Assert.AreEqual(2L, report.SymbolDaysWritten);
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(Path.Combine(this.cache.CbboDirectory, LaterFile), CancellationToken.None))
+            {
+                CollectionAssert.AreEqual(new[] { (Call, 16), (Put, 16) }, reader.Index.ListByOffset().Select(entry => (entry.Symbol, (int)entry.Entry.Day)).ToArray());
+            }
+        }
+
+        [TestMethod]
+        public async Task Compact_DayFileReplacesADay_EncodesItAndCopiesTheOthers()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25);
+            this.cache.SaveCbbo(Put, October16, 12.5);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            string firstPath = Path.Combine(this.cache.CbboDirectory, FirstFile);
+            await RewriteDaysAsync(firstPath, WithUntransformedSlices);
+            string[] callBefore = await BlocksOfAsync(firstPath, Call, 16);
+            string[] putBefore = await BlocksOfAsync(firstPath, Put, 16);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            this.cache.SaveCbbo(Put, October16, 13.5);
+
+            ArchiveCompactionReport report = await this.CompactAsync(null);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            string laterPath = Path.Combine(this.cache.CbboDirectory, LaterFile);
+            CollectionAssert.AreEqual(callBefore, await BlocksOfAsync(laterPath, Call, 16));
+            CollectionAssert.AreNotEqual(putBefore, await BlocksOfAsync(laterPath, Put, 16));
+            Assert.AreEqual(6600.25, (await this.cache.ReadServedCbboAsync(Call, October16)).Single().Price);
+            Assert.AreEqual(13.5, (await this.cache.ReadServedCbboAsync(Put, October16)).Single().Price, "the day file's records, not the copy's");
+        }
+
+        [TestMethod]
+        public async Task Compact_RebuildMode_EncodesEveryDayAgain()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            string firstPath = Path.Combine(this.cache.CbboDirectory, FirstFile);
+            await RewriteDaysAsync(firstPath, WithUntransformedSlices);
+            string[] callBefore = await BlocksOfAsync(firstPath, Call, 16);
+            this.clock.Advance(TimeSpan.FromHours(1));
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Rebuild);
+
+            Assert.AreEqual(1, report.GroupsCompacted);
+            string[] callAfter = await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, LaterFile), Call, 16);
+            Assert.AreEqual(callBefore[0], callAfter[0], "the header is the same DBN header");
+            CollectionAssert.AreNotEqual(callBefore, callAfter, "a rebuild writes every day with the run's settings");
+            CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Compact_DaysOfAnotherSliceLength_AreEncodedAgain()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            string firstPath = Path.Combine(this.cache.CbboDirectory, FirstFile);
+            await RewriteDaysAsync(firstPath, WithUntransformedSlices, DbnPackSliceLength.Hour);
+            string[] callBefore = await BlocksOfAsync(firstPath, Call, 16);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            this.cache.SaveCbbo(Put, October16, 12.5);
+
+            ArchiveCompactionReport report = await this.CompactAsync(null);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            string laterPath = Path.Combine(this.cache.CbboDirectory, LaterFile);
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(laterPath, CancellationToken.None))
+            {
+                Assert.AreEqual(DbnPackSliceLength.Day, reader.Index.SliceLength);
+            }
+
+            CollectionAssert.AreNotEqual(callBefore, await BlocksOfAsync(laterPath, Call, 16), "slices of an hour are not what a cbbo-1m file holds today");
+            Assert.AreEqual(6600.25, (await this.cache.ReadServedCbboAsync(Call, October16)).Single().Price);
+        }
+
+        [TestMethod]
+        public async Task Compact_CopiedBlockCorrupt_FailsTheGroupAndChangesNothing()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            await RewriteDaysAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), WithCorruptSlices);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            string dayFile = this.cache.SaveCbbo(Put, October16, 12.5);
+
+            ArchiveCompactionReport report = await this.CompactAsync(null);
+
+            Assert.AreEqual(1, report.FailedGroups.Count, "a copied block is decoded and counted before the file is published");
+            Assert.IsInstanceOfType<InvalidDataException>(report.FailedGroups.Single().Exception);
+            CollectionAssert.AreEqual(new[] { FirstFile }, this.cache.CbboArchiveFileNames());
+            Assert.IsTrue(File.Exists(dayFile));
+        }
+
+        [TestMethod]
+        public async Task Compact_CopyWithADayCheck_SummarizesTheCopiedDaysRecords()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            string firstPath = Path.Combine(this.cache.CbboDirectory, FirstFile);
+            await RewriteDaysAsync(firstPath, WithUntransformedSlices);
+            string[] callBefore = await BlocksOfAsync(firstPath, Call, 16);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            this.cache.SaveCbbo(Put, October16, 12.5);
+            FakeArchiveDayCheck check = new();
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, configure: options => options.DayChecks = new[] { check });
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            (ArchiveDay day, IReadOnlyList<IRecord> records) = check.SummarizedDays.Single(summarized => summarized.Day.Symbol == Call);
+            Assert.AreEqual(2L, day.RecordCount);
+            CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, records.Cast<ICbboRecord>().Select(record => record.Price).ToArray());
+            CollectionAssert.AreEqual(callBefore, await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, LaterFile), Call, 16), "decoded for the check, still copied");
+        }
+
+        [TestMethod]
         public async Task GetCbbo1sAsync_RangeOfADayCompactedInSlices_ServesExactlyTheRecordsOfTheRange()
         {
             using(CachedClientFixture fixture = new())
@@ -467,6 +671,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             return record;
         }
 
+        private static CbboRecordJson Cbbo1SecAt(string symbol, DateTime receivedUtc)
+        {
+            CbboRecordJson record = CachedClientFixture.CbboAt(symbol, receivedUtc);
+            record.Header.RecordType = RType.Cbbo1S;
+            return record;
+        }
+
         private static async Task<int> GetFormatVersionAsync(string path)
         {
             using(DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None))
@@ -499,6 +710,70 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             }
         }
 
+        /// <summary>
+        /// Rewrites a <c>DBNPK02</c> file with each day's blocks changed, keeping its metadata, order and days, and its slice length unless
+        /// another is given
+        /// </summary>
+        private static async Task RewriteDaysAsync(string path, Func<DbnPackDay, DbnPackDay> change, DbnPackSliceLength? sliceLength = null)
+        {
+            List<DbnPackDay> days = new();
+            string metadata;
+            DbnPackOrder order;
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None))
+            {
+                metadata = reader.Index.Metadata;
+                order = reader.Index.Order;
+                sliceLength ??= reader.Index.SliceLength;
+                foreach((string symbol, DbnPackEntry entry) in reader.Index.ListByOffset())
+                {
+                    days.Add(change(await reader.ReadDayAsync(symbol, entry.Day, CancellationToken.None)));
+                }
+            }
+
+            await using(FileStream stream = File.Create(path))
+            {
+                await DbnPackFile.WriteAsync(stream, metadata, order, sliceLength.Value, ToAsync(days), CancellationToken.None);
+            }
+        }
+
+        /// <summary>
+        /// Encodes a day's slices again with no transform on any word: blocks that read the same, but that compaction never writes from
+        /// the schema's table, so a copy of them is told from a new encoding
+        /// </summary>
+        private static DbnPackDay WithUntransformedSlices(DbnPackDay day)
+        {
+            DbnWordTransform[] none = new DbnWordTransform[DbnPackArchive.CbboWordTransforms.Length];
+            return day with { Slices = day.Slices.Select(slice => slice with { Block = DbnBlock.EncodeWordTransformed(DbnBlock.Decode(slice.Block.Span), none) }).ToList() };
+        }
+
+        /// <summary>
+        /// Writes each slice as plain zstd with its frame's magic number broken, so it no longer decodes
+        /// </summary>
+        private static DbnPackDay WithCorruptSlices(DbnPackDay day)
+        {
+            return day with
+            {
+                Slices = day.Slices.Select(slice =>
+                {
+                    byte[] block = DbnBlock.FromBytesAsTheyAre(DbnBlock.Decode(slice.Block.Span));
+                    block[1] ^= 0xFF;
+                    return slice with { Block = block };
+                }).ToList(),
+            };
+        }
+
+        /// <summary>
+        /// Gets a symbol-day's blocks in a <c>DBNPK02</c> file, as hex: its header block, then each slice's
+        /// </summary>
+        private static async Task<string[]> BlocksOfAsync(string path, string symbol, int day)
+        {
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None))
+            {
+                DbnPackDay blocks = await reader.ReadDayAsync(symbol, day, CancellationToken.None);
+                return new[] { Convert.ToHexString(blocks.HeaderBlock.Span) }.Concat(blocks.Slices.Select(slice => Convert.ToHexString(slice.Block.Span))).ToArray();
+            }
+        }
+
         private static async IAsyncEnumerable<T> ToAsync<T>(IEnumerable<T> items)
         {
             foreach(T item in items)
@@ -515,6 +790,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 RecordType = recordType,
                 TsEventUtc = new DateTime(2026, 10, 16, 13, 30, 0, DateTimeKind.Utc),
             };
+        }
+
+        private string[] Cbbo1SecArchiveFiles()
+        {
+            return ArchiveFileName.ListArchiveFiles(this.cache.Root, SearchOption.AllDirectories)
+                .Where(path => Path.GetFileName(path).Contains("_" + Schema.ConsolidatedBBO1Sec + "_", StringComparison.Ordinal))
+                .ToArray();
         }
 
         /// <summary>

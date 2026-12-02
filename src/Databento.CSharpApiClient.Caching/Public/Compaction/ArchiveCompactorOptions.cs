@@ -31,7 +31,8 @@ namespace Databento.CSharpApiClient.Caching
         /// recorded, records it there as it starts, so later runs keep it, and converts each group as it reaches it; the client reads either
         /// format meanwhile. A cache that records a format is format version 3, which versions before 1.8 do not open.
         /// <see cref="CompactionMode"/>, <see cref="MaxDeltaGeneration"/> and <see cref="MaxDeltaSizePercent"/> apply to Parquet only: a
-        /// DbnPack file is rebuilt whole by each run that changes it, and by every <see cref="CompactionMode.Rebuild"/> run.
+        /// DbnPack file is rebuilt whole by each run that changes it, the days it keeps copied as their blocks, and by every
+        /// <see cref="CompactionMode.Rebuild"/> run, which encodes every day again.
         /// </summary>
         public ArchiveFormat? ArchiveFormat { get; set; }
 

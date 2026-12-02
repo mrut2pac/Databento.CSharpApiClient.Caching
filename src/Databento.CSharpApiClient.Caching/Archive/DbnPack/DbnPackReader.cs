@@ -219,6 +219,49 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             return new DbnPackDayBlocks(headerBlock, sliceBlocks, recordCount);
         }
 
+        /// <summary>
+        /// Reads a symbol-day's blocks, undecoded, with one positional read: its header block, and each slice with its number, record
+        /// count and flag, as the index gives them. <see cref="DbnPackFile.WriteAsync"/> writes them back as they are.
+        /// </summary>
+        /// <param name="symbol">Raw symbol</param>
+        /// <param name="day">Day of the month</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The day's blocks, or <c>null</c> when the file does not hold the day</returns>
+        /// <exception cref="InvalidOperationException">The file is a <c>DBNPK01</c> file, whose days are one block each, with no slices</exception>
+        /// <exception cref="InvalidDataException">The day's blocks are larger than one array holds, or the file ends before them</exception>
+        /// <exception cref="ObjectDisposedException">The reader is disposed</exception>
+        public async Task<DbnPackDay> ReadDayAsync(string symbol, int day, CancellationToken cancellationToken)
+        {
+            ObjectDisposedException.ThrowIf(this.handle.IsClosed, this);
+            if(this.Index.FormatVersion == 1)
+            {
+                throw new InvalidOperationException("A DBNPK01 day is one block, with no header block or slices to give.");
+            }
+
+            if(!this.Index.TryLocate(symbol, day, out DbnPackEntry entry))
+            {
+                return null;
+            }
+
+            if(entry.DayBlocksLength > Array.MaxLength)
+            {
+                throw new InvalidDataException(Invariant($"{symbol} day {day} has {entry.DayBlocksLength} bytes of blocks, more than one array holds."));
+            }
+
+            byte[] dayBytes = GC.AllocateUninitializedArray<byte>((int)entry.DayBlocksLength);
+            await ReadExactlyAsync(this.handle, dayBytes, entry.BlockOffset, cancellationToken).ConfigureAwait(false);
+            DbnPackBlock[] blocks = this.Index.GetBlocks(entry).ToArray();
+            List<DbnPackSlice> slices = new(blocks.Length - 1);
+            int at = blocks[0].BlockLength;
+            for(int i = 1; i < blocks.Length; ++i)
+            {
+                slices.Add(new DbnPackSlice(blocks[i].SliceNumber, blocks[i].RecordCount, blocks[i].HoldsEarlierRecords, dayBytes.AsMemory(at, blocks[i].BlockLength)));
+                at += blocks[i].BlockLength;
+            }
+
+            return new DbnPackDay(symbol, day, dayBytes.AsMemory(0, blocks[0].BlockLength), slices);
+        }
+
         public void Dispose()
         {
             this.handle.Dispose();

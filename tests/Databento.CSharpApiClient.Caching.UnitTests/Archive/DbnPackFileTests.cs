@@ -105,6 +105,36 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
+        public async Task ReadDayAsync_DayOfASlicedFile_GivesItsBlocksAsWritten()
+        {
+            DbnPackDay call = Slice(Call, 16, await this.EncodeDayAsync(Call, 16, 6), new[] { 0, 3, 4, 7, 7, 9 }, earlierRecordsIn: new[] { 7 });
+            DbnPackDay put = Slice(Put, 16, await this.EncodeDayAsync(Put, 16, 1), new[] { 0 });
+            string path = await this.WriteFileAsync(new Dictionary<(string, int), DbnPackDay> { [(Call, 16)] = call, [(Put, 16)] = put });
+
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None))
+            {
+                DbnPackDay read = await reader.ReadDayAsync(Call, 16, CancellationToken.None);
+
+                Assert.AreEqual(Call, read.Symbol);
+                Assert.AreEqual(16, read.Day);
+                CollectionAssert.AreEqual(call.HeaderBlock.ToArray(), read.HeaderBlock.ToArray());
+                CollectionAssert.AreEqual(Describe(call), Describe(read), "each slice's number, record count, flag and bytes");
+                Assert.IsNull(await reader.ReadDayAsync(Call, 15, CancellationToken.None));
+            }
+        }
+
+        [TestMethod]
+        public async Task ReadDayAsync_DbnPack01File_Throws()
+        {
+            string path = await this.WriteFile01Async(new Dictionary<(string, int), byte[]> { [(Call, 16)] = await this.EncodeDayAsync(Call, 16, 2) });
+
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None))
+            {
+                await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => reader.ReadDayAsync(Call, 16, CancellationToken.None), "a DBNPK01 day is one block, with no slices to give");
+            }
+        }
+
+        [TestMethod]
         [DataRow((byte)DbnPackOrder.ByDayThenSymbol)]
         [DataRow((byte)DbnPackOrder.BySymbolThenDay)]
         public async Task ReadDbnAsync_EveryDayOfADbnPack01File_ReturnsItsDayFilesDbn(byte orderValue)
@@ -459,6 +489,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             int recordsOffset = DbnBlock.FindRecordsOffset(dbn);
             int recordSize = dbn[recordsOffset] * 4;
             return dbn.AsSpan(recordsOffset + (first * recordSize), count * recordSize).ToArray();
+        }
+
+        private static string[] Describe(DbnPackDay day)
+        {
+            return day.Slices.Select(slice => Invariant($"{slice.SliceNumber} {slice.RecordCount} {slice.HoldsEarlierRecords} {Convert.ToHexString(slice.Block.Span)}")).ToArray();
         }
 
         private static int CountRecords(byte[] dbn)
