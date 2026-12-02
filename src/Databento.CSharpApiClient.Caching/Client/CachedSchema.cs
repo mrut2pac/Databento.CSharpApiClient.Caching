@@ -22,13 +22,11 @@ namespace Databento.CSharpApiClient.Caching.Client
     {
         public CachedSchema(
             DayFileFormat<TSource, TRecord> format,
-            Func<TSource, DateTime?> getFilterTime,
             Action<TRecord, string> setSymbol,
             Func<DatabentoJsonClient, RangeRequest, Task<TRecord[]>> downloadJson,
             Func<DatabentoClient, RangeRequest, Task<TRecord[]>> downloadDbn)
         {
             this.Format = format;
-            this.GetFilterTime = getFilterTime;
             this.SetSymbol = setSymbol;
             this.DownloadJson = downloadJson;
             this.DownloadDbn = downloadDbn;
@@ -57,7 +55,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <summary>
         /// Gets the timestamp Databento filters a range on for the schema: <c>ts_recv</c> where the schema has one, else <c>ts_event</c>.
         /// </summary>
-        public Func<TSource, DateTime?> GetFilterTime { get; }
+        public Func<TSource, DateTime?> GetFilterTime => this.Format.GetFilterTime;
 
         /// <summary>
         /// Gets the setter of a record's symbol, for batch records that carry none and are mapped through the symbology lookup.

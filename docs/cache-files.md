@@ -28,6 +28,7 @@ The compactor folds day files into an archive, one per dataset, schema, group an
 - **Version 1, before 1.7.0:** day files were Databento's JSON records, gzip-compressed (`.json.gz`), in the month folder. They are still read, from where they are, after the day file of the same day if there is one; the compactor absorbs them like any day file, and a backup of such a cache restores as it is.
 - **Version 2:** opening a cache of format version 1 marks it version 2, rewriting no day file, so an older build refuses it rather than taking its DBN day files for missing days.
 - **Version 3, from 1.8.0:** a cache that records an archive format, which versions before 1.8.0 refuse rather than take its `.dbnpack` files' days for missing. It stays version 3 when converted back to Parquet.
+- **Version 4, from 1.10.0:** a cache set to DbnPack, whose `.dbnpack` files may be `DBNPK02`, which 1.8 and 1.9 refuse rather than take those files' days for missing and download them again. A version 3 cache set to DbnPack is marked version 4 by the first compaction, before it writes a file; a Parquet cache stays version 3. It stays version 4 when converted back to Parquet.
 
 > [!CAUTION]
 > Going back to an older build is not supported.

@@ -55,6 +55,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         private readonly long memoryBudgetBytes;
 
         /// <summary>
+        /// How many of a day's slices one read of a DbnPack file decodes at once
+        /// </summary>
+        private readonly int maxSliceDecodesPerRead;
+
+        /// <summary>
         /// The indexes of the version last found for each folder and file name prefix; a version with other files, a new delta generation
         /// among them, replaces it
         /// </summary>
@@ -94,7 +99,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="reportUnreadable">Told of each unreadable file once per UTC day</param>
         /// <param name="logger">Told of each symbol-day served</param>
         /// <param name="memoryBudgetBytes">Bytes of heap the open files may take; the version read last is kept even when it alone takes more</param>
-        public ArchiveCatalog(TimeProvider clock, Action<string, Exception> reportUnreadable, ILogger logger, long memoryBudgetBytes)
+        /// <param name="maxSliceDecodesPerRead">How many of a day's slices one read of a DbnPack file decodes at once; <c>null</c> for the
+        /// client's default</param>
+        public ArchiveCatalog(TimeProvider clock, Action<string, Exception> reportUnreadable, ILogger logger, long memoryBudgetBytes, int? maxSliceDecodesPerRead = null)
         {
             ArgumentNullException.ThrowIfNull(clock);
             ArgumentNullException.ThrowIfNull(reportUnreadable);
@@ -105,6 +112,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             this.reportUnreadable = reportUnreadable;
             this.logger = logger;
             this.memoryBudgetBytes = memoryBudgetBytes;
+            this.maxSliceDecodesPerRead = maxSliceDecodesPerRead ?? CachedDatabentoClientOptions.DefaultMaxSliceDecodesPerRead;
         }
 
         /// <summary>
@@ -127,8 +135,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="symbol">Databento raw symbol</param>
         /// <param name="date">UTC day, in the folder's month</param>
         /// <param name="logServed">Whether the file the day was served from is logged</param>
+        /// <param name="range">The time range wanted, or <c>null</c> for the whole day: a file read in slices then returns the records of the
+        /// slices the range covers, every record of the range among them</param>
         /// <returns>The day's records, empty for a day archived as empty, or <c>null</c> when no readable archive file lists the day</returns>
-        public async Task<TRecord[]> ReadSymbolDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, CacheMonthFolder folder, string symbol, DateTime date, bool logServed = true)
+        public async Task<TRecord[]> ReadSymbolDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, CacheMonthFolder folder, string symbol, DateTime date, bool logServed = true, ArchiveTimeRange? range = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -161,7 +171,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     }
                     else
                     {
-                        records = await ReadAsync(dayFileFormat, file, symbol, date).ConfigureAwait(false);
+                        records = await this.ReadAsync(dayFileFormat, file, symbol, date, range).ConfigureAwait(false);
                     }
                 }
                 catch(Exception ex) when(IsRetired(ex))
@@ -280,20 +290,20 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// Reads a symbol-day from a file's open reader, or from a handle of its own when another request closed the reader since this one
         /// found it, its version replaced or dropped
         /// </summary>
-        private static async Task<TRecord[]> ReadAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, LoadedArchiveFile file, string symbol, DateTime date)
+        private async Task<TRecord[]> ReadAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, LoadedArchiveFile file, string symbol, DateTime date, ArchiveTimeRange? range)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
             try
             {
-                return await ((IArchiveFileReader<TRecord>)file.Reader).ReadSymbolDayAsync(symbol, date).ConfigureAwait(false);
+                return await ((IArchiveFileReader<TRecord>)file.Reader).ReadSymbolDayAsync(symbol, date, range).ConfigureAwait(false);
             }
             catch(ObjectDisposedException)
             {
-                IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(file.FilePath, dayFileFormat).ConfigureAwait(false);
+                IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(file.FilePath, dayFileFormat, this.maxSliceDecodesPerRead).ConfigureAwait(false);
                 await using(reader.ConfigureAwait(false))
                 {
-                    return await reader.ReadSymbolDayAsync(symbol, date).ConfigureAwait(false);
+                    return await reader.ReadSymbolDayAsync(symbol, date, range).ConfigureAwait(false);
                 }
             }
         }
@@ -404,7 +414,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
             try
             {
-                IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(path, dayFileFormat).ConfigureAwait(false);
+                IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(path, dayFileFormat, this.maxSliceDecodesPerRead).ConfigureAwait(false);
                 Interlocked.Increment(ref this.openFileCount);
                 Interlocked.Increment(ref this.totalFilesOpened);
                 return new LoadedArchiveFile(path, stamp, reader.Index, reader, reader.EstimatedMemoryBytes);

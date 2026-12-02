@@ -115,7 +115,7 @@ namespace Databento.CSharpApiClient.Caching
                     this.logger.JsonTransportObsolete();
                 }
 
-                this.catalog = new ArchiveCatalog(settings.TimeProvider, this.OnArchiveFileUnreadable, settings.Logger, settings.ArchiveMemoryBudget);
+                this.catalog = new ArchiveCatalog(settings.TimeProvider, this.OnArchiveFileUnreadable, settings.Logger, settings.ArchiveMemoryBudget, settings.MaxSliceDecodesPerRead);
                 this.store = new SymbolDayStore(settings.CacheRoot, CacheMetadata.UtcCutoff, this.catalog, settings.Logger, keepUnparseable: readOnly);
                 DatasetAvailability availability = new();
                 this.timeseries = new CachedTimeseries(settings, this.jsonClient, this.dbnClient, this.store, availability);
@@ -205,6 +205,11 @@ namespace Databento.CSharpApiClient.Caching
                 throw new ArgumentException(Invariant($"ArchiveMemoryBudget {options.ArchiveMemoryBudget} must be above zero."), nameof(options));
             }
 
+            if(options.MaxSliceDecodesPerRead < 1)
+            {
+                throw new ArgumentException(Invariant($"MaxSliceDecodesPerRead {options.MaxSliceDecodesPerRead} must be 1 or more."), nameof(options));
+            }
+
             if(options.TimeProvider == null)
             {
                 throw new ArgumentException("A TimeProvider is needed.", nameof(options));
@@ -242,6 +247,7 @@ namespace Databento.CSharpApiClient.Caching
                 BatchPollInterval = options.BatchPollInterval,
                 BatchDownloadFolder = options.BatchDownloadFolder,
                 ArchiveMemoryBudget = options.ArchiveMemoryBudget,
+                MaxSliceDecodesPerRead = options.MaxSliceDecodesPerRead,
                 TimeProvider = options.TimeProvider,
                 Logger = NonThrowingLogger.Wrap(options.Logger),
             };

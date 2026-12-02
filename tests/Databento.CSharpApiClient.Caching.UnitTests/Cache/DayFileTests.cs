@@ -568,6 +568,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
                 Schema.ConsolidatedBBO1Min,
                 DbnSchema.Cbbo1M,
                 new CbboArchiveSchema(RType.Cbbo1M),
+                DayFileFormats.Cbbo1Min.GetFilterTime,
                 (stream, cancellationToken) => NoteStreamThenReadRecords(stream, seen, cancellationToken),
                 DbnReader.ReadCbboAsync,
                 DbnWriter.WriteCbboAsync);

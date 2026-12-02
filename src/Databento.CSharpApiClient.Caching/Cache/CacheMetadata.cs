@@ -26,10 +26,17 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public const int CurrentFormatVersion = 2;
 
         /// <summary>
-        /// The format version of a cache that records its archive format: once a cache is set to DbnPack, whose files older builds cannot
-        /// read, so an older build refuses the cache rather than taking its days for missing and downloading them again
+        /// The format version of a cache that records its archive format, Parquet: 1.8 and 1.9 wrote it for either format. A build before 1.8
+        /// refuses the cache rather than take its archive files' days for missing and download them again.
         /// </summary>
         public const int ArchiveFormatVersion = 3;
+
+        /// <summary>
+        /// The format version of a cache whose DbnPack files may be <c>DBNPK02</c>, which builds before it cannot read: recorded once a
+        /// cache is set to DbnPack, or a version 3 cache set to DbnPack is compacted, so an older build refuses the cache rather than
+        /// taking those files' days for missing and downloading them again
+        /// </summary>
+        public const int DbnPack02FormatVersion = 4;
 
         /// <summary>
         /// The format version of caches of legacy JSON day files only, which this build reads and marks <see cref="CurrentFormatVersion"/>
@@ -174,8 +181,17 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Records the format a cache's archive files are written in, as format version 3; a cache keeps version 3 from then on, whatever
-        /// format it records, since it may still hold files of the other
+        /// Tells whether a compaction in an archive format must record it before it writes a file: when the cache records another format,
+        /// or records DbnPack at a version older builds read, whose next DbnPack files are <c>DBNPK02</c>
+        /// </summary>
+        public bool MustRecord(ArchiveFormat archiveFormat)
+        {
+            return archiveFormat != this.ArchiveFormat || (archiveFormat == ArchiveFormat.DbnPack && this.FormatVersion < DbnPack02FormatVersion);
+        }
+
+        /// <summary>
+        /// Records the format a cache's archive files are written in: DbnPack as format version 4, Parquet as version 3 or the version the
+        /// cache has when higher. A cache keeps its version from then on, whatever format it records, since it may still hold files of the other.
         /// </summary>
         /// <param name="cacheRoot">Cache root, holding metadata</param>
         /// <param name="archiveFormat">The format to record</param>
@@ -184,13 +200,14 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public static CacheMetadata SetArchiveFormat(string cacheRoot, ArchiveFormat archiveFormat)
         {
             CacheMetadata existing = Read(cacheRoot, markLegacyAsCurrent: true) ?? throw new InvalidDataException(Invariant($"{Path.Combine(cacheRoot, FileName)} is missing."));
-            if(existing.FormatVersion == ArchiveFormatVersion && existing.ArchiveFormat == archiveFormat)
+            int formatVersion = Math.Max(existing.FormatVersion, archiveFormat == ArchiveFormat.DbnPack ? DbnPack02FormatVersion : ArchiveFormatVersion);
+            if(existing.FormatVersion == formatVersion && existing.ArchiveFormat == archiveFormat)
             {
                 return existing;
             }
 
-            Write(Path.Combine(cacheRoot, FileName), ArchiveFormatVersion, existing.DayCutoff, archiveFormat, overwrite: true);
-            return new CacheMetadata(ArchiveFormatVersion, existing.DayCutoff, archiveFormat);
+            Write(Path.Combine(cacheRoot, FileName), formatVersion, existing.DayCutoff, archiveFormat, overwrite: true);
+            return new CacheMetadata(formatVersion, existing.DayCutoff, archiveFormat);
         }
 
         /// <summary>
@@ -243,7 +260,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 {
                     formatVersion = document.RootElement.GetProperty("format_version").GetInt32();
                     dayCutoff = document.RootElement.GetProperty("day_cutoff").GetString();
-                    if(formatVersion == ArchiveFormatVersion)
+                    if(formatVersion >= ArchiveFormatVersion)
                     {
                         archiveFormatName = document.RootElement.GetProperty("archive_format").GetString();
                     }
@@ -254,9 +271,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 throw new InvalidDataException(Invariant($"{path} is not the metadata of a Databento cache: {ex.Message}"), ex);
             }
 
-            if(formatVersion > ArchiveFormatVersion)
+            if(formatVersion > DbnPack02FormatVersion)
             {
-                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, so a newer version of {PackageName} wrote this cache; this build reads versions {LegacyFormatVersion} to {ArchiveFormatVersion}. {UpgradeAdvice}"));
+                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, so a newer version of {PackageName} wrote this cache; this build reads versions {LegacyFormatVersion} to {DbnPack02FormatVersion}. {UpgradeAdvice}"));
             }
 
             if(formatVersion < LegacyFormatVersion)
@@ -288,7 +305,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                     writer.WriteStartObject();
                     writer.WriteNumber("format_version", formatVersion);
                     writer.WriteString("day_cutoff", dayCutoff);
-                    if(formatVersion == ArchiveFormatVersion)
+                    if(formatVersion >= ArchiveFormatVersion)
                     {
                         writer.WriteString("archive_format", archiveFormat == ArchiveFormat.DbnPack ? DbnPackName : ParquetName);
                     }

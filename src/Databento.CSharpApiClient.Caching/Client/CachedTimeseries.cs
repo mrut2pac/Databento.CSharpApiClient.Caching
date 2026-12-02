@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Logging;
 using Databento.CSharpApiClient.Caching.Progress;
@@ -102,7 +103,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             HashSet<SymbolDay> pending = new(distinctSymbols.SelectMany(symbol => days.Select(day => new SymbolDay(symbol, day))));
             if(cacheMode != CacheMode.Bypass)
             {
-                await this.ReadCachedAsync(schema, dataset, pending, served, cancellationToken).ConfigureAwait(false);
+                await this.ReadCachedAsync(schema, dataset, pending, served, cancellationToken, new ArchiveTimeRange(startUtc.UtcDateTime, endUtc.UtcDateTime)).ConfigureAwait(false);
             }
 
             if(cacheMode == CacheMode.CacheOnly && pending.Count > 0)
@@ -329,9 +330,10 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <summary>
         /// Reads the pending symbol-days the cache holds, listing each month folder's archive files once (again only when one was retired or
         /// the folder changed under a miss), and takes them out of the pending ones; with no <paramref name="served"/>, only finds them, by
-        /// their day files and the archive index, reading no record
+        /// their day files and the archive index, reading no record. With a range, an archive file kept in time slices reads only the slices
+        /// the range covers, so a day's records served may be only those of its slices.
         /// </summary>
-        private async Task ReadCachedAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, HashSet<SymbolDay> pending, Dictionary<SymbolDay, TSource[]> served, CancellationToken cancellationToken)
+        private async Task ReadCachedAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, HashSet<SymbolDay> pending, Dictionary<SymbolDay, TSource[]> served, CancellationToken cancellationToken, ArchiveTimeRange? range = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -351,7 +353,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                         continue;
                     }
 
-                    TSource[] records = await this.store.ReadAsync(schema, monthFolder, symbolDay.Symbol, symbolDay.Day, cancellationToken).ConfigureAwait(false);
+                    TSource[] records = await this.store.ReadAsync(schema, monthFolder, symbolDay.Symbol, symbolDay.Day, cancellationToken, range: range).ConfigureAwait(false);
                     if(records != null)
                     {
                         served[symbolDay] = records;

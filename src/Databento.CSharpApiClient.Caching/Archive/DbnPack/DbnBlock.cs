@@ -12,27 +12,60 @@ using ZstdSharp;
 namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 {
     /// <summary>
-    /// How a DbnPack file's block stores its symbol-day, named by the block's first byte so every block decodes on its own
+    /// How a DbnPack file's block stores its bytes; the block's first byte names it, so every block decodes on its own
     /// </summary>
     internal enum DbnBlockEncoding : byte
     {
         /// <summary>
-        /// zstd-compressed DBN, as a day file holds it: for a day whose records are not all of one size of 8-byte words.
+        /// The bytes zstd-compressed as they are: a day file's DBN, a day's DBN header, or records not all of one size of 8-byte words.
         /// </summary>
         Zstd = 0,
 
         /// <summary>
-        /// The DBN header as it is, then each record replaced by its difference from the previous one, 8 bytes at a time, the records
-        /// then stored byte by byte (all their first bytes, then all their second bytes, and so on), all of it zstd-compressed.
+        /// A whole DBN: the header as it is, then each record replaced by its difference from the previous one, 8 bytes at a time, the
+        /// records then stored byte by byte (all their first bytes, then all their second bytes, and so on), all of it zstd-compressed.
+        /// Written in <c>DBNPK01</c> files.
         /// </summary>
         DeltaShuffleZstd = 1,
+
+        /// <summary>
+        /// Records alone, all of one size: the record size and each 8-byte word's <see cref="DbnWordTransform"/>, then the words
+        /// transformed and stored byte by byte, zstd-compressed. Written in <c>DBNPK02</c> files.
+        /// </summary>
+        WordTransformShuffleZstd = 2,
     }
 
     /// <summary>
-    /// Encodes a symbol-day's DBN into a DbnPack file's block and back. Within a day file of one schema every record has the same
-    /// size, and most of its fields are constant or step evenly from one record to the next, so the differences between records are
-    /// mostly zeros, and stored byte by byte they come out as long runs zstd stores in a few bytes. The encoding knows no schema's fields
-    /// and gives back the exact DBN bytes.
+    /// What an encoding-2 block does to one 8-byte word of each record before the shuffle
+    /// </summary>
+    internal enum DbnWordTransform : byte
+    {
+        /// <summary>
+        /// The word as it is: for sizes, flags and ids, which repeat or jump rather than drift, so their differences compress worse than they do.
+        /// </summary>
+        None = 0,
+
+        /// <summary>
+        /// The word minus the same word of the record before, wrapping: for timestamps, which mostly move forward. A timestamp that can step
+        /// back, as a trade's <c>ts_event</c> does, takes <see cref="ZigzagDelta"/>.
+        /// </summary>
+        Delta = 1,
+
+        /// <summary>
+        /// That difference read as signed and zigzagged, <c>(d &lt;&lt; 1) ^ (d &gt;&gt; 63)</c>: for prices, whose falls then leave the
+        /// high bytes zero.
+        /// </summary>
+        ZigzagDelta = 2,
+    }
+
+    /// <summary>
+    /// Encodes DBN into a DbnPack file's block and back. Within a day file (one symbol's records of one UTC day, as the cache saves them)
+    /// of one schema every record has the same size, and most of its fields are constant or step evenly from one record to the next, so
+    /// transformed word by word and stored byte by byte they come out as long runs zstd stores in a few bytes. The encodings work on 8-byte
+    /// words and know no field's meaning; a schema's table of transforms comes from outside. They give back the exact bytes.
+    /// <para>Terms: a block is a first byte naming its encoding, a head (encoding 2's record size and transform codes), then one zstd
+    /// frame. To shuffle records is to store them byte by byte: byte <c>j</c> of record <c>i</c> goes to position
+    /// <c>j * count + i</c>, so plane <c>j</c> holds byte <c>j</c> of every record.</para>
     /// </summary>
     internal static class DbnBlock
     {
@@ -47,8 +80,14 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         private const int PreludeLength = 8;
 
         /// <summary>
-        /// The largest bound on a frame's decompressed size that is still decompressed into a buffer of that size; a frame of a larger one is
-        /// decompressed as a stream, so a corrupt size cannot ask for an outsized buffer
+        /// How many words' transform codes fit in one byte of an encoding-2 block's head: each word's transform is written as a 2-bit code
+        /// (0 none, 1 delta, 2 zigzag delta; 3 is refused), so one byte holds the codes of 4 words
+        /// </summary>
+        private const int TransformCodesPerByte = 4;
+
+        /// <summary>
+        /// The largest decompressed size, stated or bounded by a frame's header, decompressed straight into a buffer of that size. A frame of
+        /// a larger one is decompressed as a stream, so a corrupt size cannot ask for an outsized buffer.
         /// </summary>
         private const int MaxDecompressedSizeBound = 1 << 30;
 
@@ -58,16 +97,19 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         private const int MaxPooledBufferSize = 16 << 20;
 
         /// <summary>
-        /// Compressors and decompressors, taken by an encode or decode and given back after it, since one serves one call at a time; each
-        /// pool keeps at most one a processor, however many calls ran at once
+        /// Compressors, each taken by an encode and given back after it, since one serves one call at a time; the pool keeps at most one per
+        /// processor, however many calls ran at once
         /// </summary>
         private static readonly ZstdContextPool<Compressor> Compressors = new(() => new Compressor(CompressionLevel), Environment.ProcessorCount);
 
+        /// <summary>
+        /// Decompressors, pooled as <see cref="Compressors"/> are
+        /// </summary>
         private static readonly ZstdContextPool<Decompressor> Decompressors = new(() => new Decompressor(), Environment.ProcessorCount);
 
         /// <summary>
-        /// Encodes a symbol-day's DBN into a block: delta-encoded and shuffled when its records are all of one size of 8-byte words, as they
-        /// are within a schema, else zstd-compressed as it is
+        /// Encodes a whole DBN into a block of a <c>DBNPK01</c> file: encoding 1, delta-encoded and shuffled, when its records are all of one
+        /// size of 8-byte words, as they are within a schema, else encoding 0, compressed as it is
         /// </summary>
         /// <param name="dbnBytes">The DBN bytes, uncompressed, header and records</param>
         /// <returns>The block, its first byte naming its encoding</returns>
@@ -76,155 +118,176 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         {
             ArgumentNullException.ThrowIfNull(dbnBytes);
             bool isShuffled = TryFindRecords(dbnBytes, out int recordsOffset, out int recordSize, out int recordCount);
-            byte[] rentedArrangedBuffer = null;
-            ReadOnlySpan<byte> bytesToCompress = dbnBytes;
-            if(isShuffled)
+            if(!isShuffled)
             {
-                rentedArrangedBuffer = ArrayPool<byte>.Shared.Rent(dbnBytes.Length);
-                dbnBytes.AsSpan(0, recordsOffset).CopyTo(rentedArrangedBuffer);
-                DeltaEncodeAndShuffle(dbnBytes.AsSpan(recordsOffset), rentedArrangedBuffer.AsSpan(recordsOffset, dbnBytes.Length - recordsOffset), recordSize, recordCount);
-                bytesToCompress = rentedArrangedBuffer.AsSpan(0, dbnBytes.Length);
+                return CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, dbnBytes);
             }
 
-            Compressor compressor = Compressors.Rent();
+            byte[] rentedArrangedBuffer = ArrayPool<byte>.Shared.Rent(dbnBytes.Length);
             try
             {
-                int maxCompressedLength = Compressor.GetCompressBound(bytesToCompress.Length);
-                byte[] blockBuffer = new byte[maxCompressedLength + 1];
-                blockBuffer[0] = (byte)(isShuffled ? DbnBlockEncoding.DeltaShuffleZstd : DbnBlockEncoding.Zstd);
-                int compressedLength = compressor.Wrap(bytesToCompress, blockBuffer.AsSpan(1));
-                byte[] block = blockBuffer.AsSpan(0, compressedLength + 1).ToArray();
-                Compressors.Return(compressor);
-                return block;
-            }
-            catch
-            {
-                compressor.Dispose();
-                throw;
+                dbnBytes.AsSpan(0, recordsOffset).CopyTo(rentedArrangedBuffer);
+                DeltaEncodeAndShuffle(dbnBytes.AsSpan(recordsOffset), rentedArrangedBuffer.AsSpan(recordsOffset, dbnBytes.Length - recordsOffset), recordSize, recordCount);
+                return CompressBlock(DbnBlockEncoding.DeltaShuffleZstd, ReadOnlySpan<byte>.Empty, rentedArrangedBuffer.AsSpan(0, dbnBytes.Length));
             }
             finally
             {
-                if(rentedArrangedBuffer != null)
-                {
-                    ArrayPool<byte>.Shared.Return(rentedArrangedBuffer);
-                }
+                ArrayPool<byte>.Shared.Return(rentedArrangedBuffer);
             }
         }
 
         /// <summary>
-        /// Decodes a block back into its symbol-day's DBN, uncompressed
+        /// Encodes bytes into an encoding-0 block, zstd-compressed as they are: a day's DBN header, as a <c>DBNPK02</c> file keeps it
         /// </summary>
-        /// <returns>The DBN bytes, header and records, as the day file holds them</returns>
+        /// <returns>The block, its first byte naming its encoding</returns>
+        public static byte[] FromBytesAsTheyAre(ReadOnlySpan<byte> dbnBytes)
+        {
+            return CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, dbnBytes);
+        }
+
+        /// <summary>
+        /// Encodes records into a block, whichever of two encodings is smaller. Encoding 2 is possible when the records are all of one size, a
+        /// whole number of 8-byte words, as a schema's are: each word is transformed as <paramref name="wordTransforms"/> says, or by zigzag
+        /// delta when it does not hold one transform for each word of the record. Encoding 0, the records compressed as they are, is always
+        /// possible, and smaller for a record or a few. So no block is larger than plain zstd, whatever the data.
+        /// </summary>
+        /// <param name="recordBytes">The records, as DBN holds them after its header, each starting with its length in 4-byte units</param>
+        /// <param name="wordTransforms">The transform of each 8-byte word of a record, the schema's</param>
+        /// <returns>The block, its first byte naming its encoding</returns>
+        /// <exception cref="InvalidDataException">A record's length runs past the bytes</exception>
+        public static byte[] FromRecords(ReadOnlySpan<byte> recordBytes, ReadOnlySpan<DbnWordTransform> wordTransforms)
+        {
+            byte[] plainBlock = CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, recordBytes);
+            if(!TryFindRecordSize(recordBytes, out int recordSize))
+            {
+                return plainBlock;
+            }
+
+            byte[] transformedBlock = EncodeWordTransformed(recordBytes, recordSize, wordTransforms);
+            return plainBlock.Length < transformedBlock.Length ? plainBlock : transformedBlock;
+        }
+
+        /// <summary>
+        /// Encodes records of one size of 8-byte words into a block of encoding 2, even where encoding 0 would be smaller, so tests can check
+        /// encoding 2 itself
+        /// </summary>
+        /// <param name="recordBytes">The records, at least one, all of one size, a whole number of 8-byte words</param>
+        /// <param name="wordTransforms">The transform of each 8-byte word of a record, or zigzag delta on every word when it does not
+        /// hold one transform for each word of the record</param>
+        /// <returns>The block of encoding 2</returns>
+        /// <exception cref="ArgumentException">The records are not all of one such size</exception>
+        internal static byte[] EncodeWordTransformed(ReadOnlySpan<byte> recordBytes, ReadOnlySpan<DbnWordTransform> wordTransforms)
+        {
+            if(!TryFindRecordSize(recordBytes, out int recordSize))
+            {
+                throw new ArgumentException(Invariant($"{recordBytes.Length} bytes are no records of one size of 8-byte words."), nameof(recordBytes));
+            }
+
+            return EncodeWordTransformed(recordBytes, recordSize, wordTransforms);
+        }
+
+        private static byte[] EncodeWordTransformed(ReadOnlySpan<byte> recordBytes, int recordSize, ReadOnlySpan<DbnWordTransform> wordTransforms)
+        {
+            int wordsPerRecord = recordSize / sizeof(ulong);
+            int recordCount = recordBytes.Length / recordSize;
+            Span<DbnWordTransform> transforms = wordsPerRecord <= 64 ? stackalloc DbnWordTransform[wordsPerRecord] : new DbnWordTransform[wordsPerRecord];
+            if(wordTransforms.Length == wordsPerRecord)
+            {
+                wordTransforms.CopyTo(transforms);
+            }
+            else
+            {
+                transforms.Fill(DbnWordTransform.ZigzagDelta);
+            }
+
+            Span<byte> prefix = stackalloc byte[1 + GetTransformByteCount(wordsPerRecord)];
+            prefix.Clear();
+            prefix[0] = recordBytes[0];
+            for(int w = 0; w < wordsPerRecord; ++w)
+            {
+                if(!Enum.IsDefined(transforms[w]))
+                {
+                    throw new ArgumentException(Invariant($"Word {w} has transform {(byte)transforms[w]}, which no block has."), nameof(wordTransforms));
+                }
+
+                prefix[1 + (w / TransformCodesPerByte)] |= (byte)((byte)transforms[w] << (2 * (w % TransformCodesPerByte)));
+            }
+
+            byte[] rentedPlanesBuffer = ArrayPool<byte>.Shared.Rent(recordBytes.Length);
+            try
+            {
+                Span<byte> planes = rentedPlanesBuffer.AsSpan(0, recordBytes.Length);
+                TransformAndShuffle(recordBytes, planes, recordSize, recordCount, transforms);
+                return CompressBlock(DbnBlockEncoding.WordTransformShuffleZstd, prefix, planes);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rentedPlanesBuffer);
+            }
+        }
+
+        /// <summary>
+        /// Decodes a block back into the bytes it was made from, uncompressed
+        /// </summary>
+        /// <returns>The bytes: a whole DBN for encoding 1, records for encoding 2, whatever was compressed for encoding 0</returns>
         /// <exception cref="InvalidDataException">The block is of an encoding this build does not know, or does not decode</exception>
-        public static byte[] ToDbn(ReadOnlySpan<byte> block)
+        public static byte[] Decode(ReadOnlySpan<byte> block)
         {
             if(block.IsEmpty)
             {
                 throw new InvalidDataException("A block is empty.");
             }
 
-            ReadOnlySpan<byte> frameBytes = block[1..];
             switch((DbnBlockEncoding)block[0])
             {
                 case DbnBlockEncoding.Zstd:
-                    return DecompressZstdFrame(frameBytes, allowPooledBuffer: false, out _, out _);
+                    return DecompressZstdFrame(block[1..], allowPooledBuffer: false, out _, out _);
                 case DbnBlockEncoding.DeltaShuffleZstd:
-                    byte[] arrangedBuffer = DecompressZstdFrame(frameBytes, allowPooledBuffer: true, out int arrangedLength, out bool arrangedBufferRented);
-                    try
-                    {
-                        ReadOnlySpan<byte> arrangedBytes = arrangedBuffer.AsSpan(0, arrangedLength);
-                        if(!TryFindRecords(arrangedBytes, out int recordsOffset, out int recordSize, out int recordCount, isShuffled: true))
-                        {
-                            throw new InvalidDataException(Invariant($"A shuffled block's {arrangedLength} bytes hold no records of one size."));
-                        }
-
-                        byte[] dbnBytes = GC.AllocateUninitializedArray<byte>(arrangedLength);
-                        arrangedBytes[..recordsOffset].CopyTo(dbnBytes);
-                        UnshuffleAndDeltaDecode(arrangedBytes[recordsOffset..], dbnBytes.AsSpan(recordsOffset), recordSize, recordCount);
-                        return dbnBytes;
-                    }
-                    finally
-                    {
-                        if(arrangedBufferRented)
-                        {
-                            ArrayPool<byte>.Shared.Return(arrangedBuffer);
-                        }
-                    }
+                    return DecodeDeltaShuffled(block[1..]);
+                case DbnBlockEncoding.WordTransformShuffleZstd:
+                    return DecodeWordTransformed(block[1..]);
                 default:
                     throw new InvalidDataException(Invariant($"A block is of encoding {block[0]}, which this build does not know."));
             }
         }
 
         /// <summary>
-        /// Finds a DBN's records: where they start, the size of each and how many. They need to be all of one size, a whole number of
-        /// 8-byte words, as a schema's records are.
+        /// Delta-encodes and shuffles records, as encoding 1 does: <see cref="TransformAndShuffle"/> with every word delta-encoded
         /// </summary>
-        /// <param name="dbnBytes">The DBN bytes, uncompressed</param>
-        /// <param name="recordsOffset">Where the records start, after the header</param>
-        /// <param name="recordSize">Bytes of each record</param>
-        /// <param name="recordCount">How many records there are</param>
-        /// <param name="isShuffled">Whether the records are shuffled: the first record's length is then still the first byte of the
-        /// records, but the other records' lengths are not where a record's would be</param>
-        /// <returns><c>true</c> when the bytes are DBN of records of one size, or of none</returns>
-        /// <exception cref="InvalidDataException">The bytes are no DBN</exception>
-        private static bool TryFindRecords(ReadOnlySpan<byte> dbnBytes, out int recordsOffset, out int recordSize, out int recordCount, bool isShuffled = false)
+        internal static void DeltaEncodeAndShuffle(ReadOnlySpan<byte> records, Span<byte> planes, int recordSize, int recordCount)
         {
-            if(dbnBytes.Length < PreludeLength || dbnBytes[0] != (byte)'D' || dbnBytes[1] != (byte)'B' || dbnBytes[2] != (byte)'N')
-            {
-                throw new InvalidDataException("A day file's bytes are no DBN.");
-            }
-
-            uint metadataLength = BinaryPrimitives.ReadUInt32LittleEndian(dbnBytes[4..]);
-            recordsOffset = 0;
-            recordSize = 0;
-            recordCount = 0;
-            if(metadataLength > (uint)(dbnBytes.Length - PreludeLength))
-            {
-                throw new InvalidDataException(Invariant($"A DBN of {dbnBytes.Length} bytes claims {metadataLength} bytes of metadata."));
-            }
-
-            recordsOffset = PreludeLength + (int)metadataLength;
-            int recordsLength = dbnBytes.Length - recordsOffset;
-            if(recordsLength == 0)
-            {
-                return true;
-            }
-
-            // a record's first byte is its length in 4-byte units
-            recordSize = dbnBytes[recordsOffset] * 4;
-            if(recordSize == 0 || recordSize % sizeof(ulong) != 0 || recordsLength % recordSize != 0)
-            {
-                return false;
-            }
-
-            recordCount = recordsLength / recordSize;
-            if(!isShuffled)
-            {
-                for(int at = recordsOffset; at < dbnBytes.Length; at += recordSize)
-                {
-                    if(dbnBytes[at] * 4 != recordSize)
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
+            CheckLayout(records.Length, planes.Length, recordSize, recordCount);
+            Span<DbnWordTransform> transforms = recordSize <= 512 ? stackalloc DbnWordTransform[recordSize / sizeof(ulong)] : new DbnWordTransform[recordSize / sizeof(ulong)];
+            transforms.Fill(DbnWordTransform.Delta);
+            TransformAndShuffle(records, planes, recordSize, recordCount, transforms);
         }
 
         /// <summary>
-        /// Delta-encodes and shuffles records: byte b of record r's difference from record r - 1, taken 8 bytes at a time, goes to plane
-        /// b, at r. Eight records are taken at once, each 8-byte word of them transposed as an 8 by 8 byte matrix, so a plane gets 8 bytes
-        /// in one write; the last records, fewer than 8, go a byte at a time.
+        /// Undoes <see cref="DeltaEncodeAndShuffle"/>
+        /// </summary>
+        internal static void UnshuffleAndDeltaDecode(ReadOnlySpan<byte> planes, Span<byte> records, int recordSize, int recordCount)
+        {
+            CheckLayout(planes.Length, records.Length, recordSize, recordCount);
+            Span<DbnWordTransform> transforms = recordSize <= 512 ? stackalloc DbnWordTransform[recordSize / sizeof(ulong)] : new DbnWordTransform[recordSize / sizeof(ulong)];
+            transforms.Fill(DbnWordTransform.Delta);
+            UnshuffleAndUntransform(planes, records, recordSize, recordCount, transforms);
+        }
+
+        /// <summary>
+        /// Transforms and shuffles records: each 8-byte word as its transform says, then byte b of record r goes to plane b, at r. Eight
+        /// records are taken at once, each 8-byte word of them transposed as an 8 by 8 byte matrix, so a plane gets 8 bytes in one write;
+        /// the last records, fewer than 8, go a byte at a time.
         /// </summary>
         /// <param name="records">The records, <paramref name="recordCount"/> of <paramref name="recordSize"/> bytes</param>
         /// <param name="planes">Where the planes go, as many bytes as the records</param>
         /// <param name="recordSize">Bytes of each record, a whole number of 8-byte words</param>
         /// <param name="recordCount">How many records there are</param>
-        internal static void DeltaEncodeAndShuffle(ReadOnlySpan<byte> records, Span<byte> planes, int recordSize, int recordCount)
+        /// <param name="wordTransforms">The transform of each word of a record</param>
+        internal static void TransformAndShuffle(ReadOnlySpan<byte> records, Span<byte> planes, int recordSize, int recordCount, ReadOnlySpan<DbnWordTransform> wordTransforms)
         {
             CheckLayout(records.Length, planes.Length, recordSize, recordCount);
             int wordsPerRecord = recordSize / sizeof(ulong);
+            CheckTransforms(wordTransforms, wordsPerRecord);
             int recordsInGroupsOf8 = BitConverter.IsLittleEndian ? recordCount & ~7 : 0;
             ref byte source = ref MemoryMarshal.GetReference(records);
             ref byte target = ref MemoryMarshal.GetReference(planes);
@@ -232,8 +295,11 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             {
                 for(int w = 0; w < wordsPerRecord; ++w)
                 {
+                    // the previous word counts for a delta alone, and the zigzag runs on a zigzag delta alone
+                    ulong previousMask = wordTransforms[w] == DbnWordTransform.None ? 0 : ulong.MaxValue;
+                    bool isZigzag = wordTransforms[w] == DbnWordTransform.ZigzagDelta;
                     int recordWordOffset = (r0 * recordSize) + (w * sizeof(ulong));
-                    ulong previous = r0 == 0 ? 0 : Load(ref source, recordWordOffset - recordSize);
+                    ulong previous = r0 == 0 ? 0 : Load(ref source, recordWordOffset - recordSize) & previousMask;
                     ulong x0 = Load(ref source, recordWordOffset);
                     ulong x1 = Load(ref source, recordWordOffset + recordSize);
                     ulong x2 = Load(ref source, recordWordOffset + (2 * recordSize));
@@ -243,13 +309,25 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                     ulong x6 = Load(ref source, recordWordOffset + (6 * recordSize));
                     ulong x7 = Load(ref source, recordWordOffset + (7 * recordSize));
                     ulong d0 = x0 - previous;
-                    ulong d1 = x1 - x0;
-                    ulong d2 = x2 - x1;
-                    ulong d3 = x3 - x2;
-                    ulong d4 = x4 - x3;
-                    ulong d5 = x5 - x4;
-                    ulong d6 = x6 - x5;
-                    ulong d7 = x7 - x6;
+                    ulong d1 = x1 - (x0 & previousMask);
+                    ulong d2 = x2 - (x1 & previousMask);
+                    ulong d3 = x3 - (x2 & previousMask);
+                    ulong d4 = x4 - (x3 & previousMask);
+                    ulong d5 = x5 - (x4 & previousMask);
+                    ulong d6 = x6 - (x5 & previousMask);
+                    ulong d7 = x7 - (x6 & previousMask);
+                    if(isZigzag)
+                    {
+                        d0 = Zigzag(d0);
+                        d1 = Zigzag(d1);
+                        d2 = Zigzag(d2);
+                        d3 = Zigzag(d3);
+                        d4 = Zigzag(d4);
+                        d5 = Zigzag(d5);
+                        d6 = Zigzag(d6);
+                        d7 = Zigzag(d7);
+                    }
+
                     Transpose(ref d0, ref d1, ref d2, ref d3, ref d4, ref d5, ref d6, ref d7);
                     int planeOffset = (w * sizeof(ulong) * recordCount) + r0;
                     Store(ref target, planeOffset, d0);
@@ -268,7 +346,13 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                 for(int w = 0; w < wordsPerRecord; ++w)
                 {
                     int recordWordOffset = (r * recordSize) + (w * sizeof(ulong));
-                    ulong difference = BinaryPrimitives.ReadUInt64LittleEndian(records[recordWordOffset..]) - (r == 0 ? 0 : BinaryPrimitives.ReadUInt64LittleEndian(records[(recordWordOffset - recordSize)..]));
+                    ulong previous = r == 0 || wordTransforms[w] == DbnWordTransform.None ? 0 : BinaryPrimitives.ReadUInt64LittleEndian(records[(recordWordOffset - recordSize)..]);
+                    ulong difference = BinaryPrimitives.ReadUInt64LittleEndian(records[recordWordOffset..]) - previous;
+                    if(wordTransforms[w] == DbnWordTransform.ZigzagDelta)
+                    {
+                        difference = Zigzag(difference);
+                    }
+
                     for(int k = 0; k < sizeof(ulong); ++k)
                     {
                         planes[(((w * sizeof(ulong)) + k) * recordCount) + r] = (byte)(difference >> (8 * k));
@@ -278,17 +362,19 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Undoes <see cref="DeltaEncodeAndShuffle"/>: unshuffles 8 records by 8 bytes at a time, adding up the differences as it goes; the
+        /// Undoes <see cref="TransformAndShuffle"/>: unshuffles 8 records by 8 bytes at a time, undoing each word's transform as it goes; the
         /// last records, fewer than 8, go a byte at a time
         /// </summary>
         /// <param name="planes">The planes, as many bytes as the records</param>
         /// <param name="records">Where the records go, <paramref name="recordCount"/> of <paramref name="recordSize"/> bytes</param>
         /// <param name="recordSize">Bytes of each record, a whole number of 8-byte words</param>
         /// <param name="recordCount">How many records there are</param>
-        internal static void UnshuffleAndDeltaDecode(ReadOnlySpan<byte> planes, Span<byte> records, int recordSize, int recordCount)
+        /// <param name="wordTransforms">The transform of each word of a record</param>
+        internal static void UnshuffleAndUntransform(ReadOnlySpan<byte> planes, Span<byte> records, int recordSize, int recordCount, ReadOnlySpan<DbnWordTransform> wordTransforms)
         {
             CheckLayout(planes.Length, records.Length, recordSize, recordCount);
             int wordsPerRecord = recordSize / sizeof(ulong);
+            CheckTransforms(wordTransforms, wordsPerRecord);
             Span<ulong> sums = wordsPerRecord <= 64 ? stackalloc ulong[wordsPerRecord] : new ulong[wordsPerRecord];
             sums.Clear();
             int recordsInGroupsOf8 = BitConverter.IsLittleEndian ? recordCount & ~7 : 0;
@@ -298,6 +384,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             {
                 for(int w = 0; w < wordsPerRecord; ++w)
                 {
+                    ulong previousMask = wordTransforms[w] == DbnWordTransform.None ? 0 : ulong.MaxValue;
                     int planeOffset = (w * sizeof(ulong) * recordCount) + r0;
                     ulong x0 = Load(ref source, planeOffset);
                     ulong x1 = Load(ref source, planeOffset + recordCount);
@@ -308,23 +395,35 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                     ulong x6 = Load(ref source, planeOffset + (6 * recordCount));
                     ulong x7 = Load(ref source, planeOffset + (7 * recordCount));
                     Transpose(ref x0, ref x1, ref x2, ref x3, ref x4, ref x5, ref x6, ref x7);
+                    if(wordTransforms[w] == DbnWordTransform.ZigzagDelta)
+                    {
+                        x0 = Unzigzag(x0);
+                        x1 = Unzigzag(x1);
+                        x2 = Unzigzag(x2);
+                        x3 = Unzigzag(x3);
+                        x4 = Unzigzag(x4);
+                        x5 = Unzigzag(x5);
+                        x6 = Unzigzag(x6);
+                        x7 = Unzigzag(x7);
+                    }
+
                     int recordWordOffset = (r0 * recordSize) + (w * sizeof(ulong));
                     ulong sum = sums[w];
-                    sum += x0;
+                    sum = (sum & previousMask) + x0;
                     Store(ref target, recordWordOffset, sum);
-                    sum += x1;
+                    sum = (sum & previousMask) + x1;
                     Store(ref target, recordWordOffset + recordSize, sum);
-                    sum += x2;
+                    sum = (sum & previousMask) + x2;
                     Store(ref target, recordWordOffset + (2 * recordSize), sum);
-                    sum += x3;
+                    sum = (sum & previousMask) + x3;
                     Store(ref target, recordWordOffset + (3 * recordSize), sum);
-                    sum += x4;
+                    sum = (sum & previousMask) + x4;
                     Store(ref target, recordWordOffset + (4 * recordSize), sum);
-                    sum += x5;
+                    sum = (sum & previousMask) + x5;
                     Store(ref target, recordWordOffset + (5 * recordSize), sum);
-                    sum += x6;
+                    sum = (sum & previousMask) + x6;
                     Store(ref target, recordWordOffset + (6 * recordSize), sum);
-                    sum += x7;
+                    sum = (sum & previousMask) + x7;
                     Store(ref target, recordWordOffset + (7 * recordSize), sum);
                     sums[w] = sum;
                 }
@@ -340,7 +439,12 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                         difference |= (ulong)planes[(((w * sizeof(ulong)) + k) * recordCount) + r] << (8 * k);
                     }
 
-                    sums[w] += difference;
+                    if(wordTransforms[w] == DbnWordTransform.ZigzagDelta)
+                    {
+                        difference = Unzigzag(difference);
+                    }
+
+                    sums[w] = (wordTransforms[w] == DbnWordTransform.None ? 0 : sums[w]) + difference;
                     BinaryPrimitives.WriteUInt64LittleEndian(records[((r * recordSize) + (w * sizeof(ulong)))..], sums[w]);
                 }
             }
@@ -373,15 +477,254 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
+        /// Zigzags a difference read as signed: 0, -1, 1, -2 become 0, 1, 2, 3
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static ulong Zigzag(ulong difference)
+        {
+            return (difference << 1) ^ (ulong)((long)difference >> 63);
+        }
+
+        /// <summary>
+        /// Undoes <see cref="Zigzag"/>
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static ulong Unzigzag(ulong zigzagged)
+        {
+            return (zigzagged >> 1) ^ (0UL - (zigzagged & 1));
+        }
+
+        /// <summary>
+        /// Decodes what follows an encoding-1 block's first byte: one zstd frame of a whole DBN, its records delta-encoded and shuffled
+        /// </summary>
+        private static byte[] DecodeDeltaShuffled(ReadOnlySpan<byte> frameBytes)
+        {
+            byte[] arrangedBuffer = DecompressZstdFrame(frameBytes, allowPooledBuffer: true, out int arrangedLength, out bool arrangedBufferRented);
+            try
+            {
+                ReadOnlySpan<byte> arrangedBytes = arrangedBuffer.AsSpan(0, arrangedLength);
+                if(!TryFindRecords(arrangedBytes, out int recordsOffset, out int recordSize, out int recordCount, isShuffled: true))
+                {
+                    throw new InvalidDataException(Invariant($"A shuffled block's {arrangedLength} bytes hold no records of one size."));
+                }
+
+                byte[] dbnBytes = GC.AllocateUninitializedArray<byte>(arrangedLength);
+                arrangedBytes[..recordsOffset].CopyTo(dbnBytes);
+                UnshuffleAndDeltaDecode(arrangedBytes[recordsOffset..], dbnBytes.AsSpan(recordsOffset), recordSize, recordCount);
+                return dbnBytes;
+            }
+            finally
+            {
+                if(arrangedBufferRented)
+                {
+                    ArrayPool<byte>.Shared.Return(arrangedBuffer);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Decodes what follows an encoding-2 block's first byte: the record size (one byte, in 4-byte units), the words' transform codes,
+        /// then the zstd frame of the planes
+        /// </summary>
+        private static byte[] DecodeWordTransformed(ReadOnlySpan<byte> body)
+        {
+            if(body.IsEmpty)
+            {
+                throw new InvalidDataException("A block of encoding 2 holds no record size.");
+            }
+
+            int recordSize = body[0] * 4;
+            if(recordSize == 0 || recordSize % sizeof(ulong) != 0)
+            {
+                throw new InvalidDataException(Invariant($"A block of encoding 2 holds records of {recordSize} bytes, not a whole number of 8-byte words."));
+            }
+
+            int wordsPerRecord = recordSize / sizeof(ulong);
+            int transformByteCount = GetTransformByteCount(wordsPerRecord);
+            if(body.Length < 1 + transformByteCount)
+            {
+                throw new InvalidDataException(Invariant($"A block of encoding 2 ends before the transforms of its {wordsPerRecord} words."));
+            }
+
+            Span<DbnWordTransform> transforms = wordsPerRecord <= 64 ? stackalloc DbnWordTransform[wordsPerRecord] : new DbnWordTransform[wordsPerRecord];
+            for(int code = 0; code < transformByteCount * TransformCodesPerByte; ++code)
+            {
+                int transform = (body[1 + (code / TransformCodesPerByte)] >> (2 * (code % TransformCodesPerByte))) & 3;
+                if(code >= wordsPerRecord ? transform != 0 : !Enum.IsDefined((DbnWordTransform)transform))
+                {
+                    throw new InvalidDataException(Invariant($"A block of encoding 2 names transform {transform} for word {code} of {wordsPerRecord}."));
+                }
+
+                if(code < wordsPerRecord)
+                {
+                    transforms[code] = (DbnWordTransform)transform;
+                }
+            }
+
+            byte[] planesBuffer = DecompressZstdFrame(body[(1 + transformByteCount)..], allowPooledBuffer: true, out int planesLength, out bool planesBufferRented);
+            try
+            {
+                if(planesLength % recordSize != 0)
+                {
+                    throw new InvalidDataException(Invariant($"A block of encoding 2 holds {planesLength} bytes, no whole number of {recordSize}-byte records."));
+                }
+
+                byte[] recordBytes = GC.AllocateUninitializedArray<byte>(planesLength);
+                UnshuffleAndUntransform(planesBuffer.AsSpan(0, planesLength), recordBytes, recordSize, planesLength / recordSize, transforms);
+                return recordBytes;
+            }
+            finally
+            {
+                if(planesBufferRented)
+                {
+                    ArrayPool<byte>.Shared.Return(planesBuffer);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Compresses bytes into one zstd frame after the block's encoding byte and the rest of its head: encoding 2's record size and
+        /// transform codes, or nothing
+        /// </summary>
+        private static byte[] CompressBlock(DbnBlockEncoding encoding, ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> bytesToCompress)
+        {
+            Compressor compressor = Compressors.Rent();
+            try
+            {
+                int headLength = 1 + prefix.Length;
+                byte[] blockBuffer = new byte[Compressor.GetCompressBound(bytesToCompress.Length) + headLength];
+                blockBuffer[0] = (byte)encoding;
+                prefix.CopyTo(blockBuffer.AsSpan(1));
+                int compressedLength = compressor.Wrap(bytesToCompress, blockBuffer.AsSpan(headLength));
+                byte[] block = blockBuffer.AsSpan(0, compressedLength + headLength).ToArray();
+                Compressors.Return(compressor);
+                return block;
+            }
+            catch
+            {
+                compressor.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Gets how many bytes name the transforms of a record's words, 2 bits each
+        /// </summary>
+        private static int GetTransformByteCount(int wordsPerRecord)
+        {
+            return (wordsPerRecord + TransformCodesPerByte - 1) / TransformCodesPerByte;
+        }
+
+        /// <summary>
+        /// Finds the size of records that are all of one size, a whole number of 8-byte words, from each record's first byte, its length
+        /// in 4-byte units. That byte caps any DBN record at 1,020 bytes, so one of whole 8-byte words is at most 1,016 bytes, and encoding 2's
+        /// one-byte record size always holds it. The largest record today is a definition record, 520 bytes in DBN version 3.
+        /// </summary>
+        /// <returns><c>true</c> when there are records and they are all of one such size</returns>
+        /// <exception cref="InvalidDataException">A record's length runs past the bytes</exception>
+        private static bool TryFindRecordSize(ReadOnlySpan<byte> recordBytes, out int recordSize)
+        {
+            recordSize = recordBytes.IsEmpty ? 0 : recordBytes[0] * 4;
+            bool isOneSize = recordSize > 0 && recordSize % sizeof(ulong) == 0 && recordBytes.Length % recordSize == 0;
+            for(int at = 0; at < recordBytes.Length;)
+            {
+                int length = recordBytes[at] * 4;
+                if(length == 0 || length > recordBytes.Length - at)
+                {
+                    throw new InvalidDataException(Invariant($"A record at byte {at} of {recordBytes.Length} is {length} bytes long."));
+                }
+
+                isOneSize &= length == recordSize;
+                at += length;
+            }
+
+            return isOneSize;
+        }
+
+        /// <summary>
+        /// Finds a DBN's records: where they start, the size of each and how many. They need to be all of one size, a whole number of
+        /// 8-byte words, as a schema's records are.
+        /// </summary>
+        /// <param name="dbnBytes">The DBN bytes, uncompressed</param>
+        /// <param name="recordsOffset">Where the records start, after the header</param>
+        /// <param name="recordSize">Bytes of each record</param>
+        /// <param name="recordCount">How many records there are</param>
+        /// <param name="isShuffled">Whether the records are shuffled: the first record's length is then still the first byte of the
+        /// records, but the other records' lengths are not where a record's would be</param>
+        /// <returns><c>true</c> when the bytes are DBN of records of one size, or of none</returns>
+        /// <exception cref="InvalidDataException">The bytes are no DBN</exception>
+        private static bool TryFindRecords(ReadOnlySpan<byte> dbnBytes, out int recordsOffset, out int recordSize, out int recordCount, bool isShuffled = false)
+        {
+            recordsOffset = FindRecordsOffset(dbnBytes);
+            recordSize = 0;
+            recordCount = 0;
+            int recordsLength = dbnBytes.Length - recordsOffset;
+            if(recordsLength == 0)
+            {
+                return true;
+            }
+
+            // a record's first byte is its length in 4-byte units
+            recordSize = dbnBytes[recordsOffset] * 4;
+            if(recordSize == 0 || recordSize % sizeof(ulong) != 0 || recordsLength % recordSize != 0)
+            {
+                return false;
+            }
+
+            recordCount = recordsLength / recordSize;
+            if(!isShuffled)
+            {
+                for(int at = recordsOffset; at < dbnBytes.Length; at += recordSize)
+                {
+                    if(dbnBytes[at] * 4 != recordSize)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Finds where a DBN's records start, after its header: "DBN", the version, the metadata's length and the metadata
+        /// </summary>
+        /// <exception cref="InvalidDataException">The bytes are no DBN</exception>
+        internal static int FindRecordsOffset(ReadOnlySpan<byte> dbnBytes)
+        {
+            if(dbnBytes.Length < PreludeLength || dbnBytes[0] != (byte)'D' || dbnBytes[1] != (byte)'B' || dbnBytes[2] != (byte)'N')
+            {
+                throw new InvalidDataException("A day file's bytes are no DBN.");
+            }
+
+            uint metadataLength = BinaryPrimitives.ReadUInt32LittleEndian(dbnBytes[4..]);
+            if(metadataLength > (uint)(dbnBytes.Length - PreludeLength))
+            {
+                throw new InvalidDataException(Invariant($"A DBN of {dbnBytes.Length} bytes claims {metadataLength} bytes of metadata."));
+            }
+
+            return PreludeLength + (int)metadataLength;
+        }
+
+        /// <summary>
         /// Checks that records and planes are each exactly <paramref name="recordCount"/> records of <paramref name="recordSize"/> bytes, a
-        /// whole number of 8-byte words, or no records of size 0 for a day cached as empty, before the unchecked loads and stores of
-        /// <see cref="DeltaEncodeAndShuffle"/> and <see cref="UnshuffleAndDeltaDecode"/> touch them
+        /// whole number of 8-byte words, or no records of size 0 for a day cached as empty (saved, holding no records), before the unchecked
+        /// loads and stores of
+        /// <see cref="TransformAndShuffle"/> and <see cref="UnshuffleAndUntransform"/> touch them
         /// </summary>
         private static void CheckLayout(int fromLength, int toLength, int recordSize, int recordCount)
         {
             if(recordSize < 0 || recordSize % sizeof(ulong) != 0 || (recordSize == 0 && recordCount != 0) || recordCount < 0 || (long)recordSize * recordCount != fromLength || fromLength != toLength)
             {
                 throw new ArgumentException(Invariant($"{recordCount} records of {recordSize} bytes do not fit {fromLength} and {toLength} bytes."));
+            }
+        }
+
+        private static void CheckTransforms(ReadOnlySpan<DbnWordTransform> wordTransforms, int wordsPerRecord)
+        {
+            if(wordTransforms.Length != wordsPerRecord)
+            {
+                throw new ArgumentException(Invariant($"{wordTransforms.Length} transforms do not fit records of {wordsPerRecord} words."), nameof(wordTransforms));
             }
         }
 
@@ -400,7 +743,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <summary>
         /// Decompresses a zstd frame into a buffer as large as zstd's bound on its decompressed size (the size its header states, when it
         /// states one), or as a stream when that bound cannot be read or passes <see cref="MaxDecompressedSizeBound"/>. zstd itself fails a
-        /// frame that holds more than the bound, or other than a size it states.
+        /// frame that holds more bytes than the bound, or a different number of bytes than the size it states.
         /// </summary>
         /// <param name="frame">The zstd frame</param>
         /// <param name="allowPooledBuffer">Whether the bytes may go into a buffer rented from the shared pool, rather than an array of exactly
@@ -460,8 +803,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Gets zstd's bound on a frame's decompressed size: the size its header states when it states one, else an upper bound from its
-        /// blocks; 0 when its header cannot be read
+        /// Gets zstd's bound on a frame's decompressed size: the size its header states when it states one, else an upper bound from the
+        /// frame's own zstd blocks (not DbnPack blocks); 0 when its header cannot be read
         /// </summary>
         private static ulong GetDecompressedSizeBound(ReadOnlySpan<byte> frame)
         {
