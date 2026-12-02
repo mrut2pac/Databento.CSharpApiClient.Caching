@@ -1,6 +1,7 @@
 // Ignore Spelling: Bbo Cbbo Tcbbo Ohlcv dbn
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -239,6 +240,137 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             DbnMetadata metadata = ReadMetadata(this.DbnPath);
             CollectionAssert.AreEqual(new[] { "QQQ" }, metadata.Symbols);
             Assert.AreEqual(0, metadata.Mappings.Single().Intervals.Count);
+        }
+
+        [TestMethod]
+        public async Task Write_DayOfRecords_IsOneFrameThatStatesItsSize()
+        {
+            // so a read decompresses into a buffer of that size, not through a stream
+            await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, new[] { Cbbo(4.05), Cbbo(4.10) }, overwrite: true, CancellationToken.None);
+
+            byte[] fileBytes = File.ReadAllBytes(this.DbnPath);
+            byte[] dbnBytes = ReadDecompressed(this.DbnPath);
+            Assert.AreEqual((ulong)dbnBytes.Length, ZstdFrame.StatedContentSize(fileBytes));
+            Assert.AreEqual((ulong)dbnBytes.Length, Decompressor.GetDecompressedSize(fileBytes), "one frame: zstd's bound over all frames is that frame's size");
+        }
+
+        [TestMethod]
+        public async Task TryDecompressToStatedSize_FrameOfADayWritten_FillsAPooledBufferOfTheStatedSize()
+        {
+            // the read's fast path: a day file written now never needs the stream
+            WrittenDay writtenDay = await this.WriteFullyPopulatedDayAsync();
+            byte[] fileBytes = File.ReadAllBytes(this.DbnPath);
+            int statedDayDataSize = (int)ZstdFrame.StatedContentSize(fileBytes).Value;
+
+            Assert.IsTrue(DayFile.TryDecompressToStatedSize(fileBytes, statedDayDataSize, out byte[] dbnBytes, out int dbnLength, out bool dbnBytesRented));
+
+            Assert.AreEqual(writtenDay.DbnBytes.Length, dbnLength);
+            Assert.IsTrue(dbnBytesRented);
+            CollectionAssert.AreEqual(writtenDay.DbnBytes, dbnBytes.AsSpan(0, dbnLength).ToArray());
+            ArrayPool<byte>.Shared.Return(dbnBytes);
+        }
+
+        [TestMethod]
+        public void TryDecompressToStatedSize_FrameStatingMoreThan16MiB_FillsAnArrayOfItsOwn()
+        {
+            byte[] contentBytes = new byte[(16 << 20) + 1];
+            contentBytes[^1] = 7;
+            byte[] frameBytes;
+            using(Compressor compressor = new(3))
+            {
+                frameBytes = compressor.Wrap(contentBytes).ToArray();
+            }
+
+            Assert.IsTrue(DayFile.TryDecompressToStatedSize(frameBytes, contentBytes.Length, out byte[] dbnBytes, out int dbnLength, out bool dbnBytesRented));
+
+            Assert.IsFalse(dbnBytesRented);
+            Assert.AreEqual(contentBytes.Length, dbnLength);
+            Assert.AreEqual(contentBytes.Length, dbnBytes.Length);
+            Assert.AreEqual(7, dbnBytes[^1]);
+        }
+
+        [TestMethod]
+        public async Task TryDecompressToStatedSize_TwoFrames_FailsSoTheStreamReadsThem()
+        {
+            WrittenDay writtenDay = await this.WriteFullyPopulatedDayAsync();
+            byte[] fileBytes = CompressAsTwoFrames(writtenDay.DbnBytes);
+
+            Assert.IsFalse(DayFile.TryDecompressToStatedSize(fileBytes, (int)ZstdFrame.StatedContentSize(fileBytes).Value, out byte[] dbnBytes, out int dbnLength, out bool dbnBytesRented));
+
+            Assert.IsNull(dbnBytes);
+            Assert.AreEqual(0, dbnLength);
+            Assert.IsFalse(dbnBytesRented);
+        }
+
+        [TestMethod]
+        public async Task Measure_DayOfRecords_IsTheSizeOfTheFileWritten()
+        {
+            CbboRecordDbn[] records = { Cbbo(4.05), Cbbo(4.10), Cbbo(4.15) };
+
+            long measuredSize = await DayFile.MeasureAsync(DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, records, CancellationToken.None);
+            await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, records, overwrite: true, CancellationToken.None);
+
+            Assert.AreEqual(new FileInfo(this.DbnPath).Length, measuredSize);
+        }
+
+        [TestMethod]
+        public async Task Read_DayWrittenAsAStreamedFrame_GivesItsRecords()
+        {
+            // as 1.9.0 and earlier wrote day files: a frame that states no size
+            WrittenDay writtenDay = await this.WriteFullyPopulatedDayAsync();
+            WriteZstd(this.DbnPath, writtenDay.DbnBytes);
+            Assert.IsNull(ZstdFrame.StatedContentSize(File.ReadAllBytes(this.DbnPath)));
+
+            CbboRecordDbn[] read = await DayFile.ReadAsync(this.DbnPath, DayFileFormats.Cbbo1Min, CancellationToken.None);
+
+            ArchiveTestRecords.AssertSameValues<ICbboRecord>(writtenDay.Records, read, Option);
+        }
+
+        [TestMethod]
+        public async Task Read_EmptyDayWrittenAsAStreamedFrame_IsAnEmptyDay()
+        {
+            await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Ohlcv1Day, Datasets.XnasItch, "QQQ", Day, Array.Empty<OhlcvRecordDbn>(), overwrite: true, CancellationToken.None);
+            WriteZstd(this.DbnPath, ReadDecompressed(this.DbnPath));
+
+            Assert.AreEqual(0, (await DayFile.ReadAsync(this.DbnPath, DayFileFormats.Ohlcv1Day, CancellationToken.None)).Length);
+        }
+
+        [TestMethod]
+        public async Task Read_DayWrittenAsTwoFrames_GivesItsRecords()
+        {
+            // the first frame states a size short of the whole file's: read as a stream, as zstd's tools read it
+            WrittenDay writtenDay = await this.WriteFullyPopulatedDayAsync();
+            File.WriteAllBytes(this.DbnPath, CompressAsTwoFrames(writtenDay.DbnBytes));
+
+            CbboRecordDbn[] read = await DayFile.ReadAsync(this.DbnPath, DayFileFormats.Cbbo1Min, CancellationToken.None);
+
+            ArchiveTestRecords.AssertSameValues<ICbboRecord>(writtenDay.Records, read, Option);
+        }
+
+        [TestMethod]
+        public async Task Read_FrameStatingItsSizeCorrupted_Throws()
+        {
+            await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, Enumerable.Range(0, 50).Select(i => Cbbo(4 + (i / 100.0))).ToArray(), overwrite: true, CancellationToken.None);
+            byte[] fileBytes = File.ReadAllBytes(this.DbnPath);
+            for(int i = 12; i < fileBytes.Length; ++i)
+            {
+                fileBytes[i] ^= 0x5A;
+            }
+
+            File.WriteAllBytes(this.DbnPath, fileBytes);
+            Assert.IsNotNull(ZstdFrame.StatedContentSize(fileBytes), "the header still states a size");
+
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DayFile.ReadAsync(this.DbnPath, DayFileFormats.Cbbo1Min, CancellationToken.None));
+        }
+
+        [TestMethod]
+        public async Task Read_FrameStatingItsSizeCutShort_Throws()
+        {
+            await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, new[] { Cbbo(4.05), Cbbo(4.10) }, overwrite: true, CancellationToken.None);
+            byte[] fileBytes = File.ReadAllBytes(this.DbnPath);
+            File.WriteAllBytes(this.DbnPath, fileBytes.AsSpan(0, fileBytes.Length - 5).ToArray());
+
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DayFile.ReadAsync(this.DbnPath, DayFileFormats.Cbbo1Min, CancellationToken.None));
         }
 
         [TestMethod]
@@ -646,6 +778,30 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             AssertSameArchivedValues(format.RecordSchema, records, await DayFile.ReadAsync(this.LegacyPath, format, CancellationToken.None));
         }
 
+        /// <summary>
+        /// Writes three fully populated CBBO records as a day file and gives them with the DBN the file holds, uncompressed
+        /// </summary>
+        private async Task<WrittenDay> WriteFullyPopulatedDayAsync()
+        {
+            CbboRecordDbn[] records = Enumerable.Range(1, 3).Select(ArchiveTestRecords.CreateFullyPopulated<CbboRecordDbn>).ToArray();
+            await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, records, overwrite: true, CancellationToken.None);
+            return new WrittenDay(records, ReadDecompressed(this.DbnPath));
+        }
+
+        /// <summary>
+        /// Compresses DBN as two zstd frames, each holding half of it, so the first frame states a size short of the whole
+        /// </summary>
+        private static byte[] CompressAsTwoFrames(byte[] dbnBytes)
+        {
+            int halfLength = dbnBytes.Length / 2;
+            using(Compressor compressor = new(3))
+            {
+                byte[] firstFrameBytes = compressor.Wrap(dbnBytes.AsSpan(0, halfLength)).ToArray();
+                byte[] secondFrameBytes = compressor.Wrap(dbnBytes.AsSpan(halfLength)).ToArray();
+                return firstFrameBytes.Concat(secondFrameBytes).ToArray();
+            }
+        }
+
         private async Task AssertFullyPopulatedRoundTripAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format)
             where TSource : class, IRecord
             where TRecord : class, TSource, new()
@@ -657,5 +813,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 
             ArchiveTestRecords.AssertSameValues<TSource>(records, read, Option);
         }
+
+        /// <summary>
+        /// Records written as a day file, and the DBN the file holds, uncompressed
+        /// </summary>
+        private sealed record WrittenDay(CbboRecordDbn[] Records, byte[] DbnBytes);
     }
 }
