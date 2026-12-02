@@ -91,3 +91,28 @@ The other steps run as on generated data, with two differences:
 The report describes the cache by dataset and schema: its symbol-days, days, first and last day. The work folder holds the cache twice, as the reference and as the cache measured, both day files, beside the backup and the restored copy. The settings, the work folder and the report stay on your machine: the data is yours, and so are reports of it.
 
 `seed` refuses settings with `SourceCache`, and `import` settings without it.
+
+## Express A/B of a change
+
+A single run's read times move by 10 % or more from one run to the next, more than many changes gain or lose, so one run of each build cannot tell them apart. [`benchmarks/express`](../express) compares two builds on your own cache in about 12 minutes, so a change can be measured while it is worked on.
+
+`express.ps1` (PowerShell 7) runs the builds in the order before, after, after, before. For each format (DbnPack by default, `-Formats DbnPack,Parquet` for both), a run imports the source cache into a work folder of its own, compacts it and reads the archive. It reads the day files once, after the first format's import.
+
+A pass is 300 random and 300 sequential reads, at 1 and 8 readers. As each build runs twice, its own run-to-run spread is the noise floor, never below 3 %. `compare-express.py` gives one row per step, format, schema and pass, with the change, the noise and a verdict: faster, slower or within noise. It fails if any read differs from the reference.
+
+Publish each build into a folder of its own, from a checkout of the commit to measure:
+
+```bash
+dotnet publish benchmarks/Databento.CSharpApiClient.Caching.Benchmarks -c Release -o <apps>/<build>
+```
+
+Then compare them:
+
+```powershell
+./express.ps1 -Before <apps>/main -After <apps>/change -Source <your cache> -WorkRoot <work folder> -Name main-vs-change
+python compare-express.py <work folder>/main-vs-change
+```
+
+`express.ps1` refuses to start while another benchmark runs, and keeps only each run's results, deleting its data. With DbnPack alone it took about 12 minutes on a cache of a few hundred symbol-days of quotes, about 24 with both formats.
+
+A verdict is about the builds on this cache and machine, not a number for a release, which the full suite gives. About one row in two dozen is a false "faster" or "slower", so a single row past the noise by a few percent is not a finding. Run it on an idle machine: other load moves the times more than most changes do.
