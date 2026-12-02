@@ -1,10 +1,11 @@
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+
+using Databento.CSharpApiClient.Caching.Cache;
 
 using ZstdSharp;
 
@@ -57,11 +58,12 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         private const int MaxPooledSize = 16 << 20;
 
         /// <summary>
-        /// Compressors and decompressors, taken by an encode or decode and put back after it, since one serves one call at a time
+        /// Compressors and decompressors, taken by an encode or decode and given back after it, since one serves one call at a time; each
+        /// pool keeps at most one a processor, however many calls ran at once
         /// </summary>
-        private static readonly ConcurrentBag<Compressor> Compressors = new();
+        private static readonly ZstdContextPool<Compressor> Compressors = new(() => new Compressor(CompressionLevel), Environment.ProcessorCount);
 
-        private static readonly ConcurrentBag<Decompressor> Decompressors = new();
+        private static readonly ZstdContextPool<Decompressor> Decompressors = new(() => new Decompressor(), Environment.ProcessorCount);
 
         /// <summary>
         /// Encodes a symbol-day's DBN into a block: delta-encoded and shuffled when its records are all of one size of 8-byte words, as they
@@ -84,7 +86,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                 arranged = rented.AsSpan(0, dbn.Length);
             }
 
-            Compressor compressor = Compressors.TryTake(out Compressor pooled) ? pooled : new Compressor(CompressionLevel);
+            Compressor compressor = Compressors.Rent();
             try
             {
                 int bound = Compressor.GetCompressBound(arranged.Length);
@@ -92,7 +94,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                 buffer[0] = (byte)(shuffled ? DbnBlockEncoding.DeltaShuffleZstd : DbnBlockEncoding.Zstd);
                 int written = compressor.Wrap(arranged, buffer.AsSpan(1));
                 byte[] block = buffer.AsSpan(0, written + 1).ToArray();
-                Compressors.Add(compressor);
+                Compressors.Return(compressor);
                 return block;
             }
             catch
@@ -407,7 +409,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <exception cref="InvalidDataException">The bytes are no zstd</exception>
         private static byte[] Decompress(ReadOnlySpan<byte> frame, bool pooled, out int length, out bool rented)
         {
-            Decompressor decompressor = Decompressors.TryTake(out Decompressor taken) ? taken : new Decompressor();
+            Decompressor decompressor = Decompressors.Rent();
             byte[] buffer = null;
             rented = false;
             try
@@ -434,11 +436,12 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                     buffer = target.ToArray();
                 }
 
-                Decompressors.Add(decompressor);
+                Decompressors.Return(decompressor);
                 return buffer;
             }
             catch(Exception ex)
             {
+                // never given back: a decompressor a stream failed on fails the next stream too
                 decompressor.Dispose();
                 if(rented)
                 {

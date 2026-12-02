@@ -1,6 +1,5 @@
 using System;
 using System.Buffers;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -49,11 +48,12 @@ namespace Databento.CSharpApiClient.Caching.Cache
         private const int MaxPooledBufferSize = 16 << 20;
 
         /// <summary>
-        /// Compressors and decompressors, taken by a write or read and put back after it, since one serves one call at a time
+        /// Compressors and decompressors, taken by a write or read and given back after it, since one serves one call at a time; each pool
+        /// keeps at most one a processor, however many calls ran at once
         /// </summary>
-        private static readonly ConcurrentBag<Compressor> Compressors = new();
+        private static readonly ZstdContextPool<Compressor> Compressors = new(() => new Compressor(ZstdLevel), Environment.ProcessorCount);
 
-        private static readonly ConcurrentBag<Decompressor> Decompressors = new();
+        private static readonly ZstdContextPool<Decompressor> Decompressors = new(() => new Decompressor(), Environment.ProcessorCount);
 
         /// <summary>
         /// Reads a day file's records, DBN or legacy JSON by its extension
@@ -309,18 +309,16 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <returns>The frame's bytes</returns>
         private static ArraySegment<byte> CompressToZstdFrame(ReadOnlySpan<byte> dbnBytes)
         {
-            Compressor compressor = Compressors.TryTake(out Compressor pooledCompressor) ? pooledCompressor : new Compressor(ZstdLevel);
+            byte[] frameBuffer = GC.AllocateUninitializedArray<byte>(Compressor.GetCompressBound(dbnBytes.Length));
+            Compressor compressor = Compressors.Rent();
             try
             {
-                byte[] frameBuffer = GC.AllocateUninitializedArray<byte>(Compressor.GetCompressBound(dbnBytes.Length));
                 int frameLength = compressor.Wrap(dbnBytes, frameBuffer);
-                Compressors.Add(compressor);
                 return new ArraySegment<byte>(frameBuffer, 0, frameLength);
             }
-            catch
+            finally
             {
-                compressor.Dispose();
-                throw;
+                Compressors.Return(compressor);
             }
         }
 
@@ -381,18 +379,16 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <returns><c>false</c> when zstd fails it, for the stream to read it or tell what is wrong</returns>
         internal static bool TryDecompressToStatedSize(ReadOnlySpan<byte> frameBytes, int statedDayDataSize, out byte[] dbnBytes, out int dbnLength, out bool dbnBytesRented)
         {
-            Decompressor decompressor = Decompressors.TryTake(out Decompressor pooledDecompressor) ? pooledDecompressor : new Decompressor();
             dbnBytesRented = statedDayDataSize > 0 && statedDayDataSize <= MaxPooledBufferSize;
             dbnBytes = dbnBytesRented ? ArrayPool<byte>.Shared.Rent(statedDayDataSize) : GC.AllocateUninitializedArray<byte>(statedDayDataSize);
+            Decompressor decompressor = Decompressors.Rent();
             try
             {
                 dbnLength = decompressor.Unwrap(frameBytes, dbnBytes.AsSpan(0, statedDayDataSize));
-                Decompressors.Add(decompressor);
                 return true;
             }
             catch(ZstdException)
             {
-                decompressor.Dispose();
                 if(dbnBytesRented)
                 {
                     ArrayPool<byte>.Shared.Return(dbnBytes);
@@ -402,6 +398,10 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 dbnLength = 0;
                 dbnBytesRented = false;
                 return false;
+            }
+            finally
+            {
+                Decompressors.Return(decompressor);
             }
         }
 
