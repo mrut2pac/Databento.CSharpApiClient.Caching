@@ -10,7 +10,7 @@ namespace Databento.CSharpApiClient.Caching.Export
     /// <summary>
     /// A file an export wrote: its path under the export's folder, the days it holds, and what it holds
     /// </summary>
-    internal sealed record ExportedFile(string Path, DateOnly FirstDay, DateOnly LastDay, long SymbolDays, long Rows, long Bytes, DateTime LastWriteUtc);
+    internal sealed record ExportedFile(string RelativePath, DateOnly FirstDay, DateOnly LastDay, long SymbolDayCount, long RowCount, long Length, DateTime LastWriteUtc);
 
     /// <summary>
     /// What every group-month of one export shares: where it writes, how, and what it wrote and left out so far
@@ -54,13 +54,13 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// <summary>
         /// Gets or sets what tests run once a group-month's archive files are open and before any is read, such as deleting one.
         /// </summary>
-        public Action VersionOpened { get; init; }
+        public Action OnVersionOpened { get; init; }
 
         /// <summary>
         /// Gets or sets what is told each file's path relative to the export folder, with forward slashes, before the file is created, so
         /// the run's journal lists it.
         /// </summary>
-        public Action<string> FileStarting { get; init; }
+        public Action<string> OnFileStarting { get; init; }
 
         /// <summary>
         /// Gets the files written so far.
@@ -93,7 +93,7 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// <summary>
         /// Records a file the run wrote
         /// </summary>
-        public void FileWritten(ExportedFile file)
+        public void AddWrittenFile(ExportedFile file)
         {
             lock(this.updateLock)
             {
@@ -104,7 +104,7 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// <summary>
         /// Records and logs a file the run left out, whole, and why
         /// </summary>
-        public void LeftOut(string path, string reason)
+        public void AddLeftOutFile(string path, string reason)
         {
             lock(this.updateLock)
             {

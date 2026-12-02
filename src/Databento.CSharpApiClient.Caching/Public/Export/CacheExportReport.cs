@@ -84,22 +84,22 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         public TimeSpan Elapsed { get; private set; }
 
-        internal void FileWritten(string path, long symbolDays, long rows, long bytes)
+        internal void FileWritten(string path, long symbolDayCount, long rowCount, long fileBytes)
         {
             lock(this.updateLock)
             {
                 this.filesWritten.Add(path);
-                this.SymbolDaysWritten += symbolDays;
-                this.RowsWritten += rows;
-                this.BytesWritten += bytes;
+                this.SymbolDaysWritten += symbolDayCount;
+                this.RowsWritten += rowCount;
+                this.BytesWritten += fileBytes;
             }
         }
 
-        internal void ManifestWritten(long bytes)
+        internal void ManifestWritten(long manifestBytes)
         {
             lock(this.updateLock)
             {
-                this.BytesWritten += bytes;
+                this.BytesWritten += manifestBytes;
             }
         }
 
@@ -111,18 +111,18 @@ namespace Databento.CSharpApiClient.Caching
             }
         }
 
-        internal void WrittenTo(string directory)
+        internal void SetExportDirectory(string directory)
         {
             this.ExportDirectory = directory;
         }
 
-        internal void IncompleteExports(IReadOnlyList<string> deleted, IReadOnlyList<string> kept)
+        internal void SetIncompleteExports(IReadOnlyList<string> deletedFolders, IReadOnlyList<string> keptFolders)
         {
-            this.IncompleteExportsDeleted = deleted;
-            this.IncompleteExportsKept = kept;
+            this.IncompleteExportsDeleted = deletedFolders;
+            this.IncompleteExportsKept = keptFolders;
         }
 
-        internal void Finished(TimeSpan elapsed)
+        internal void SetElapsed(TimeSpan elapsed)
         {
             this.Elapsed = elapsed;
         }

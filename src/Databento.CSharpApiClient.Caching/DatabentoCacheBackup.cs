@@ -93,7 +93,7 @@ namespace Databento.CSharpApiClient.Caching
                 this.options.Logger.BackupCanceled(this.options.CacheRoot);
                 throw;
             }
-            catch(Exception ex) when(!refusal.Is(ex))
+            catch(Exception ex) when(!refusal.IsNotedRefusal(ex))
             {
                 this.options.Logger.BackupFailed(this.options.CacheRoot, ex);
                 throw;
@@ -190,7 +190,7 @@ namespace Databento.CSharpApiClient.Caching
                     {
                         TimeSpan elapsed = this.options.TimeProvider.GetElapsedTime(progressStart);
                         pace.Add(elapsed, bytesDone);
-                        ProgressMath.Tell(this.options.Progress, new CacheBackupProgress(phase, bytesDone, plannedBytes, elapsed, pace.Remaining(bytesDone, plannedBytes)));
+                        ProgressMath.ReportIgnoringErrors(this.options.Progress, new CacheBackupProgress(phase, bytesDone, plannedBytes, elapsed, pace.Remaining(bytesDone, plannedBytes)));
                     }
 
                     ByteProgress writing = null;
@@ -203,7 +203,7 @@ namespace Databento.CSharpApiClient.Caching
                     manifest = await BackupTar.WriteAsync(this.options.CacheRoot, tarPath, startUtc, cancellationToken, writing == null ? null : writing.Add).ConfigureAwait(false);
                     this.options.Logger.TarWritten(manifest.FileCount, manifest.TotalBytes);
                     ByteProgress checking = null;
-                    long written = writing?.Done ?? 0;
+                    long written = writing?.BytesDone ?? 0;
                     if(this.options.Progress != null)
                     {
                         // the tar is larger than its files by its headers, so its check counts in their bytes and the percent never falls back

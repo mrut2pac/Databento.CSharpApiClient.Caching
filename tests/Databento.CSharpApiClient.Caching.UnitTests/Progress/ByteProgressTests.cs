@@ -28,7 +28,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Progress
             Assert.AreEqual(1000, told.Count);
             Assert.AreEqual(1_000L, told[0]);
             Assert.AreEqual(1_000_000L, told[^1]);
-            Assert.AreEqual(1_000_000L, progress.Done);
+            Assert.AreEqual(1_000_000L, progress.BytesDone);
         }
 
         [TestMethod]
@@ -72,7 +72,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Progress
                 }
             });
 
-            Assert.AreEqual(8_000_000L, progress.Done);
+            Assert.AreEqual(8_000_000L, progress.BytesDone);
             Assert.IsTrue(told <= 1000, Invariant($"told {told} times"));
             Assert.IsTrue(told >= 900, Invariant($"told only {told} times"));
         }
@@ -99,15 +99,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Progress
         }
 
         [TestMethod]
-        public void Tell_HandlerThatThrows_IsIgnored()
+        public void ReportIgnoringErrors_HandlerThatThrows_IsIgnored()
         {
             FakeProgress<int> progress = new()
             {
                 Failure = new InvalidOperationException("The progress handler failed."),
             };
 
-            ProgressMath.Tell(progress, 1);
-            ProgressMath.Tell<int>(null, 2);
+            ProgressMath.ReportIgnoringErrors(progress, 1);
+            ProgressMath.ReportIgnoringErrors<int>(null, 2);
 
             CollectionAssert.AreEqual(new[] { 1 }, new List<int>(progress.Reports));
         }

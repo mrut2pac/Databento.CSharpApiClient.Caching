@@ -91,7 +91,7 @@ namespace Databento.CSharpApiClient.Caching
             {
                 return await this.RunExportAsync(refusal, cancellationToken).ConfigureAwait(false);
             }
-            catch(Exception ex) when(!refusal.Is(ex) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+            catch(Exception ex) when(!refusal.IsNotedRefusal(ex) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
             {
                 this.options.Logger.ExportFailed(this.options.CacheRoot, this.options.Directory, ex.Message, ex);
                 throw;
@@ -150,7 +150,7 @@ namespace Databento.CSharpApiClient.Caching
                 }
 
                 ExportManifest manifest = JsonSerializer.Deserialize<ExportManifest>(bytes);
-                if(manifest?.FormatVersion != ExportManifest.CurrentFormatVersion || manifest.Files == null || manifest.Files.Any(file => file?.Path == null || !ExportJournal.IsInside(folder, file.Path)))
+                if(manifest?.FormatVersion != ExportManifest.CurrentFormatVersion || manifest.Files == null || manifest.Files.Any(file => file?.RelativePath == null || !ExportJournal.IsInside(folder, file.RelativePath)))
                 {
                     distrusted = Invariant($"{path} is no manifest of this version");
                     return null;
@@ -243,15 +243,15 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             using ExportJournal journal = timestamped ? ClaimTimestampedFolder(directory, this.options.Label, startUtc) : this.ClaimFixedFolder(refusal, directory);
-            report.WrittenTo(journal.Folder);
+            report.SetExportDirectory(journal.Folder);
             ExportRun run = new(journal.Folder, this.options.Partitioning, new ExportParquetSettings(this.options.RowGroupSize, this.options.Compression, this.options.CompressionLevel), this.options.Logger)
             {
-                FileStarting = journal.Add,
+                OnFileStarting = journal.Add,
             };
 
             try
             {
-                IReadOnlyList<ExportGroupMonth> groupMonths = ExportListing.List(this.options, metadata?.DayCutoff ?? CacheMetadata.UtcCutoff);
+                IReadOnlyList<ExportGroupMonth> groupMonths = ExportListing.ListGroupMonths(this.options, metadata?.DayCutoff ?? CacheMetadata.UtcCutoff);
                 this.options.Logger.ExportStarted(this.options.CacheRoot, journal.Folder, this.options.Partitioning, groupMonths.Count);
                 long groupMonthsStartTimestamp = clock.GetTimestamp();
                 long plannedBytes = groupMonths.Sum(ExportGroupMonth.EstimateBytes);
@@ -263,7 +263,7 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     this.ThrowIfRestoreStarted();
-                    ProgressMath.Tell(this.options.Progress, new CacheExportProgress(groupMonth.Dataset, groupMonth.Schema, groupMonth.Group, groupMonth.Year, groupMonth.Month, ++groupMonthNumber, groupMonths.Count, bytesDone, plannedBytes, clock.GetElapsedTime(groupMonthsStartTimestamp), bytesPace, groupMonthsPace));
+                    ProgressMath.ReportIgnoringErrors(this.options.Progress, new CacheExportProgress(groupMonth.Dataset, groupMonth.Schema, groupMonth.Group, groupMonth.Year, groupMonth.Month, ++groupMonthNumber, groupMonths.Count, bytesDone, plannedBytes, clock.GetElapsedTime(groupMonthsStartTimestamp), bytesPace, groupMonthsPace));
                     await groupMonth.Handler.ExportAsync(groupMonth, run, cancellationToken).ConfigureAwait(false);
                     bytesDone += ExportGroupMonth.EstimateBytes(groupMonth);
                     this.GroupMonthExported?.Invoke();
@@ -276,7 +276,7 @@ namespace Databento.CSharpApiClient.Caching
                 this.ThrowIfRestoreStarted();
                 foreach(ExportedFile file in run.Files)
                 {
-                    report.FileWritten(ToManifestPath(file.Path), file.SymbolDays, file.Rows, file.Bytes);
+                    report.FileWritten(ToManifestPath(file.RelativePath), file.SymbolDayCount, file.RowCount, file.Length);
                 }
 
                 foreach(ExportLeftOutFile file in run.LeftOutFiles)
@@ -304,7 +304,7 @@ namespace Databento.CSharpApiClient.Caching
                 // the export is complete, as its manifest says; a journal left beside a manifest is passed over by later runs
             }
 
-            report.Finished(clock.GetElapsedTime(startTimestamp));
+            report.SetElapsed(clock.GetElapsedTime(startTimestamp));
             this.options.Logger.ExportDone(this.options.CacheRoot, journal.Folder, report.FilesWritten.Count, report.RowsWritten, report.LeftOut.Count, report.Elapsed);
             return report;
         }
@@ -341,22 +341,22 @@ namespace Databento.CSharpApiClient.Caching
             bool moved = false;
             try
             {
-                HashSet<string> stopped = new(journal.Previous, PathComparer);
+                HashSet<string> stopped = new(journal.PreviousRunFiles, PathComparer);
                 IReadOnlyList<ExportManifestFile> listed = ReadPreviousManifest(folder, out string distrusted) ?? Array.Empty<ExportManifestFile>();
-                List<string> recognized = journal.Previous.ToList();
+                List<string> recognized = journal.PreviousRunFiles.ToList();
                 if(distrusted == null && File.Exists(Path.Combine(folder, ExportPaths.ManifestFileName)))
                 {
-                    foreach(ExportManifestFile file in listed.Where(file => !stopped.Contains(file.Path)))
+                    foreach(ExportManifestFile file in listed.Where(file => !stopped.Contains(file.RelativePath)))
                     {
-                        FileInfo info = new(ExportJournal.PathOf(folder, file.Path));
-                        string off = !info.Exists ? "is gone" : info.Length != file.Bytes ? Invariant($"is {info.Length:N0} bytes, not {file.Bytes:N0}") : info.LastWriteTimeUtc != file.LastWriteUtc ? Invariant($"was written {info.LastWriteTimeUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}, not {file.LastWriteUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}") : null;
+                        FileInfo info = new(ExportJournal.PathOf(folder, file.RelativePath));
+                        string off = !info.Exists ? "is gone" : info.Length != file.Length ? Invariant($"is {info.Length:N0} bytes, not {file.Length:N0}") : info.LastWriteTimeUtc != file.LastWriteUtc ? Invariant($"was written {info.LastWriteTimeUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}, not {file.LastWriteUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}") : null;
                         if(off != null)
                         {
                             throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{info.FullName}, of the previous export in {folder}, {off} as its manifest says, so the export stopped with nothing deleted. Clean the folder by hand, or give another Label.")));
                         }
                     }
 
-                    recognized.AddRange(listed.Select(file => file.Path).Append(ExportPaths.ManifestFileName).Append(ExportPaths.ManifestHashFileName));
+                    recognized.AddRange(listed.Select(file => file.RelativePath).Append(ExportPaths.ManifestFileName).Append(ExportPaths.ManifestHashFileName));
                 }
 
                 recognized = recognized.Distinct(PathComparer).ToList();
@@ -376,7 +376,7 @@ namespace Databento.CSharpApiClient.Caching
 
                 // the list goes with the folder, so a run stopped while it deletes leaves the next one the whole of it
                 journal.Clear();
-                journal.AddAll(recognized);
+                journal.AddPendingDeletes(recognized);
                 journal.Dispose();
                 try
                 {
@@ -425,10 +425,10 @@ namespace Databento.CSharpApiClient.Caching
         private void FinishDeleting(LoggedRefusal refusal, string deletingFolder)
         {
             using ExportJournal journal = ExportJournal.Open(deletingFolder, createNew: false);
-            List<string> foreign = ExportJournal.FindForeign(deletingFolder, journal.Previous, PathComparer);
+            List<string> foreign = ExportJournal.FindForeign(deletingFolder, journal.PreviousRunFiles, PathComparer);
             try
             {
-                ExportJournal.DeleteFiles(deletingFolder, journal.Previous);
+                ExportJournal.DeleteFiles(deletingFolder, journal.PreviousRunFiles);
             }
             catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -475,8 +475,8 @@ namespace Databento.CSharpApiClient.Caching
                 string keptFor;
                 try
                 {
-                    List<string> foreign = ExportJournal.FindForeign(folder, journal.Previous, PathComparer);
-                    ExportJournal.DeleteFiles(folder, journal.Previous);
+                    List<string> foreign = ExportJournal.FindForeign(folder, journal.PreviousRunFiles, PathComparer);
+                    ExportJournal.DeleteFiles(folder, journal.PreviousRunFiles);
                     keptFor = foreign.Count > 0
                         ? Invariant($"it also holds {ExportJournal.PathOf(folder, foreign[0])}, which the export did not write")
                         : journal.PreviousHadBadLines ? "its journal lists a path that is no file inside it, which the export does not write" : null;
@@ -503,7 +503,7 @@ namespace Databento.CSharpApiClient.Caching
                 this.options.Logger.ExportIncompleteKept(folder, keptFor);
             }
 
-            report.IncompleteExports(deleted, kept);
+            report.SetIncompleteExports(deleted, kept);
         }
 
         /// <summary>
@@ -547,17 +547,17 @@ namespace Databento.CSharpApiClient.Caching
                 },
                 Files = run.Files.Select(file => new ExportManifestFile
                 {
-                    Path = ToManifestPath(file.Path),
+                    RelativePath = ToManifestPath(file.RelativePath),
                     FirstDay = file.FirstDay,
                     LastDay = file.LastDay,
-                    SymbolDays = file.SymbolDays,
-                    Rows = file.Rows,
-                    Bytes = file.Bytes,
+                    SymbolDayCount = file.SymbolDayCount,
+                    RowCount = file.RowCount,
+                    Length = file.Length,
                     LastWriteUtc = file.LastWriteUtc,
                 }).ToList(),
                 LeftOut = run.LeftOutFiles.Select(file => new ExportManifestLeftOut
                 {
-                    Path = ToManifestPath(file.Path),
+                    RelativePath = ToManifestPath(file.Path),
                     Reason = file.Reason,
                 }).ToList(),
             };

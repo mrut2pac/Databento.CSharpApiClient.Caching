@@ -102,7 +102,7 @@ namespace Databento.CSharpApiClient.Caching
                 this.options.Logger.RestoreCanceled(this.options.CacheRoot, backupName);
                 throw;
             }
-            catch(Exception ex) when(!refusal.Is(ex))
+            catch(Exception ex) when(!refusal.IsNotedRefusal(ex))
             {
                 this.options.Logger.RestoreFailed(this.options.CacheRoot, backupName, ex);
                 throw;
@@ -592,7 +592,7 @@ namespace Databento.CSharpApiClient.Caching
                     TimeSpan elapsed = this.clock.GetElapsedTime(this.startTimestamp);
                     this.pace.Add(elapsed, this.bytesDone);
                     TimeSpan? remaining = this.plannedBytes.HasValue ? this.pace.Remaining(this.bytesDone, this.plannedBytes.Value) : null;
-                    ProgressMath.Tell(this.progress, new CacheRestoreProgress(phase, this.bytesDone, this.plannedBytes, elapsed, remaining));
+                    ProgressMath.ReportIgnoringErrors(this.progress, new CacheRestoreProgress(phase, this.bytesDone, this.plannedBytes, elapsed, remaining));
                 }
             }
         }

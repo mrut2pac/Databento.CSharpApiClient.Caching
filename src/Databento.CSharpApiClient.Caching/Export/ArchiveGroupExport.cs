@@ -47,11 +47,11 @@ namespace Databento.CSharpApiClient.Caching.Export
                 string problem = await this.OpenVersionAsync().ConfigureAwait(false);
                 if(problem != null)
                 {
-                    this.run.LeftOut(this.GroupMonthPath(), problem);
+                    this.run.AddLeftOutFile(this.GroupMonthPath(), problem);
                     return;
                 }
 
-                this.run.VersionOpened?.Invoke();
+                this.run.OnVersionOpened?.Invoke();
                 SortedDictionary<(string Symbol, int Day), FoundDayFile> sources = this.PlanSources();
                 if(this.run.Partitioning == ExportPartitioning.Month)
                 {
@@ -70,9 +70,9 @@ namespace Databento.CSharpApiClient.Caching.Export
             }
             finally
             {
-                foreach(IArchiveFileReader<TRecord> file in this.versionFiles)
+                foreach(IArchiveFileReader<TRecord> versionFile in this.versionFiles)
                 {
-                    await file.DisposeAsync().ConfigureAwait(false);
+                    await versionFile.DisposeAsync().ConfigureAwait(false);
                 }
             }
         }
@@ -99,16 +99,16 @@ namespace Databento.CSharpApiClient.Caching.Export
             {
                 try
                 {
-                    this.versionFiles.Add(await ArchiveFileOpener.OpenAsync(listed.Path, this.handler.Format).ConfigureAwait(false));
+                    this.versionFiles.Add(await ArchiveFileOpener.OpenAsync(listed.FilePath, this.handler.DayFileFormat).ConfigureAwait(false));
                 }
                 catch(Exception ex) when(IsUnreadable(ex))
                 {
-                    return Invariant($"{Path.GetFileName(listed.Path)} could not be read: {ex.Message}");
+                    return Invariant($"{Path.GetFileName(listed.FilePath)} could not be read: {ex.Message}");
                 }
 
                 if(!listed.IsUnchanged())
                 {
-                    return Invariant($"{Path.GetFileName(listed.Path)} changed or was deleted after the export started.");
+                    return Invariant($"{Path.GetFileName(listed.FilePath)} changed or was deleted after the export started.");
                 }
             }
 
@@ -122,9 +122,9 @@ namespace Databento.CSharpApiClient.Caching.Export
         private SortedDictionary<(string Symbol, int Day), FoundDayFile> PlanSources()
         {
             SortedDictionary<(string Symbol, int Day), FoundDayFile> sources = new(Comparer<(string Symbol, int Day)>.Create(CompareInFileOrder));
-            foreach(IArchiveFileReader<TRecord> file in this.versionFiles)
+            foreach(IArchiveFileReader<TRecord> versionFile in this.versionFiles)
             {
-                foreach(ArchiveIndexEntry entry in file.Index.Entries.Where(entry => this.IsCovered(entry.Day)))
+                foreach(ArchiveIndexEntry entry in versionFile.Index.Entries.Where(entry => this.IsCovered(entry.Day)))
                 {
                     sources[(entry.Symbol, entry.Day)] = null;
                 }
@@ -153,26 +153,26 @@ namespace Databento.CSharpApiClient.Caching.Export
             string path = Path.Combine(this.run.ExportDirectory, relativePath);
             string temporaryPath = path + ExportJournal.TemporarySuffix;
             string journalPath = relativePath.Replace(Path.DirectorySeparatorChar, '/');
-            this.run.FileStarting?.Invoke(journalPath);
+            this.run.OnFileStarting?.Invoke(journalPath);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            long symbolDays = 0;
-            long rows;
+            long symbolDayCount = 0;
+            long rowCount;
             try
             {
-                FileStream stream = new(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
-                await using(stream.ConfigureAwait(false))
+                FileStream parquetFileStream = new(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+                await using(parquetFileStream.ConfigureAwait(false))
                 {
-                    rows = await ArchiveFile.WritePlainAsync(stream, this.handler.RecordSchema, this.LoadSymbolDaysAsync(sources, () => ++symbolDays, cancellationToken), this.run.Settings).ConfigureAwait(false);
+                    rowCount = await ArchiveFile.WritePlainAsync(parquetFileStream, this.handler.RecordSchema, this.LoadSymbolDaysAsync(sources, () => ++symbolDayCount, cancellationToken), this.run.Settings).ConfigureAwait(false);
 
                     // on disk before it is published under its name
-                    stream.Flush(flushToDisk: true);
+                    parquetFileStream.Flush(flushToDisk: true);
                 }
             }
             catch(SourceNotAsListedException ex)
             {
                 // a folder holding none of the manifest's files would stop the next Fixed run
                 ExportJournal.DeleteFiles(this.run.ExportDirectory, new[] { journalPath });
-                this.run.LeftOut(relativePath, ex.Message);
+                this.run.AddLeftOutFile(relativePath, ex.Message);
                 return;
             }
             catch(Exception)
@@ -184,11 +184,11 @@ namespace Databento.CSharpApiClient.Caching.Export
             File.Move(temporaryPath, path);
             DateOnly firstDay = new(this.groupMonth.Year, this.groupMonth.Month, sources.Min(source => source.Key.Day));
             DateOnly lastDay = new(this.groupMonth.Year, this.groupMonth.Month, sources.Max(source => source.Key.Day));
-            FileInfo written = new(path);
-            this.run.FileWritten(new ExportedFile(relativePath, firstDay, lastDay, symbolDays, rows, written.Length, written.LastWriteTimeUtc));
+            FileInfo writtenFile = new(path);
+            this.run.AddWrittenFile(new ExportedFile(relativePath, firstDay, lastDay, symbolDayCount, rowCount, writtenFile.Length, writtenFile.LastWriteTimeUtc));
         }
 
-        private async IAsyncEnumerable<ArchiveSymbolDay<TSource>> LoadSymbolDaysAsync(List<KeyValuePair<(string Symbol, int Day), FoundDayFile>> sources, Action counted, [EnumeratorCancellation] CancellationToken cancellationToken)
+        private async IAsyncEnumerable<ArchiveSymbolDay<TSource>> LoadSymbolDaysAsync(List<KeyValuePair<(string Symbol, int Day), FoundDayFile>> sources, Action onSymbolDayCounted, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             foreach(KeyValuePair<(string Symbol, int Day), FoundDayFile> source in sources)
             {
@@ -197,7 +197,7 @@ namespace Databento.CSharpApiClient.Caching.Export
                 TRecord[] records = source.Value != null
                     ? await this.ReadDayFileAsync(source.Value, cancellationToken).ConfigureAwait(false)
                     : await this.ReadVersionAsync(source.Key.Symbol, date).ConfigureAwait(false);
-                counted();
+                onSymbolDayCounted();
                 yield return new ArchiveSymbolDay<TSource>(source.Key.Symbol, date, records);
             }
         }
@@ -208,20 +208,20 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// </summary>
         private async Task<TRecord[]> ReadDayFileAsync(FoundDayFile dayFile, CancellationToken cancellationToken)
         {
-            string name = Path.GetFileName(dayFile.Path);
+            string dayFileName = Path.GetFileName(dayFile.FilePath);
             TRecord[] records;
             try
             {
-                records = await DayFile.ReadAsync(dayFile.Path, this.handler.Format, cancellationToken).ConfigureAwait(false);
+                records = await DayFile.ReadAsync(dayFile.FilePath, this.handler.DayFileFormat, cancellationToken).ConfigureAwait(false);
             }
             catch(Exception ex) when(IsUnreadable(ex))
             {
-                throw new SourceNotAsListedException(Invariant($"{name} could not be read: {ex.Message}"));
+                throw new SourceNotAsListedException(Invariant($"{dayFileName} could not be read: {ex.Message}"));
             }
 
-            if(!new ListedFile(dayFile.Path, dayFile.Length, dayFile.LastWriteUtc).IsUnchanged())
+            if(!new ListedFile(dayFile.FilePath, dayFile.Length, dayFile.LastWriteUtc).IsUnchanged())
             {
-                throw new SourceNotAsListedException(Invariant($"{name} changed or was deleted after the export started."));
+                throw new SourceNotAsListedException(Invariant($"{dayFileName} changed or was deleted after the export started."));
             }
 
             foreach(TRecord record in records)
@@ -229,7 +229,7 @@ namespace Databento.CSharpApiClient.Caching.Export
                 string problem = this.handler.RecordSchema.FindUnwritableValue(record);
                 if(problem != null)
                 {
-                    throw new SourceNotAsListedException(Invariant($"{name} holds a record Parquet cannot hold: {problem}"));
+                    throw new SourceNotAsListedException(Invariant($"{dayFileName} holds a record Parquet cannot hold: {problem}"));
                 }
             }
 
@@ -241,10 +241,10 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// </summary>
         private async Task<TRecord[]> ReadVersionAsync(string symbol, DateTime date)
         {
-            IArchiveFileReader<TRecord> file = Enumerable.Range(0, this.versionFiles.Count).Reverse().Select(i => this.versionFiles[i]).First(candidate => candidate.Index.TryLocate(symbol, date.Day, out _));
+            IArchiveFileReader<TRecord> versionFile = Enumerable.Range(0, this.versionFiles.Count).Reverse().Select(i => this.versionFiles[i]).First(candidate => candidate.Index.TryLocate(symbol, date.Day, out _));
             try
             {
-                return await file.ReadSymbolDayAsync(symbol, date).ConfigureAwait(false);
+                return await versionFile.ReadSymbolDayAsync(symbol, date).ConfigureAwait(false);
             }
             catch(Exception ex) when(IsUnreadable(ex))
             {

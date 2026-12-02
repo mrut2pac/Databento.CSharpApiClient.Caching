@@ -17,22 +17,22 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         where TSource : class, IRecord
         where TRecord : class, TSource
     {
-        public ArchiveSchemaHandler(DayFileFormat<TSource, TRecord> format)
+        public ArchiveSchemaHandler(DayFileFormat<TSource, TRecord> dayFileFormat)
         {
-            this.Format = format;
+            this.DayFileFormat = dayFileFormat;
         }
 
-        public string Schema => this.Format.Schema;
+        public string Schema => this.DayFileFormat.Schema;
 
         /// <summary>
         /// Gets the schema's day files.
         /// </summary>
-        public DayFileFormat<TSource, TRecord> Format { get; }
+        public DayFileFormat<TSource, TRecord> DayFileFormat { get; }
 
         /// <summary>
         /// Gets the archive columns of the schema.
         /// </summary>
-        public ArchiveRecordSchema<TSource, TRecord> RecordSchema => this.Format.RecordSchema;
+        public ArchiveRecordSchema<TSource, TRecord> RecordSchema => this.DayFileFormat.RecordSchema;
 
         public Task CompactAsync(ArchiveGroupRequest request, CompactionRun run, CancellationToken cancellationToken)
         {

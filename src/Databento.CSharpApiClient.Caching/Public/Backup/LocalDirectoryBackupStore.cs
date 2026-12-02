@@ -56,26 +56,26 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             Directory.CreateDirectory(this.folder);
-            string partial = tarTarget + PartialExtension;
+            string partialTarPath = tarTarget + PartialExtension;
             bool hashWritten = false;
             try
             {
                 // a partial file a stopped put left is this name's, so it is replaced
                 bool sameVolume = string.Equals(Path.GetPathRoot(Path.GetFullPath(tarPath)), Path.GetPathRoot(Path.GetFullPath(this.folder)), StringComparison.OrdinalIgnoreCase);
-                File.Move(tarPath, partial, overwrite: true);
+                File.Move(tarPath, partialTarPath, overwrite: true);
                 if(!sameVolume)
                 {
                     // the move was a copy: it is read back and flushed before older backups may be deleted on the strength of it
-                    await ThrowIfCopyDiffersAsync(partial, sha256, cancellationToken).ConfigureAwait(false);
+                    await ThrowIfCopyDiffersAsync(partialTarPath, sha256, cancellationToken).ConfigureAwait(false);
                 }
 
                 hashWritten = true;
                 await WriteHashAsync(hashTarget, sha256, Path.GetFileName(tarTarget), cancellationToken).ConfigureAwait(false);
-                File.Move(partial, tarTarget);
+                File.Move(partialTarPath, tarTarget);
             }
             catch
             {
-                TryDelete(partial);
+                TryDelete(partialTarPath);
                 if(hashWritten)
                 {
                     TryDelete(hashTarget);
@@ -103,8 +103,8 @@ namespace Databento.CSharpApiClient.Caching
         public Task<Stream> OpenReadAsync(string name, CancellationToken cancellationToken = default)
         {
             ThrowIfNotBackupName(name);
-            Stream stream = new FileStream(this.GetTarPath(name), FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            return Task.FromResult(stream);
+            Stream tarStream = new FileStream(this.GetTarPath(name), FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            return Task.FromResult(tarStream);
         }
 
         /// <inheritdoc/>
@@ -138,22 +138,22 @@ namespace Databento.CSharpApiClient.Caching
 
         private static async Task ThrowIfCopyDiffersAsync(string path, string sha256, CancellationToken cancellationToken)
         {
-            FileStream file = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            await using(file.ConfigureAwait(false))
+            FileStream copiedTarStream = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await using(copiedTarStream.ConfigureAwait(false))
             {
-                string copied;
-                using(HashingReadStream hashing = new(file, leaveOpen: true))
+                string copiedSha256;
+                using(HashingReadStream hashingStream = new(copiedTarStream, leaveOpen: true))
                 {
-                    await hashing.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
-                    copied = hashing.GetHashHex();
+                    await hashingStream.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
+                    copiedSha256 = hashingStream.GetHashHex();
                 }
 
-                if(!string.Equals(copied, sha256, StringComparison.OrdinalIgnoreCase))
+                if(!string.Equals(copiedSha256, sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new IOException(Invariant($"The copy of the backup in {path} has SHA-256 {copied}, not {sha256}."));
+                    throw new IOException(Invariant($"The copy of the backup in {path} has SHA-256 {copiedSha256}, not {sha256}."));
                 }
 
-                file.Flush(flushToDisk: true);
+                copiedTarStream.Flush(flushToDisk: true);
             }
         }
 
@@ -163,11 +163,11 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         private static async Task WriteHashAsync(string path, string sha256, string tarFileName, CancellationToken cancellationToken)
         {
-            FileStream file = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true);
-            await using(file.ConfigureAwait(false))
+            FileStream hashFileStream = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true);
+            await using(hashFileStream.ConfigureAwait(false))
             {
-                await file.WriteAsync(Encoding.ASCII.GetBytes(Invariant($"{sha256.ToLowerInvariant()}  {tarFileName}\n")), cancellationToken).ConfigureAwait(false);
-                file.Flush(flushToDisk: true);
+                await hashFileStream.WriteAsync(Encoding.ASCII.GetBytes(Invariant($"{sha256.ToLowerInvariant()}  {tarFileName}\n")), cancellationToken).ConfigureAwait(false);
+                hashFileStream.Flush(flushToDisk: true);
             }
         }
 

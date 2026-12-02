@@ -50,7 +50,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         }
 
         [TestMethod]
-        public void List_DayFilesAndArchive_OneGroupMonthWithBoth()
+        public void ListGroupMonths_DayFilesAndArchive_OneGroupMonthWithBoth()
         {
             string dayFile = this.cache.SaveCbbo(Call, October15, 6600.5);
             string fullFile = this.cache.WriteCbboFile(BuiltUtc, 0, CacheFixture.CbboDay(Put, 2));
@@ -63,15 +63,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             Assert.AreEqual(2026, groupMonth.Year);
             Assert.AreEqual(10, groupMonth.Month);
             Assert.AreEqual(CacheFixture.Cbbo, groupMonth.Handler.Schema);
-            CollectionAssert.AreEqual(new[] { dayFile }, groupMonth.DayFiles.Select(found => found.Path).ToArray());
-            CollectionAssert.AreEqual(new[] { fullFile }, groupMonth.VersionFiles.Select(listed => listed.Path).ToArray());
+            CollectionAssert.AreEqual(new[] { dayFile }, groupMonth.DayFiles.Select(found => found.FilePath).ToArray());
+            CollectionAssert.AreEqual(new[] { fullFile }, groupMonth.VersionFiles.Select(listed => listed.FilePath).ToArray());
             Assert.AreEqual(ArchiveFormat.Parquet, groupMonth.VersionFormat);
             Assert.AreEqual(new DateOnly(2026, 10, 1), groupMonth.FirstDay);
             Assert.AreEqual(new DateOnly(2026, 10, 31), groupMonth.LastDay);
         }
 
         [TestMethod]
-        public void List_DayFilesOnly_NoVersion()
+        public void ListGroupMonths_DayFilesOnly_NoVersion()
         {
             this.cache.SaveCbbo(Call, October15, 6600.5);
 
@@ -82,28 +82,28 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         }
 
         [TestMethod]
-        public void List_LegacyDayFileWithADayFile_TheDayFileSupersedesIt()
+        public void ListGroupMonths_LegacyDayFileWithADayFile_TheDayFileSupersedesIt()
         {
             string legacy = this.cache.SaveLegacyCbbo(Call, October16, 6600.5);
             string dayFile = this.cache.SaveCbbo(Call, October16, 6601.5);
 
             FoundDayFile found = this.List().Single().DayFiles.Single();
 
-            Assert.AreEqual(dayFile, found.Path);
-            Assert.AreEqual(legacy, found.Superseded.Path);
+            Assert.AreEqual(dayFile, found.FilePath);
+            Assert.AreEqual(legacy, found.Superseded.FilePath);
         }
 
         [TestMethod]
-        public void List_FullAndDelta_VersionFilesAreFullThenDelta()
+        public void ListGroupMonths_FullAndDelta_VersionFilesAreFullThenDelta()
         {
             string fullFile = this.cache.WriteCbboFile(BuiltUtc, 0, CacheFixture.CbboDay(Call, 2));
             string delta = this.cache.WriteCbboFile(BuiltUtc, 1, CacheFixture.CbboDay(Put, 1));
 
-            CollectionAssert.AreEqual(new[] { fullFile, delta }, this.List().Single().VersionFiles.Select(listed => listed.Path).ToArray());
+            CollectionAssert.AreEqual(new[] { fullFile, delta }, this.List().Single().VersionFiles.Select(listed => listed.FilePath).ToArray());
         }
 
         [TestMethod]
-        public void List_OlderGenerationVersionAndTemporaryFile_NotListed()
+        public void ListGroupMonths_OlderGenerationVersionAndTemporaryFile_NotListed()
         {
             this.cache.WriteCbboFile(BuiltUtc.AddDays(-1), 0, CacheFixture.CbboDay(Call, 2));
             string fullFile = this.cache.WriteCbboFile(BuiltUtc, 0, CacheFixture.CbboDay(Call, 2));
@@ -111,11 +111,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             string delta = this.cache.WriteCbboFile(BuiltUtc, 2, CacheFixture.CbboDay(Put, 1));
             File.WriteAllBytes(Path.Combine(this.cache.CbboDirectory, ArchiveFileName.GetTemporaryFileName(Path.GetFileName(fullFile))), new byte[] { 1 });
 
-            CollectionAssert.AreEqual(new[] { fullFile, delta }, this.List().Single().VersionFiles.Select(listed => listed.Path).ToArray());
+            CollectionAssert.AreEqual(new[] { fullFile, delta }, this.List().Single().VersionFiles.Select(listed => listed.FilePath).ToArray());
         }
 
         [TestMethod]
-        public void List_FiltersByDatasetSchemaAndGroup()
+        public void ListGroupMonths_FiltersByDatasetSchemaAndGroup()
         {
             this.cache.SaveCbbo(Call, October15, 6600.5);
             this.cache.SaveCbbo(SpyCall, October15, 600.5);
@@ -130,7 +130,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         }
 
         [TestMethod]
-        public void List_InGroupOrder()
+        public void ListGroupMonths_InGroupOrder()
         {
             this.cache.SaveCbbo(SpyCall, October15, 600.5);
             this.cache.SaveCbbo(Call, October15, 6600.5);
@@ -139,7 +139,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         }
 
         [TestMethod]
-        public void List_RangeClipsDaysAndMonths()
+        public void ListGroupMonths_RangeClipsDaysAndMonths()
         {
             this.cache.SaveCbbo(Call, October15, 6600.5);
             string october16 = this.cache.SaveCbbo(Call, October16, 6600.5);
@@ -152,13 +152,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             }).Single();
 
             Assert.AreEqual(10, groupMonth.Month);
-            CollectionAssert.AreEqual(new[] { october16 }, groupMonth.DayFiles.Select(found => found.Path).ToArray());
+            CollectionAssert.AreEqual(new[] { october16 }, groupMonth.DayFiles.Select(found => found.FilePath).ToArray());
             Assert.AreEqual(new DateOnly(2026, 10, 16), groupMonth.FirstDay);
             Assert.AreEqual(new DateOnly(2026, 10, 31), groupMonth.LastDay);
         }
 
         [TestMethod]
-        public void List_ArchiveOnlyMonthOutsideTheRange_NotListed()
+        public void ListGroupMonths_ArchiveOnlyMonthOutsideTheRange_NotListed()
         {
             this.cache.WriteCbboFile(BuiltUtc, 0, CacheFixture.CbboDay(Call, 2));
 
@@ -166,7 +166,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         }
 
         [TestMethod]
-        public void List_RecordsLengthAndWriteTime_UnchangedUntilTheFileChanges()
+        public void ListGroupMonths_RecordsLengthAndWriteTime_UnchangedUntilTheFileChanges()
         {
             string fullFile = this.cache.WriteCbboFile(BuiltUtc, 0, CacheFixture.CbboDay(Call, 2));
             ListedFile listed = this.List().Single().VersionFiles.Single();
@@ -191,7 +191,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             };
             configure?.Invoke(options);
 
-            return ExportListing.List(options, CacheMetadata.UtcCutoff).ToList();
+            return ExportListing.ListGroupMonths(options, CacheMetadata.UtcCutoff).ToList();
         }
     }
 }

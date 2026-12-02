@@ -93,7 +93,7 @@ namespace Databento.CSharpApiClient.Caching
             {
                 return await this.RunUnpackAsync(refusal, cancellationToken).ConfigureAwait(false);
             }
-            catch(Exception ex) when(!refusal.Is(ex) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+            catch(Exception ex) when(!refusal.IsNotedRefusal(ex) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
             {
                 this.options.Logger.UnpackFailed(this.options.CacheRoot, ex);
                 throw;
@@ -152,7 +152,7 @@ namespace Databento.CSharpApiClient.Caching
 
         private void TellProgress(ArchiveUnpackRequest request, GroupProgressSnapshot snapshot, TimeSpan elapsed, bool groupEnded)
         {
-            ProgressMath.Tell(this.options.Progress, new ArchiveUnpackProgress(request.RelativeDirectory, request.Group, snapshot.GroupNumber, snapshot.PlannedGroups, snapshot.GroupsFinished, snapshot.BytesDone, snapshot.PlannedBytes, snapshot.PercentDone, elapsed, snapshot.EstimatedRemaining, groupEnded));
+            ProgressMath.ReportIgnoringErrors(this.options.Progress, new ArchiveUnpackProgress(request.RelativeDirectory, request.Group, snapshot.GroupNumber, snapshot.PlannedGroups, snapshot.GroupsFinished, snapshot.BytesDone, snapshot.PlannedBytes, snapshot.PercentDone, elapsed, snapshot.EstimatedRemaining, groupEnded));
         }
 
         private static async Task UnpackGroupAsync(IArchiveSchemaHandler handler, ArchiveUnpackRequest request, UnpackRun run, CancellationToken cancellationToken)

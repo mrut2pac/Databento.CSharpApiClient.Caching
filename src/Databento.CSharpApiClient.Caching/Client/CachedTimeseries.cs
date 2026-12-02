@@ -146,7 +146,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             void ReportProgress()
             {
                 pace.Add(this.options.TimeProvider.GetElapsedTime(downloadTimestamp), symbolDaysDoneCount);
-                ProgressMath.Tell(progress, new EnsureCachedProgress(asked.Count, asked.Count - missing.Count, missing.Count, symbolDaysDoneCount, this.options.TimeProvider.GetElapsedTime(startTimestamp), pace.Remaining(symbolDaysDoneCount, missing.Count)));
+                ProgressMath.ReportIgnoringErrors(progress, new EnsureCachedProgress(asked.Count, asked.Count - missing.Count, missing.Count, symbolDaysDoneCount, this.options.TimeProvider.GetElapsedTime(startTimestamp), pace.Remaining(symbolDaysDoneCount, missing.Count)));
             }
 
             Action<int> onSymbolDaysDone = null;

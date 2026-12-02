@@ -26,15 +26,15 @@ namespace Databento.CSharpApiClient.Caching.Export
 
         private readonly object writeLock = new();
 
-        private readonly FileStream stream;
+        private readonly FileStream journalStream;
 
         private readonly List<string> written = new();
 
-        private ExportJournal(string folder, FileStream stream, IReadOnlyList<string> previous, bool previousHadBadLines)
+        private ExportJournal(string folder, FileStream journalStream, IReadOnlyList<string> previousRunFiles, bool previousHadBadLines)
         {
             this.Folder = folder;
-            this.stream = stream;
-            this.Previous = previous;
+            this.journalStream = journalStream;
+            this.PreviousRunFiles = previousRunFiles;
             this.PreviousHadBadLines = previousHadBadLines;
         }
 
@@ -46,7 +46,7 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// <summary>
         /// Gets the files a stopped run's journal listed when this one was opened: its whole lines that name a file inside the folder.
         /// </summary>
-        public IReadOnlyList<string> Previous { get; }
+        public IReadOnlyList<string> PreviousRunFiles { get; }
 
         /// <summary>
         /// Gets whether the stopped run's journal held a whole line that names no file inside the folder, which no export writes.
@@ -73,37 +73,37 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// </summary>
         /// <param name="folder">The export folder, a full path</param>
         /// <param name="createNew">Whether the journal must be new: a folder just claimed</param>
-        /// <returns>The journal, emptied of the stopped run's list, which <see cref="Previous"/> keeps</returns>
+        /// <returns>The journal, emptied of the stopped run's list, which <see cref="PreviousRunFiles"/> keeps</returns>
         /// <exception cref="IOException">Another run holds the journal, or, with <paramref name="createNew"/>, it is there already</exception>
         public static ExportJournal Open(string folder, bool createNew)
         {
-            FileStream stream = new(Path.Combine(folder, FileName), createNew ? FileMode.CreateNew : FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            FileStream journalStream = new(Path.Combine(folder, FileName), createNew ? FileMode.CreateNew : FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             try
             {
-                byte[] bytes = new byte[stream.Length];
-                stream.ReadExactly(bytes);
-                string[] lines = Encoding.UTF8.GetString(bytes).Split('\n');
-                List<string> previous = new();
-                bool badLines = false;
+                byte[] journalBytes = new byte[journalStream.Length];
+                journalStream.ReadExactly(journalBytes);
+                string[] lines = Encoding.UTF8.GetString(journalBytes).Split('\n');
+                List<string> previousRunFiles = new();
+                bool hasBadLines = false;
 
                 // the last piece follows the last line end: empty, or a line the stopped run never finished
                 foreach(string line in lines.Take(lines.Length - 1).Where(line => line.Length > 0))
                 {
                     if(IsInside(folder, line))
                     {
-                        previous.Add(line);
+                        previousRunFiles.Add(line);
                     }
                     else
                     {
-                        badLines = true;
+                        hasBadLines = true;
                     }
                 }
 
-                return new ExportJournal(folder, stream, previous, badLines);
+                return new ExportJournal(folder, journalStream, previousRunFiles, hasBadLines);
             }
             catch
             {
-                stream.Dispose();
+                journalStream.Dispose();
                 throw;
             }
         }
@@ -126,8 +126,8 @@ namespace Databento.CSharpApiClient.Caching.Export
                 return false;
             }
 
-            string full = Path.GetFullPath(PathOf(folder, relativePath));
-            return full.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+            string fullPath = Path.GetFullPath(PathOf(folder, relativePath));
+            return fullPath.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -244,11 +244,11 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// <param name="relativePath">The file relative to the export folder, with forward slashes</param>
         public void Add(string relativePath)
         {
-            byte[] line = Encoding.UTF8.GetBytes(relativePath + "\n");
+            byte[] lineBytes = Encoding.UTF8.GetBytes(relativePath + "\n");
             lock(this.writeLock)
             {
-                this.stream.Write(line);
-                this.stream.Flush(flushToDisk: true);
+                this.journalStream.Write(lineBytes);
+                this.journalStream.Flush(flushToDisk: true);
                 this.written.Add(relativePath);
             }
         }
@@ -258,13 +258,13 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// one, the ones already gone included
         /// </summary>
         /// <param name="relativePaths">The files relative to the export folder, with forward slashes</param>
-        public void AddAll(IEnumerable<string> relativePaths)
+        public void AddPendingDeletes(IEnumerable<string> relativePaths)
         {
-            byte[] lines = Encoding.UTF8.GetBytes(string.Concat(relativePaths.Select(path => path + "\n")));
+            byte[] linesBytes = Encoding.UTF8.GetBytes(string.Concat(relativePaths.Select(path => path + "\n")));
             lock(this.writeLock)
             {
-                this.stream.Write(lines);
-                this.stream.Flush(flushToDisk: true);
+                this.journalStream.Write(linesBytes);
+                this.journalStream.Flush(flushToDisk: true);
             }
         }
 
@@ -275,8 +275,8 @@ namespace Databento.CSharpApiClient.Caching.Export
         {
             lock(this.writeLock)
             {
-                this.stream.SetLength(0);
-                this.stream.Flush(flushToDisk: true);
+                this.journalStream.SetLength(0);
+                this.journalStream.Flush(flushToDisk: true);
             }
         }
 
@@ -285,13 +285,13 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// </summary>
         public void CloseAndDelete()
         {
-            this.stream.Dispose();
+            this.journalStream.Dispose();
             File.Delete(Path.Combine(this.Folder, FileName));
         }
 
         public void Dispose()
         {
-            this.stream.Dispose();
+            this.journalStream.Dispose();
         }
 
         /// <summary>

@@ -22,7 +22,7 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// <param name="options">The export's options: its cache root and range</param>
         /// <param name="cutoff">The cache's day cutoff tag</param>
         /// <returns>The group-months, each with something to export: day files in the range, or an archive version</returns>
-        public static IReadOnlyList<ExportGroupMonth> List(CacheExportOptions options, string cutoff)
+        public static IReadOnlyList<ExportGroupMonth> ListGroupMonths(CacheExportOptions options, string cutoff)
         {
             List<ExportGroupMonth> groupMonths = new();
             DateOnly firstDay = options.FirstDay ?? DateOnly.MinValue;

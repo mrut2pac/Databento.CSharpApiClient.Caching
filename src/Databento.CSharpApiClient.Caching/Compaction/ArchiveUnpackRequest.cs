@@ -11,7 +11,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
     {
         public ArchiveUnpackRequest(string directory, string relativeDirectory, string dataset, string schema, string group, int year, int month, ArchiveVersion version, IReadOnlyList<string> otherFiles, IReadOnlyList<string> temporaryFiles)
         {
-            this.Directory = directory;
+            this.DirectoryPath = directory;
             this.RelativeDirectory = relativeDirectory;
             this.Dataset = dataset;
             this.Schema = schema;
@@ -26,7 +26,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// <summary>
         /// Gets the month folder, full path.
         /// </summary>
-        public string Directory { get; }
+        public string DirectoryPath { get; }
 
         /// <summary>
         /// Gets the month folder relative to the cache root, e.g. <c>OPRA.PILLAR\cbbo-1m\2026\10</c>.

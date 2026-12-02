@@ -90,7 +90,7 @@ namespace Databento.CSharpApiClient.Caching
             {
                 return await this.RunCompactionAsync(refusal, cancellationToken).ConfigureAwait(false);
             }
-            catch(Exception ex) when(!refusal.Is(ex) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+            catch(Exception ex) when(!refusal.IsNotedRefusal(ex) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
             {
                 this.options.Logger.CompactionFailed(this.options.CacheRoot, ex);
                 throw;

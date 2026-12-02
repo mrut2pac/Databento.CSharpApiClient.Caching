@@ -5,7 +5,7 @@ namespace Databento.CSharpApiClient.Caching.Progress
 {
     /// <summary>
     /// The groups of a run that are running, credited with the work they have probably done so far: the time each has run at the pace of
-    /// the groups that finished, at most <see cref="MostCredited"/> of it. Groups run at once each hold part of the run's work until they
+    /// the groups that finished, at most <see cref="MaxCreditedFraction"/> of it. Groups run at once each hold part of the run's work until they
     /// end, so a pace that counts only finished groups is short of the work in flight and its estimate runs long. A group just started
     /// is credited nothing, so a run of one group at a time is told as before. Not thread-safe: its caller holds its own lock.
     /// </summary>
@@ -14,7 +14,7 @@ namespace Databento.CSharpApiClient.Caching.Progress
         /// <summary>
         /// The most of a running group's work it is credited, so a group that runs longer than the others is never counted done.
         /// </summary>
-        public const double MostCredited = 0.95;
+        public const double MaxCreditedFraction = 0.95;
 
         private readonly Dictionary<int, (long StartTicks, long Bytes)> running = new();
 
@@ -22,29 +22,29 @@ namespace Databento.CSharpApiClient.Caching.Progress
 
         private long finishedBytes;
 
-        private int finished;
+        private int finishedGroupCount;
 
         /// <summary>
         /// Starts a group
         /// </summary>
-        /// <param name="number">The group's number in the run</param>
+        /// <param name="groupNumber">The group's number in the run</param>
         /// <param name="elapsed">Time the run has spent so far</param>
-        /// <param name="bytes">The bytes the group is to read</param>
-        public void Start(int number, TimeSpan elapsed, long bytes)
+        /// <param name="groupBytesToRead">The bytes the group is to read</param>
+        public void Start(int groupNumber, TimeSpan elapsed, long groupBytesToRead)
         {
-            this.running[number] = (elapsed.Ticks, bytes);
+            this.running[groupNumber] = (elapsed.Ticks, groupBytesToRead);
         }
 
         /// <summary>
         /// Ends a group, its time and bytes counted in the pace of a group
         /// </summary>
-        public void End(int number, TimeSpan elapsed, long bytes)
+        public void End(int groupNumber, TimeSpan elapsed, long groupBytesToRead)
         {
-            if(this.running.Remove(number, out (long StartTicks, long Bytes) group))
+            if(this.running.Remove(groupNumber, out (long StartTicks, long Bytes) group))
             {
                 this.finishedTicks += Math.Max(0, elapsed.Ticks - group.StartTicks);
-                this.finishedBytes += bytes;
-                ++this.finished;
+                this.finishedBytes += groupBytesToRead;
+                ++this.finishedGroupCount;
             }
         }
 
@@ -60,9 +60,9 @@ namespace Databento.CSharpApiClient.Caching.Progress
 
             double bytesPerTick = (double)this.finishedBytes / this.finishedTicks;
             double credit = 0;
-            foreach((long startTicks, long bytes) in this.running.Values)
+            foreach((long startTicks, long groupBytesToRead) in this.running.Values)
             {
-                credit += Math.Min(MostCredited * bytes, Math.Max(0, elapsed.Ticks - startTicks) * bytesPerTick);
+                credit += Math.Min(MaxCreditedFraction * groupBytesToRead, Math.Max(0, elapsed.Ticks - startTicks) * bytesPerTick);
             }
 
             return (long)credit;
@@ -73,16 +73,16 @@ namespace Databento.CSharpApiClient.Caching.Progress
         /// </summary>
         public long CreditThousandthsOfGroups(TimeSpan elapsed)
         {
-            if(this.finished == 0 || this.finishedTicks <= 0)
+            if(this.finishedGroupCount == 0 || this.finishedTicks <= 0)
             {
                 return 0;
             }
 
-            double ticksPerGroup = (double)this.finishedTicks / this.finished;
+            double ticksPerGroup = (double)this.finishedTicks / this.finishedGroupCount;
             double credit = 0;
             foreach((long startTicks, long _) in this.running.Values)
             {
-                credit += Math.Min(MostCredited, Math.Max(0, elapsed.Ticks - startTicks) / ticksPerGroup);
+                credit += Math.Min(MaxCreditedFraction, Math.Max(0, elapsed.Ticks - startTicks) / ticksPerGroup);
             }
 
             return (long)(credit * 1000);

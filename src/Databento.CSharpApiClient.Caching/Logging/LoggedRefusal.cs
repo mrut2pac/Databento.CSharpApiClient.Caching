@@ -26,7 +26,7 @@ namespace Databento.CSharpApiClient.Caching.Logging
         /// <summary>
         /// Tells whether an exception is the refusal noted
         /// </summary>
-        public bool Is(Exception exception)
+        public bool IsNotedRefusal(Exception exception)
         {
             return ReferenceEquals(exception, this.Exception);
         }

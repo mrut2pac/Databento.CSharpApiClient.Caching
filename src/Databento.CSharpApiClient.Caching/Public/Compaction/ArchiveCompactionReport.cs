@@ -155,7 +155,7 @@ namespace Databento.CSharpApiClient.Caching
             }
         }
 
-        internal void GroupWritten(ArchiveFileKind kind, int dayFilesAbsorbed, bool deltaFolded, int symbolDays, long rows, long bytesBefore, long bytesAfter)
+        internal void GroupWritten(ArchiveFileKind kind, int dayFilesAbsorbed, bool deltaFolded, int symbolDayCount, long rowCount, long bytesBefore, long bytesAfter)
         {
             lock(this.updateLock)
             {
@@ -175,8 +175,8 @@ namespace Databento.CSharpApiClient.Caching
                 }
 
                 this.DayFilesAbsorbed += dayFilesAbsorbed;
-                this.SymbolDaysWritten += symbolDays;
-                this.RowsWritten += rows;
+                this.SymbolDaysWritten += symbolDayCount;
+                this.RowsWritten += rowCount;
                 this.BytesBefore += bytesBefore;
                 this.BytesAfter += bytesAfter;
             }
