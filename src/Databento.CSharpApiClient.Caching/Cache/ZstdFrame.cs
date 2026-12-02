@@ -9,34 +9,39 @@ namespace Databento.CSharpApiClient.Caching.Cache
     /// </summary>
     internal static class ZstdFrame
     {
-        private const uint Magic = 0xFD2FB528;
+        private const uint FrameMagicNumber = 0xFD2FB528;
 
-        private const int ReservedBit = 0x08;
+        /// <summary>
+        /// Length of the magic number and the frame header descriptor, the part of the header every frame has
+        /// </summary>
+        private const int FixedHeaderLength = 5;
 
-        private const int SingleSegmentBit = 0x20;
+        private const int DescriptorReservedBit = 0x08;
+
+        private const int DescriptorSingleSegmentBit = 0x20;
 
         /// <summary>
         /// Gets the content size a zstd frame's header states
         /// </summary>
-        /// <param name="frame">The frame, or at least its header</param>
+        /// <param name="frameBytes">The frame's bytes, or at least its header</param>
         /// <returns>The size, or <c>null</c> when the header states none, or the bytes start no zstd frame whose header can be read</returns>
-        public static ulong? StatedContentSize(ReadOnlySpan<byte> frame)
+        public static ulong? StatedContentSize(ReadOnlySpan<byte> frameBytes)
         {
-            if(frame.Length < 5 || BinaryPrimitives.ReadUInt32LittleEndian(frame) != Magic)
+            if(frameBytes.Length < FixedHeaderLength || BinaryPrimitives.ReadUInt32LittleEndian(frameBytes) != FrameMagicNumber)
             {
                 return null;
             }
 
-            int descriptor = frame[4];
-            if((descriptor & ReservedBit) != 0)
+            int headerDescriptor = frameBytes[4];
+            if((headerDescriptor & DescriptorReservedBit) != 0)
             {
                 return null;
             }
 
-            bool singleSegment = (descriptor & SingleSegmentBit) != 0;
-            int sizeFlag = descriptor >> 6;
-            int dictionaryIdFlag = descriptor & 0x03;
-            int sizeLength = sizeFlag switch
+            bool singleSegment = (headerDescriptor & DescriptorSingleSegmentBit) != 0;
+            int contentSizeFlag = headerDescriptor >> 6;
+            int dictionaryIdFlag = headerDescriptor & 0x03;
+            int contentSizeFieldLength = contentSizeFlag switch
             {
                 0 => singleSegment ? 1 : 0,
                 1 => 2,
@@ -44,24 +49,26 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 _ => 8,
             };
 
-            if(sizeLength == 0)
+            if(contentSizeFieldLength == 0)
             {
                 return null;
             }
 
-            int offset = 5 + (singleSegment ? 0 : 1) + (dictionaryIdFlag == 3 ? 4 : dictionaryIdFlag);
-            if(frame.Length < offset + sizeLength)
+            int windowDescriptorLength = singleSegment ? 0 : 1;
+            int dictionaryIdLength = dictionaryIdFlag == 3 ? 4 : dictionaryIdFlag;
+            int contentSizeFieldOffset = FixedHeaderLength + windowDescriptorLength + dictionaryIdLength;
+            if(frameBytes.Length < contentSizeFieldOffset + contentSizeFieldLength)
             {
                 return null;
             }
 
-            ReadOnlySpan<byte> size = frame.Slice(offset, sizeLength);
-            return sizeLength switch
+            ReadOnlySpan<byte> contentSizeField = frameBytes.Slice(contentSizeFieldOffset, contentSizeFieldLength);
+            return contentSizeFieldLength switch
             {
-                1 => size[0],
-                2 => BinaryPrimitives.ReadUInt16LittleEndian(size) + 256UL,
-                4 => BinaryPrimitives.ReadUInt32LittleEndian(size),
-                _ => BinaryPrimitives.ReadUInt64LittleEndian(size),
+                1 => contentSizeField[0],
+                2 => BinaryPrimitives.ReadUInt16LittleEndian(contentSizeField) + 256UL,
+                4 => BinaryPrimitives.ReadUInt32LittleEndian(contentSizeField),
+                _ => BinaryPrimitives.ReadUInt64LittleEndian(contentSizeField),
             };
         }
     }

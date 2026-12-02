@@ -40,13 +40,13 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// The largest size a frame may state and still be decompressed into a buffer of that size; a larger one is read as a stream, so a
         /// corrupt size cannot ask for an outsized buffer
         /// </summary>
-        private const int MaxStatedSize = 1 << 30;
+        private const int MaxStatedDayDataSize = 1 << 30;
 
         /// <summary>
         /// The largest file, or decompressed day, a read rents its buffer for from the shared pool; a larger one gets an array of its own,
         /// so no outsized array is kept in the pool
         /// </summary>
-        private const int MaxPooledSize = 16 << 20;
+        private const int MaxPooledBufferSize = 16 << 20;
 
         /// <summary>
         /// Compressors and decompressors, taken by a write or read and put back after it, since one serves one call at a time
@@ -78,13 +78,13 @@ namespace Databento.CSharpApiClient.Caching.Cache
                     return await ReadLegacyAsync(file, format, cancellationToken).ConfigureAwait(false);
                 }
 
-                int length = checked((int)file.Length);
-                bool rented = length <= MaxPooledSize;
-                byte[] compressed = rented ? ArrayPool<byte>.Shared.Rent(length) : GC.AllocateUninitializedArray<byte>(length);
+                int compressedLength = checked((int)file.Length);
+                bool compressedBytesRented = compressedLength <= MaxPooledBufferSize;
+                byte[] compressedBytes = compressedBytesRented ? ArrayPool<byte>.Shared.Rent(compressedLength) : GC.AllocateUninitializedArray<byte>(compressedLength);
                 try
                 {
-                    await file.ReadExactlyAsync(compressed.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
-                    return await ReadDbnAsync(compressed, length, format, cancellationToken).ConfigureAwait(false);
+                    await file.ReadExactlyAsync(compressedBytes.AsMemory(0, compressedLength), cancellationToken).ConfigureAwait(false);
+                    return await ReadZstdDbnAsync(compressedBytes, compressedLength, format, cancellationToken).ConfigureAwait(false);
                 }
                 catch(Exception ex) when(ex is ZstdException || ex is EndOfStreamException)
                 {
@@ -92,9 +92,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 }
                 finally
                 {
-                    if(rented)
+                    if(compressedBytesRented)
                     {
-                        ArrayPool<byte>.Shared.Return(compressed);
+                        ArrayPool<byte>.Shared.Return(compressedBytes);
                     }
                 }
             }
@@ -124,11 +124,11 @@ namespace Databento.CSharpApiClient.Caching.Cache
             string temporaryPath = Invariant($"{path}.{Guid.NewGuid():N}.tmp");
             try
             {
-                ArraySegment<byte> compressed = await EncodeCompressedAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false);
+                ArraySegment<byte> frameBytes = await EncodeZstdFrameAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false);
                 FileStream file = CreateTemporaryFile(temporaryPath, directoryCreated);
                 await using(file.ConfigureAwait(false))
                 {
-                    await file.WriteAsync(compressed, cancellationToken).ConfigureAwait(false);
+                    await file.WriteAsync(frameBytes, cancellationToken).ConfigureAwait(false);
                     file.Flush(flushToDisk: true);
                 }
 
@@ -161,7 +161,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             where TRecord : class, TSource
         {
             DbnMetadata metadata = CreateCheckedMetadata(format, dataset, symbol, day, records);
-            return (await EncodeCompressedAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false)).Count;
+            return (await EncodeZstdFrameAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false)).Count;
         }
 
         /// <summary>
@@ -175,9 +175,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
             where TRecord : class, TSource
         {
             DbnMetadata metadata = CreateCheckedMetadata(format, dataset, symbol, day, records);
-            using(MemoryStream dbn = await EncodeDbnAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false))
+            using(MemoryStream dbnStream = await EncodeDbnStreamAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false))
             {
-                return dbn.ToArray();
+                return dbnStream.ToArray();
             }
         }
 
@@ -264,24 +264,24 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// Encodes the records, under checked metadata, as uncompressed DBN into a stream in memory, for the caller to dispose
         /// </summary>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
-        private static async Task<MemoryStream> EncodeDbnAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, DbnMetadata metadata, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
+        private static async Task<MemoryStream> EncodeDbnStreamAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, DbnMetadata metadata, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            MemoryStream dbn = new();
+            MemoryStream dbnStream = new();
             try
             {
-                await format.WriteDbn(dbn, metadata, ToAsyncEnumerable(records), cancellationToken).ConfigureAwait(false);
-                return dbn;
+                await format.WriteDbn(dbnStream, metadata, ToAsyncEnumerable(records), cancellationToken).ConfigureAwait(false);
+                return dbnStream;
             }
             catch(ArgumentException ex)
             {
-                await dbn.DisposeAsync().ConfigureAwait(false);
+                await dbnStream.DisposeAsync().ConfigureAwait(false);
                 throw new InvalidDataException(Invariant($"A record of {symbol} {day:yyyy-MM-dd} cannot be written as DBN: {ex.Message}"), ex);
             }
             catch
             {
-                await dbn.DisposeAsync().ConfigureAwait(false);
+                await dbnStream.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
         }
@@ -291,30 +291,31 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// </summary>
         /// <returns>The frame</returns>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
-        private static async Task<ArraySegment<byte>> EncodeCompressedAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, DbnMetadata metadata, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
+        private static async Task<ArraySegment<byte>> EncodeZstdFrameAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, DbnMetadata metadata, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            using(MemoryStream dbn = await EncodeDbnAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false))
+            using(MemoryStream dbnStream = await EncodeDbnStreamAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false))
             {
                 // compressed from the stream's own buffer, not a copy of it
-                return Compress(dbn.GetBuffer().AsSpan(0, (int)dbn.Length));
+                return CompressToZstdFrame(dbnStream.GetBuffer().AsSpan(0, (int)dbnStream.Length));
             }
         }
 
         /// <summary>
         /// Compresses DBN as one zstd frame, which states its size
         /// </summary>
-        /// <returns>The frame</returns>
-        private static ArraySegment<byte> Compress(ReadOnlySpan<byte> dbn)
+        /// <param name="dbnBytes">The DBN, uncompressed</param>
+        /// <returns>The frame's bytes</returns>
+        private static ArraySegment<byte> CompressToZstdFrame(ReadOnlySpan<byte> dbnBytes)
         {
-            Compressor compressor = Compressors.TryTake(out Compressor pooled) ? pooled : new Compressor(ZstdLevel);
+            Compressor compressor = Compressors.TryTake(out Compressor pooledCompressor) ? pooledCompressor : new Compressor(ZstdLevel);
             try
             {
-                byte[] frame = GC.AllocateUninitializedArray<byte>(Compressor.GetCompressBound(dbn.Length));
-                int written = compressor.Wrap(dbn, frame);
+                byte[] frameBuffer = GC.AllocateUninitializedArray<byte>(Compressor.GetCompressBound(dbnBytes.Length));
+                int frameLength = compressor.Wrap(dbnBytes, frameBuffer);
                 Compressors.Add(compressor);
-                return new ArraySegment<byte>(frame, 0, written);
+                return new ArraySegment<byte>(frameBuffer, 0, frameLength);
             }
             catch
             {
@@ -324,78 +325,82 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Reads a day file's records from its bytes, the first <paramref name="length"/> of <paramref name="file"/>: decompressed into a
-        /// buffer of the size its frame states, or as a stream when it states none, or more than <see cref="MaxStatedSize"/>, or zstd fails
-        /// it there (another frame after the first, or corrupt bytes)
+        /// Reads a day file's records from its compressed bytes: decompressed into a buffer of the size its frame states, or as a stream
+        /// when it states none, or more than <see cref="MaxStatedDayDataSize"/>, or zstd fails it there (another frame after the first, or
+        /// corrupt bytes)
         /// </summary>
+        /// <param name="compressedBytes">The file's bytes, its first <paramref name="compressedLength"/></param>
+        /// <param name="compressedLength">The file's length</param>
+        /// <param name="format">The schema's day files</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <exception cref="ZstdException">The bytes are no zstd</exception>
         /// <exception cref="EndOfStreamException">The bytes end within a frame</exception>
         /// <exception cref="InvalidDataException">The DBN is not of the schema</exception>
-        private static async Task<TRecord[]> ReadDbnAsync<TSource, TRecord>(byte[] file, int length, DayFileFormat<TSource, TRecord> format, CancellationToken cancellationToken)
+        private static async Task<TRecord[]> ReadZstdDbnAsync<TSource, TRecord>(byte[] compressedBytes, int compressedLength, DayFileFormat<TSource, TRecord> format, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            ulong? stated = ZstdFrame.StatedContentSize(file.AsSpan(0, length));
-            if(stated <= MaxStatedSize && TryDecompress(file.AsSpan(0, length), (int)stated.Value, out byte[] decompressed, out int decompressedLength, out bool rented))
+            ulong? statedDayDataSize = ZstdFrame.StatedContentSize(compressedBytes.AsSpan(0, compressedLength));
+            if(statedDayDataSize <= MaxStatedDayDataSize && TryDecompressToStatedSize(compressedBytes.AsSpan(0, compressedLength), (int)statedDayDataSize.Value, out byte[] dbnBytes, out int dbnLength, out bool dbnBytesRented))
             {
                 try
                 {
-                    using(MemoryStream dbn = new(decompressed, 0, decompressedLength, writable: false))
+                    using(MemoryStream dbnStream = new(dbnBytes, 0, dbnLength, writable: false))
                     {
-                        return await ToArrayAsync(format.ReadDbn(dbn, cancellationToken), cancellationToken).ConfigureAwait(false);
+                        return await ToArrayAsync(format.ReadDbn(dbnStream, cancellationToken), cancellationToken).ConfigureAwait(false);
                     }
                 }
                 finally
                 {
-                    if(rented)
+                    if(dbnBytesRented)
                     {
-                        ArrayPool<byte>.Shared.Return(decompressed);
+                        ArrayPool<byte>.Shared.Return(dbnBytes);
                     }
                 }
             }
 
-            using(MemoryStream source = new(file, 0, length, writable: false))
+            using(MemoryStream compressedStream = new(compressedBytes, 0, compressedLength, writable: false))
             {
-                DecompressionStream dbn = new(source, leaveOpen: true);
-                await using(dbn.ConfigureAwait(false))
+                DecompressionStream dbnStream = new(compressedStream, leaveOpen: true);
+                await using(dbnStream.ConfigureAwait(false))
                 {
-                    return await ToArrayAsync(format.ReadDbn(dbn, cancellationToken), cancellationToken).ConfigureAwait(false);
+                    return await ToArrayAsync(format.ReadDbn(dbnStream, cancellationToken), cancellationToken).ConfigureAwait(false);
                 }
             }
         }
 
         /// <summary>
-        /// Decompresses a frame into a buffer of the size it states: rented from the shared pool up to <see cref="MaxPooledSize"/>, so
-        /// such a read takes no fresh memory, else an array of its own
+        /// Decompresses a frame into a buffer of the size it states: rented from the shared pool up to <see cref="MaxPooledBufferSize"/>,
+        /// so such a read takes no fresh memory, else an array of its own
         /// </summary>
-        /// <param name="frame">The frame</param>
-        /// <param name="statedSize">The size its header states</param>
-        /// <param name="decompressed">The buffer, its first <paramref name="length"/> bytes the decompressed bytes</param>
-        /// <param name="length">How many bytes zstd decompressed</param>
-        /// <param name="rented">Whether the buffer was rented, for the caller to return</param>
+        /// <param name="frameBytes">The frame's bytes</param>
+        /// <param name="statedDayDataSize">The size its header states</param>
+        /// <param name="dbnBytes">The buffer, its first <paramref name="dbnLength"/> bytes the decompressed DBN</param>
+        /// <param name="dbnLength">How many bytes zstd decompressed</param>
+        /// <param name="dbnBytesRented">Whether <paramref name="dbnBytes"/> was rented, for the caller to return</param>
         /// <returns><c>false</c> when zstd fails it, for the stream to read it or tell what is wrong</returns>
-        internal static bool TryDecompress(ReadOnlySpan<byte> frame, int statedSize, out byte[] decompressed, out int length, out bool rented)
+        internal static bool TryDecompressToStatedSize(ReadOnlySpan<byte> frameBytes, int statedDayDataSize, out byte[] dbnBytes, out int dbnLength, out bool dbnBytesRented)
         {
-            Decompressor decompressor = Decompressors.TryTake(out Decompressor pooled) ? pooled : new Decompressor();
-            rented = statedSize > 0 && statedSize <= MaxPooledSize;
-            decompressed = rented ? ArrayPool<byte>.Shared.Rent(statedSize) : GC.AllocateUninitializedArray<byte>(statedSize);
+            Decompressor decompressor = Decompressors.TryTake(out Decompressor pooledDecompressor) ? pooledDecompressor : new Decompressor();
+            dbnBytesRented = statedDayDataSize > 0 && statedDayDataSize <= MaxPooledBufferSize;
+            dbnBytes = dbnBytesRented ? ArrayPool<byte>.Shared.Rent(statedDayDataSize) : GC.AllocateUninitializedArray<byte>(statedDayDataSize);
             try
             {
-                length = decompressor.Unwrap(frame, decompressed.AsSpan(0, statedSize));
+                dbnLength = decompressor.Unwrap(frameBytes, dbnBytes.AsSpan(0, statedDayDataSize));
                 Decompressors.Add(decompressor);
                 return true;
             }
             catch(ZstdException)
             {
                 decompressor.Dispose();
-                if(rented)
+                if(dbnBytesRented)
                 {
-                    ArrayPool<byte>.Shared.Return(decompressed);
+                    ArrayPool<byte>.Shared.Return(dbnBytes);
                 }
 
-                decompressed = null;
-                length = 0;
-                rented = false;
+                dbnBytes = null;
+                dbnLength = 0;
+                dbnBytesRented = false;
                 return false;
             }
         }
