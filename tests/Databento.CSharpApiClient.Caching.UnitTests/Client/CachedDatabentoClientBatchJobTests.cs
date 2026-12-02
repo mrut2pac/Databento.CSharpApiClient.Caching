@@ -28,6 +28,21 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         private static readonly DateTimeOffset RangeEnd = DayEnd;
 
         [TestMethod]
+        public void JobsAndFiles_AreObsoleteAndForwardToJobCountAndFileCount()
+        {
+            BatchProgress progress = new(BatchPhase.DownloadingFiles, "TEST-1", 1, 2, 50, 3, 4, 500, 1_000, TimeSpan.Zero);
+
+#pragma warning disable CS0618
+            Assert.AreEqual(progress.JobCount, progress.Jobs);
+            Assert.AreEqual(progress.FileCount, progress.Files);
+#pragma warning restore CS0618
+            Assert.AreEqual(2, progress.JobCount);
+            Assert.AreEqual(4, progress.FileCount);
+            Assert.IsTrue(Attribute.IsDefined(typeof(BatchProgress).GetProperty("Jobs"), typeof(ObsoleteAttribute)));
+            Assert.IsTrue(Attribute.IsDefined(typeof(BatchProgress).GetProperty("Files"), typeof(ObsoleteAttribute)));
+        }
+
+        [TestMethod]
         public async Task RunBatchJobAsync_Progress_TellsEachPollThenTheDownloadThenTheSaving()
         {
             using(CachedClientFixture fixture = new())
@@ -40,14 +55,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(4, report.SymbolDaysSaved);
                 IReadOnlyList<BatchProgress> reports = progress.Reports;
                 string jobId = fixture.Databento.Jobs.Single().Id;
-                Assert.IsTrue(reports.All(told => told.JobId == jobId && told.JobNumber == 1 && told.Jobs == 1), "every step is the one job's");
+                Assert.IsTrue(reports.All(told => told.JobId == jobId && told.JobNumber == 1 && told.JobCount == 1), "every step is the one job's");
                 CollectionAssert.AreEqual(reports.Select(told => told.Phase).Order().ToArray(), reports.Select(told => told.Phase).ToArray(), "the steps in order");
                 Assert.AreEqual(3, reports.Count(told => told.Phase == BatchPhase.WaitingForJob), "queued, processing, done: one report a poll");
                 CollectionAssert.AreEqual(new[] { 0.0, 50.0, 100.0 }, reports.Where(told => told.Phase == BatchPhase.WaitingForJob).Select(told => told.PercentDone).ToArray(), "Databento's own percent; none while queued, told as 0");
 
                 BatchProgress downloaded = reports.Last(told => told.Phase == BatchPhase.DownloadingFiles);
-                Assert.IsTrue(downloaded.Files > 0);
-                Assert.AreEqual(downloaded.Files, downloaded.FilesDone);
+                Assert.IsTrue(downloaded.FileCount > 0);
+                Assert.AreEqual(downloaded.FileCount, downloaded.FilesDone);
                 Assert.IsTrue(downloaded.PlannedBytes > 0, "the sizes Databento lists");
                 Assert.AreEqual(downloaded.PlannedBytes, downloaded.BytesDone);
                 Assert.AreEqual(100.0, downloaded.PercentDone);
@@ -55,7 +70,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 BatchProgress saved = reports[^1];
                 Assert.AreEqual(BatchPhase.SavingDayFiles, saved.Phase);
-                Assert.AreEqual(saved.Files, saved.FilesDone);
+                Assert.AreEqual(saved.FileCount, saved.FilesDone);
                 Assert.AreEqual(100.0, saved.PercentDone);
             }
         }

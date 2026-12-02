@@ -53,6 +53,18 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public void DayFiles_IsObsoleteAndForwardsToDayFileCount()
+        {
+            CacheBackupReport report = new("20261119T021530", 7, 700, 5, 1);
+
+#pragma warning disable CS0618
+            Assert.AreEqual(report.DayFileCount, report.DayFiles);
+#pragma warning restore CS0618
+            Assert.AreEqual(5, report.DayFileCount);
+            Assert.IsTrue(Attribute.IsDefined(typeof(CacheBackupReport).GetProperty("DayFiles"), typeof(ObsoleteAttribute)));
+        }
+
+        [TestMethod]
         public async Task BackUp_OwnerLockHeld_LeavesItOut()
         {
             this.WriteCacheFiles();
@@ -96,7 +108,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(Name, report.Name);
             Assert.AreEqual(cacheFiles.Length, report.FileCount);
             Assert.AreEqual(manifest.TotalBytes, report.TotalBytes);
-            Assert.AreEqual(2, report.DayFiles, "the legacy day file and the day file; the archive file and metadata.json are no day files");
+            Assert.AreEqual(2, report.DayFileCount, "the legacy day file and the day file; the archive file and metadata.json are no day files");
             Assert.AreEqual(0, report.OldBackupsDeleted);
             Assert.AreEqual(0, Directory.GetFileSystemEntries(this.StagingFolder).Length, "the staging folder is emptied by the move");
             Assert.IsFalse(File.Exists(Path.Combine(this.cache.Root, CacheRootLock.FileName)), "the lock is released");
@@ -295,7 +307,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             CacheBackupReport report = await this.CreateBackup(maxBackupDayFiles: 2).BackUpAsync();
 
-            Assert.AreEqual(2, report.DayFiles);
+            Assert.AreEqual(2, report.DayFileCount);
             Assert.IsTrue(File.Exists(this.BackupTar));
         }
 
@@ -321,7 +333,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             CacheBackupReport report = await this.CreateBackup(retention: BackupRetention.KeepLast(1), maxBackupDayFiles: 1).BackUpAsync(force: true);
 
             CollectionAssert.AreEqual(this.RelativeCacheFiles().Append("manifest.json").ToArray(), BackupTarTestFiles.ReadEntries(this.BackupTar).Select(entry => entry.Key).ToArray(), "every file, day files included");
-            Assert.AreEqual(2, report.DayFiles);
+            Assert.AreEqual(2, report.DayFileCount);
             Assert.AreEqual(1, report.OldBackupsDeleted, "a forced backup keeps the same retention");
             this.AssertStoreHolds(Name);
         }

@@ -51,7 +51,7 @@ namespace Databento.CSharpApiClient.Caching
         public int SymbolDaysSaved { get; }
 
         /// <summary>
-        /// Gets the symbol-days saved as empty, as <see cref="CachedDatabentoClientOptions.EmptyDays"/> allows.
+        /// Gets the symbol-days saved as empty, as <see cref="CachedDatabentoClientOptions.EmptyDayPolicy"/> allows.
         /// </summary>
         public int SymbolDaysSavedEmpty { get; }
 

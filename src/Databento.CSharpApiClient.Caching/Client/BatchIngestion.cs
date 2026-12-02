@@ -194,13 +194,13 @@ namespace Databento.CSharpApiClient.Caching.Client
                         continue;
                     }
 
-                    if(this.options.EmptyDays == EmptyDayPolicy.Never)
+                    if(this.options.EmptyDayPolicy == EmptyDayPolicy.Never)
                     {
-                        this.options.Logger.EmptyDayNotSaved(symbol, day, schema.Name, "EmptyDays is Never");
+                        this.options.Logger.EmptyDayNotSaved(symbol, day, schema.Name, "EmptyDayPolicy is Never");
                         continue;
                     }
 
-                    if(this.options.EmptyDays == EmptyDayPolicy.CacheWhenNotListed)
+                    if(this.options.EmptyDayPolicy == EmptyDayPolicy.CacheWhenNotListed)
                     {
                         if(listing == null && !lookupFailed)
                         {
@@ -222,7 +222,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                         }
                     }
 
-                    if(await this.store.SaveAsync(schema.Format, run.Folder.Dataset, symbol, day, Array.Empty<TRecord>(), false, cancellationToken, this.options.EmptyDays == EmptyDayPolicy.CacheAlways ? "EmptyDays is CacheAlways" : "it was not listed").ConfigureAwait(false))
+                    if(await this.store.SaveAsync(schema.Format, run.Folder.Dataset, symbol, day, Array.Empty<TRecord>(), false, cancellationToken, this.options.EmptyDayPolicy == EmptyDayPolicy.CacheAlways ? "EmptyDayPolicy is CacheAlways" : "it was not listed").ConfigureAwait(false))
                     {
                         ++counts.SavedEmpty;
                     }

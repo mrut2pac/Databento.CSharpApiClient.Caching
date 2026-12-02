@@ -1,3 +1,6 @@
+using System;
+using System.ComponentModel;
+
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
@@ -10,7 +13,7 @@ namespace Databento.CSharpApiClient.Caching
             this.Name = name;
             this.FileCount = fileCount;
             this.TotalBytes = totalBytes;
-            this.DayFiles = dayFiles;
+            this.DayFileCount = dayFiles;
             this.OldBackupsDeleted = oldBackupsDeleted;
         }
 
@@ -32,7 +35,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets the number of day files the cache held when the backup started; with the backup unforced, at most <see cref="CacheBackupOptions.MaxBackupDayFiles"/>.
         /// </summary>
-        public int DayFiles { get; }
+        public int DayFileCount { get; }
+
+        /// <summary>
+        /// Gets the same as <see cref="DayFileCount"/>, its name before 1.10.0.
+        /// </summary>
+        [Obsolete("Use DayFileCount. DayFiles is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public int DayFiles => this.DayFileCount;
 
         /// <summary>
         /// Gets the number of older backups deleted by <see cref="CacheBackupOptions.Retention"/>.

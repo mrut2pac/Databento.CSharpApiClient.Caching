@@ -48,7 +48,7 @@ Every other refusal (a schema not fully available, no license, ...) throws each 
 
 `EnsureCachedAsync(dataset, schema, symbols, startUtc, endUtc)` makes sure the cache holds a range's symbol-days and returns no records: it hydrates the cache ahead of the reads that will need it. It finds the cached ones by day file name and the archive's index, reading no record, and downloads the others as a `Use` call would, in as few requests as `MaxSymbolsPerRequest` allows, under the same saving rules and `AvailableEndRefusal`, keeping nothing in memory once saved. Its `EnsureCachedReport` counts the symbol-days found cached, saved, past the available end and not settled, and lists those the cache still lacks, so a host hydrating the cache for many symbols logs one line and knows which are there.
 
-To follow a long hydration, pass an `IProgress<EnsureCachedProgress>` (an overload, and `EnsureCached` for the synchronous form). It is told once the cache is searched and again as each download request's symbol-days are done. A report carries `SymbolDays`, `FoundCached`, `ToDownload`, `SymbolDaysDone`, `PercentDone`, `Elapsed` and `EstimatedRemaining`. The percent and the estimate go by the symbol-days to download, as the cached ones cost no download. A handler that throws loses its report and changes nothing. The estimate goes by the symbol-days of the last 200 downloads, the recent pace.
+To follow a long hydration, pass an `IProgress<EnsureCachedProgress>` (an overload, and `EnsureCached` for the synchronous form). It is told once the cache is searched and again as each download request's symbol-days are done. A report carries `SymbolDayCount`, `FoundCachedCount`, `ToDownloadCount`, `SymbolDaysDone`, `PercentDone`, `Elapsed` and `EstimatedRemaining`. The percent and the estimate go by the symbol-days to download, as the cached ones cost no download. A handler that throws loses its report and changes nothing. The estimate goes by the symbol-days of the last 200 downloads, the recent pace.
 
 ## Downloading only what is missing
 
@@ -82,9 +82,9 @@ In the process that owns the cache, one batch runs at a time, and a second waits
 Both take an `IProgress<BatchProgress>` in an overload, with `RunBatchJob` and `IngestBatchFolder` for the synchronous forms. A report names its `Phase`, one of three `BatchPhase` steps:
 - `WaitingForJob`: told at each poll of a job Databento runs, with Databento's own percent, 0 until it gives one (a queued job has none).
 - `DownloadingFiles`: told as the job's files start downloading, about a hundred times while they download, and after each file. It goes by `BytesDone` of the `PlannedBytes` Databento lists for them.
-- `SavingDayFiles`: told as the saving starts and after each data file is read, by `FilesDone` of `Files`.
+- `SavingDayFiles`: told as the saving starts and after each data file is read, by `FilesDone` of `FileCount`.
 
-`JobId`, `JobNumber` and `Jobs` say which job a step is for; a folder ingested on its own has only the saving step, with no job. `PercentDone` is the step's own. There is no estimate of the whole, since Databento's queue and running time are not known ahead. A handler that throws loses its report and changes nothing.
+`JobId`, `JobNumber` and `JobCount` say which job a step is for; a folder ingested on its own has only the saving step, with no job. `PercentDone` is the step's own. There is no estimate of the whole, since Databento's queue and running time are not known ahead. A handler that throws loses its report and changes nothing.
 
 ## Transport
 
@@ -110,7 +110,7 @@ The defaults suit a backtest or research host. Change one when its row describes
 | `AvailableEndRefusal` | `ServeEmpty` | Your code must tell "not published yet" from "no data": `Throw` makes a range past the available end throw instead of coming back empty. With `ServeEmpty`, watch the Information log, which names any settled day served empty. |
 | `AvailableEndRefreshInterval` | 15 minutes | You need a newly published day sooner after Databento publishes it (shorter), or want fewer range reads (longer). It must divide a day evenly. |
 | `CheckAvailabilityFirst` | `false` | You prefer a metadata read before every download over an occasional refused request, or want only `available` days saved. It costs up to two metadata calls per download, which a burst of downloads can find rate-limited. |
-| `EmptyDays` | `CacheWhenNotListed` | `CacheAlways` saves every settled empty day whose condition is `available`, so weekends and quiet contracts are never asked for again; `Never` saves no empty day. |
+| `EmptyDayPolicy` | `CacheWhenNotListed` | `CacheAlways` saves every settled empty day whose condition is `available`, so weekends and quiet contracts are never asked for again; `Never` saves no empty day. |
 | `ArchiveMemoryBudget` | 2 GiB | Your reads range over more group-months than it holds and the host has memory to spare (larger), or the host is short of memory (smaller). An open month of real SPXW options is estimated at about 50 MB, a month of one stock under 1 MB; at most 256 group-months stay open whatever the budget. |
 | `Role` | `Owner` | The process only reads a cache another process downloads into: `Reader` never downloads or writes, and its API key serves only the metadata and symbology calls. `Offline` reads the same way with no key and no call to Databento. |
 | `MaxSymbolsPerRequest` | 2,000 | You want smaller requests, for example to spread a large download over more, shorter calls. |

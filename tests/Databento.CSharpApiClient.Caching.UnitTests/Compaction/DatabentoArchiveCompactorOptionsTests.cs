@@ -58,6 +58,22 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public void EmptyDays_IsObsoleteAndForwardsToEmptyDayArchiving()
+        {
+            ArchiveCompactorOptions options = new()
+            {
+                EmptyDayArchiving = EmptyDayArchiving.Drop,
+            };
+
+#pragma warning disable CS0618
+            Assert.AreEqual(EmptyDayArchiving.Drop, options.EmptyDays);
+            options.EmptyDays = EmptyDayArchiving.Archive;
+#pragma warning restore CS0618
+            Assert.AreEqual(EmptyDayArchiving.Archive, options.EmptyDayArchiving);
+            Assert.IsTrue(Attribute.IsDefined(typeof(ArchiveCompactorOptions).GetProperty("EmptyDays"), typeof(ObsoleteAttribute)));
+        }
+
+        [TestMethod]
         public void Constructor_NoOptions_Throws()
         {
             Assert.ThrowsException<ArgumentNullException>(() => new DatabentoArchiveCompactor(null));
@@ -139,7 +155,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                     options.CompactionMode = (CompactionMode)99;
                     break;
                 case "an undefined empty-day choice":
-                    options.EmptyDays = (EmptyDayArchiving)2;
+                    options.EmptyDayArchiving = (EmptyDayArchiving)2;
                     break;
                 case "an undefined archive format":
                     options.ArchiveFormat = (ArchiveFormat)2;
@@ -294,7 +310,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.cache.SaveCbbo(Call, October15);
             this.cache.SaveCbbo(Put, October16);
 
-            ArchiveCompactionReport report = await this.CompactAsync(options => options.EmptyDays = EmptyDayArchiving.Drop);
+            ArchiveCompactionReport report = await this.CompactAsync(options => options.EmptyDayArchiving = EmptyDayArchiving.Drop);
 
             Assert.AreEqual(1, report.GroupsCompacted);
             Assert.AreEqual(1L, report.DayFilesAbsorbed);
@@ -313,7 +329,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             string empty = this.cache.SaveCbbo(Call, October15);
 
-            ArchiveCompactionReport report = await this.CompactAsync(options => options.EmptyDays = EmptyDayArchiving.Drop);
+            ArchiveCompactionReport report = await this.CompactAsync(options => options.EmptyDayArchiving = EmptyDayArchiving.Drop);
 
             Assert.AreEqual(0, report.GroupsCompacted);
             Assert.AreEqual(1L, report.EmptyDayFilesDropped);
@@ -329,7 +345,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.WriteVersionWithEmptyDays();
             this.cache.SaveCbbo(Call, October16, 6600.5);
 
-            ArchiveCompactionReport report = await this.CompactAsync(options => options.EmptyDays = EmptyDayArchiving.Drop);
+            ArchiveCompactionReport report = await this.CompactAsync(options => options.EmptyDayArchiving = EmptyDayArchiving.Drop);
 
             Assert.AreEqual(2L, report.SymbolDaysWritten, "the day file and the previous delta's day with records");
             Assert.AreEqual(0L, report.EmptyDayFilesDropped, "a copy is no day file");
@@ -347,7 +363,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             ArchiveCompactionReport report = await this.CompactAsync(options =>
             {
-                options.EmptyDays = EmptyDayArchiving.Drop;
+                options.EmptyDayArchiving = EmptyDayArchiving.Drop;
                 options.CompactionMode = CompactionMode.Full;
             });
 
@@ -383,7 +399,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             ArchiveCompactionReport report = await this.CompactAsync(options =>
             {
-                options.EmptyDays = EmptyDayArchiving.Drop;
+                options.EmptyDayArchiving = EmptyDayArchiving.Drop;
                 options.CompactionMode = mode;
             });
 
@@ -418,7 +434,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             ArchiveCompactionReport report = await this.CompactAsync(options =>
             {
-                options.EmptyDays = EmptyDayArchiving.Drop;
+                options.EmptyDayArchiving = EmptyDayArchiving.Drop;
                 options.DryRun = true;
             });
 
@@ -499,7 +515,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             ArchiveCompactionProgress first = progress.Started()[0];
             Assert.AreEqual(folder, first.RelativeDirectory);
             Assert.AreEqual("SPXW.OPT", first.Group);
-            Assert.AreEqual(2, first.DayFiles);
+            Assert.AreEqual(2, first.DayFileCount);
             Assert.AreEqual(1, first.GroupNumber);
             Assert.AreEqual(2, first.PlannedGroups);
             Assert.AreEqual(0L, first.DayFilesDone);
@@ -513,7 +529,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             ArchiveCompactionProgress second = progress.Started()[1];
             Assert.AreEqual(folder, second.RelativeDirectory);
             Assert.AreEqual("SPY.OPT", second.Group);
-            Assert.AreEqual(1, second.DayFiles);
+            Assert.AreEqual(1, second.DayFileCount);
             Assert.AreEqual(2, second.GroupNumber);
             Assert.AreEqual(2, second.PlannedGroups);
             Assert.AreEqual(2L, second.DayFilesDone);

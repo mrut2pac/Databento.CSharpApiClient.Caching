@@ -51,7 +51,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 foreach(Func<CachedDatabentoClient, Task> call in schema.Value)
                 {
                     using(CachedClientFixture fixture = new())
-                    using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+                    using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
                     {
                         await call(client);
 

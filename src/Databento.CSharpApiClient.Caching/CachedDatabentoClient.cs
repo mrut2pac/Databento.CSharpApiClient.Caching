@@ -185,9 +185,9 @@ namespace Databento.CSharpApiClient.Caching
                 throw new ArgumentException("A cache root is needed.", nameof(options));
             }
 
-            if(!Enum.IsDefined(options.Transport) || !Enum.IsDefined(options.EmptyDays) || !Enum.IsDefined(options.BypassMissAction) || !Enum.IsDefined(options.AvailableEndRefusal))
+            if(!Enum.IsDefined(options.Transport) || !Enum.IsDefined(options.EmptyDayPolicy) || !Enum.IsDefined(options.BypassMissAction) || !Enum.IsDefined(options.AvailableEndRefusal))
             {
-                throw new ArgumentException(Invariant($"Transport {options.Transport}, EmptyDays {options.EmptyDays}, BypassMissAction {options.BypassMissAction} and AvailableEndRefusal {options.AvailableEndRefusal} must each be one of their values."), nameof(options));
+                throw new ArgumentException(Invariant($"Transport {options.Transport}, EmptyDayPolicy {options.EmptyDayPolicy}, BypassMissAction {options.BypassMissAction} and AvailableEndRefusal {options.AvailableEndRefusal} must each be one of their values."), nameof(options));
             }
 
             if(options.MaxSymbolsPerRequest < 1 || options.MaxSymbolsPerRequest > CachedDatabentoClientOptions.MaxSymbolsDatabentoTakes)
@@ -232,7 +232,7 @@ namespace Databento.CSharpApiClient.Caching
                 CacheRoot = options.CacheRoot,
                 Role = options.Role,
                 Transport = options.Transport,
-                EmptyDays = options.EmptyDays,
+                EmptyDayPolicy = options.EmptyDayPolicy,
                 BypassMissAction = options.BypassMissAction,
                 MaxSymbolsPerRequest = options.MaxSymbolsPerRequest,
                 SettleDelay = options.SettleDelay,

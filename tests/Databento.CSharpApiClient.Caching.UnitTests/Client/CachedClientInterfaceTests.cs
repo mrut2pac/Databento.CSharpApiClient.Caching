@@ -65,7 +65,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             foreach(MethodInfo call in OfferedCachedCalls())
             {
                 using(CachedClientFixture fixture = new())
-                using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+                using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
                 {
                     await InvokeAsync(call, client, CacheMode.Use, CancellationToken.None);
                     await InvokeAsync(call, client, CacheMode.Use, CancellationToken.None);
@@ -92,7 +92,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             foreach(MethodInfo call in OfferedClientCalls())
             {
                 using(CachedClientFixture fixture = new())
-                using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+                using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
                 {
                     await InvokeAsync(call, client, CacheMode.Use, CancellationToken.None);
                     await InvokeAsync(call, client, CacheMode.Use, CancellationToken.None);

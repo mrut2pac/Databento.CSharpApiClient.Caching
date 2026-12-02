@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -64,7 +65,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets or sets when a final day answered with no records is saved as empty. Default <see cref="EmptyDayPolicy.CacheWhenNotListed"/>.
         /// </summary>
-        public EmptyDayPolicy EmptyDays { get; set; } = EmptyDayPolicy.CacheWhenNotListed;
+        public EmptyDayPolicy EmptyDayPolicy { get; set; } = EmptyDayPolicy.CacheWhenNotListed;
+
+        /// <summary>
+        /// Gets or sets the same as <see cref="EmptyDayPolicy"/>, its name before 1.10.0.
+        /// </summary>
+        [Obsolete("Use EmptyDayPolicy. EmptyDays is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public EmptyDayPolicy EmptyDays { get => this.EmptyDayPolicy; set => this.EmptyDayPolicy = value; }
 
         /// <summary>
         /// Gets or sets what a <see cref="CacheMode.Bypass"/> request does with a cached day answered with no records. Default

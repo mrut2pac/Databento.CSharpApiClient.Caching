@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -23,7 +24,7 @@ namespace Databento.CSharpApiClient.Caching
             this.Saved = saved;
             this.PastAvailableEnd = pastAvailableEnd;
             this.NotSettled = notSettled;
-            this.NotCached = notCached;
+            this.NotCachedSymbolDays = notCached;
         }
 
         /// <summary>
@@ -51,9 +52,16 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Gets the symbol-days the cache still lacks, in the order of the symbols given and then by day: those past the available end, those
-        /// not settled, empty days the <see cref="CachedDatabentoClientOptions.EmptyDays"/> policy or Databento's condition kept from being saved,
+        /// not settled, empty days the <see cref="CachedDatabentoClientOptions.EmptyDayPolicy"/> policy or Databento's condition kept from being saved,
         /// and with <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/> days not yet <c>available</c>; the Debug log names why.
         /// </summary>
-        public IReadOnlyList<KeyValuePair<string, DateTime>> NotCached { get; }
+        public IReadOnlyList<KeyValuePair<string, DateTime>> NotCachedSymbolDays { get; }
+
+        /// <summary>
+        /// Gets the same as <see cref="NotCachedSymbolDays"/>, its name before 1.10.0.
+        /// </summary>
+        [Obsolete("Use NotCachedSymbolDays. NotCached is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public IReadOnlyList<KeyValuePair<string, DateTime>> NotCached => this.NotCachedSymbolDays;
     }
 }

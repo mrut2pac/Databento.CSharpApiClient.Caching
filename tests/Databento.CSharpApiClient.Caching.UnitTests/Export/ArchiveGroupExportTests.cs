@@ -153,7 +153,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             ExportRun run = await this.ExportAsync(ExportPartitioning.Month, listing: listing);
 
             Assert.AreEqual(0, run.Files.Count);
-            Assert.AreEqual(Relative(MonthFile), run.LeftOutFiles.Single().Path);
+            Assert.AreEqual(Relative(MonthFile), run.LeftOutFiles.Single().RelativePath);
             StringAssert.Contains(run.LeftOutFiles.Single().Reason, Path.GetFileName(dayFile));
             Assert.IsFalse(File.Exists(Path.Combine(this.staging, Relative(MonthFile))));
             Assert.AreEqual(0, Directory.EnumerateFiles(this.staging, "*", SearchOption.AllDirectories).Count(), "no temporary file is left");
@@ -170,7 +170,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 
             Assert.AreEqual(Relative("dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-15/SPXW.OPT.parquet"), run.Files.Single().RelativePath);
             ExportLeftOutFile left = run.LeftOutFiles.Single();
-            Assert.AreEqual(Relative("dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-16/SPXW.OPT.parquet"), left.Path);
+            Assert.AreEqual(Relative("dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-16/SPXW.OPT.parquet"), left.RelativePath);
             StringAssert.Contains(left.Reason, Path.GetFileName(unreadable));
             Assert.IsTrue(File.Exists(unreadable), "the export never deletes a cache file");
         }
@@ -188,7 +188,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             ExportRun run = await this.ExportAsync(partitioning, listing: listing);
 
             Assert.AreEqual(0, run.Files.Count);
-            Assert.AreEqual(Relative(leftOutPath), run.LeftOutFiles.Single().Path);
+            Assert.AreEqual(Relative(leftOutPath), run.LeftOutFiles.Single().RelativePath);
             StringAssert.Contains(run.LeftOutFiles.Single().Reason, Path.GetFileName(fullFile));
         }
 
@@ -225,7 +225,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CacheExportOptions options = new()
             {
                 CacheRoot = this.cache.Root,
-                Directory = this.cache.Folder,
+                ParentDirectory = this.cache.Folder,
                 Partitioning = partitioning,
             };
             configure?.Invoke(options);

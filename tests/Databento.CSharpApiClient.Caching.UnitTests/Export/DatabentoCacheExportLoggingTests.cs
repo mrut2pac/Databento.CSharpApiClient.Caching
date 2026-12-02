@@ -131,7 +131,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             return new DatabentoCacheExport(new CacheExportOptions
             {
                 CacheRoot = this.cache.Root,
-                Directory = this.exports,
+                ParentDirectory = this.exports,
                 OutputDirectoryMode = mode,
                 Label = mode == OutputDirectoryMode.Fixed ? "Latest" : null,
                 TimeProvider = new FakeTimeProvider(NowUtc),

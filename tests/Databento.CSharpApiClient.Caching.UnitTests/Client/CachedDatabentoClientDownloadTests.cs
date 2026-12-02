@@ -37,6 +37,22 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
+        public void EmptyDays_IsObsoleteAndForwardsToEmptyDayPolicy()
+        {
+            CachedDatabentoClientOptions options = new()
+            {
+                EmptyDayPolicy = EmptyDayPolicy.CacheAlways,
+            };
+
+#pragma warning disable CS0618
+            Assert.AreEqual(EmptyDayPolicy.CacheAlways, options.EmptyDays);
+            options.EmptyDays = EmptyDayPolicy.Never;
+#pragma warning restore CS0618
+            Assert.AreEqual(EmptyDayPolicy.Never, options.EmptyDayPolicy);
+            Assert.IsTrue(Attribute.IsDefined(typeof(CachedDatabentoClientOptions).GetProperty("EmptyDays"), typeof(ObsoleteAttribute)));
+        }
+
+        [TestMethod]
         public async Task GetCbbo1mAsync_CheckAvailabilityFirstDayNotFinal_IsServedAndNotSaved()
         {
             using(CachedClientFixture fixture = new())
@@ -79,7 +95,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options =>
             {
-                options.EmptyDays = EmptyDayPolicy.CacheAlways;
+                options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways;
                 options.CheckAvailabilityFirst = true;
             }))
             {
@@ -244,7 +260,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task GetCbbo1mAsync_RefusedAsNotFullyAvailable_ThrowsAndSavesNothingWithoutAMetadataRequest()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
                 fixture.Databento.Respond = request => request.Path == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_schema_not_fully_available") : null;
 
@@ -287,7 +303,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedDatabentoClient client = fixture.CreateClient(options =>
             {
                 options.MaxSymbolsPerRequest = 1;
-                options.EmptyDays = EmptyDayPolicy.CacheAlways;
+                options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways;
             }))
             {
                 fixture.Databento.List(Third);
@@ -398,7 +414,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task GetCbbo1mAsync_CacheAlways_SavesAnEmptyDayWithoutALookup()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
 
@@ -411,7 +427,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task GetCbbo1mAsync_Never_SavesNoEmptyDayEvenOfAnUnlistedSymbol()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.Never))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.Never))
             {
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
 
@@ -474,7 +490,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task GetCbbo1mAsync_RefusalWithASymbolTheLookupLeavesUnanswered_ThrowsAndSavesNothing()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
                 // the lookup names Unlisted not found and says nothing of Put
                 fixture.Databento.Respond = request => request.Path == "symbology.resolve"
@@ -627,7 +643,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.MaxSymbolsPerRequest = 0));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.CacheRoot = " "));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.Databento = null));
-                Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.EmptyDays = (EmptyDayPolicy)7));
+                Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.EmptyDayPolicy = (EmptyDayPolicy)7));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.TimeProvider = null));
                 ArgumentException noBudget = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.ArchiveMemoryBudget = 0));
                 StringAssert.Contains(noBudget.Message, "ArchiveMemoryBudget 0 must be above zero.");

@@ -45,7 +45,7 @@ namespace Databento.CSharpApiClient.Caching
             this.options = new CacheExportOptions
             {
                 CacheRoot = options.CacheRoot,
-                Directory = options.Directory,
+                ParentDirectory = options.ParentDirectory,
                 OutputDirectoryMode = options.OutputDirectoryMode,
                 Label = options.Label,
                 Datasets = options.Datasets?.ToArray(),
@@ -70,13 +70,13 @@ namespace Databento.CSharpApiClient.Caching
         internal Action OnGroupMonthExported { get; set; }
 
         /// <summary>
-        /// Exports the range into a folder of <see cref="CacheExportOptions.Directory"/> chosen by
+        /// Exports the range into a folder of <see cref="CacheExportOptions.ParentDirectory"/> chosen by
         /// <see cref="CacheExportOptions.OutputDirectoryMode"/>. A file whose cache files are gone, changed since the start or unreadable is
         /// left out, named in the report and the manifest, and the rest is published. A failed or canceled export deletes the files it wrote.
         /// </summary>
         /// <param name="cancellationToken">Cancellation token; checked between symbol-days</param>
         /// <returns>What the export wrote and left out, and where</returns>
-        /// <exception cref="DirectoryNotFoundException">The cache root, or <see cref="CacheExportOptions.Directory"/>, does not exist</exception>
+        /// <exception cref="DirectoryNotFoundException">The cache root, or <see cref="CacheExportOptions.ParentDirectory"/>, does not exist</exception>
         /// <exception cref="ArgumentException">The export's folder would be the cache root, hold it or sit inside it</exception>
         /// <exception cref="InvalidOperationException">A restore of the cache is in progress, was stopped before it finished, or started
         /// during the export; the root holds files but no <c>metadata.json</c>; or a <see cref="OutputDirectoryMode.Fixed"/> folder holds a
@@ -93,7 +93,7 @@ namespace Databento.CSharpApiClient.Caching
             }
             catch(Exception ex) when(!refusal.IsNotedRefusal(ex) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
             {
-                this.options.Logger.ExportFailed(this.options.CacheRoot, this.options.Directory, ex.Message, ex);
+                this.options.Logger.ExportFailed(this.options.CacheRoot, this.options.ParentDirectory, ex.Message, ex);
                 throw;
             }
         }
@@ -222,12 +222,12 @@ namespace Databento.CSharpApiClient.Caching
                 throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
             }
 
-            if(!Directory.Exists(this.options.Directory))
+            if(!Directory.Exists(this.options.ParentDirectory))
             {
-                throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The export directory {this.options.Directory} does not exist.")));
+                throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The export directory {this.options.ParentDirectory} does not exist.")));
             }
 
-            string directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(this.options.Directory));
+            string directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(this.options.ParentDirectory));
             this.ThrowIfOverlapsTheCache(refusal, directory);
             CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: false);
             if(metadata == null && Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry)))
@@ -281,7 +281,7 @@ namespace Databento.CSharpApiClient.Caching
 
                 foreach(ExportLeftOutFile file in run.LeftOutFiles)
                 {
-                    report.FileLeftOut(ToManifestPath(file.Path), file.Reason);
+                    report.FileLeftOut(ToManifestPath(file.RelativePath), file.Reason);
                 }
 
                 // the manifest goes last: an export folder with one is complete
@@ -305,7 +305,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             report.SetElapsed(clock.GetElapsedTime(startTimestamp));
-            this.options.Logger.ExportDone(this.options.CacheRoot, journal.Folder, report.FilesWritten.Count, report.RowsWritten, report.LeftOut.Count, report.Elapsed);
+            this.options.Logger.ExportDone(this.options.CacheRoot, journal.Folder, report.FilesWritten.Count, report.RowsWritten, report.LeftOutFiles.Count, report.Elapsed);
             return report;
         }
 
@@ -516,7 +516,7 @@ namespace Databento.CSharpApiClient.Caching
             string folder = this.options.OutputDirectoryMode == OutputDirectoryMode.Fixed ? Path.Combine(directory, this.options.Label) : null;
             if(CacheFolders.IsInside(directory, root) || (folder != null && CacheFolders.IsInside(root, folder)))
             {
-                throw this.Refuse(refusal, new ArgumentException(Invariant($"The export folder in {directory} must neither be, hold nor sit inside the cache root {root}; set {nameof(CacheExportOptions)}.{nameof(CacheExportOptions.Directory)} elsewhere.")));
+                throw this.Refuse(refusal, new ArgumentException(Invariant($"The export folder in {directory} must neither be, hold nor sit inside the cache root {root}; set {nameof(CacheExportOptions)}.{nameof(CacheExportOptions.ParentDirectory)} elsewhere.")));
             }
         }
 
@@ -557,7 +557,7 @@ namespace Databento.CSharpApiClient.Caching
                 }).ToList(),
                 LeftOut = run.LeftOutFiles.Select(file => new ExportManifestLeftOut
                 {
-                    RelativePath = ToManifestPath(file.Path),
+                    RelativePath = ToManifestPath(file.RelativePath),
                     Reason = file.Reason,
                 }).ToList(),
             };

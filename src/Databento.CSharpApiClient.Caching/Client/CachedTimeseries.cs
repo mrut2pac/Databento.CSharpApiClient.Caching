@@ -708,15 +708,15 @@ namespace Databento.CSharpApiClient.Caching.Client
                         continue;
                     }
 
-                    if(this.options.EmptyDays == EmptyDayPolicy.Never)
+                    if(this.options.EmptyDayPolicy == EmptyDayPolicy.Never)
                     {
-                        this.logger.EmptyDayNotSaved(symbol, day, schema.Name, "EmptyDays is Never");
+                        this.logger.EmptyDayNotSaved(symbol, day, schema.Name, "EmptyDayPolicy is Never");
                         continue;
                     }
 
-                    if(this.options.EmptyDays == EmptyDayPolicy.CacheAlways || answer.NotListed.Contains(symbol))
+                    if(this.options.EmptyDayPolicy == EmptyDayPolicy.CacheAlways || answer.NotListed.Contains(symbol))
                     {
-                        string reason = this.options.EmptyDays == EmptyDayPolicy.CacheAlways ? "EmptyDays is CacheAlways" : "it was not listed";
+                        string reason = this.options.EmptyDayPolicy == EmptyDayPolicy.CacheAlways ? "EmptyDayPolicy is CacheAlways" : "it was not listed";
                         guardedSaves.Add(new GuardedSave<TRecord>(symbolDay, new List<TRecord>(), reason, null));
                     }
                     else

@@ -247,7 +247,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task GetCbbo1mAsync_EmptyDaysNever_LogsTheDayNotSaved()
+        public async Task GetCbbo1mAsync_EmptyDayPolicyNever_LogsTheDayNotSaved()
         {
             using(CachedClientFixture fixture = new())
             {
@@ -255,12 +255,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 using(CachedDatabentoClient client = fixture.CreateClient(options =>
                 {
                     options.Logger = logger;
-                    options.EmptyDays = EmptyDayPolicy.Never;
+                    options.EmptyDayPolicy = EmptyDayPolicy.Never;
                 }))
                 {
                     await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
 
-                    logger.AssertLogged(LogLevel.Debug, Call + " 2026-10-16 cbbo-1m answered no records and is not saved", "EmptyDays is Never");
+                    logger.AssertLogged(LogLevel.Debug, Call + " 2026-10-16 cbbo-1m answered no records and is not saved", "EmptyDayPolicy is Never");
                 }
             }
         }

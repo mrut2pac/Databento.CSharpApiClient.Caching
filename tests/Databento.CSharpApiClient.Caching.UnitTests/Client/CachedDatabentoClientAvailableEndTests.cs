@@ -116,7 +116,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 FakeLogger logger = new();
                 using(CachedDatabentoClient client = CreateClient(fixture, change: options =>
                 {
-                    options.EmptyDays = EmptyDayPolicy.CacheAlways;
+                    options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways;
                     options.Logger = logger;
                 }))
                 {

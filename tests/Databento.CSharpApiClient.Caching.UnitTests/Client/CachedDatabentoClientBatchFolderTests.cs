@@ -48,12 +48,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 Assert.AreEqual(4, report.SymbolDaysSaved);
                 IReadOnlyList<BatchProgress> reports = progress.Reports;
-                Assert.IsTrue(reports.All(told => told.Phase == BatchPhase.SavingDayFiles && told.JobId == null && told.JobNumber == 0 && told.Jobs == 0));
+                Assert.IsTrue(reports.All(told => told.Phase == BatchPhase.SavingDayFiles && told.JobId == null && told.JobNumber == 0 && told.JobCount == 0));
                 Assert.AreEqual(0, reports[0].FilesDone);
                 Assert.AreEqual(0.0, reports[0].PercentDone);
-                Assert.IsTrue(reports[0].Files > 1);
-                Assert.AreEqual(reports[0].Files + 1, reports.Count, "the start, then each file read");
-                Assert.AreEqual(reports[0].Files, reports[^1].FilesDone);
+                Assert.IsTrue(reports[0].FileCount > 1);
+                Assert.AreEqual(reports[0].FileCount + 1, reports.Count, "the start, then each file read");
+                Assert.AreEqual(reports[0].FileCount, reports[^1].FilesDone);
                 Assert.AreEqual(100.0, reports[^1].PercentDone);
             }
         }
@@ -196,7 +196,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task IngestBatchFolderAsync_Never_SavesNoEmptyDay()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.Never))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.Never))
             {
                 BatchReport report = await client.IngestBatchFolderAsync(Sample("H_unlisted_symbol"));
 

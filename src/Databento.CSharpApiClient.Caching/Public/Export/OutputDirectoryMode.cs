@@ -1,7 +1,7 @@
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Where in <see cref="CacheExportOptions.Directory"/> an export is written. Either way, an export deletes only files it can prove an
+    /// Where in <see cref="CacheExportOptions.ParentDirectory"/> an export is written. Either way, an export deletes only files it can prove an
     /// export wrote, and a run stopped by a failure, a cancellation or a power cut leaves nothing that a later run does not clean up.
     /// </summary>
     public enum OutputDirectoryMode

@@ -54,6 +54,32 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         }
 
         [TestMethod]
+        public void LeftOut_IsObsoleteAndForwardsToLeftOutFiles()
+        {
+            CacheExportReport report = new();
+            report.FileLeftOut(MonthFile, "gone");
+
+#pragma warning disable CS0618
+            ExportLeftOutFile leftOutFile = report.LeftOut.Single();
+#pragma warning restore CS0618
+            Assert.AreEqual(MonthFile, leftOutFile.RelativePath);
+            Assert.AreEqual(MonthFile, report.LeftOutFiles.Single().RelativePath);
+            Assert.IsTrue(Attribute.IsDefined(typeof(CacheExportReport).GetProperty("LeftOut"), typeof(ObsoleteAttribute)));
+        }
+
+        [TestMethod]
+        public void Path_IsObsoleteAndForwardsToRelativePath()
+        {
+            ExportLeftOutFile leftOutFile = new(MonthFile, "gone");
+
+#pragma warning disable CS0618
+            Assert.AreEqual(leftOutFile.RelativePath, leftOutFile.Path);
+#pragma warning restore CS0618
+            Assert.AreEqual(MonthFile, leftOutFile.RelativePath);
+            Assert.IsTrue(Attribute.IsDefined(typeof(ExportLeftOutFile).GetProperty("Path"), typeof(ObsoleteAttribute)));
+        }
+
+        [TestMethod]
         public async Task Export_Timestamped_WritesANewFolderWithTheDatasetAndManifest()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
@@ -64,7 +90,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             string folder = Path.Combine(this.exports, Stamp);
             Assert.AreEqual(folder, report.ExportDirectory);
             CollectionAssert.AreEqual(new[] { MonthFile }, report.FilesWritten.ToArray(), "the report's paths use forward slashes, as the manifest's do");
-            Assert.AreEqual(0, report.LeftOut.Count);
+            Assert.AreEqual(0, report.LeftOutFiles.Count);
             Assert.AreEqual(2L, report.SymbolDaysWritten);
             Assert.AreEqual(3L, report.RowsWritten);
             CollectionAssert.AreEquivalent(new[] { Path.Combine(folder, Relative(MonthFile)), Path.Combine(folder, "export-manifest.json"), Path.Combine(folder, "export-manifest.json.sha256") }, Directory.GetFiles(folder, "*", SearchOption.AllDirectories), "no journal or temporary file is left");
@@ -187,7 +213,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 
             Assert.AreEqual(2, progress.Reports.Count);
             Assert.AreEqual(2, report.FilesWritten.Count);
-            Assert.AreEqual(0, report.LeftOut.Count);
+            Assert.AreEqual(0, report.LeftOutFiles.Count);
             Assert.IsTrue(File.Exists(Path.Combine(report.ExportDirectory, "export-manifest.json")), "progress is diagnostic, so its failure leaves the export whole");
         }
 
@@ -198,7 +224,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CacheExportOptions options = new()
             {
                 CacheRoot = this.cache.Root,
-                Directory = this.exports,
+                ParentDirectory = this.exports,
                 TimeProvider = new FakeTimeProvider(NowUtc),
             };
             DatabentoCacheExport export = new(options);
@@ -335,16 +361,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
                 switch(overlap)
                 {
                     case "Timestamped, in the cache root":
-                        options.Directory = this.cache.Root;
+                        options.ParentDirectory = this.cache.Root;
                         break;
                     case "Fixed, the cache root":
                         options.OutputDirectoryMode = OutputDirectoryMode.Fixed;
-                        options.Directory = Path.GetDirectoryName(this.cache.Root) + Path.DirectorySeparatorChar;
+                        options.ParentDirectory = Path.GetDirectoryName(this.cache.Root) + Path.DirectorySeparatorChar;
                         options.Label = Path.GetFileName(this.cache.Root);
                         break;
                     default:
                         options.OutputDirectoryMode = OutputDirectoryMode.Fixed;
-                        options.Directory = Path.GetDirectoryName(this.cache.Folder);
+                        options.ParentDirectory = Path.GetDirectoryName(this.cache.Folder);
                         options.Label = Path.GetFileName(this.cache.Folder);
                         break;
                 }
@@ -360,7 +386,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             this.cache.SaveCbbo(Call, October16, 6600.5);
             string missing = Path.Combine(this.cache.Folder, "Missing");
 
-            DirectoryNotFoundException exception = await Assert.ThrowsExceptionAsync<DirectoryNotFoundException>(() => this.ExportAsync(options => options.Directory = missing));
+            DirectoryNotFoundException exception = await Assert.ThrowsExceptionAsync<DirectoryNotFoundException>(() => this.ExportAsync(options => options.ParentDirectory = missing));
 
             StringAssert.Contains(exception.Message, missing);
             Assert.IsFalse(Directory.Exists(missing));
@@ -546,8 +572,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CacheExportReport report = await this.ExportAsync(options => options.Partitioning = ExportPartitioning.Day);
 
             CollectionAssert.AreEqual(new[] { "dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-15/SPXW.OPT.parquet" }, report.FilesWritten.ToArray());
-            ExportLeftOutFile left = report.LeftOut.Single();
-            Assert.AreEqual("dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-16/SPXW.OPT.parquet", left.Path);
+            ExportLeftOutFile left = report.LeftOutFiles.Single();
+            Assert.AreEqual("dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-16/SPXW.OPT.parquet", left.RelativePath);
             StringAssert.Contains(left.Reason, Path.GetFileName(unreadable));
 
             using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(report.ExportDirectory, "export-manifest.json")));
@@ -695,7 +721,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             });
 
             Assert.AreEqual(0, report.FilesWritten.Count);
-            Assert.AreEqual(1, report.LeftOut.Count);
+            Assert.AreEqual(1, report.LeftOutFiles.Count);
             CollectionAssert.AreEqual(Array.Empty<string>(), Directory.GetDirectories(folder));
         }
 
@@ -710,7 +736,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CacheExportReport report = await this.ExportAsync(options => options.Partitioning = ExportPartitioning.Day);
 
             string schemaFolder = Path.Combine(report.ExportDirectory, "dataset=OPRA.PILLAR", "schema=cbbo-1m");
-            Assert.AreEqual(2, report.LeftOut.Count);
+            Assert.AreEqual(2, report.LeftOutFiles.Count);
             CollectionAssert.AreEqual(new[] { Path.Combine(schemaFolder, "day=2026-10-16") }, Directory.GetDirectories(schemaFolder));
             CollectionAssert.AreEqual(new[] { "SPX.OPT.parquet" }, Directory.GetFiles(Path.Combine(schemaFolder, "day=2026-10-16")).Select(Path.GetFileName).ToArray());
         }
@@ -776,7 +802,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 
             CacheExportReport report = await this.ExportAsync(options =>
             {
-                options.Directory = this.cache.Folder;
+                options.ParentDirectory = this.cache.Folder;
                 options.Label = Path.GetFileName(this.cache.Root);
             });
 
@@ -920,7 +946,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CacheExportOptions options = new()
             {
                 CacheRoot = this.cache.Root,
-                Directory = this.exports,
+                ParentDirectory = this.exports,
                 TimeProvider = new FakeTimeProvider(NowUtc),
             };
             configure?.Invoke(options);

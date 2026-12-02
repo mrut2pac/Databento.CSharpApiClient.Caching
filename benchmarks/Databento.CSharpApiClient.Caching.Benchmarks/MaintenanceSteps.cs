@@ -143,7 +143,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             {
                 Progress = progress,
                 CacheRoot = settings.CacheRoot,
-                Directory = settings.ExportFolder,
+                ParentDirectory = settings.ExportFolder,
                 OutputDirectoryMode = OutputDirectoryMode.Fixed,
                 Label = name,
                 Partitioning = partitioning,
@@ -155,17 +155,17 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             ResourceUse use = sampler.Stop();
             StepResult result = new() { Name = name, Resources = use };
             result.Values["FilesWritten"] = report.FilesWritten.Count;
-            result.Values["FilesLeftOut"] = report.LeftOut.Count;
+            result.Values["FilesLeftOut"] = report.LeftOutFiles.Count;
             result.Values["SymbolDaysWritten"] = report.SymbolDaysWritten;
             result.Values["RowsWritten"] = report.RowsWritten;
             result.Values["BytesWritten"] = report.BytesWritten;
             result.Values["CacheBytes"] = cacheBytes;
             result.Values["RowsPerSecond"] = report.RowsWritten / Math.Max(0.001, use.ElapsedSeconds);
             result.Save(settings.ResultsFolder);
-            Console.WriteLine(Invariant($"Export {name} done: {report.FilesWritten.Count:N0} files, {report.RowsWritten:N0} rows, {report.BytesWritten / 1e9:N2} GB from a {cacheBytes / 1e9:N2} GB cache in {use.ElapsedSeconds:N0} s, {report.LeftOut.Count:N0} left out, peak {use.PeakWorkingSetMB:N0} MB working set, {use.AverageCoresBusy:N1} cores"));
-            if(report.LeftOut.Count > 0)
+            Console.WriteLine(Invariant($"Export {name} done: {report.FilesWritten.Count:N0} files, {report.RowsWritten:N0} rows, {report.BytesWritten / 1e9:N2} GB from a {cacheBytes / 1e9:N2} GB cache in {use.ElapsedSeconds:N0} s, {report.LeftOutFiles.Count:N0} left out, peak {use.PeakWorkingSetMB:N0} MB working set, {use.AverageCoresBusy:N1} cores"));
+            if(report.LeftOutFiles.Count > 0)
             {
-                throw new InvalidDataException(Invariant($"{report.LeftOut.Count} files left out of {name}; the first: {report.LeftOut[0].Path}: {report.LeftOut[0].Reason}"));
+                throw new InvalidDataException(Invariant($"{report.LeftOutFiles.Count} files left out of {name}; the first: {report.LeftOutFiles[0].RelativePath}: {report.LeftOutFiles[0].Reason}"));
             }
         }
 
@@ -200,7 +200,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             Console.WriteLine(Invariant($"Unpack done: {report.ArchiveFilesDeleted:N0} archive files into {report.DayFilesWritten:N0} day files, {bytesBefore / 1e9:N2} GB to {result.Values["BytesAfter"] / 1e9:N2} GB in {use.ElapsedSeconds:N0} s, peak {use.PeakWorkingSetMB:N0} MB working set, {use.PeakPrivateMemoryMB:N0} MB committed, {use.AverageCoresBusy:N1} cores"));
             if(report.FailedGroups.Count > 0)
             {
-                throw new InvalidDataException(Invariant($"{report.FailedGroups.Count} groups failed to unpack; the first: {report.FailedGroups[0].Group}: {report.FailedGroups[0].Exception.Message}"));
+                throw new InvalidDataException(Invariant($"{report.FailedGroups.Count} groups failed to unpack; the first: {report.FailedGroups[0].GroupDisplayName}: {report.FailedGroups[0].Exception.Message}"));
             }
         }
 

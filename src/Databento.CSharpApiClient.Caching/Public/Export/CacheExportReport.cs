@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -36,7 +37,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets the files left out, each with why; the rest of the export was still published.
         /// </summary>
-        public IReadOnlyList<ExportLeftOutFile> LeftOut
+        public IReadOnlyList<ExportLeftOutFile> LeftOutFiles
         {
             get
             {
@@ -46,6 +47,13 @@ namespace Databento.CSharpApiClient.Caching
                 }
             }
         }
+
+        /// <summary>
+        /// Gets the same as <see cref="LeftOutFiles"/>, its name before 1.10.0.
+        /// </summary>
+        [Obsolete("Use LeftOutFiles. LeftOut is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public IReadOnlyList<ExportLeftOutFile> LeftOut => this.LeftOutFiles;
 
         /// <summary>
         /// Gets the number of symbol-days written, those cached as empty included.

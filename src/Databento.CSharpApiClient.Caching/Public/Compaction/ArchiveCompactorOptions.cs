@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -60,7 +61,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets or sets what happens to empty days: archived as empty and final, or dropped so they are asked for again.
         /// </summary>
-        public EmptyDayArchiving EmptyDays { get; set; } = EmptyDayArchiving.Archive;
+        public EmptyDayArchiving EmptyDayArchiving { get; set; } = EmptyDayArchiving.Archive;
+
+        /// <summary>
+        /// Gets or sets the same as <see cref="EmptyDayArchiving"/>, its name before 1.10.0.
+        /// </summary>
+        [Obsolete("Use EmptyDayArchiving. EmptyDays is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public EmptyDayArchiving EmptyDays { get => this.EmptyDayArchiving; set => this.EmptyDayArchiving = value; }
 
         /// <summary>
         /// Gets or sets how a written file is checked against its sources before it is published.

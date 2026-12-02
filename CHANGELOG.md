@@ -30,6 +30,26 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - DbnPack blocks are encoded and decoded 8 records and 8 bytes at a time: each 8-byte word of 8 records is transposed as an 8 by 8 byte matrix in registers, with the delta taken before the transpose on encode and added up after it on decode, instead of a byte at a time ([#85](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/85)). A block's frame is decompressed straight into a buffer of the size it states, rather than as a stream; a frame that states no size, or more than 1 GiB, is still decompressed as a stream. The blocks are byte for byte what 1.9.0 writes, so the file format is unchanged. On real symbol-days, decoding a block went from 6.1 to 1.7 ms for cbbo-1s and from 0.059 to 0.031 ms for cbbo-1m, and encoding one from 6.3 to 4.9 ms for cbbo-1s. The median DbnPack read of a cbbo-1s symbol-day went from 16.2 to 9.7 ms with one reader and from 31.5 to 16.6 ms with eight, close to its day file's 9.2 ms; 1-minute reads moved by 0 to 30 %.
 - A `.dbn.zst` day file is written as one zstd frame that states its size, its DBN encoded in memory first, and read whole, then decompressed into a buffer of that size, rented from the shared pool up to 16 MiB, rather than decompressed as a stream while it is read ([#86](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/86)). It is the same zstd at the same level and about the same size on disk, still read by Databento's own tools. A day file whose frame states no size, as 1.9.0 and earlier wrote them, or more than 1 GiB, or that holds more than one frame, is still decompressed as a stream, from the file read whole, so no file needs rewriting. On the benchmark's real data, the median day-file read of a cbbo-1s symbol-day went from 8.6 to 7.5 ms with one reader and from 16.8-18.4 to 14.4-14.5 ms with eight, of a bbo-1m one from 1.32-1.43 to 1.16-1.25 ms with one reader and from 1.13-1.16 to 0.69-0.72 ms with eight, and of a cbbo-1m one, still a 1.9.0 file, from 0.32-0.33 to 0.29 ms with one reader. Archive reads did not move. The zstd compressors and decompressors that day files and DbnPack blocks share out are pooled, and each pool keeps at most one a processor: before, a burst of parallel reads or writes left every context it created in the pool for the life of the process.
 
+### Deprecated
+- These properties are obsolete in favour of the new names, which hold the same values; the old names are removed in 2.0.0 ([#97](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/97)):
+  - `CacheBackupReport.DayFiles` -> `DayFileCount`
+  - `ArchiveCompactionProgress.DayFiles` -> `DayFileCount`
+  - `BatchProgress.Jobs` -> `JobCount`
+  - `BatchProgress.Files` -> `FileCount`
+  - `EnsureCachedProgress.SymbolDays` -> `SymbolDayCount`
+  - `EnsureCachedProgress.FoundCached` -> `FoundCachedCount`
+  - `EnsureCachedProgress.ToDownload` -> `ToDownloadCount`
+  - `EnsureCachedReport.NotCached` -> `NotCachedSymbolDays`
+  - `ArchiveCompactionReport.Suspects` -> `SuspectDayFiles`
+  - `ArchiveGroupFailure.Group` -> `GroupDisplayName`
+  - `ArchiveDaySuspect.ExpectedRecords` -> `ExpectedRecordCount`
+  - `SuspectDayFile.ExpectedRecords` -> `ExpectedRecordCount`
+  - `CacheExportReport.LeftOut` -> `LeftOutFiles`
+  - `CacheExportOptions.Directory` -> `ParentDirectory`
+  - `CachedDatabentoClientOptions.EmptyDays` -> `EmptyDayPolicy`
+  - `ArchiveCompactorOptions.EmptyDays` -> `EmptyDayArchiving`
+  - `ExportLeftOutFile.Path` -> `RelativePath`
+
 ## [1.9.0] - 2026-11-30
 
 **Upgrading:** nothing to do. Every long-running job now reports progress through an optional `IProgress<T>`; without one, each runs as before. `ICachedDatabentoClient` gains three calls with a default implementation, so an implementation from outside the package keeps compiling.

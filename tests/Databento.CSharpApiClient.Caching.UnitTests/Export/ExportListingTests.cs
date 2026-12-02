@@ -187,7 +187,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CacheExportOptions options = new()
             {
                 CacheRoot = this.cache.Root,
-                Directory = this.cache.Folder,
+                ParentDirectory = this.cache.Folder,
             };
             configure?.Invoke(options);
 

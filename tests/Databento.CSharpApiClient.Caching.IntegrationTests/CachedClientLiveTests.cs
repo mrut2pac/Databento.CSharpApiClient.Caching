@@ -66,7 +66,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
             long counted = await this.Reference.GetRecordCountAsync(Datasets.OpraPillar, symbols, "cbbo-1m", Day, Day.AddDays(1)).ConfigureAwait(false);
 
             Assert.AreEqual(2, first.Saved);
-            Assert.AreEqual(0, first.NotCached.Count);
+            Assert.AreEqual(0, first.NotCachedSymbolDays.Count);
             Assert.AreEqual(1, requests.Count("timeseries.get_range"), "Both contracts in one request.");
             Assert.AreEqual(2, again.AlreadyCached);
             Assert.AreEqual(sentBefore, requests.Total, "The second call asks Databento nothing.");

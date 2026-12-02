@@ -59,10 +59,10 @@ An export writes the group-months of its snapshot one after another. Set `Progre
 
 ## Output folders
 
-`OutputDirectoryMode` chooses where in `Directory` an export goes, and an export never deletes a file it cannot prove an export wrote:
+`OutputDirectoryMode` chooses where in `ParentDirectory` an export goes, and an export never deletes a file it cannot prove an export wrote:
 
-- **`Timestamped`**, the default: each run writes a new folder, `<Label>_<start, UTC>` or the time alone, a second later when the name is taken, so nothing is ever overwritten. Point a query at one export's folder, not at `Directory`, or it reads every run together. Removing old exports is up to you.
-- **`Fixed`**: each run writes `<Directory>\<Label>`, replacing the export there. **It deletes the folder's previous export first: point it at a folder used for nothing else, and read nothing from it while an export runs.** It deletes only an export it can prove is untouched, checked against the previous export's [manifest](#the-manifest); anything off stops the run with nothing deleted. [How a Fixed run replaces the previous export](#how-a-fixed-run-replaces-the-previous-export) gives each step.
+- **`Timestamped`**, the default: each run writes a new folder, `<Label>_<start, UTC>` or the time alone, a second later when the name is taken, so nothing is ever overwritten. Point a query at one export's folder, not at `ParentDirectory`, or it reads every run together. Removing old exports is up to you.
+- **`Fixed`**: each run writes `<ParentDirectory>\<Label>`, replacing the export there. **It deletes the folder's previous export first: point it at a folder used for nothing else, and read nothing from it while an export runs.** It deletes only an export it can prove is untouched, checked against the previous export's [manifest](#the-manifest); anything off stops the run with nothing deleted. [How a Fixed run replaces the previous export](#how-a-fixed-run-replaces-the-previous-export) gives each step.
 
 ## The manifest
 
@@ -135,11 +135,11 @@ A `Fixed` run deletes the previous export only when the folder holds it exactly 
 6. **Set it aside.** The run writes the list of the export's files into the journal and renames the folder to `<Label>.deleting`. While a file in the folder is held open, say by DuckDB, the rename fails and nothing changes; close it and run again.
 7. **Delete.** The run deletes the files its journal lists, then the folders they leave empty, then the folder. Anything else found in it by then stops the run, naming it, once the export's own files are gone. A run stopped part way leaves `<Label>.deleting` with its list, and the next run finishes it in step 1.
 
-Then the run creates `<Directory>\<Label>` afresh and writes the new export into it, the manifest last.
+Then the run creates `<ParentDirectory>\<Label>` afresh and writes the new export into it, the manifest last.
 
 ## After a failure or a power cut
 
-While it writes, an export lists each file in a journal, `.exporting`, before creating it. A failed or canceled run deletes its own files. A run a power cut stopped leaves its journal, and the next run deletes the files it lists and the folders they leave empty: in `Fixed` mode the folder's, before writing; in `Timestamped` mode those of each folder of `Directory` named like a timestamped export, of any label, that has a journal and no manifest. A folder that also holds anything the export did not write is kept and reported, and nothing outside an export folder is ever deleted: a manifest or journal entry that would reach outside the folder is not trusted, and a link or junction inside it is never followed. An export folder that is the cache root, holds it or sits inside it is refused.
+While it writes, an export lists each file in a journal, `.exporting`, before creating it. A failed or canceled run deletes its own files. A run a power cut stopped leaves its journal, and the next run deletes the files it lists and the folders they leave empty: in `Fixed` mode the folder's, before writing; in `Timestamped` mode those of each folder of `ParentDirectory` named like a timestamped export, of any label, that has a journal and no manifest. A folder that also holds anything the export did not write is kept and reported, and nothing outside an export folder is ever deleted: a manifest or journal entry that would reach outside the folder is not trusted, and a link or junction inside it is never followed. An export folder that is the cache root, holds it or sits inside it is refused.
 
 ## Measured
 

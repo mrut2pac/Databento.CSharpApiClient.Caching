@@ -83,7 +83,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             this.summaries = this.checks.Select(_ => new Dictionary<(string Symbol, DateOnly Date), object>()).ToArray();
         }
 
-        private bool DropsEmptyDays => this.options.EmptyDays == EmptyDayArchiving.Drop;
+        private bool DropsEmptyDays => this.options.EmptyDayArchiving == EmptyDayArchiving.Drop;
 
         /// <summary>
         /// Writes the next file and, unless a dry run, publishes it and retires what it replaces

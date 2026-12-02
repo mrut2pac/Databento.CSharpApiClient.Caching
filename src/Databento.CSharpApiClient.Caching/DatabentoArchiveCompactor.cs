@@ -50,10 +50,10 @@ namespace Databento.CSharpApiClient.Caching
                 throw new ArgumentException("TimeProvider and DayChecks are required, and DayChecks holds no null check.", nameof(options));
             }
 
-            if(!Enum.IsDefined(this.options.CompactionMode) || !Enum.IsDefined(this.options.EmptyDays) || !Enum.IsDefined(this.options.Verification)
+            if(!Enum.IsDefined(this.options.CompactionMode) || !Enum.IsDefined(this.options.EmptyDayArchiving) || !Enum.IsDefined(this.options.Verification)
                 || (this.options.ArchiveFormat.HasValue && !Enum.IsDefined(this.options.ArchiveFormat.Value)) || !Enum.IsDefined(this.options.DbnBlockOrder))
             {
-                throw new ArgumentException("CompactionMode, EmptyDays, Verification, ArchiveFormat and DbnBlockOrder take one of their enum's values.", nameof(options));
+                throw new ArgumentException("CompactionMode, EmptyDayArchiving, Verification, ArchiveFormat and DbnBlockOrder take one of their enum's values.", nameof(options));
             }
 
             if(this.options.DryRun)
@@ -108,7 +108,7 @@ namespace Databento.CSharpApiClient.Caching
                 MaxDeltaGeneration = options.MaxDeltaGeneration,
                 MaxDeltaSizePercent = options.MaxDeltaSizePercent,
                 MinDayAgeDays = options.MinDayAgeDays,
-                EmptyDays = options.EmptyDays,
+                EmptyDayArchiving = options.EmptyDayArchiving,
                 Verification = options.Verification,
                 DayChecks = options.DayChecks?.ToArray(),
                 DryRun = options.DryRun,

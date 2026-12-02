@@ -42,7 +42,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task GetCbbo1mAsync_CacheAlwaysEmptyDayAvailable_IsSavedAfterOneConditionRead()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
 
@@ -64,7 +64,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options =>
                 {
-                    options.EmptyDays = EmptyDayPolicy.CacheAlways;
+                    options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways;
                     options.Logger = logger;
                 }))
                 {
@@ -142,10 +142,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task GetCbbo1mAsync_EmptyDaysNever_ReadsNoCondition()
+        public async Task GetCbbo1mAsync_EmptyDayPolicyNever_ReadsNoCondition()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.Never))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.Never))
             {
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Unlisted }, DayStart, DayEnd);
 
@@ -161,7 +161,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options =>
                 {
-                    options.EmptyDays = EmptyDayPolicy.CacheAlways;
+                    options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways;
                     options.Logger = logger;
                 }))
                 {
@@ -184,7 +184,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task GetCbbo1mAsync_SeveralEmptyDaysAndSymbols_ReadsTheConditionsOnceForTheRequest()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
                 fixture.Databento.Conditions[Day.AddDays(1)] = "degraded";
 
@@ -206,7 +206,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task GetCbbo1mAsync_DayFoundAvailableBefore_IsNotAskedAboutAgain()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, Put, DayStart, DayEnd);
@@ -220,7 +220,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task GetCbbo1mAsync_WeekendOmittedInsideTheListedDays_IsSavedAndKeptAsFinal()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
                 // Friday to Monday, Databento listing no condition for the weekend between
                 fixture.Databento.OmittedConditions.Add(Day.AddDays(1));
@@ -246,7 +246,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task GetCbbo1mAsync_TrailingWeekendOmittedWithALaterDayListed_IsSavedAndKeptAsFinal(int firstOffset)
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
                 // the request ends with the weekend; Databento lists the Monday after it
                 fixture.Databento.OmittedConditions.Add(Day.AddDays(1));
@@ -270,7 +270,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options =>
                 {
-                    options.EmptyDays = EmptyDayPolicy.CacheAlways;
+                    options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways;
                     options.Logger = logger;
                 }))
                 {
@@ -302,7 +302,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedDatabentoClient client = fixture.CreateClient(options =>
             {
                 options.CheckAvailabilityFirst = true;
-                options.EmptyDays = EmptyDayPolicy.CacheAlways;
+                options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways;
             }))
             {
                 fixture.Databento.OmittedConditions.Add(Day.AddDays(1));
@@ -317,7 +317,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task GetCbbo1mAsync_RecordsOnlyOverSeveralDaysAndSymbols_ReadsNoMetadata()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
                 fixture.Databento.Conditions[Day] = "degraded";
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Put, Day, 1), Cbbo(Call, Day.AddDays(1), 1), Cbbo(Put, Day.AddDays(1), 1));
@@ -522,7 +522,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 using(CachedDatabentoClient client = fixture.CreateClient(options =>
                 {
                     options.CheckAvailabilityFirst = true;
-                    options.EmptyDays = EmptyDayPolicy.CacheAlways;
+                    options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways;
                     options.Logger = logger;
                 }))
                 {

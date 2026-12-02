@@ -204,7 +204,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(2, progress.Started().Count);
             Assert.AreEqual(1L, progress.Started()[1].PlannedDayFiles);
             Assert.AreEqual(spxw + spy, progress.Started()[1].PlannedBytes);
-            Assert.AreEqual(0, progress.Started()[0].DayFiles, "the group without day files goes first");
+            Assert.AreEqual(0, progress.Started()[0].DayFileCount, "the group without day files goes first");
             Assert.AreEqual(0L, progress.Started()[1].DayFilesDone);
             Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Started()[1].PercentDone, 1e-9, "no day file is done, but the first group's version is");
             Assert.IsNotNull(progress.Started()[1].EstimatedRemaining, "the first group done gives the pace");

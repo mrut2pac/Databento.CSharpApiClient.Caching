@@ -298,7 +298,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             Assert.AreEqual(0, report.GroupsCompacted);
             ArchiveGroupFailure failure = report.FailedGroups.Single();
-            Assert.AreEqual(GroupName, failure.Group);
+            Assert.AreEqual(GroupName, failure.GroupDisplayName);
             Assert.IsInstanceOfType(failure.Exception, typeof(InvalidDataException));
             StringAssert.Contains(failure.Exception.Message, "price");
             CollectionAssert.AreEqual(before, this.cache.CacheFiles(), "nothing is published, retired or left behind");
@@ -432,7 +432,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             UnreadableDayFile dayFile = report.UnreadableDayFiles.Single();
             Assert.AreEqual(Path.Combine(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "10", "16", "SPXW%20%20261016P06600000_2026-10-16.UTC.dbn.zst"), dayFile.RelativePath);
             Assert.IsFalse(string.IsNullOrEmpty(dayFile.Error));
-            Assert.AreEqual(0, report.Suspects.Count, "an unreadable day file is no suspect");
+            Assert.AreEqual(0, report.SuspectDayFiles.Count, "an unreadable day file is no suspect");
             Assert.AreEqual(0, report.FailedGroups.Count);
             Assert.IsTrue(File.Exists(unreadable));
             Assert.IsNull(await this.cache.ReadServedCbboAsync(Put, October16));
@@ -756,7 +756,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             ArchiveCompactionReport report = await this.CompactAsync();
 
             ArchiveGroupFailure failure = report.FailedGroups.Single();
-            Assert.AreEqual(GroupName, failure.Group);
+            Assert.AreEqual(GroupName, failure.GroupDisplayName);
             Assert.IsInstanceOfType(failure.Exception, typeof(InvalidDataException));
             CollectionAssert.AreEqual(before, this.cache.CacheFiles());
         }
@@ -1208,7 +1208,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             Assert.AreEqual(2, progress.Started().Count);
             Assert.AreEqual(1L, progress.Started()[1].PlannedDayFiles);
-            Assert.AreEqual(0, progress.Started()[0].DayFiles, "the group with only a delta goes first");
+            Assert.AreEqual(0, progress.Started()[0].DayFileCount, "the group with only a delta goes first");
             Assert.AreEqual(1, progress.Started()[1].GroupsFinished);
             Assert.AreEqual(spxw + spy, progress.Started()[1].PlannedBytes);
             Assert.AreEqual(spxw, progress.Started()[1].BytesDone);

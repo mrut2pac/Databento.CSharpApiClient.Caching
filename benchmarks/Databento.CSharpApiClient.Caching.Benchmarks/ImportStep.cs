@@ -106,7 +106,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 ArchiveUnpackReport report = await unpacker.UnpackAsync(cancellationToken).ConfigureAwait(false);
                 if(report.FailedGroups.Count > 0)
                 {
-                    throw new InvalidDataException(Invariant($"{report.FailedGroups.Count} groups of the copy failed to unpack; the first: {report.FailedGroups[0].Group}: {report.FailedGroups[0].Exception.Message}"));
+                    throw new InvalidDataException(Invariant($"{report.FailedGroups.Count} groups of the copy failed to unpack; the first: {report.FailedGroups[0].GroupDisplayName}: {report.FailedGroups[0].Exception.Message}"));
                 }
             }
 
