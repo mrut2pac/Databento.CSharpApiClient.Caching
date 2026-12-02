@@ -210,7 +210,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 StagingFolder = this.StagingFolder,
                 Retention = retention ?? BackupRetention.KeepLast(5),
                 MaxBackupDayFiles = maxBackupDayFiles,
-                TimeProvider = new FakeTimeProvider(NowUtc),
+                Clock = new FakeTimeProvider(NowUtc),
                 Logger = this.logger,
             });
         }

@@ -53,6 +53,44 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task ReadAsync_DayFileAnotherProcessHolds_ServesItOnceReleasedOrThrowsRatherThanReadingTheDayAsNotCached(bool releasedAtTheFirstWait)
+        {
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance, CachedDatabentoClientOptions.DefaultArchiveMemoryBudget))
+            {
+                FakeTimeProvider clock = new(NovemberBuild);
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance, clock: clock);
+                string dayFile = cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Put, Day, Cbbo(Put, Day, 2));
+                CacheMonthFolder folder = store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                FileStream held = new(dayFile, FileMode.Open, FileAccess.Read, FileShare.None);
+                if(releasedAtTheFirstWait)
+                {
+                    clock.OnWait = _ => held.Dispose();
+                }
+
+                try
+                {
+                    if(releasedAtTheFirstWait)
+                    {
+                        CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Put, Day, 2)), ReceivedTimes(await store.ReadAsync(CachedSchemas.Cbbo1Min, folder, Put, Day, CancellationToken.None)));
+                    }
+                    else
+                    {
+                        await Assert.ThrowsExceptionAsync<IOException>(() => store.ReadAsync(CachedSchemas.Cbbo1Min, folder, Put, Day, CancellationToken.None), "a held day file is not a missing one");
+                    }
+                }
+                finally
+                {
+                    held.Dispose();
+                }
+
+                Assert.IsTrue(File.Exists(dayFile));
+            }
+        }
+
+        [TestMethod]
         public async Task ReadAsync_DayUnpackedAfterTheCallMissedItsDayFile_ServesItsNewDayFile()
         {
             // what an unpack does: the day file first, then the archive it came from goes

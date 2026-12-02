@@ -57,7 +57,7 @@ namespace Databento.CSharpApiClient.Caching
                 RowGroupSize = options.RowGroupSize,
                 Compression = options.Compression,
                 CompressionLevel = options.CompressionLevel,
-                TimeProvider = options.TimeProvider,
+                Clock = options.Clock,
                 Logger = options.Logger == null ? null : NonThrowingLogger.Wrap(options.Logger),
                 Progress = options.Progress,
             };
@@ -213,7 +213,7 @@ namespace Databento.CSharpApiClient.Caching
 
         private async Task<CacheExportReport> RunExportAsync(LoggedRefusal refusal, CancellationToken cancellationToken)
         {
-            TimeProvider clock = this.options.TimeProvider;
+            TimeProvider clock = this.options.Clock;
             long startTimestamp = clock.GetTimestamp();
             DateTime startUtc = clock.GetUtcNow().UtcDateTime;
             this.ThrowIfRestoring(refusal);

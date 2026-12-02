@@ -48,14 +48,14 @@ namespace Databento.CSharpApiClient.Caching
                 ExistingFiles = options.ExistingFiles,
                 DryRun = options.DryRun,
                 DryRunFolder = options.DryRunFolder,
-                TimeProvider = options.TimeProvider,
+                Clock = options.Clock,
                 Logger = NonThrowingLogger.Wrap(options.Logger),
                 Progress = options.Progress,
             };
 
             ArgumentException.ThrowIfNullOrEmpty(this.options.CacheRoot, nameof(options));
             ArgumentException.ThrowIfNullOrEmpty(this.options.StagingFolder, nameof(options));
-            if(this.options.Store == null || this.options.TimeProvider == null)
+            if(this.options.Store == null || this.options.Clock == null)
             {
                 throw new ArgumentException("Store and TimeProvider are required.", nameof(options));
             }
@@ -157,10 +157,10 @@ namespace Databento.CSharpApiClient.Caching
                 // a marker left by a stopped restore stays until a restore finishes, since the cache it guards may be half swapped
                 bool markerWasLeft = CacheRestoreMarker.Exists(this.options.CacheRoot);
                 string restoreDirectory = Path.Combine(this.options.StagingFolder, backupName + RestoreDirectorySuffix);
-                DateTime startUtc = this.options.TimeProvider.GetUtcNow().UtcDateTime;
+                DateTime startUtc = this.options.Clock.GetUtcNow().UtcDateTime;
                 string movedAsideFolder = this.GetMovedAsideFolder(startUtc);
                 BackupManifest manifest;
-                RestoreProgressTeller progress = new(this.options.Progress, this.options.TimeProvider);
+                RestoreProgressTeller progress = new(this.options.Progress, this.options.Clock);
                 try
                 {
                     CacheRestoreMarker.Write(this.options.CacheRoot, backupName, startUtc);
@@ -256,10 +256,10 @@ namespace Databento.CSharpApiClient.Caching
             Directory.CreateDirectory(restoreDirectory);
             try
             {
-                BackupManifest manifest = await this.UnpackCheckedAsync(backupName, restoreDirectory, new RestoreProgressTeller(this.options.Progress, this.options.TimeProvider), cancellationToken).ConfigureAwait(false);
+                BackupManifest manifest = await this.UnpackCheckedAsync(backupName, restoreDirectory, new RestoreProgressTeller(this.options.Progress, this.options.Clock), cancellationToken).ConfigureAwait(false);
 
                 // the cache may change under the count, since it may be in use
-                string movedAsideFolder = this.GetMovedAsideFolder(this.options.TimeProvider.GetUtcNow().UtcDateTime);
+                string movedAsideFolder = this.GetMovedAsideFolder(this.options.Clock.GetUtcNow().UtcDateTime);
                 int clearedFileCount = Directory.Exists(this.options.CacheRoot) ? this.ListClearedEntries().Sum(CountFiles) : 0;
                 CacheRestoreReport report;
                 if(this.options.ExistingFiles != ExistingCacheFiles.Keep)

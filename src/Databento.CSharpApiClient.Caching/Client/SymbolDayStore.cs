@@ -42,11 +42,26 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         private readonly bool keepUnparseable;
 
+        /// <summary>
+        /// The clock the waits go by while another process holds a day file
+        /// </summary>
+        private readonly TimeProvider clock;
+
         private long monthFolderListingCount;
 
-        public SymbolDayStore(string cacheRoot, string cutoff, ArchiveCatalog catalog, ILogger logger, bool keepUnparseable = false)
+        /// <summary>
+        /// Creates a store over a cache root
+        /// </summary>
+        /// <param name="cacheRoot">The cache root</param>
+        /// <param name="cutoff">The day cutoff tag of the cache</param>
+        /// <param name="catalog">The archive files, read when a day has no day file</param>
+        /// <param name="logger">Told of each day served, saved or not cached</param>
+        /// <param name="keepUnparseable">Whether a day file that cannot be parsed is kept rather than deleted, as a reader of the cache writes nothing</param>
+        /// <param name="clock">Paces the tries of a day file another handle holds; <c>null</c> for the system's</param>
+        public SymbolDayStore(string cacheRoot, string cutoff, ArchiveCatalog catalog, ILogger logger, bool keepUnparseable = false, TimeProvider clock = null)
         {
             this.cacheRoot = cacheRoot;
+            this.clock = clock ?? TimeProvider.System;
             this.Cutoff = cutoff;
             this.catalog = catalog;
             this.logger = logger;
@@ -93,6 +108,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <param name="range">The time range wanted, or <c>null</c> for the whole day: an archive file kept in time slices then returns the
         /// records of the slices the range covers, every record of the range among them; a day file returns its whole day</param>
         /// <returns>The records, empty for a day cached as empty, or <c>null</c> when the day is not cached</returns>
+        /// <exception cref="IOException">Its day file or an archive file is still held by another handle after the tries of
+        /// <see cref="HeldFileRetry"/>: whether the day is cached is unknown, so it is not read as not cached</exception>
         public async Task<TSource[]> ReadAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, CacheMonthFolder folder, string symbol, DateTime day, CancellationToken cancellationToken, bool logServed = true, ArchiveTimeRange? range = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
@@ -107,7 +124,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             // listed here, not inside the archive read, so a folder that cannot be listed fails the request rather than reading as not cached
             _ = folder.ArchiveFiles;
-            TRecord[] archiveRecords = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed, range).ConfigureAwait(false);
+            TRecord[] archiveRecords = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed, range, cancellationToken).ConfigureAwait(false);
             if(archiveRecords == null && folder.DropListingIfChanged())
             {
                 // a compaction since the listing may have absorbed the day file and deleted it, or an unpack written it and retired the archive
@@ -118,7 +135,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 }
 
                 _ = folder.ArchiveFiles;
-                archiveRecords = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed, range).ConfigureAwait(false);
+                archiveRecords = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed, range, cancellationToken).ConfigureAwait(false);
             }
             if(archiveRecords == null && logServed)
             {
@@ -136,7 +153,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <param name="folder">Month folder of the day</param>
         /// <param name="symbol">Databento raw symbol</param>
         /// <param name="day">UTC day</param>
-        /// <param name="strict">Whether an archive file that cannot be read throws, rather than counting as not holding the day</param>
+        /// <param name="strict">Whether an archive file that cannot be read throws, rather than counting as not holding the day; one another
+        /// handle still holds throws either way</param>
         /// <returns><c>true</c> when a day file or a readable archive file holds the day, empty or not</returns>
         public async Task<bool> ContainsAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, CacheMonthFolder folder, string symbol, DateTime day, bool strict = false)
             where TSource : class, IRecord
@@ -263,13 +281,14 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// Reads a day file opened by name; one that cannot be parsed is deleted, so the day is downloaded again, unless the store keeps it
         /// </summary>
         /// <returns>The records, or <c>null</c> when the file is not there, cannot be parsed or cannot be read</returns>
+        /// <exception cref="IOException">Another process still holds the file after the last try</exception>
         private async Task<TRecord[]> TryReadDayFileAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string path, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
             try
             {
-                return await DayFile.ReadAsync(path, format, cancellationToken).ConfigureAwait(false);
+                return await DayFile.ReadAsync(path, format, cancellationToken, this.clock).ConfigureAwait(false);
             }
             catch(Exception ex) when(ex is FileNotFoundException || ex is DirectoryNotFoundException)
             {
@@ -296,9 +315,10 @@ namespace Databento.CSharpApiClient.Caching.Client
                     this.logger.DayFileNotDeleted(path, ex.Message, deleteError);
                 }
             }
-            catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+            catch(Exception ex) when((ex is IOException && !HeldFileRetry.IsSharingViolation(ex)) || ex is UnauthorizedAccessException)
             {
-                // the disk's, not the file's: left as it is
+                // the disk's, not the file's: left as it is. A file another process still holds is thrown rather than taken for missing, which
+                // would download the day again
                 this.logger.DayFileNotRead(path, ex.Message);
             }
 

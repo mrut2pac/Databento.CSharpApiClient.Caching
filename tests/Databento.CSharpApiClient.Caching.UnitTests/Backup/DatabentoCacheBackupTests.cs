@@ -439,7 +439,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.ThrowsException<ArgumentException>(() => this.CreateBackup(change: options => options.StagingFolder = string.Empty));
             Assert.ThrowsException<ArgumentException>(() => this.CreateBackup(change: options => options.Store = null));
             Assert.ThrowsException<ArgumentException>(() => this.CreateBackup(change: options => options.Retention = null));
-            Assert.ThrowsException<ArgumentException>(() => this.CreateBackup(change: options => options.TimeProvider = null));
+            Assert.ThrowsException<ArgumentException>(() => this.CreateBackup(change: options => options.Clock = null));
             Assert.ThrowsException<ArgumentOutOfRangeException>(() => this.CreateBackup(change: options => options.MaxBackupDayFiles = -1));
         }
 
@@ -521,7 +521,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 StagingFolder = staging,
                 Retention = retention,
                 MaxBackupDayFiles = maxBackupDayFiles,
-                TimeProvider = new FakeTimeProvider(NowUtc),
+                Clock = new FakeTimeProvider(NowUtc),
             };
         }
 

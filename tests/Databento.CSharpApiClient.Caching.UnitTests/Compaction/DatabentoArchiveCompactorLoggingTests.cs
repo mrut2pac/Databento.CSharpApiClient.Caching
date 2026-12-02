@@ -286,7 +286,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 TimestampFailure = new InvalidOperationException("The clock stopped."),
             };
 
-            InvalidOperationException thrown = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => this.CreateCompactor(options => options.TimeProvider = clock).CompactAsync());
+            InvalidOperationException thrown = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => this.CreateCompactor(options => options.Clock = clock).CompactAsync());
 
             Assert.AreSame(thrown, this.logger.AssertLogged(LogLevel.Error, "Compacting " + this.cache.Root + " failed").Exception);
             this.logger.AssertNotLogged("refused");

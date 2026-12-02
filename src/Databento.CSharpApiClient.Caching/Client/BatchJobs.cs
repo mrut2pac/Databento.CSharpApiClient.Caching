@@ -128,7 +128,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 throw new InvalidDataException(Invariant($"The batch folder holds {folder.Schema}; the cache holds {string.Join(", ", CachedSchemas.Names)}."));
             }
 
-            BatchProgressTeller teller = new(progress, this.options.TimeProvider, 0);
+            BatchProgressTeller teller = new(progress, this.options.Clock, 0);
             teller.StartSaving(folder.DataFiles.Count);
             BatchCounts counts = await schema.IngestAsync(this.ingestion, folder, progress == null ? null : teller.CountFileRead, cancellationToken).ConfigureAwait(false);
             this.logger.BatchFolderIngested(path, counts.Saved, counts.SavedEmpty, counts.AlreadyCached, counts.DaysLeftOut.Count);
@@ -257,7 +257,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             decimal costUsd = 0m;
             List<Exception> failures = new();
             List<string> jobIds = reusedJobIds.Concat(newJobIds).ToList();
-            BatchProgressTeller teller = new(progress, this.options.TimeProvider, jobIds.Count);
+            BatchProgressTeller teller = new(progress, this.options.Clock, jobIds.Count);
             for(int jobIndex = 0; jobIndex < jobIds.Count; ++jobIndex)
             {
                 string jobId = jobIds[jobIndex];
@@ -373,7 +373,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         private async Task<List<BatchJob>> ListReusableJobsAsync(CancellationToken cancellationToken)
         {
-            DateTimeOffset now = this.options.TimeProvider.GetUtcNow();
+            DateTimeOffset now = this.options.Clock.GetUtcNow();
             BatchJob[] listed = await this.jsonClient.ListBatchJobsAsync(LiveStates, now - ReuseLookBack, cancellationToken).ConfigureAwait(false);
             List<BatchJob> reusable = new();
             foreach(BatchJob job in listed)
@@ -418,7 +418,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                     throw new InvalidOperationException(Invariant($"Batch job {jobId} is {job.State}: its files can no longer be downloaded."));
                 }
 
-                await Task.Delay(this.options.BatchPollInterval, this.options.TimeProvider, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(this.options.BatchPollInterval, this.options.Clock, cancellationToken).ConfigureAwait(false);
             }
         }
 
