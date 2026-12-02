@@ -9,14 +9,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
     /// </summary>
     internal sealed class ArchiveVersion
     {
-        public ArchiveVersion(ArchiveFormat format, DateTime builtUtc, string fullPath, string deltaPath, int deltaGeneration)
+        public ArchiveVersion(ArchiveFormat format, DateTime builtUtc, string fullFilePath, string deltaPath, int deltaGeneration)
         {
             this.Format = format;
             this.BuiltUtc = builtUtc;
-            this.FullPath = fullPath;
+            this.FullFilePath = fullFilePath;
             this.DeltaPath = deltaPath;
             this.DeltaGeneration = deltaGeneration;
-            this.Paths = deltaPath == null ? new[] { fullPath } : new[] { fullPath, deltaPath };
+            this.Paths = deltaPath == null ? new[] { fullFilePath } : new[] { fullFilePath, deltaPath };
         }
 
         /// <summary>
@@ -32,7 +32,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <summary>
         /// Gets the full path of the full file.
         /// </summary>
-        public string FullPath { get; }
+        public string FullFilePath { get; }
 
         /// <summary>
         /// Gets the full path of the current delta, the highest generation of the full file's build, or <c>null</c> when the full file has none.

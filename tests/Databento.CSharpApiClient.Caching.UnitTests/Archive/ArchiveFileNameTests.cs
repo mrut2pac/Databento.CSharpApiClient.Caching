@@ -70,7 +70,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             ArchiveVersion version = ArchiveFileName.FindCurrentVersion(this.ListFiles(), Prefix);
 
-            Assert.AreEqual(newest, version.FullPath);
+            Assert.AreEqual(newest, version.FullFilePath);
             Assert.AreEqual(new DateTime(2026, 11, 19, 2, 15, 0, DateTimeKind.Utc), version.BuiltUtc);
             Assert.AreEqual(DateTimeKind.Utc, version.BuiltUtc.Kind);
             Assert.IsNull(version.DeltaPath);
@@ -87,7 +87,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             ArchiveVersion version = ArchiveFileName.FindCurrentVersion(this.ListFiles(), Prefix);
 
-            Assert.AreEqual(full, version.FullPath);
+            Assert.AreEqual(full, version.FullFilePath);
             Assert.AreEqual(deltas[^1], version.DeltaPath, "10 comes after 9, and the older build's delta is not its");
             Assert.AreEqual(10, version.DeltaGeneration);
             CollectionAssert.AreEqual(new[] { full, deltas[^1] }, version.Paths.ToArray(), "an older generation is not part of the version");
@@ -103,7 +103,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             ArchiveVersion version = ArchiveFileName.FindCurrentVersion(this.ListFiles(), Prefix);
 
-            Assert.AreEqual(newest, version.FullPath);
+            Assert.AreEqual(newest, version.FullFilePath);
             Assert.IsNull(version.DeltaPath);
             Assert.AreEqual(0, version.DeltaGeneration);
         }
@@ -117,7 +117,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             ArchiveVersion version = ArchiveFileName.FindCurrentVersion(this.ListFiles(), Prefix);
 
-            Assert.AreEqual(full, version.FullPath);
+            Assert.AreEqual(full, version.FullFilePath);
             Assert.IsNull(version.DeltaPath);
         }
 
@@ -160,7 +160,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             ArchiveVersion version = ArchiveFileName.FindCurrentVersion(this.ListFiles(), Prefix);
 
-            Assert.AreEqual(current, version.FullPath);
+            Assert.AreEqual(current, version.FullFilePath);
             Assert.IsNull(version.DeltaPath);
         }
 

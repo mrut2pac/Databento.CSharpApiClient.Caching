@@ -204,10 +204,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [DataRow(16, 3, 48, 40, DisplayName = "planes shorter than the records")]
         [DataRow(16, 3, 40, 40, DisplayName = "records shorter than the count")]
         [DataRow(12, 2, 24, 24, DisplayName = "a size not of 8-byte words")]
-        public void ArrangeAndRestore_LayoutThatDoesNotFit_Throws(int size, int count, int fromLength, int toLength)
+        public void DeltaEncodeAndShuffleAndBack_LayoutThatDoesNotFit_Throws(int size, int count, int fromLength, int toLength)
         {
-            Assert.ThrowsException<ArgumentException>(() => DbnBlock.Arrange(new byte[fromLength], new byte[toLength], size, count));
-            Assert.ThrowsException<ArgumentException>(() => DbnBlock.Restore(new byte[fromLength], new byte[toLength], size, count));
+            Assert.ThrowsException<ArgumentException>(() => DbnBlock.DeltaEncodeAndShuffle(new byte[fromLength], new byte[toLength], size, count));
+            Assert.ThrowsException<ArgumentException>(() => DbnBlock.UnshuffleAndDeltaDecode(new byte[fromLength], new byte[toLength], size, count));
         }
 
         [TestMethod]

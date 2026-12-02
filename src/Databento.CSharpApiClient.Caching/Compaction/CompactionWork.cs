@@ -52,7 +52,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             }
 
             long deltaLength = new FileInfo(version.DeltaPath).Length;
-            long fullLength = new FileInfo(version.FullPath).Length;
+            long fullLength = new FileInfo(version.FullFilePath).Length;
             return deltaLength * 100 > fullLength * options.MaxDeltaSizePercent;
         }
 
@@ -89,7 +89,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                     return 0;
                 }
 
-                return bytes + (rebuild ? Length(version.FullPath) : 0) + Length(version.DeltaPath);
+                return bytes + (rebuild ? Length(version.FullFilePath) : 0) + Length(version.DeltaPath);
             }
             catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
             {

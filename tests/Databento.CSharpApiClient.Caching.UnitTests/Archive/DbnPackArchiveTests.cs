@@ -127,7 +127,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             await using(FileStream stream = File.Create(path))
             {
                 DbnPackDay day = new(Call, 16, 4, DbnBlock.FromDbn(dbn));
-                await DbnPackFile.WriteAsync(stream, DbnPackArchive.IdentityJson(Identity()), DbnPackOrder.BySymbolThenDay, ToAsync(new[] { day }), CancellationToken.None);
+                await DbnPackFile.WriteAsync(stream, DbnPackArchive.ToIdentityJson(Identity()), DbnPackOrder.BySymbolThenDay, ToAsync(new[] { day }), CancellationToken.None);
             }
 
             IArchiveFileReader<CbboRecordDbn> reader = await ArchiveFileOpener.OpenAsync(path, DayFileFormats.Cbbo1Min);

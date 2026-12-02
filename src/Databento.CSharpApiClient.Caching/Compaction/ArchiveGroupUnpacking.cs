@@ -45,7 +45,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         {
             int written = 0;
             int kept = 0;
-            IArchiveFileReader<TRecord> full = await ArchiveFileOpener.OpenAsync(this.request.Version.FullPath, this.handler.Format).ConfigureAwait(false);
+            IArchiveFileReader<TRecord> full = await ArchiveFileOpener.OpenAsync(this.request.Version.FullFilePath, this.handler.Format).ConfigureAwait(false);
             await using(full.ConfigureAwait(false))
             {
                 IArchiveFileReader<TRecord> delta = this.request.Version.DeltaPath != null ? await ArchiveFileOpener.OpenAsync(this.request.Version.DeltaPath, this.handler.Format).ConfigureAwait(false) : null;

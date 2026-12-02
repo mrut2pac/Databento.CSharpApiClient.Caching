@@ -60,12 +60,12 @@ namespace Databento.CSharpApiClient.Caching.Archive.Columns
             ArrayPool<TValue?>.Shared.Return((TValue?[])values);
         }
 
-        internal override void Fill(object values, int firstRow, TRecord[] target, int targetOffset, int count)
+        internal override void Fill(object rowGroupValues, int firstRow, TRecord[] targetRecords, int targetOffset, int rowCount)
         {
-            TValue?[] rowGroupValues = (TValue?[])values;
-            for(int i = 0; i < count; ++i)
+            TValue?[] typedRowGroupValues = (TValue?[])rowGroupValues;
+            for(int i = 0; i < rowCount; ++i)
             {
-                this.setValue(target[targetOffset + i], rowGroupValues[firstRow + i]);
+                this.setValue(targetRecords[targetOffset + i], typedRowGroupValues[firstRow + i]);
             }
         }
 

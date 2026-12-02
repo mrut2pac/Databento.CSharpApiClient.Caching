@@ -152,7 +152,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 }
                 else if(version != null && !this.rebuild)
                 {
-                    kept.Add(version.FullPath);
+                    kept.Add(version.FullFilePath);
                     currentVersion.Add(this.currentFiles[0].Index);
                 }
 

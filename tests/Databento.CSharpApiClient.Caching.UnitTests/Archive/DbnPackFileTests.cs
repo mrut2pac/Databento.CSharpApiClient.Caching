@@ -60,7 +60,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             using(DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None))
             {
-                Assert.AreEqual(4, reader.Index.Count);
+                Assert.AreEqual(4, reader.Index.SymbolDayCount);
                 Assert.AreEqual("{\"what\": \"a test file\"}", reader.Index.Metadata);
                 Assert.AreEqual(order, reader.Index.Order);
                 foreach(KeyValuePair<(string Symbol, int Day), byte[]> day in days)

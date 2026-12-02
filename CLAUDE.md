@@ -112,3 +112,21 @@ Measure a change that should make the cache faster or slower with the express A/
 - **C# style:** Allman braces, 4-space indent, `this.` on instance members, no `var`, target-typed `new()` where the type is written on the same line (`.editorconfig` makes the full form a build warning wherever the type is apparent), the full `new Type(...)` in a `return` or a method argument. Test names read `Method_Scenario_Expectation`, and test doubles are named `Fake...`.
 - **Folders, not namespaces:** every public type is in the `Databento.CSharpApiClient.Caching` namespace wherever its file is; a new public type goes into the `Public/` folder of its feature, an entry point at the root.
 - **LF line endings** (`.gitattributes`); CI runs on Linux.
+
+## Naming
+
+A name says what the thing holds or does, specifically enough that a reader never has to look at its initializer or type to know. These rules apply to every name: public or private, members, parameters, locals, and tests.
+
+- **Bytes say which bytes:** `compressedBytes`, `dbnBytes`, `frameBytes`, `indexBytes`, never `buffer`, `data`, `bytes` or `compressed` alone. A buffer larger than what it holds says so (`frameBuffer`, beside its `frameLength`).
+- **Streams end in `Stream` and say what they carry:** `dbnStream`, `tarStream`, `jsonStream`, `lockFileStream`, never `stream`, `file`, `source`, `target`, `tar` or `gzip` alone.
+- **Counts, lengths, sizes and offsets are numbers, and say of what:** `dayFileCount`, `compressedLength`, `blockOffset`, `plannedBytes`. A plural noun alone (`files`, `groups`, `kept`, `deleted`) is a collection, never an `int`. A public count property ends in `Count` (`DayFileCount`), as `FileCount` does.
+- **Booleans read as a fact:** `dbnBytesRented`, `isShuffled`, `markLegacyAsCurrent`, never `rented` or `flag` alone.
+- **Callbacks start with `on`:** an `Action` or `Func` parameter or field is `onBytesRead`, `onDirectoryCreated`, never a name that reads as a value (`bytesRead`, `listed`).
+- **Paths are strings, and say whose:** `manifestPath`, `temporaryPath`, `schemaDirectory`. A `FileInfo` or `DirectoryInfo` is `writtenFile`, `exportDirectory`.
+- **Methods say what they produce or do,** with the verb first: `EncodeZstdFrameAsync`, `TryDecompressToStatedSize`, `GetMonthFolder`, `DropListingIfChanged`. Never `Run`, `Process`, `Handle`, `Do`, `Tell`, `Is` or `Create` alone. When two methods of one type are close (`RunAsync` and `RunCompactionAsync`), each name tells them apart.
+- **One name, one meaning, within a type and within a method:** no two members, overloads, parameters or locals share a name for different things (`format` for both a `DayFileFormat` and an `ArchiveFormat`, `rowGroup` for both an `int` and a `DecodedRowGroup`). An overload that returns something else gets a name of its own (`EncodeDbnStreamAsync` beside `EncodeDbnAsync`).
+- **No member hides a framework type:** no property named `Directory`, `Path`, `File` or `Stream`, which forces a `System.IO.` prefix beside it.
+- **Constants say what they limit or hold:** `MaxPooledBufferSize`, `MaxStatedDayDataSize`, `FrameMagicNumber`, never `MaxSize` or `BufferSize` alone. A limit starts with `Max` or `Min`.
+- **Units in the name when the type does not carry them:** `costUsd`, `refreshIntervalTicks`, `reportStepBytes`. A `TimeSpan` or `DateTime` carries its own unit.
+- **Not findings:** `i`, `j` and `k` as loop indices, `ex` in a `catch`, a lambda parameter in a one-line LINQ call whose meaning is plain, `cancellationToken`, `path` for the one file path of a method, and the names of an interface or base member that an override must keep.
+- **A public name that breaks a rule** is renamed by adding the new name and keeping the old one as an `[Obsolete("Use NewName.")]` forwarder, listed under the CHANGELOG's **Deprecated**. The forwarder is removed in the next major version. Never rename a public member outright in a minor release.

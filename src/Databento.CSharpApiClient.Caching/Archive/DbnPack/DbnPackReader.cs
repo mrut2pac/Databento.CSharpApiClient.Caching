@@ -37,14 +37,14 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             SafeFileHandle handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.Asynchronous | FileOptions.RandomAccess);
             try
             {
-                long length = RandomAccess.GetLength(handle);
-                if(length < DbnPackFile.Magic.Length + DbnPackFile.TrailerLength)
+                long fileLength = RandomAccess.GetLength(handle);
+                if(fileLength < DbnPackFile.Magic.Length + DbnPackFile.TrailerLength)
                 {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} is {length} bytes, too short for a DbnPack file."));
+                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} is {fileLength} bytes, too short for a DbnPack file."));
                 }
 
                 byte[] trailer = new byte[DbnPackFile.TrailerLength];
-                await ReadExactlyAsync(handle, trailer, length - trailer.Length, cancellationToken).ConfigureAwait(false);
+                await ReadExactlyAsync(handle, trailer, fileLength - trailer.Length, cancellationToken).ConfigureAwait(false);
                 if(!trailer.AsSpan(sizeof(long) + sizeof(int)).SequenceEqual(DbnPackFile.Magic))
                 {
                     throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} does not end as a DbnPack file."));
@@ -52,9 +52,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 
                 long indexOffset = BinaryPrimitives.ReadInt64LittleEndian(trailer);
                 int indexLength = BinaryPrimitives.ReadInt32LittleEndian(trailer.AsSpan(sizeof(long)));
-                if(indexOffset < DbnPackFile.Magic.Length || indexLength < 0 || indexOffset + indexLength != length - trailer.Length)
+                if(indexOffset < DbnPackFile.Magic.Length || indexLength < 0 || indexOffset + indexLength != fileLength - trailer.Length)
                 {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} puts its index at {indexOffset}, {indexLength} bytes, in a file of {length}."));
+                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} puts its index at {indexOffset}, {indexLength} bytes, in a file of {fileLength}."));
                 }
 
                 byte[] magic = new byte[DbnPackFile.Magic.Length];
@@ -64,20 +64,20 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                     throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} does not start as a DbnPack file."));
                 }
 
-                byte[] index = new byte[indexLength];
-                await ReadExactlyAsync(handle, index, indexOffset, cancellationToken).ConfigureAwait(false);
-                DbnPackIndex decoded = DbnPackIndex.Decode(index);
+                byte[] indexBytes = new byte[indexLength];
+                await ReadExactlyAsync(handle, indexBytes, indexOffset, cancellationToken).ConfigureAwait(false);
+                DbnPackIndex index = DbnPackIndex.Decode(indexBytes);
 
                 // a block is read where the index says, so each must lie between the magic and the index
-                foreach((string symbol, DbnPackEntry entry) in decoded.ListByOffset())
+                foreach((string symbol, DbnPackEntry entry) in index.ListByOffset())
                 {
-                    if(entry.Offset < DbnPackFile.Magic.Length || entry.Length < 1 || entry.Offset > indexOffset - entry.Length)
+                    if(entry.BlockOffset < DbnPackFile.Magic.Length || entry.BlockLength < 1 || entry.BlockOffset > indexOffset - entry.BlockLength)
                     {
-                        throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} puts {symbol} day {entry.Day} at {entry.Offset}, {entry.Length} bytes, outside its blocks."));
+                        throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} puts {symbol} day {entry.Day} at {entry.BlockOffset}, {entry.BlockLength} bytes, outside its blocks."));
                     }
                 }
 
-                return new DbnPackReader(handle, decoded);
+                return new DbnPackReader(handle, index);
             }
             catch
             {
@@ -104,15 +104,15 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                 return null;
             }
 
-            byte[] buffer = ArrayPool<byte>.Shared.Rent(entry.Length);
+            byte[] blockBuffer = ArrayPool<byte>.Shared.Rent(entry.BlockLength);
             try
             {
-                await ReadExactlyAsync(this.handle, buffer.AsMemory(0, entry.Length), entry.Offset, cancellationToken).ConfigureAwait(false);
-                return DbnBlock.ToDbn(buffer.AsSpan(0, entry.Length));
+                await ReadExactlyAsync(this.handle, blockBuffer.AsMemory(0, entry.BlockLength), entry.BlockOffset, cancellationToken).ConfigureAwait(false);
+                return DbnBlock.ToDbn(blockBuffer.AsSpan(0, entry.BlockLength));
             }
             finally
             {
-                ArrayPool<byte>.Shared.Return(buffer);
+                ArrayPool<byte>.Shared.Return(blockBuffer);
             }
         }
 
@@ -125,14 +125,14 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         {
             while(buffer.Length > 0)
             {
-                int read = await RandomAccess.ReadAsync(handle, buffer, offset, cancellationToken).ConfigureAwait(false);
-                if(read == 0)
+                int bytesRead = await RandomAccess.ReadAsync(handle, buffer, offset, cancellationToken).ConfigureAwait(false);
+                if(bytesRead == 0)
                 {
                     throw new InvalidDataException(Invariant($"The file ends before byte {offset + buffer.Length}."));
                 }
 
-                buffer = buffer[read..];
-                offset += read;
+                buffer = buffer[bytesRead..];
+                offset += bytesRead;
             }
         }
     }

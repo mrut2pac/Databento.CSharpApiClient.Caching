@@ -284,7 +284,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             using(DbnPackReader reader = await DbnPackReader.OpenAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), CancellationToken.None))
             {
-                Assert.AreEqual(DbnPackArchive.ToBlocksOrder(order), reader.Index.Order);
+                Assert.AreEqual(DbnPackArchive.ToDbnPackOrder(order), reader.Index.Order);
                 CollectionAssert.AreEqual(new[] { first, second }, reader.Index.ListByOffset().Select(entry => entry.Symbol).ToArray());
             }
         }
@@ -325,7 +325,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 Assert.AreEqual(0, (await catalog.ReadSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Put, October16, logServed: false)).Length);
                 Assert.IsNull(await catalog.ReadSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Call, October15, logServed: false));
                 Assert.IsTrue(await catalog.ContainsSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Put, October16, strict: true));
-                Assert.AreEqual(1, catalog.OpenFiles);
+                Assert.AreEqual(1, catalog.OpenFileCount);
             }
         }
 
