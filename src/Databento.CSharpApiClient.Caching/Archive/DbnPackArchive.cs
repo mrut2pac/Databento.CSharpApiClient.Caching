@@ -19,39 +19,43 @@ namespace Databento.CSharpApiClient.Caching.Archive
     /// <summary>
     /// Writes the cache's archive files in the <see cref="ArchiveFormat.DbnPack"/> format, version <c>DBNPK02</c>: each symbol-day's
     /// records encoded as the DBN its day file holds, its header kept as a block and its records cut into time slices by the schema's
-    /// filter time, each slice a block (see <see cref="DbnBlock"/>), and the file's identity kept as its index's metadata, so the file says
-    /// what it holds wherever it is copied. The format itself knows nothing of the cache; this class and
+    /// filter time, each slice a block (see <see cref="DbnBlock"/>), and the file's identity (its dataset, schema, group, month and build)
+    /// kept as its index's metadata, so the file says what it holds wherever it is copied. A record's filter time is the time the cache
+    /// trims a range by, <c>ts_recv</c> or <c>ts_event</c> (see <see cref="DayFileFormat{TSource, TRecord}.GetFilterTime"/>). The format itself knows nothing of the cache; this class and
     /// <see cref="DbnPackArchiveReader{TSource, TRecord}"/> are where the two meet.
     /// </summary>
     internal static class DbnPackArchive
     {
         /// <summary>
-        /// The transforms of a CBBO record's ten words, measured on real cbbo-1s and cbbo-1m days: none on the header word, delta on
-        /// <c>ts_event</c> and <c>ts_recv</c>, zigzag delta on <c>price</c>, <c>bid_px</c> and <c>ask_px</c>, none on sizes, flags,
-        /// sequence and publishers
+        /// The transforms of a CBBO (consolidated best bid and offer) record's ten words, measured on real cbbo-1s and cbbo-1m days, by word:
+        /// 0 header (length, record type, publisher, instrument): none; 1 <c>ts_event</c>: delta; 2 <c>price</c>: zigzag; 3 size, action,
+        /// side, flags, depth: none; 4 <c>ts_recv</c>: delta; 5 <c>ts_in_delta</c>, <c>sequence</c>: none; 6 <c>bid_px</c>: zigzag;
+        /// 7 <c>ask_px</c>: zigzag; 8 <c>bid_sz</c>, <c>ask_sz</c>: none; 9 <c>bid_pb</c>, <c>ask_pb</c>: none
         /// </summary>
         internal static readonly DbnWordTransform[] CbboWordTransforms = { None, Delta, ZigzagDelta, None, Delta, None, ZigzagDelta, ZigzagDelta, None, None };
 
         /// <summary>
-        /// The transforms of a BBO record's ten words, measured on real bbo-1m days: as CBBO's, with delta on the word of <c>sequence</c>
+        /// The transforms of a BBO (best bid and offer) record's ten words, measured on real bbo-1m days: as CBBO's, but word 5,
+        /// <c>ts_in_delta</c> and <c>sequence</c>: delta
         /// </summary>
         internal static readonly DbnWordTransform[] BboWordTransforms = { None, Delta, ZigzagDelta, None, Delta, Delta, ZigzagDelta, ZigzagDelta, None, None };
 
         /// <summary>
-        /// The transforms of a TCBBO record's ten words, measured on real tcbbo days: as CBBO's, with delta on the header word and on the
-        /// publishers
+        /// The transforms of a TCBBO (trade with the consolidated best bid and offer) record's ten words, measured on real tcbbo days: as
+        /// CBBO's, but word 0, the header, and word 9, the publishers: delta
         /// </summary>
         internal static readonly DbnWordTransform[] TcbboWordTransforms = { Delta, Delta, ZigzagDelta, None, Delta, None, ZigzagDelta, ZigzagDelta, None, Delta };
 
         /// <summary>
-        /// The transforms of a trade's six words, measured on real trades days: delta on the header word, size and flags, <c>ts_recv</c>
-        /// and <c>sequence</c>, zigzag delta on <c>ts_event</c>, whose trades come out of order, and on <c>price</c>
+        /// The transforms of a trade's six words, measured on real trades days, by word: 0 header: delta; 1 <c>ts_event</c>: zigzag, as
+        /// trades come out of order; 2 <c>price</c>: zigzag; 3 size, action, side, flags, depth: delta; 4 <c>ts_recv</c>: delta;
+        /// 5 <c>ts_in_delta</c>, <c>sequence</c>: delta
         /// </summary>
         internal static readonly DbnWordTransform[] TradeWordTransforms = { Delta, ZigzagDelta, ZigzagDelta, Delta, Delta, Delta };
 
         /// <summary>
-        /// The transforms of an OHLCV record's seven words, measured on real ohlcv-1s days: delta on the header word and <c>ts_event</c>,
-        /// zigzag delta on the four prices, none on <c>volume</c>
+        /// The transforms of an OHLCV (open, high, low, close, volume) record's seven words, measured on real ohlcv-1s days, by word:
+        /// 0 header: delta; 1 <c>ts_event</c>: delta; 2-5 <c>open</c>, <c>high</c>, <c>low</c>, <c>close</c>: zigzag; 6 <c>volume</c>: none
         /// </summary>
         internal static readonly DbnWordTransform[] OhlcvWordTransforms = { Delta, Delta, ZigzagDelta, ZigzagDelta, ZigzagDelta, ZigzagDelta, None };
 
@@ -81,7 +85,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         };
 
         /// <summary>
-        /// Writes a file of the symbol-days, in the order given, which must be the block order's
+        /// Writes a file of the symbol-days, which must come in <paramref name="order"/>, the order their blocks are written in
         /// </summary>
         /// <typeparam name="TSource">Record interface</typeparam>
         /// <typeparam name="TRecord">Record type of the schema's day files</typeparam>
@@ -112,7 +116,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Gets the format's block order for the option's
+        /// Gets the <see cref="DbnPackOrder"/> the format writes for the <see cref="DbnBlockOrder"/> the compactor's options name
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">No such order</exception>
         public static DbnPackOrder ToDbnPackOrder(DbnBlockOrder order)
@@ -137,8 +141,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Gets the transforms a schema's records are written with, measured on real data; none for a schema of no table, whose blocks then
-        /// take zigzag delta on every word
+        /// Gets the transforms a schema's records are written with, measured on real data; none for a schema not in the table, whose blocks
+        /// then take zigzag delta on every word
         /// </summary>
         internal static DbnWordTransform[] GetWordTransforms(string schema)
         {
@@ -265,8 +269,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         public ArchiveIndex Index { get; }
 
         /// <summary>
-        /// Gets about how many bytes of heap the open file keeps: the format's index of where each block sits, and the cache's index of the
-        /// same symbol-days.
+        /// Gets about how many bytes of heap the open file keeps: the DbnPack index of where each block sits, and the cache's
+        /// <see cref="ArchiveIndex"/> of the same symbol-days.
         /// </summary>
         public long EstimatedMemoryBytes { get; }
 
@@ -331,7 +335,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
             (int firstSlice, int lastSlice) = this.GetSlices(date, range);
             DbnPackDayBlocks dayBlocks = await this.reader.ReadBlocksAsync(symbol, date.Day, firstSlice, lastSlice, CancellationToken.None).ConfigureAwait(false);
-            byte[] headerDbnBytes = DbnBlock.ToDbn(dayBlocks.HeaderBlock.Span);
+            byte[] headerDbnBytes = DbnBlock.Decode(dayBlocks.HeaderBlock.Span);
             TRecord[][] sliceRecords = new TRecord[Math.Max(1, dayBlocks.SliceBlocks.Count)][];
             if(dayBlocks.SliceBlocks.Count == 0)
             {
@@ -342,7 +346,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             {
                 for(int i = 0; i < dayBlocks.SliceBlocks.Count; ++i)
                 {
-                    sliceRecords[i] = await this.ParseAsync(symbol, date, headerDbnBytes, DbnBlock.ToDbn(dayBlocks.SliceBlocks[i].Span)).ConfigureAwait(false);
+                    sliceRecords[i] = await this.ParseAsync(symbol, date, headerDbnBytes, DbnBlock.Decode(dayBlocks.SliceBlocks[i].Span)).ConfigureAwait(false);
                 }
             }
             else
@@ -350,7 +354,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = this.maxSliceDecodesPerRead };
                 await Parallel.ForEachAsync(Enumerable.Range(0, dayBlocks.SliceBlocks.Count), parallelOptions, async (i, _) =>
                 {
-                    sliceRecords[i] = await this.ParseAsync(symbol, date, headerDbnBytes, DbnBlock.ToDbn(dayBlocks.SliceBlocks[i].Span)).ConfigureAwait(false);
+                    sliceRecords[i] = await this.ParseAsync(symbol, date, headerDbnBytes, DbnBlock.Decode(dayBlocks.SliceBlocks[i].Span)).ConfigureAwait(false);
                 }).ConfigureAwait(false);
             }
 
@@ -393,7 +397,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Parses records as DBN: a day's header, then records of one of its slices, or none when the header block holds the whole day
+        /// Parses the records of a DBN made of a day's header and the records of one of its slices, or of the header block alone when it
+        /// holds the whole day
         /// </summary>
         /// <exception cref="InvalidDataException">The bytes are no DBN of the schema</exception>
         private async Task<TRecord[]> ParseAsync(string symbol, DateTime date, byte[] headerDbnBytes, ReadOnlyMemory<byte> recordBytes)

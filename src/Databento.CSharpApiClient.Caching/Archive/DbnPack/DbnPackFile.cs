@@ -10,8 +10,9 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 {
     /// <summary>
-    /// Writes archive files of the DBN format: each symbol-day's DBN stored as blocks (see <see cref="DbnBlock"/>), one after another,
-    /// then an index of where each sits and a fixed trailer that finds the index. A <c>DBNPK02</c> file keeps a day's DBN header in a
+    /// Writes DbnPack files, archives of DBN: each symbol-day's DBN (one symbol's records of one UTC day) stored as blocks (see
+    /// <see cref="DbnBlock"/>), one after another, then an index of where each sits and a fixed trailer that finds the index. A slice is a
+    /// stretch of the day from 00:00 UTC, of the file's <see cref="DbnPackSliceLength"/>, whose records form a block of their own. A <c>DBNPK02</c> file keeps a day's DBN header in a
     /// block of its own and its records in a block per time slice that has records, so a read of part of a day decodes only its slices; a
     /// <c>DBNPK01</c> file keeps each day whole in one block.
     /// </summary>
@@ -33,22 +34,24 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         public const int TrailerLength = sizeof(long) + sizeof(int) + MagicLength;
 
         /// <summary>
-        /// The slice number of a day's DBN header block in a <c>DBNPK02</c> index, which no slice of a day reaches
+        /// The slice number that marks a day's header block, past every real slice number; in a <c>DBNPK01</c> index the day's one block,
+        /// header and records, takes it too
         /// </summary>
         public const byte HeaderSlice = 127;
 
         /// <summary>
-        /// Bytes of one block's entry in a <c>DBNPK02</c> index: day and slice, block length, record count
+        /// Bytes of one block's entry in a <c>DBNPK02</c> index: a u16 of the day in bits 0-4, the slice number in bits 5-11 and the
+        /// earlier-records flag in bit 12, the rest zero; then the block length and the record count, u32 each
         /// </summary>
         public const int Entry02Length = sizeof(ushort) + sizeof(uint) + sizeof(uint);
 
         /// <summary>
-        /// Opens and closes a file of version 1: one block per symbol-day
+        /// Written at the start and at the end of a version 1 file: one block per symbol-day
         /// </summary>
         internal static readonly byte[] Magic01 = "DBNPK01"u8.ToArray();
 
         /// <summary>
-        /// Opens and closes a file of version 2: a header block and a block per time slice per symbol-day
+        /// Written at the start and at the end of a version 2 file: a header block and a block per slice per symbol-day
         /// </summary>
         internal static readonly byte[] Magic02 = "DBNPK02"u8.ToArray();
 
@@ -116,7 +119,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 
         /// <summary>
         /// Writes a <c>DBNPK01</c> file, as releases before <c>DBNPK02</c> did: each symbol-day's whole DBN as one block, then the index
-        /// and the trailer. The cache writes <c>DBNPK02</c>; this stays so files of the older version can be made to read.
+        /// and the trailer. The cache writes <c>DBNPK02</c>; this stays so that tests can make files of the older version for it to read.
         /// </summary>
         /// <param name="dbnPackStream">Writable stream, positioned where the file starts; left open</param>
         /// <param name="metadata">What the file is, in the writer's words</param>
@@ -202,8 +205,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
     /// </summary>
     /// <param name="SliceNumber">Slice number, from 0 at 00:00 UTC</param>
     /// <param name="RecordCount">Records the slice holds, at least one</param>
-    /// <param name="HoldsEarlierRecords">Whether the slice holds a record whose time falls in an earlier slice, kept after the record before
-    /// it, so a read of a range ending earlier still reads this slice</param>
+    /// <param name="HoldsEarlierRecords">Whether the slice holds a record whose filter time belongs to an earlier slice. A record never goes
+    /// into an earlier slice than the record before it, so one that comes after a later record stays in that record's slice; a read of a
+    /// range that ends before this slice still reads it, so as not to miss the record.</param>
     /// <param name="Block">The slice's records, as <see cref="DbnBlock.FromRecords"/> encodes them</param>
     internal sealed record DbnPackSlice(int SliceNumber, int RecordCount, bool HoldsEarlierRecords, ReadOnlyMemory<byte> Block);
 
@@ -230,14 +234,14 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
     /// </summary>
     /// <param name="Day">Day of the month</param>
     /// <param name="BlockOffset">Offset of the day's first block in the file</param>
-    /// <param name="BlockLength">Bytes of all the day's blocks</param>
+    /// <param name="DayBlocksLength">Bytes of all the day's blocks together, its header block's and its slices'</param>
     /// <param name="RecordCount">Records the day holds</param>
     /// <param name="FirstBlockIndex">Index of the day's header block among the index's blocks</param>
     /// <param name="BlockCount">How many blocks the day has, its header block counted</param>
-    internal readonly record struct DbnPackEntry(byte Day, long BlockOffset, long BlockLength, int RecordCount, int FirstBlockIndex, int BlockCount);
+    internal readonly record struct DbnPackEntry(byte Day, long BlockOffset, long DayBlocksLength, int RecordCount, int FirstBlockIndex, int BlockCount);
 
     /// <summary>
-    /// A symbol-day as an index is built from it
+    /// One symbol-day's blocks, from which an index is built
     /// </summary>
     /// <param name="Symbol">Raw symbol</param>
     /// <param name="Day">Day of the month</param>
@@ -430,8 +434,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Encodes the index of the file's version: the metadata and order, a <c>DBNPK02</c> file's slice length, then each symbol with its
-        /// days, in order
+        /// Encodes the index in the layout of the file's version: the metadata and order, a <c>DBNPK02</c> file's slice length, then each
+        /// symbol with its days, in order
         /// </summary>
         /// <exception cref="ArgumentException">A symbol is longer than an index holds</exception>
         public byte[] Encode()
@@ -479,7 +483,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                     {
                         writer.Write(this.entries[i].Day);
                         writer.Write(this.entries[i].BlockOffset);
-                        writer.Write((int)this.entries[i].BlockLength);
+                        writer.Write((int)this.entries[i].DayBlocksLength);
                         writer.Write(this.entries[i].RecordCount);
                     }
                 }
@@ -580,7 +584,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Names an index entry in a refusal of it
+        /// Names an index entry in the message of the exception that refuses it
         /// </summary>
         private static string DescribeEntry(string symbol, int blockIndex, int day, int sliceNumber)
         {

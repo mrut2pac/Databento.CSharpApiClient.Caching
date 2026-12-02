@@ -75,9 +75,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                 // blocks so already
                 foreach((string symbol, DbnPackEntry entry) in index.ListByOffset())
                 {
-                    if(entry.BlockOffset < DbnPackFile.MagicLength || entry.BlockLength < 1 || entry.BlockOffset > indexOffset - entry.BlockLength)
+                    if(entry.BlockOffset < DbnPackFile.MagicLength || entry.DayBlocksLength < 1 || entry.BlockOffset > indexOffset - entry.DayBlocksLength)
                     {
-                        throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} puts {symbol} day {entry.Day} at {entry.BlockOffset}, {entry.BlockLength} bytes, outside its blocks."));
+                        throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} puts {symbol} day {entry.Day} at {entry.BlockOffset}, {entry.DayBlocksLength} bytes, outside its blocks."));
                     }
                 }
 
@@ -108,7 +108,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                 return null;
             }
 
-            byte[] headerBytes = DbnBlock.ToDbn(dayBlocks.HeaderBlock.Span);
+            byte[] headerBytes = DbnBlock.Decode(dayBlocks.HeaderBlock.Span);
             if(dayBlocks.SliceBlocks.Count == 0)
             {
                 return headerBytes;
@@ -118,7 +118,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             long dbnLength = headerBytes.Length;
             for(int i = 0; i < sliceBytes.Length; ++i)
             {
-                sliceBytes[i] = DbnBlock.ToDbn(dayBlocks.SliceBlocks[i].Span);
+                sliceBytes[i] = DbnBlock.Decode(dayBlocks.SliceBlocks[i].Span);
                 dbnLength += sliceBytes[i].Length;
             }
 
@@ -147,8 +147,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <param name="symbol">Raw symbol</param>
         /// <param name="day">Day of the month</param>
         /// <param name="firstSlice">The first slice asked for</param>
-        /// <param name="lastSlice">The last slice asked for; below <paramref name="firstSlice"/> for the header and the slices of earlier
-        /// records alone</param>
+        /// <param name="lastSlice">The last slice asked for. Below <paramref name="firstSlice"/>, no slice is asked for, and the read returns
+        /// the header block and any later slice that holds a record of an earlier slice.</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The blocks, or <c>null</c> when the file does not hold the day</returns>
         /// <exception cref="ObjectDisposedException">The reader is disposed</exception>

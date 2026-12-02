@@ -3,7 +3,8 @@ using System;
 namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 {
     /// <summary>
-    /// How much of a UTC day one block of a <c>DBNPK02</c> file holds, named by one byte of its index. Slices are numbered from 00:00 UTC.
+    /// How much of a UTC day each slice block of a <c>DBNPK02</c> file holds, stored as one byte of its index. Slices are numbered from
+    /// 00:00 UTC.
     /// </summary>
     internal enum DbnPackSliceLength : byte
     {
@@ -23,7 +24,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         ThirtyMinutes = 3,
 
         /// <summary>
-        /// Fifteen minutes, 96 slices a day, for the 1-second schemas.
+        /// Fifteen minutes, 96 slices a day, for the 1-second schemas: cbbo-1s, bbo-1s and ohlcv-1s.
         /// </summary>
         FifteenMinutes = 4,
     }

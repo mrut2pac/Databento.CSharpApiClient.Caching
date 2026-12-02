@@ -12,7 +12,7 @@ using ZstdSharp;
 namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 {
     /// <summary>
-    /// How a DbnPack file's block stores its bytes, named by the block's first byte so every block decodes on its own
+    /// How a DbnPack file's block stores its bytes; the block's first byte names it, so every block decodes on its own
     /// </summary>
     internal enum DbnBlockEncoding : byte
     {
@@ -41,12 +41,13 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
     internal enum DbnWordTransform : byte
     {
         /// <summary>
-        /// The word as it is: for sizes, flags and ids, whose differences would turn repeats into noise.
+        /// The word as it is: for sizes, flags and ids, which repeat or jump rather than drift, so their differences compress worse than they do.
         /// </summary>
         None = 0,
 
         /// <summary>
-        /// The word minus the same word of the record before, wrapping: for timestamps, which only move forward.
+        /// The word minus the same word of the record before, wrapping: for timestamps, which mostly move forward. A timestamp that can step
+        /// back, as a trade's <c>ts_event</c> does, takes <see cref="ZigzagDelta"/>.
         /// </summary>
         Delta = 1,
 
@@ -58,9 +59,13 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
     }
 
     /// <summary>
-    /// Encodes DBN into a DbnPack file's block and back. Within a day file of one schema every record has the same size, and most of its
-    /// fields are constant or step evenly from one record to the next, so transformed word by word and stored byte by byte they come out
-    /// as long runs zstd stores in a few bytes. The encodings know no schema's fields and give back the exact bytes.
+    /// Encodes DBN into a DbnPack file's block and back. Within a day file (one symbol's records of one UTC day, as the cache saves them)
+    /// of one schema every record has the same size, and most of its fields are constant or step evenly from one record to the next, so
+    /// transformed word by word and stored byte by byte they come out as long runs zstd stores in a few bytes. The encodings work on 8-byte
+    /// words and know no field's meaning; a schema's table of transforms comes from outside. They give back the exact bytes.
+    /// <para>Terms: a block is a first byte naming its encoding, a head (encoding 2's record size and transform codes), then one zstd
+    /// frame. To shuffle records is to store them byte by byte: byte <c>j</c> of record <c>i</c> goes to position
+    /// <c>j * count + i</c>, so plane <c>j</c> holds byte <c>j</c> of every record.</para>
     /// </summary>
     internal static class DbnBlock
     {
@@ -81,8 +86,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         private const int TransformCodesPerByte = 4;
 
         /// <summary>
-        /// The largest bound on a frame's decompressed size that is still decompressed into a buffer of that size; a frame of a larger one is
-        /// decompressed as a stream, so a corrupt size cannot ask for an outsized buffer
+        /// The largest decompressed size, stated or bounded by a frame's header, decompressed straight into a buffer of that size. A frame of
+        /// a larger one is decompressed as a stream, so a corrupt size cannot ask for an outsized buffer.
         /// </summary>
         private const int MaxDecompressedSizeBound = 1 << 30;
 
@@ -92,16 +97,19 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         private const int MaxPooledBufferSize = 16 << 20;
 
         /// <summary>
-        /// Compressors and decompressors, taken by an encode or decode and given back after it, since one serves one call at a time; each
-        /// pool keeps at most one a processor, however many calls ran at once
+        /// Compressors, each taken by an encode and given back after it, since one serves one call at a time; the pool keeps at most one per
+        /// processor, however many calls ran at once
         /// </summary>
         private static readonly ZstdContextPool<Compressor> Compressors = new(() => new Compressor(CompressionLevel), Environment.ProcessorCount);
 
+        /// <summary>
+        /// Decompressors, pooled as <see cref="Compressors"/> are
+        /// </summary>
         private static readonly ZstdContextPool<Decompressor> Decompressors = new(() => new Decompressor(), Environment.ProcessorCount);
 
         /// <summary>
-        /// Encodes a whole DBN into an encoding-1 block, the block of a <c>DBNPK01</c> file: delta-encoded and shuffled when its records are
-        /// all of one size of 8-byte words, as they are within a schema, else zstd-compressed as it is
+        /// Encodes a whole DBN into a block of a <c>DBNPK01</c> file: encoding 1, delta-encoded and shuffled, when its records are all of one
+        /// size of 8-byte words, as they are within a schema, else encoding 0, compressed as it is
         /// </summary>
         /// <param name="dbnBytes">The DBN bytes, uncompressed, header and records</param>
         /// <returns>The block, its first byte naming its encoding</returns>
@@ -138,10 +146,10 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Encodes records into a block: encoding 2 when they are all of one size of 8-byte words, as a schema's are, each word transformed as
-        /// <paramref name="wordTransforms"/> says, or zigzag delta when it names no transform for each word of the size, unless encoding 0,
-        /// the records compressed as they are, comes out smaller, as it does for a record or a few; else encoding 0. A block is so never larger
-        /// than encoding 0, whatever the data.
+        /// Encodes records into a block, whichever of two encodings is smaller. Encoding 2 is possible when the records are all of one size, a
+        /// whole number of 8-byte words, as a schema's are: each word is transformed as <paramref name="wordTransforms"/> says, or by zigzag
+        /// delta when it does not hold one transform for each word of the record. Encoding 0, the records compressed as they are, is always
+        /// possible, and smaller for a record or a few. So no block is larger than plain zstd, whatever the data.
         /// </summary>
         /// <param name="recordBytes">The records, as DBN holds them after its header, each starting with its length in 4-byte units</param>
         /// <param name="wordTransforms">The transform of each 8-byte word of a record, the schema's</param>
@@ -160,11 +168,12 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Encodes records of one size of 8-byte words into a block of encoding 2, even where encoding 0 would be smaller
+        /// Encodes records of one size of 8-byte words into a block of encoding 2, even where encoding 0 would be smaller, so tests can check
+        /// encoding 2 itself
         /// </summary>
         /// <param name="recordBytes">The records, at least one, all of one size, a whole number of 8-byte words</param>
-        /// <param name="wordTransforms">The transform of each 8-byte word of a record, or zigzag delta on every word when it names no
-        /// transform for each word of the size</param>
+        /// <param name="wordTransforms">The transform of each 8-byte word of a record, or zigzag delta on every word when it does not
+        /// hold one transform for each word of the record</param>
         /// <returns>The block of encoding 2</returns>
         /// <exception cref="ArgumentException">The records are not all of one such size</exception>
         internal static byte[] EncodeWordTransformed(ReadOnlySpan<byte> recordBytes, ReadOnlySpan<DbnWordTransform> wordTransforms)
@@ -222,7 +231,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// </summary>
         /// <returns>The bytes: a whole DBN for encoding 1, records for encoding 2, whatever was compressed for encoding 0</returns>
         /// <exception cref="InvalidDataException">The block is of an encoding this build does not know, or does not decode</exception>
-        public static byte[] ToDbn(ReadOnlySpan<byte> block)
+        public static byte[] Decode(ReadOnlySpan<byte> block)
         {
             if(block.IsEmpty)
             {
@@ -486,7 +495,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Decodes the body of an encoding-1 block: a whole DBN, its records delta-encoded and shuffled
+        /// Decodes what follows an encoding-1 block's first byte: one zstd frame of a whole DBN, its records delta-encoded and shuffled
         /// </summary>
         private static byte[] DecodeDeltaShuffled(ReadOnlySpan<byte> frameBytes)
         {
@@ -514,7 +523,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Decodes the body of an encoding-2 block: the record size, the words' transforms, then the zstd frame of the planes
+        /// Decodes what follows an encoding-2 block's first byte: the record size (one byte, in 4-byte units), the words' transform codes,
+        /// then the zstd frame of the planes
         /// </summary>
         private static byte[] DecodeWordTransformed(ReadOnlySpan<byte> body)
         {
@@ -573,7 +583,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Compresses bytes into one zstd frame after the block's encoding byte and a prefix
+        /// Compresses bytes into one zstd frame after the block's encoding byte and the rest of its head: encoding 2's record size and
+        /// transform codes, or nothing
         /// </summary>
         private static byte[] CompressBlock(DbnBlockEncoding encoding, ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> bytesToCompress)
         {
@@ -606,8 +617,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 
         /// <summary>
         /// Finds the size of records that are all of one size, a whole number of 8-byte words, from each record's first byte, its length
-        /// in 4-byte units. That byte caps a DBN record at 1,020 bytes, so a record of whole words is at most 1,016 bytes, which the byte
-        /// encoding 2 keeps the size in always holds; today's largest is a definition, 520 bytes in DBN version 3.
+        /// in 4-byte units. That byte caps any DBN record at 1,020 bytes, so one of whole 8-byte words is at most 1,016 bytes, and encoding 2's
+        /// one-byte record size always holds it. The largest record today is a definition record, 520 bytes in DBN version 3.
         /// </summary>
         /// <returns><c>true</c> when there are records and they are all of one such size</returns>
         /// <exception cref="InvalidDataException">A record's length runs past the bytes</exception>
@@ -697,7 +708,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 
         /// <summary>
         /// Checks that records and planes are each exactly <paramref name="recordCount"/> records of <paramref name="recordSize"/> bytes, a
-        /// whole number of 8-byte words, or no records of size 0 for a day cached as empty, before the unchecked loads and stores of
+        /// whole number of 8-byte words, or no records of size 0 for a day cached as empty (saved, holding no records), before the unchecked
+        /// loads and stores of
         /// <see cref="TransformAndShuffle"/> and <see cref="UnshuffleAndUntransform"/> touch them
         /// </summary>
         private static void CheckLayout(int fromLength, int toLength, int recordSize, int recordCount)
@@ -731,7 +743,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <summary>
         /// Decompresses a zstd frame into a buffer as large as zstd's bound on its decompressed size (the size its header states, when it
         /// states one), or as a stream when that bound cannot be read or passes <see cref="MaxDecompressedSizeBound"/>. zstd itself fails a
-        /// frame that holds more than the bound, or other than a size it states.
+        /// frame that holds more bytes than the bound, or a different number of bytes than the size it states.
         /// </summary>
         /// <param name="frame">The zstd frame</param>
         /// <param name="allowPooledBuffer">Whether the bytes may go into a buffer rented from the shared pool, rather than an array of exactly
@@ -791,8 +803,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Gets zstd's bound on a frame's decompressed size: the size its header states when it states one, else an upper bound from its
-        /// blocks; 0 when its header cannot be read
+        /// Gets zstd's bound on a frame's decompressed size: the size its header states when it states one, else an upper bound from the
+        /// frame's own zstd blocks (not DbnPack blocks); 0 when its header cannot be read
         /// </summary>
         private static ulong GetDecompressedSizeBound(ReadOnlySpan<byte> frame)
         {

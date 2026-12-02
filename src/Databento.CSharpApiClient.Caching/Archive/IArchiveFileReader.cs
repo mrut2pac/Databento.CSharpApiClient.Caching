@@ -31,11 +31,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="range">The time range wanted, by the schema's filter time, or <c>null</c> for the whole day. A file read in slices
         /// reads only the slices the range covers; the records returned then include every record of the day inside the range, and may
         /// include others, which the caller trims.</param>
-        /// <returns>The day's records, each carrying <paramref name="symbol"/>; empty for a day cached as empty, or <c>null</c> when the
-        /// file does not hold the day</returns>
+        /// <returns>The day's records, each carrying <paramref name="symbol"/>; empty for a day cached as empty (saved, holding no records),
+        /// or <c>null</c> when the file does not hold the day</returns>
         /// <exception cref="InvalidDataException">What the index points at does not hold the day's records</exception>
-        /// <exception cref="ObjectDisposedException">The reader is disposed, such as by another request that dropped its version; the
-        /// catalog opens the file again on this exception alone</exception>
+        /// <exception cref="ObjectDisposedException">The reader is disposed, such as by another request that closed the files of the archive
+        /// version this one was read from; the archive catalog opens the file again on this exception alone</exception>
         Task<TRecord[]> ReadSymbolDayAsync(string symbol, DateTime date, ArchiveTimeRange? range = null);
     }
 

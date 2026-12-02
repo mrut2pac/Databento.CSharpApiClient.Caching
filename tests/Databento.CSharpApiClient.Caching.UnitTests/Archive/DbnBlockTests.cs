@@ -49,7 +49,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             byte[] block = DbnBlock.FromDbn(dbn);
 
             Assert.AreEqual((byte)DbnBlockEncoding.DeltaShuffleZstd, block[0]);
-            CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
+            CollectionAssert.AreEqual(dbn, DbnBlock.Decode(block));
         }
 
         [TestMethod]
@@ -60,7 +60,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             byte[] block = DbnBlock.FromDbn(dbn);
 
             Assert.AreEqual((byte)DbnBlockEncoding.DeltaShuffleZstd, block[0]);
-            CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
+            CollectionAssert.AreEqual(dbn, DbnBlock.Decode(block));
         }
 
         [TestMethod]
@@ -72,7 +72,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             byte[] block = DbnBlock.FromDbn(dbn);
 
             Assert.AreEqual((byte)DbnBlockEncoding.DeltaShuffleZstd, block[0]);
-            CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
+            CollectionAssert.AreEqual(dbn, DbnBlock.Decode(block));
         }
 
         [TestMethod]
@@ -86,16 +86,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             Assert.AreEqual((byte)DbnBlockEncoding.Zstd, block[0]);
             CollectionAssert.AreEqual(dbn, Decompress(block.Skip(1).ToArray()), "a zstd-compressed DBN, as a day file holds it");
-            CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
+            CollectionAssert.AreEqual(dbn, DbnBlock.Decode(block));
         }
 
         [TestMethod]
-        public void ToDbn_BlockOfADayFile_IsItsDbn()
+        public void Decode_BlockOfADayFile_IsItsDbn()
         {
             byte[] dbn = Dbn(Record(16, 7, 8), Record(24, 9, 10));
             byte[] block = new byte[] { (byte)DbnBlockEncoding.Zstd }.Concat(Compress(dbn)).ToArray();
 
-            CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
+            CollectionAssert.AreEqual(dbn, DbnBlock.Decode(block));
         }
 
         [TestMethod]
@@ -108,29 +108,29 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
-        public void ToDbn_ShuffledBlockOfNoRecordsOfOneSize_Throws()
+        public void Decode_ShuffledBlockOfNoRecordsOfOneSize_Throws()
         {
             // a shuffled block whose records do not divide by the length its first byte gives
             byte[] arranged = Dbn(Record(16, 1, 2)).Concat(new byte[] { 0 }).ToArray();
             byte[] block = new byte[] { (byte)DbnBlockEncoding.DeltaShuffleZstd }.Concat(Compress(arranged)).ToArray();
 
-            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(block));
+            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.Decode(block));
         }
 
         [TestMethod]
-        public void ToDbn_EncodingUnknown_Throws()
+        public void Decode_EncodingUnknown_Throws()
         {
             byte[] block = DbnBlock.FromDbn(Dbn(Record(16, 1, 2)));
             block[0] = 9;
 
-            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(block));
+            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.Decode(block));
         }
 
         [TestMethod]
-        public void ToDbn_BodyNoZstd_Throws()
+        public void Decode_BodyNoZstd_Throws()
         {
-            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(new byte[] { (byte)DbnBlockEncoding.DeltaShuffleZstd, 1, 2, 3, 4 }));
-            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(Array.Empty<byte>()));
+            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.Decode(new byte[] { (byte)DbnBlockEncoding.DeltaShuffleZstd, 1, 2, 3, 4 }));
+            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.Decode(Array.Empty<byte>()));
         }
 
         [TestMethod]
@@ -155,7 +155,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                     string what = Invariant($"{count} records of {size} bytes, {pattern}");
                     Assert.AreEqual((byte)DbnBlockEncoding.DeltaShuffleZstd, block[0], what);
                     CollectionAssert.AreEqual(ArrangeByteAtATime(dbn, size, count), Decompress(block.Skip(1).ToArray()), what + ": the arrangement 1.9.0 wrote");
-                    CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block), what);
+                    CollectionAssert.AreEqual(dbn, DbnBlock.Decode(block), what);
                 }
             }
         }
@@ -165,21 +165,21 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [DataRow(7)]
         [DataRow(9)]
         [DataRow(1003)]
-        public void ToDbn_BlockAs1Point9WroteIt_DecodesToItsExactDbn(int count)
+        public void Decode_BlockAs1Point9WroteIt_DecodesToItsExactDbn(int count)
         {
             foreach(Pattern pattern in Enum.GetValues<Pattern>())
             {
                 byte[] dbn = Dbn(Records(80, count, pattern));
                 byte[] block = new byte[] { (byte)DbnBlockEncoding.DeltaShuffleZstd }.Concat(Compress(ArrangeByteAtATime(dbn, 80, count))).ToArray();
 
-                CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block), Invariant($"{count} records, {pattern}"));
+                CollectionAssert.AreEqual(dbn, DbnBlock.Decode(block), Invariant($"{count} records, {pattern}"));
             }
         }
 
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
-        public void ToDbn_FrameThatStatesNoSize_DecodesAsAStream(bool shuffled)
+        public void Decode_FrameThatStatesNoSize_DecodesAsAStream(bool shuffled)
         {
             DbnBlockEncoding encoding = shuffled ? DbnBlockEncoding.DeltaShuffleZstd : DbnBlockEncoding.Zstd;
             byte[] dbn = Dbn(Records(16, 21, Pattern.Random));
@@ -189,15 +189,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             byte[] block = new byte[] { (byte)encoding }.Concat(frame).ToArray();
 
-            CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
+            CollectionAssert.AreEqual(dbn, DbnBlock.Decode(block));
         }
 
         [TestMethod]
-        public void ToDbn_FrameCutShort_Throws()
+        public void Decode_FrameCutShort_Throws()
         {
             byte[] block = DbnBlock.FromDbn(Dbn(Records(16, 200, Pattern.Random)));
 
-            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(block.AsSpan(0, block.Length - 5)));
+            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.Decode(block.AsSpan(0, block.Length - 5)));
         }
 
         [TestMethod]
@@ -252,12 +252,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                     {
                         string what = Invariant($"{count} records of {size} bytes, {pattern}, {string.Join(",", transforms)}");
                         byte[] block = DbnBlock.FromRecords(recordBytes, transforms);
-                        CollectionAssert.AreEqual(recordBytes, DbnBlock.ToDbn(block), what);
+                        CollectionAssert.AreEqual(recordBytes, DbnBlock.Decode(block), what);
                         if(count > 0)
                         {
                             byte[] transformedBlock = DbnBlock.EncodeWordTransformed(recordBytes, transforms);
                             Assert.AreEqual((byte)DbnBlockEncoding.WordTransformShuffleZstd, transformedBlock[0], what);
-                            CollectionAssert.AreEqual(recordBytes, DbnBlock.ToDbn(transformedBlock), what);
+                            CollectionAssert.AreEqual(recordBytes, DbnBlock.Decode(transformedBlock), what);
                         }
                     }
                 }
@@ -276,7 +276,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             // 2 bits a word, word 0 in the low bits: none, delta, zigzag, none | delta, none, zigzag, zigzag | none, none
             CollectionAssert.AreEqual(new byte[] { 0b00_10_01_00, 0b10_10_00_01, 0b0000_00_00 }, block[2..5]);
-            CollectionAssert.AreEqual(recordBytes, DbnBlock.ToDbn(block));
+            CollectionAssert.AreEqual(recordBytes, DbnBlock.Decode(block));
         }
 
         [TestMethod]
@@ -294,7 +294,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 Assert.AreEqual((int)DbnWordTransform.ZigzagDelta, (block[2 + (w / 4)] >> (2 * (w % 4))) & 3, Invariant($"word {w}"));
             }
 
-            CollectionAssert.AreEqual(recordBytes, DbnBlock.ToDbn(block));
+            CollectionAssert.AreEqual(recordBytes, DbnBlock.Decode(block));
         }
 
         [TestMethod]
@@ -310,7 +310,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             Assert.AreEqual(expectedEncoding, block[0]);
             Assert.AreEqual(Math.Min(plainBlock.Length, transformedBlock.Length), block.Length);
-            CollectionAssert.AreEqual(recordBytes, DbnBlock.ToDbn(block));
+            CollectionAssert.AreEqual(recordBytes, DbnBlock.Decode(block));
         }
 
         [TestMethod]
@@ -330,7 +330,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             byte[] block = DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms);
 
             Assert.AreEqual((byte)DbnBlockEncoding.Zstd, block[0]);
-            CollectionAssert.AreEqual(recordBytes, DbnBlock.ToDbn(block));
+            CollectionAssert.AreEqual(recordBytes, DbnBlock.Decode(block));
         }
 
         [TestMethod]
@@ -379,28 +379,28 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [DataRow(new byte[] { 2, 0 }, DisplayName = "records of no size")]
         [DataRow(new byte[] { 2, 5, 0 }, DisplayName = "records of 20 bytes")]
         [DataRow(new byte[] { 2, 20, 0, 0 }, DisplayName = "the transforms cut short")]
-        public void ToDbn_Encoding2HeadCorrupt_Throws(byte[] block)
+        public void Decode_Encoding2HeadCorrupt_Throws(byte[] block)
         {
-            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(block));
+            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.Decode(block));
         }
 
         [TestMethod]
         [DataRow(2, 0b11, DisplayName = "transform 3")]
         [DataRow(4, 0b01_00_00_00, DisplayName = "a transform for a word past the record's")]
-        public void ToDbn_Encoding2TransformOfNoWord_Throws(int at, int value)
+        public void Decode_Encoding2TransformOfNoWord_Throws(int at, int value)
         {
             byte[] block = DbnBlock.EncodeWordTransformed(Records(80, 9, Pattern.Random).SelectMany(record => record).ToArray(), Caching.Archive.DbnPackArchive.CbboWordTransforms);
             block[at] |= (byte)value;
 
-            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(block));
+            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.Decode(block));
         }
 
         [TestMethod]
-        public void ToDbn_Encoding2OfNoWholeRecords_Throws()
+        public void Decode_Encoding2OfNoWholeRecords_Throws()
         {
             byte[] block = new byte[] { (byte)DbnBlockEncoding.WordTransformShuffleZstd, 4, 0 }.Concat(Compress(new byte[24])).ToArray();
 
-            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(block), "24 bytes are no whole number of 16-byte records");
+            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.Decode(block), "24 bytes are no whole number of 16-byte records");
         }
 
         /// <summary>

@@ -26,8 +26,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public const int CurrentFormatVersion = 2;
 
         /// <summary>
-        /// The format version of a cache that records its archive format as Parquet, as 1.8 and 1.9 recorded either format, so a build before
-        /// 1.8 refuses the cache rather than taking the days of its archive files for missing and downloading them again
+        /// The format version of a cache that records its archive format, Parquet: 1.8 and 1.9 wrote it for either format. A build before 1.8
+        /// refuses the cache rather than take its archive files' days for missing and download them again.
         /// </summary>
         public const int ArchiveFormatVersion = 3;
 

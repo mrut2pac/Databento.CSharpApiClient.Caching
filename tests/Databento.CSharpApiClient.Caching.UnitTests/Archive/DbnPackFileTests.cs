@@ -92,15 +92,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 DbnPackDayBlocks read = await reader.ReadBlocksAsync(Call, 16, 3, 4, CancellationToken.None);
 
                 Assert.AreEqual(4, read.RecordCount, "slices 3 and 4, and slice 7, which holds a record of an earlier slice");
-                CollectionAssert.AreEqual(Records(dbn, 1, 4), read.SliceBlocks.SelectMany(block => DbnBlock.ToDbn(block.Span)).ToArray());
-                CollectionAssert.AreEqual(dbn[..DbnBlock.FindRecordsOffset(dbn)], DbnBlock.ToDbn(read.HeaderBlock.Span));
+                CollectionAssert.AreEqual(Records(dbn, 1, 4), read.SliceBlocks.SelectMany(block => DbnBlock.Decode(block.Span)).ToArray());
+                CollectionAssert.AreEqual(dbn[..DbnBlock.FindRecordsOffset(dbn)], DbnBlock.Decode(read.HeaderBlock.Span));
 
                 DbnPackDayBlocks header = await reader.ReadBlocksAsync(Call, 16, 8, 7, CancellationToken.None);
                 Assert.AreEqual(0, header.SliceBlocks.Count, "no slice asked for, and none after it holds earlier records");
                 Assert.AreEqual(0, header.RecordCount);
 
                 DbnPackDayBlocks last = await reader.ReadBlocksAsync(Call, 16, 9, 95, CancellationToken.None);
-                CollectionAssert.AreEqual(Records(dbn, 5, 1), DbnBlock.ToDbn(last.SliceBlocks.Single().Span));
+                CollectionAssert.AreEqual(Records(dbn, 5, 1), DbnBlock.Decode(last.SliceBlocks.Single().Span));
             }
         }
 
