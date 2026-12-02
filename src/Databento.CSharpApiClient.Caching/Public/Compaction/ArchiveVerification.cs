@@ -6,8 +6,8 @@ namespace Databento.CSharpApiClient.Caching
     public enum ArchiveVerification
     {
         /// <summary>
-        /// The file is read back and every record compared, column by column, with its source read again; a DbnPack day copied as its
-        /// blocks is compared byte by byte with its source's blocks instead, then decoded and its records counted
+        /// The file is read back and every record compared, column by column, with its source read again, a DbnPack day copied as its
+        /// blocks included; such a day's blocks are also compared byte by byte with its source's
         /// </summary>
         EveryRecord,
 
@@ -21,5 +21,11 @@ namespace Databento.CSharpApiClient.Caching
         /// The file is published as written
         /// </summary>
         None,
+
+        /// <summary>
+        /// The default: as <see cref="EveryRecord"/>, but a DbnPack day copied as its blocks is compared byte by byte with its source's
+        /// blocks, then decoded once and its records counted, rather than compared record by record with records decoded from the same bytes
+        /// </summary>
+        RecordsOrBlocks,
     }
 }

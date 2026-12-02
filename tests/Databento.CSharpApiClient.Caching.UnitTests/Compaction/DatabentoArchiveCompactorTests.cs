@@ -307,6 +307,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         [TestMethod]
         [DataRow(ArchiveVerification.EveryRecord)]
+        [DataRow(ArchiveVerification.RecordsOrBlocks)]
         [DataRow(ArchiveVerification.CountsOnly)]
         public async Task Compact_CorruptTemporaryFile_FailsTheGroupAndLeavesTheFolderAsItWas(ArchiveVerification verification)
         {

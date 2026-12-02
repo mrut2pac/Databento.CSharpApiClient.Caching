@@ -74,6 +74,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public void Verification_ByDefault_IsRecordsOrBlocks()
+        {
+            Assert.AreEqual(ArchiveVerification.RecordsOrBlocks, new ArchiveCompactorOptions().Verification);
+        }
+
+        [TestMethod]
         public void Constructor_NoOptions_Throws()
         {
             Assert.ThrowsException<ArgumentNullException>(() => new DatabentoArchiveCompactor(null));
@@ -164,7 +170,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                     options.DbnBlockOrder = (DbnBlockOrder)2;
                     break;
                 default:
-                    options.Verification = (ArchiveVerification)3;
+                    options.Verification = (ArchiveVerification)99;
                     break;
             }
 

@@ -333,7 +333,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task Compact_CopiedBlockCorrupt_FailsTheGroupAndChangesNothing()
+        [DataRow(ArchiveVerification.RecordsOrBlocks)]
+        [DataRow(ArchiveVerification.EveryRecord)]
+        public async Task Compact_CopiedBlockCorrupt_FailsTheGroupAndChangesNothing(ArchiveVerification verification)
         {
             this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
             await this.CompactAsync(ArchiveFormat.DbnPack);
@@ -341,12 +343,51 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.clock.Advance(TimeSpan.FromHours(1));
             string dayFile = this.cache.SaveCbbo(Put, October16, 12.5);
 
-            ArchiveCompactionReport report = await this.CompactAsync(null);
+            ArchiveCompactionReport report = await this.CompactAsync(null, configure: options => options.Verification = verification);
 
-            Assert.AreEqual(1, report.FailedGroups.Count, "a copied block is decoded and counted before the file is published");
+            Assert.AreEqual(1, report.FailedGroups.Count, "a copied block is decoded before the file is published");
             Assert.IsInstanceOfType<InvalidDataException>(report.FailedGroups.Single().Exception);
             CollectionAssert.AreEqual(new[] { FirstFile }, this.cache.CbboArchiveFileNames());
             Assert.IsTrue(File.Exists(dayFile));
+        }
+
+        [TestMethod]
+        public async Task Compact_CopiedBlockCorruptCountsOnly_PublishesTheCopyAsItIs()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            await RewriteDaysAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), WithCorruptSlices);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            this.cache.SaveCbbo(Put, October16, 12.5);
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, configure: options => options.Verification = ArchiveVerification.CountsOnly);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, "CountsOnly never decodes a copied day");
+            CollectionAssert.AreEqual(new[] { LaterFile }, this.cache.CbboArchiveFileNames());
+            Assert.AreEqual(12.5, (await this.cache.ReadServedCbboAsync(Put, October16)).Single().Price);
+        }
+
+        [TestMethod]
+        [DataRow(ArchiveVerification.RecordsOrBlocks)]
+        [DataRow(ArchiveVerification.EveryRecord)]
+        public async Task Compact_CopiedSliceWrittenWithAnotherFlag_FailsTheGroup(ArchiveVerification verification)
+        {
+            // the same records and counts, so only the compare of the blocks with their source's finds it
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            this.cache.SaveCbbo(Put, October16, 12.5);
+            ArchiveCompactorOptions options = this.cache.CreateOptions(this.clock);
+            options.Verification = verification;
+            DatabentoArchiveCompactor compactor = new(options);
+            compactor.OnTemporaryFileWritten = path => RewriteDaysAsync(path, day => day.Symbol == Call ? day with { Slices = day.Slices.Select(slice => slice with { HoldsEarlierRecords = !slice.HoldsEarlierRecords }).ToList() } : day).GetAwaiter().GetResult();
+
+            ArchiveCompactionReport report = await compactor.CompactAsync();
+
+            ArchiveGroupFailure failure = report.FailedGroups.Single();
+            Assert.IsInstanceOfType<InvalidDataException>(failure.Exception);
+            StringAssert.Contains(failure.Exception.Message, "blocks it was copied from");
+            CollectionAssert.AreEqual(new[] { FirstFile }, this.cache.CbboArchiveFileNames());
         }
 
         [TestMethod]

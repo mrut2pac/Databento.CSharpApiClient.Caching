@@ -684,8 +684,10 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         /// <summary>
         /// Checks the new file by <see cref="ArchiveCompactorOptions.Verification"/>: its index read back against the index written and the
-        /// symbol-days merged, and for <see cref="ArchiveVerification.EveryRecord"/> each symbol-day record by record, column by column,
-        /// against its source read again; a day copied as its blocks is checked by <see cref="VerifyCopiedDayAsync"/> instead
+        /// symbol-days merged, and for <see cref="ArchiveVerification.EveryRecord"/> and <see cref="ArchiveVerification.RecordsOrBlocks"/>
+        /// each symbol-day record by record, column by column, against its source read again. A day copied as its blocks has its blocks
+        /// compared with its source's (<see cref="VerifyCopiedBlocksAsync"/>), then, for <see cref="ArchiveVerification.RecordsOrBlocks"/>,
+        /// is decoded once and its records counted instead.
         /// </summary>
         private async Task VerifyAsync(string temporaryPath, ArchiveIndex index, CancellationToken cancellationToken)
         {
@@ -744,8 +746,18 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 DateTime date = new(this.request.Year, this.request.Month, entry.Day);
                 if(this.copiedDays.Contains((entry.Symbol, entry.Day)))
                 {
-                    await this.VerifyCopiedDayAsync(written, entry, date, cancellationToken).ConfigureAwait(false);
-                    continue;
+                    await this.VerifyCopiedBlocksAsync(written, entry, date, cancellationToken).ConfigureAwait(false);
+                    if(this.options.Verification == ArchiveVerification.RecordsOrBlocks)
+                    {
+                        // the same bytes as its source's decode to the same records, so decoded once, and counted
+                        TRecord[] records = await written.ReadSymbolDayAsync(entry.Symbol, date).ConfigureAwait(false);
+                        if(records == null || records.Length != entry.RecordCount)
+                        {
+                            throw new InvalidDataException(Invariant($"{entry.Symbol} {date:yyyy-MM-dd} reads back {records?.Length} records, its index {entry.RecordCount}."));
+                        }
+
+                        continue;
+                    }
                 }
 
                 FoundDayFile dayFile = this.sources[(entry.Symbol, entry.Day)];
@@ -771,10 +783,9 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         /// <summary>
         /// Checks a day the new file copied as its blocks: each block, with its slice number, record count and flag, the same as in the file
-        /// it was copied from, and the day decoded from the new file into as many records as its index gives. A compare of the records with
-        /// the source's would decode the same bytes twice; decoding once still fails a source block that no longer decodes.
+        /// it was copied from
         /// </summary>
-        private async Task VerifyCopiedDayAsync(IArchiveFileReader<TRecord> written, ArchiveIndexEntry entry, DateTime date, CancellationToken cancellationToken)
+        private async Task VerifyCopiedBlocksAsync(IArchiveFileReader<TRecord> written, ArchiveIndexEntry entry, DateTime date, CancellationToken cancellationToken)
         {
             DbnPackDay source = await ((DbnPackArchiveReader<TSource, TRecord>)this.FindCurrentCopy((entry.Symbol, entry.Day))).ReadDayBlocksAsync(entry.Symbol, date, cancellationToken).ConfigureAwait(false);
             DbnPackDay copy = await ((DbnPackArchiveReader<TSource, TRecord>)written).ReadDayBlocksAsync(entry.Symbol, date, cancellationToken).ConfigureAwait(false);
@@ -782,12 +793,6 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 || copy.Slices.Where((slice, i) => !IsSameSlice(slice, source.Slices[i])).Any())
             {
                 throw new InvalidDataException(Invariant($"{entry.Symbol} {date:yyyy-MM-dd} does not hold the blocks it was copied from."));
-            }
-
-            TRecord[] records = await written.ReadSymbolDayAsync(entry.Symbol, date).ConfigureAwait(false);
-            if(records == null || records.Length != entry.RecordCount)
-            {
-                throw new InvalidDataException(Invariant($"{entry.Symbol} {date:yyyy-MM-dd} reads back {records?.Length} records, its index {entry.RecordCount}."));
             }
         }
 

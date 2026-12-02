@@ -384,7 +384,8 @@ namespace Databento.CSharpApiClient.Caching.Logging
             {
                 ArchiveFileWritten(logger, path, verification switch
                 {
-                    ArchiveVerification.EveryRecord => "checking it record by record against its sources, and each day copied as its blocks byte by byte",
+                    ArchiveVerification.EveryRecord => "checking it record by record against its sources, and each day copied as its blocks also byte by byte",
+                    ArchiveVerification.RecordsOrBlocks => "checking it record by record against its sources, and each day copied as its blocks byte by byte",
                     ArchiveVerification.CountsOnly => "checking its index and symbol-days against its sources",
                     _ => "not checked: Verification is None",
                 });

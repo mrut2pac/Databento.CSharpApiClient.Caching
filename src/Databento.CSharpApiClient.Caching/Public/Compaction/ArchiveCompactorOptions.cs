@@ -72,9 +72,10 @@ namespace Databento.CSharpApiClient.Caching
         public EmptyDayArchiving EmptyDays { get => this.EmptyDayArchiving; set => this.EmptyDayArchiving = value; }
 
         /// <summary>
-        /// Gets or sets how a written file is checked against its sources before it is published.
+        /// Gets or sets how a written file is checked against its sources before it is published; <see cref="ArchiveVerification.RecordsOrBlocks"/>
+        /// by default.
         /// </summary>
-        public ArchiveVerification Verification { get; set; } = ArchiveVerification.EveryRecord;
+        public ArchiveVerification Verification { get; set; } = ArchiveVerification.RecordsOrBlocks;
 
         /// <summary>
         /// Gets or sets the checks run on the day-file days of each group-month before its file is published; empty by default. A day a
