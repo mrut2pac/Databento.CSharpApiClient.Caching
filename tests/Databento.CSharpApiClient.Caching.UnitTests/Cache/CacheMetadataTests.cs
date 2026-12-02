@@ -82,7 +82,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
-        [DataRow("{\"format_version\":4,\"day_cutoff\":\"UTC\"}", DisplayName = "another format version")]
+        [DataRow("{\"format_version\":5,\"day_cutoff\":\"UTC\",\"archive_format\":\"dbnpack\"}", DisplayName = "another format version")]
         [DataRow("{\"format_version\":0,\"day_cutoff\":\"UTC\"}", DisplayName = "a format version no release writes")]
         [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\"}", DisplayName = "version 3 with no archive format")]
         [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"orc\"}", DisplayName = "an archive format of no build")]
@@ -107,7 +107,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
-        [DataRow("{\"format_version\":4,\"day_cutoff\":\"UTC\"}", "format version 4", DisplayName = "a newer format version")]
+        [DataRow("{\"format_version\":5,\"day_cutoff\":\"UTC\",\"archive_format\":\"dbnpack\"}", "format version 5", DisplayName = "a newer format version")]
         [DataRow("{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"orc\"}", "archive format 'orc'", DisplayName = "a newer archive format")]
         [DataRow("{\"format_version\":2,\"day_cutoff\":\"ET\"}", "day cutoff 'ET'", DisplayName = "a newer day cutoff")]
         public void Read_CacheANewerVersionWrote_SaysToUpgrade(string json, string what)
@@ -135,17 +135,19 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
-        [DataRow("parquet", (int)ArchiveFormat.Parquet)]
-        [DataRow("dbnpack", (int)ArchiveFormat.DbnPack)]
-        public void ReadAndEnsureCreated_Version3Cache_ReadItsArchiveFormat(string name, int format)
+        [DataRow(3, "parquet", (int)ArchiveFormat.Parquet)]
+        [DataRow(3, "dbnpack", (int)ArchiveFormat.DbnPack)]
+        [DataRow(4, "parquet", (int)ArchiveFormat.Parquet)]
+        [DataRow(4, "dbnpack", (int)ArchiveFormat.DbnPack)]
+        public void ReadAndEnsureCreated_Version3Or4Cache_ReadItsArchiveFormat(int formatVersion, string name, int format)
         {
-            string json = "{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"" + name + "\"}";
+            string json = Metadata(formatVersion, name);
             Directory.CreateDirectory(this.Root);
             File.WriteAllText(this.MetadataPath, json);
 
             Assert.AreEqual((ArchiveFormat)format, CacheMetadata.Read(this.Root).ArchiveFormat);
             Assert.AreEqual((ArchiveFormat)format, CacheMetadata.EnsureCreated(this.Root).ArchiveFormat);
-            Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, CacheMetadata.Read(this.Root).FormatVersion);
+            Assert.AreEqual(formatVersion, CacheMetadata.Read(this.Root).FormatVersion);
             Assert.AreEqual(json, File.ReadAllText(this.MetadataPath));
         }
 
@@ -160,22 +162,52 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
-        public void SetArchiveFormat_Version2Cache_MarksItVersion3OfTheFormat()
+        public void SetArchiveFormat_Version2CacheToDbnPack_MarksItVersion4AndKeeps4BackInParquet()
         {
             CacheMetadata.EnsureCreated(this.Root);
 
             CacheMetadata set = CacheMetadata.SetArchiveFormat(this.Root, ArchiveFormat.DbnPack);
 
-            Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, set.FormatVersion);
+            Assert.AreEqual(CacheMetadata.DbnPack02FormatVersion, set.FormatVersion);
             Assert.AreEqual(ArchiveFormat.DbnPack, set.ArchiveFormat);
             CacheMetadata read = CacheMetadata.Read(this.Root);
-            Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, read.FormatVersion);
+            Assert.AreEqual(CacheMetadata.DbnPack02FormatVersion, read.FormatVersion);
             Assert.AreEqual(ArchiveFormat.DbnPack, read.ArchiveFormat);
             Assert.AreEqual("UTC", read.DayCutoff);
 
             CacheMetadata back = CacheMetadata.SetArchiveFormat(this.Root, ArchiveFormat.Parquet);
-            Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, back.FormatVersion, "a cache that recorded a format keeps version 3");
+            Assert.AreEqual(CacheMetadata.DbnPack02FormatVersion, back.FormatVersion, "a cache that may hold DBNPK02 files keeps version 4");
             Assert.AreEqual(ArchiveFormat.Parquet, CacheMetadata.Read(this.Root).ArchiveFormat);
+        }
+
+        [TestMethod]
+        public void SetArchiveFormat_Version2CacheToParquet_MarksItVersion3()
+        {
+            CacheMetadata.EnsureCreated(this.Root);
+
+            CacheMetadata set = CacheMetadata.SetArchiveFormat(this.Root, ArchiveFormat.Parquet);
+
+            Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, set.FormatVersion, "a Parquet cache stays readable by 1.8 and 1.9");
+            Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, CacheMetadata.Read(this.Root).FormatVersion);
+        }
+
+        [TestMethod]
+        [DataRow(3, "dbnpack", (int)ArchiveFormat.DbnPack, true, DisplayName = "a 1.9 DbnPack cache, whose next files are DBNPK02")]
+        [DataRow(4, "dbnpack", (int)ArchiveFormat.DbnPack, false, DisplayName = "a version 4 DbnPack cache")]
+        [DataRow(3, "parquet", (int)ArchiveFormat.Parquet, false, DisplayName = "a version 3 Parquet cache staying Parquet")]
+        [DataRow(3, "parquet", (int)ArchiveFormat.DbnPack, true, DisplayName = "a Parquet cache set to DbnPack")]
+        [DataRow(4, "dbnpack", (int)ArchiveFormat.Parquet, true, DisplayName = "a DbnPack cache set to Parquet")]
+        public void MustRecord_FormatAndVersion_SaysWhetherACompactionRecordsIt(int formatVersion, string recorded, int compactedIn, bool mustRecord)
+        {
+            Directory.CreateDirectory(this.Root);
+            File.WriteAllText(this.MetadataPath, Metadata(formatVersion, recorded));
+
+            Assert.AreEqual(mustRecord, CacheMetadata.Read(this.Root).MustRecord((ArchiveFormat)compactedIn));
+        }
+
+        private static string Metadata(int formatVersion, string archiveFormat)
+        {
+            return "{\"format_version\":" + formatVersion + ",\"day_cutoff\":\"UTC\",\"archive_format\":\"" + archiveFormat + "\"}";
         }
 
         [TestMethod]

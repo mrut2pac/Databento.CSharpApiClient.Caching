@@ -649,6 +649,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 StringAssert.Contains(noBudget.Message, "ArchiveMemoryBudget 0 must be above zero.");
                 fixture.CreateClient(options => options.ArchiveMemoryBudget = 1).Dispose();
                 Assert.AreEqual(2L * 1024 * 1024 * 1024, new CachedDatabentoClientOptions().ArchiveMemoryBudget, "The documented default, 2 GiB.");
+                ArgumentException noDecodes = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.MaxSliceDecodesPerRead = 0));
+                StringAssert.Contains(noDecodes.Message, "MaxSliceDecodesPerRead 0 must be 1 or more.");
+                fixture.CreateClient(options => options.MaxSliceDecodesPerRead = 1).Dispose();
+                Assert.AreEqual(Math.Min(4, Environment.ProcessorCount), new CachedDatabentoClientOptions().MaxSliceDecodesPerRead, "The documented default, 4 or fewer processors.");
                 ArgumentException negative = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.SettleDelay = TimeSpan.FromTicks(-1)));
                 ArgumentException overADay = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.SettleDelay = TimeSpan.FromDays(1).Add(TimeSpan.FromTicks(1))));
                 StringAssert.Contains(negative.Message, "SettleDelay -00:00:00.0000001 must be 00:00:00 to 1.00:00:00, inclusive.");

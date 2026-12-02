@@ -650,7 +650,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             // read back as the client reads it; the temporary name names no format, so the format is the written index's
             if(index.Identity.Format == ArchiveFormat.DbnPack)
             {
-                IArchiveFileReader<TRecord> written = await DbnPackArchiveReader<TSource, TRecord>.OpenAsync(temporaryPath, this.handler.DayFileFormat).ConfigureAwait(false);
+                IArchiveFileReader<TRecord> written = await DbnPackArchiveReader<TSource, TRecord>.OpenAsync(temporaryPath, this.handler.DayFileFormat, CachedDatabentoClientOptions.DefaultMaxSliceDecodesPerRead).ConfigureAwait(false);
                 await using(written.ConfigureAwait(false))
                 {
                     await this.VerifyAsync(written, index, cancellationToken).ConfigureAwait(false);

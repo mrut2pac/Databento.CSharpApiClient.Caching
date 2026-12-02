@@ -36,6 +36,11 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         internal const long DefaultArchiveMemoryBudget = 2L << 30;
 
+        /// <summary>
+        /// The default <see cref="MaxSliceDecodesPerRead"/>: 4, or the processor count when there are fewer
+        /// </summary>
+        internal static readonly int DefaultMaxSliceDecodesPerRead = Math.Min(4, Environment.ProcessorCount);
+
         private ILogger logger = NullLogger.Instance;
 
         /// <summary>
@@ -134,6 +139,13 @@ namespace Databento.CSharpApiClient.Caching
         /// files compacted before. Above zero; default 2 GiB.
         /// </summary>
         public long ArchiveMemoryBudget { get; set; } = DefaultArchiveMemoryBudget;
+
+        /// <summary>
+        /// Gets or sets how many of a symbol-day's slices one read decodes and parses at once, from a DbnPack archive file that keeps the day
+        /// in time slices, as it keeps the 1-second schemas in 15-minute slices. A read of part of a day decodes only the slices it covers.
+        /// 1 or more; default 4, or the processor count when there are fewer.
+        /// </summary>
+        public int MaxSliceDecodesPerRead { get; set; } = DefaultMaxSliceDecodesPerRead;
 
         /// <summary>
         /// Gets or sets the clock, which decides when an unreadable archive file is tried again, paces the batch job polls and times the downloads

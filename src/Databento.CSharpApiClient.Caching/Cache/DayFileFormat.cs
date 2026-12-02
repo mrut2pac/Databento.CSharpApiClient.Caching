@@ -27,6 +27,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             string schema,
             DbnSchema dbnSchema,
             ArchiveRecordSchema<TSource, TRecord> recordSchema,
+            Func<TSource, DateTime?> getFilterTime,
             Func<Stream, CancellationToken, IAsyncEnumerable<TSource>> readJson,
             Func<Stream, CancellationToken, IAsyncEnumerable<TRecord>> readDbn,
             Func<Stream, DbnMetadata, IAsyncEnumerable<TRecord>, CancellationToken, Task> writeDbn)
@@ -34,6 +35,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             this.Schema = schema;
             this.DbnSchema = dbnSchema;
             this.RecordSchema = recordSchema;
+            this.GetFilterTime = getFilterTime;
             this.readJson = readJson;
             this.ReadDbn = readDbn;
             this.WriteDbn = writeDbn;
@@ -53,6 +55,12 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// Gets the archive columns of the schema, which also convert a JSON record to the DBN record type.
         /// </summary>
         public ArchiveRecordSchema<TSource, TRecord> RecordSchema { get; }
+
+        /// <summary>
+        /// Gets the timestamp Databento filters a range on for the schema: <c>ts_recv</c> where the schema has one, else <c>ts_event</c>.
+        /// It decides a record's UTC day, and its slice in a DbnPack file.
+        /// </summary>
+        public Func<TSource, DateTime?> GetFilterTime { get; }
 
         /// <summary>
         /// Gets the reader of a decompressed DBN stream's records, each carrying the symbol the stream's metadata maps it to.

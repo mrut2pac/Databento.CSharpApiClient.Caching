@@ -90,8 +90,10 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <param name="cancellationToken">Cancellation token</param>
         /// <param name="logServed">Whether where the day was served from, or that it is not cached, is logged; not for a look at what a
         /// bypass would replace</param>
+        /// <param name="range">The time range wanted, or <c>null</c> for the whole day: an archive file kept in time slices then returns the
+        /// records of the slices the range covers, every record of the range among them; a day file returns its whole day</param>
         /// <returns>The records, empty for a day cached as empty, or <c>null</c> when the day is not cached</returns>
-        public async Task<TSource[]> ReadAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, CacheMonthFolder folder, string symbol, DateTime day, CancellationToken cancellationToken, bool logServed = true)
+        public async Task<TSource[]> ReadAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, CacheMonthFolder folder, string symbol, DateTime day, CancellationToken cancellationToken, bool logServed = true, ArchiveTimeRange? range = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -105,7 +107,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             // listed here, not inside the archive read, so a folder that cannot be listed fails the request rather than reading as not cached
             _ = folder.ArchiveFiles;
-            TRecord[] archiveRecords = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed).ConfigureAwait(false);
+            TRecord[] archiveRecords = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed, range).ConfigureAwait(false);
             if(archiveRecords == null && folder.DropListingIfChanged())
             {
                 // a compaction since the listing may have absorbed the day file and deleted it, or an unpack written it and retired the archive
@@ -116,7 +118,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 }
 
                 _ = folder.ArchiveFiles;
-                archiveRecords = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed).ConfigureAwait(false);
+                archiveRecords = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed, range).ConfigureAwait(false);
             }
             if(archiveRecords == null && logServed)
             {

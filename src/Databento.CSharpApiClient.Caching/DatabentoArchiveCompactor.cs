@@ -154,12 +154,17 @@ namespace Databento.CSharpApiClient.Caching
                 // a restore that started before the lock was taken
                 this.ThrowIfRestoring(refusal);
 
-                // recorded before any group is written, so a run stopped halfway is finished in the same format by the next, set or not
+                // recorded before any group is written, so a run stopped halfway is finished in the same format by the next, set or not, and an
+                // older build refuses a cache once it may hold DBNPK02 files
                 ArchiveFormat archiveFormat = this.options.ArchiveFormat ?? metadata.ArchiveFormat;
-                if(archiveFormat != metadata.ArchiveFormat && !this.options.DryRun)
+                if(metadata.MustRecord(archiveFormat) && !this.options.DryRun)
                 {
+                    bool isFormatChanged = archiveFormat != metadata.ArchiveFormat;
                     metadata = CacheMetadata.SetArchiveFormat(this.options.CacheRoot, archiveFormat);
-                    this.options.Logger.ArchiveFormatRecorded(this.options.CacheRoot, archiveFormat);
+                    if(isFormatChanged)
+                    {
+                        this.options.Logger.ArchiveFormatRecorded(this.options.CacheRoot, archiveFormat);
+                    }
                 }
 
                 try

@@ -1,3 +1,5 @@
+// Ignore Spelling: Cbbo Bbo Ohlcv
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -10,16 +12,74 @@ using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
 
+using static Databento.CSharpApiClient.Caching.Archive.DbnPack.DbnWordTransform;
+
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// Writes the cache's archive files in the <see cref="ArchiveFormat.DbnPack"/> format: each symbol-day's records encoded as the DBN its
-    /// day file holds, then as a block (see <see cref="DbnBlock"/>), and the file's identity kept as its index's metadata, so the file says
+    /// Writes the cache's archive files in the <see cref="ArchiveFormat.DbnPack"/> format, version <c>DBNPK02</c>: each symbol-day's
+    /// records encoded as the DBN its day file holds, its header kept as a block and its records cut into time slices by the schema's
+    /// filter time, each slice a block (see <see cref="DbnBlock"/>), and the file's identity kept as its index's metadata, so the file says
     /// what it holds wherever it is copied. The format itself knows nothing of the cache; this class and
     /// <see cref="DbnPackArchiveReader{TSource, TRecord}"/> are where the two meet.
     /// </summary>
     internal static class DbnPackArchive
     {
+        /// <summary>
+        /// The transforms of a CBBO record's ten words, measured on real cbbo-1s and cbbo-1m days: none on the header word, delta on
+        /// <c>ts_event</c> and <c>ts_recv</c>, zigzag delta on <c>price</c>, <c>bid_px</c> and <c>ask_px</c>, none on sizes, flags,
+        /// sequence and publishers
+        /// </summary>
+        internal static readonly DbnWordTransform[] CbboWordTransforms = { None, Delta, ZigzagDelta, None, Delta, None, ZigzagDelta, ZigzagDelta, None, None };
+
+        /// <summary>
+        /// The transforms of a BBO record's ten words, measured on real bbo-1m days: as CBBO's, with delta on the word of <c>sequence</c>
+        /// </summary>
+        internal static readonly DbnWordTransform[] BboWordTransforms = { None, Delta, ZigzagDelta, None, Delta, Delta, ZigzagDelta, ZigzagDelta, None, None };
+
+        /// <summary>
+        /// The transforms of a TCBBO record's ten words, measured on real tcbbo days: as CBBO's, with delta on the header word and on the
+        /// publishers
+        /// </summary>
+        internal static readonly DbnWordTransform[] TcbboWordTransforms = { Delta, Delta, ZigzagDelta, None, Delta, None, ZigzagDelta, ZigzagDelta, None, Delta };
+
+        /// <summary>
+        /// The transforms of a trade's six words, measured on real trades days: delta on the header word, size and flags, <c>ts_recv</c>
+        /// and <c>sequence</c>, zigzag delta on <c>ts_event</c>, whose trades come out of order, and on <c>price</c>
+        /// </summary>
+        internal static readonly DbnWordTransform[] TradeWordTransforms = { Delta, ZigzagDelta, ZigzagDelta, Delta, Delta, Delta };
+
+        /// <summary>
+        /// The transforms of an OHLCV record's seven words, measured on real ohlcv-1s days: delta on the header word and <c>ts_event</c>,
+        /// zigzag delta on the four prices, none on <c>volume</c>
+        /// </summary>
+        internal static readonly DbnWordTransform[] OhlcvWordTransforms = { Delta, Delta, ZigzagDelta, ZigzagDelta, ZigzagDelta, ZigzagDelta, None };
+
+        /// <summary>
+        /// The transforms of a statistics record's ten words: none on every word, as a symbol-day of statistics holds a record or a few, which
+        /// a difference cannot shrink
+        /// </summary>
+        internal static readonly DbnWordTransform[] StatisticsWordTransforms = { None, None, None, None, None, None, None, None, None, None };
+
+        /// <summary>
+        /// Each cached schema's transforms, by Databento's name of the schema
+        /// </summary>
+        private static readonly Dictionary<string, DbnWordTransform[]> WordTransformsBySchema = new(StringComparer.Ordinal)
+        {
+            [Schema.ConsolidatedBBO1Sec] = CbboWordTransforms,
+            [Schema.ConsolidatedBBO1Min] = CbboWordTransforms,
+            [Schema.Bbo1Sec] = BboWordTransforms,
+            [Schema.Bbo1Min] = BboWordTransforms,
+            [Schema.Tcbbo] = TcbboWordTransforms,
+            [Schema.Trades] = TradeWordTransforms,
+            [Schema.Ohlcv1Sec] = OhlcvWordTransforms,
+            [Schema.Ohlcv1Min] = OhlcvWordTransforms,
+            [Schema.Ohlcv1Hour] = OhlcvWordTransforms,
+            [Schema.Ohlcv1Day] = OhlcvWordTransforms,
+            [Schema.OhlcvEod] = OhlcvWordTransforms,
+            [Schema.Statistics] = StatisticsWordTransforms,
+        };
+
         /// <summary>
         /// Writes a file of the symbol-days, in the order given, which must be the block order's
         /// </summary>
@@ -46,7 +106,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
             }
 
             List<ArchiveIndexEntry> entries = new();
-            await DbnPackFile.WriteAsync(dbnPackStream, ToIdentityJson(identity), ToDbnPackOrder(order), EncodeDbnPackDaysAsync(dayFileFormat, identity, symbolDays, entries, cancellationToken), cancellationToken).ConfigureAwait(false);
+            DbnPackSliceLength sliceLength = GetSliceLength(dayFileFormat.Schema);
+            await DbnPackFile.WriteAsync(dbnPackStream, ToIdentityJson(identity), ToDbnPackOrder(order), sliceLength, EncodeDbnPackDaysAsync(dayFileFormat, identity, sliceLength, symbolDays, entries, cancellationToken), cancellationToken).ConfigureAwait(false);
             return new ArchiveIndex(identity, entries);
         }
 
@@ -65,6 +126,26 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
+        /// Gets how much of a day a schema's slice blocks hold: 15 minutes for the 1-second schemas, whose days are large and often read
+        /// in part, a whole day for the rest
+        /// </summary>
+        internal static DbnPackSliceLength GetSliceLength(string schema)
+        {
+            return schema == Schema.ConsolidatedBBO1Sec || schema == Schema.Bbo1Sec || schema == Schema.Ohlcv1Sec
+                ? DbnPackSliceLength.FifteenMinutes
+                : DbnPackSliceLength.Day;
+        }
+
+        /// <summary>
+        /// Gets the transforms a schema's records are written with, measured on real data; none for a schema of no table, whose blocks then
+        /// take zigzag delta on every word
+        /// </summary>
+        internal static DbnWordTransform[] GetWordTransforms(string schema)
+        {
+            return WordTransformsBySchema.TryGetValue(schema, out DbnWordTransform[] wordTransforms) ? wordTransforms : Array.Empty<DbnWordTransform>();
+        }
+
+        /// <summary>
         /// Gets the identity as the index's metadata keeps it: the cache's index JSON of the identity, with no symbol-days
         /// </summary>
         internal static string ToIdentityJson(ArchiveFileIdentity identity)
@@ -72,7 +153,69 @@ namespace Databento.CSharpApiClient.Caching.Archive
             return new ArchiveIndex(identity, Array.Empty<ArchiveIndexEntry>()).ToJson();
         }
 
-        private static async IAsyncEnumerable<DbnPackDay> EncodeDbnPackDaysAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, ArchiveFileIdentity identity, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, List<ArchiveIndexEntry> entries, [EnumeratorCancellation] CancellationToken cancellationToken)
+        /// <summary>
+        /// Cuts a symbol-day's DBN into its header block and a block per slice that has records. A record goes into the slice its filter
+        /// time falls in, or into the slice of the record before it when that one is later, so the slices stay in order and put one after
+        /// another give back the exact DBN; a slice holding such a record says so. A record of no filter time stays with the record before.
+        /// </summary>
+        /// <exception cref="InvalidDataException">The DBN holds other records than those given</exception>
+        internal static DbnPackDay SliceDay<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, string symbol, DateTime date, IReadOnlyList<TRecord> records, byte[] dbnBytes, DbnPackSliceLength sliceLength)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            int recordsOffset = DbnBlock.FindRecordsOffset(dbnBytes);
+            byte[] headerBlock = DbnBlock.FromBytesAsTheyAre(dbnBytes.AsSpan(0, recordsOffset));
+            DbnWordTransform[] wordTransforms = GetWordTransforms(dayFileFormat.Schema);
+            long sliceTicks = DbnPackSliceLengths.GetDuration(sliceLength).Ticks;
+            int lastSlice = DbnPackSliceLengths.GetSliceCount(sliceLength) - 1;
+            long dayStartTicks = date.Date.Ticks;
+            List<DbnPackSlice> slices = new();
+            int at = recordsOffset;
+            int sliceStart = recordsOffset;
+            int sliceRecordCount = 0;
+            int currentSlice = -1;
+            bool holdsEarlierRecords = false;
+            foreach(TRecord record in records)
+            {
+                int recordLength = at < dbnBytes.Length ? dbnBytes[at] * 4 : 0;
+                if(recordLength == 0 || recordLength > dbnBytes.Length - at)
+                {
+                    throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd}'s DBN holds fewer records than its {records.Count}."));
+                }
+
+                DateTime? filterTime = dayFileFormat.GetFilterTime(record);
+                int naturalSlice = !filterTime.HasValue ? int.MinValue
+                    : filterTime.Value.Ticks < dayStartTicks ? -1
+                    : (int)Math.Min((filterTime.Value.Ticks - dayStartTicks) / sliceTicks, lastSlice);
+                int slice = Math.Max(Math.Max(currentSlice, 0), naturalSlice);
+                if(slice != currentSlice && sliceRecordCount > 0)
+                {
+                    slices.Add(new DbnPackSlice(currentSlice, sliceRecordCount, holdsEarlierRecords, DbnBlock.FromRecords(dbnBytes.AsSpan(sliceStart, at - sliceStart), wordTransforms)));
+                    sliceStart = at;
+                    sliceRecordCount = 0;
+                    holdsEarlierRecords = false;
+                }
+
+                currentSlice = slice;
+                holdsEarlierRecords |= filterTime.HasValue && naturalSlice < slice;
+                ++sliceRecordCount;
+                at += recordLength;
+            }
+
+            if(at != dbnBytes.Length)
+            {
+                throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd}'s DBN holds more records than its {records.Count}."));
+            }
+
+            if(sliceRecordCount > 0)
+            {
+                slices.Add(new DbnPackSlice(currentSlice, sliceRecordCount, holdsEarlierRecords, DbnBlock.FromRecords(dbnBytes.AsSpan(sliceStart, at - sliceStart), wordTransforms)));
+            }
+
+            return new DbnPackDay(symbol, date.Day, headerBlock, slices);
+        }
+
+        private static async IAsyncEnumerable<DbnPackDay> EncodeDbnPackDaysAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, ArchiveFileIdentity identity, DbnPackSliceLength sliceLength, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, List<ArchiveIndexEntry> entries, [EnumeratorCancellation] CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -87,14 +230,15 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 TRecord[] records = symbolDay.Records.Cast<TRecord>().ToArray();
                 byte[] dbnBytes = await DayFile.EncodeDbnAsync(dayFileFormat, identity.Dataset, symbolDay.Symbol, symbolDay.Date, records, cancellationToken).ConfigureAwait(false);
                 entries.Add(new ArchiveIndexEntry(symbolDay.Symbol, symbolDay.Date.Day, records.Length));
-                yield return new DbnPackDay(symbolDay.Symbol, symbolDay.Date.Day, records.Length, DbnBlock.FromDbn(dbnBytes));
+                yield return SliceDay(dayFileFormat, symbolDay.Symbol, symbolDay.Date, records, dbnBytes, sliceLength);
             }
         }
     }
 
     /// <summary>
-    /// Reads symbol-days from an open <see cref="ArchiveFormat.DbnPack"/> archive file of the cache, its records parsed from each block's
-    /// DBN as a day file's are. Reads take no lock, so concurrent callers share one reader.
+    /// Reads symbol-days from an open <see cref="ArchiveFormat.DbnPack"/> archive file of the cache, of either version, its records parsed
+    /// from each block's DBN as a day file's are: a day's slices decoded and parsed in parallel, up to a cap per read, and a read of a range
+    /// only the slices it covers. Reads take no lock, so concurrent callers share one reader.
     /// </summary>
     /// <typeparam name="TSource">Record interface</typeparam>
     /// <typeparam name="TRecord">Record type a read returns</typeparam>
@@ -106,11 +250,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
         private readonly DayFileFormat<TSource, TRecord> dayFileFormat;
 
-        private DbnPackArchiveReader(DbnPackReader reader, DayFileFormat<TSource, TRecord> dayFileFormat, ArchiveIndex index)
+        private readonly int maxSliceDecodesPerRead;
+
+        private DbnPackArchiveReader(DbnPackReader reader, DayFileFormat<TSource, TRecord> dayFileFormat, ArchiveIndex index, int maxSliceDecodesPerRead)
         {
             this.reader = reader;
             this.dayFileFormat = dayFileFormat;
             this.Index = index;
+            this.maxSliceDecodesPerRead = maxSliceDecodesPerRead;
             this.EstimatedMemoryBytes = reader.Index.EstimatedMemoryBytes + ((long)index.Entries.Count * ArchiveFile.BytesPerIndexedDay);
         }
 
@@ -124,13 +271,22 @@ namespace Databento.CSharpApiClient.Caching.Archive
         public long EstimatedMemoryBytes { get; }
 
         /// <summary>
+        /// Gets the file's DbnPack version, 1 or 2.
+        /// </summary>
+        internal int FormatVersion => this.reader.Index.FormatVersion;
+
+        /// <summary>
         /// Opens a file and reads its index
         /// </summary>
+        /// <param name="path">Full path of the file</param>
+        /// <param name="dayFileFormat">The schema's day files</param>
+        /// <param name="maxSliceDecodesPerRead">How many of a day's slices one read decodes and parses at once, 1 or more</param>
         /// <exception cref="FileNotFoundException">The file is gone</exception>
         /// <exception cref="InvalidDataException">The file is no DbnPack file of the cache, or its index disagrees with its blocks</exception>
-        public static async Task<DbnPackArchiveReader<TSource, TRecord>> OpenAsync(string path, DayFileFormat<TSource, TRecord> dayFileFormat)
+        public static async Task<DbnPackArchiveReader<TSource, TRecord>> OpenAsync(string path, DayFileFormat<TSource, TRecord> dayFileFormat, int maxSliceDecodesPerRead)
         {
             ArgumentNullException.ThrowIfNull(dayFileFormat);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxSliceDecodesPerRead);
             DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None).ConfigureAwait(false);
             try
             {
@@ -150,7 +306,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} lists a symbol-day {identity.Year}-{identity.Month:00} cannot hold: {ex.Message}"), ex);
                 }
 
-                return new DbnPackArchiveReader<TSource, TRecord>(reader, dayFileFormat, index);
+                return new DbnPackArchiveReader<TSource, TRecord>(reader, dayFileFormat, index, maxSliceDecodesPerRead);
             }
             catch
             {
@@ -160,7 +316,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <inheritdoc/>
-        public async Task<TRecord[]> ReadSymbolDayAsync(string symbol, DateTime date)
+        public async Task<TRecord[]> ReadSymbolDayAsync(string symbol, DateTime date, ArchiveTimeRange? range = null)
         {
             ArchiveFileIdentity identity = this.Index.Identity;
             if(date.Year != identity.Year || date.Month != identity.Month)
@@ -168,14 +324,88 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 throw new ArgumentException(Invariant($"{date:yyyy-MM-dd} is not in {identity.Year}-{identity.Month:00}, the month of this file."), nameof(date));
             }
 
-            if(!this.Index.TryLocate(symbol, date.Day, out ArchiveDayLocation location))
+            if(!this.Index.TryLocate(symbol, date.Day, out _))
             {
                 return null;
             }
 
-            byte[] dbnBytes = await this.reader.ReadDbnAsync(symbol, date.Day, CancellationToken.None).ConfigureAwait(false);
+            (int firstSlice, int lastSlice) = this.GetSlices(date, range);
+            DbnPackDayBlocks dayBlocks = await this.reader.ReadBlocksAsync(symbol, date.Day, firstSlice, lastSlice, CancellationToken.None).ConfigureAwait(false);
+            byte[] headerDbnBytes = DbnBlock.ToDbn(dayBlocks.HeaderBlock.Span);
+            TRecord[][] sliceRecords = new TRecord[Math.Max(1, dayBlocks.SliceBlocks.Count)][];
+            if(dayBlocks.SliceBlocks.Count == 0)
+            {
+                // a DBNPK01 day, whole in its one block, or a DBNPK02 day of no records in the range
+                sliceRecords[0] = await this.ParseAsync(symbol, date, headerDbnBytes, ReadOnlyMemory<byte>.Empty).ConfigureAwait(false);
+            }
+            else if(dayBlocks.SliceBlocks.Count == 1 || this.maxSliceDecodesPerRead == 1)
+            {
+                for(int i = 0; i < dayBlocks.SliceBlocks.Count; ++i)
+                {
+                    sliceRecords[i] = await this.ParseAsync(symbol, date, headerDbnBytes, DbnBlock.ToDbn(dayBlocks.SliceBlocks[i].Span)).ConfigureAwait(false);
+                }
+            }
+            else
+            {
+                ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = this.maxSliceDecodesPerRead };
+                await Parallel.ForEachAsync(Enumerable.Range(0, dayBlocks.SliceBlocks.Count), parallelOptions, async (i, _) =>
+                {
+                    sliceRecords[i] = await this.ParseAsync(symbol, date, headerDbnBytes, DbnBlock.ToDbn(dayBlocks.SliceBlocks[i].Span)).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            }
 
-            // sized by the block, not the index's count, which a corrupt file could make anything
+            // sized by the blocks, not the index's count, which a corrupt file could make anything
+            int recordCount = sliceRecords.Sum(records => records.Length);
+            if(recordCount != dayBlocks.RecordCount)
+            {
+                throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd} holds {recordCount} records, the index {dayBlocks.RecordCount}."));
+            }
+
+            return sliceRecords.Length == 1 ? sliceRecords[0] : sliceRecords.SelectMany(records => records).ToArray();
+        }
+
+        /// <inheritdoc/>
+        public ValueTask DisposeAsync()
+        {
+            this.reader.Dispose();
+            return ValueTask.CompletedTask;
+        }
+
+        /// <summary>
+        /// Gets the slices a range covers: those its start and end fall in, and those between; all of them for no range, or a file of
+        /// whole-day blocks
+        /// </summary>
+        private (int FirstSlice, int LastSlice) GetSlices(DateTime date, ArchiveTimeRange? range)
+        {
+            DbnPackSliceLength sliceLength = this.reader.Index.SliceLength;
+            if(range == null || sliceLength == DbnPackSliceLength.Day)
+            {
+                return (0, int.MaxValue);
+            }
+
+            long sliceTicks = DbnPackSliceLengths.GetDuration(sliceLength).Ticks;
+            int lastSliceOfDay = DbnPackSliceLengths.GetSliceCount(sliceLength) - 1;
+            long startTicks = range.Value.StartUtc.Ticks - date.Date.Ticks;
+            long endTicks = range.Value.EndUtc.Ticks - date.Date.Ticks;
+            int firstSlice = startTicks <= 0 ? 0 : (int)Math.Min(startTicks / sliceTicks, lastSliceOfDay);
+            int lastSlice = endTicks <= 0 ? -1 : (int)Math.Min((endTicks - 1) / sliceTicks, lastSliceOfDay);
+            return (firstSlice, lastSlice);
+        }
+
+        /// <summary>
+        /// Parses records as DBN: a day's header, then records of one of its slices, or none when the header block holds the whole day
+        /// </summary>
+        /// <exception cref="InvalidDataException">The bytes are no DBN of the schema</exception>
+        private async Task<TRecord[]> ParseAsync(string symbol, DateTime date, byte[] headerDbnBytes, ReadOnlyMemory<byte> recordBytes)
+        {
+            byte[] dbnBytes = headerDbnBytes;
+            if(!recordBytes.IsEmpty)
+            {
+                dbnBytes = GC.AllocateUninitializedArray<byte>(headerDbnBytes.Length + recordBytes.Length);
+                headerDbnBytes.CopyTo(dbnBytes, 0);
+                recordBytes.CopyTo(dbnBytes.AsMemory(headerDbnBytes.Length));
+            }
+
             List<TRecord> records = new();
             using(MemoryStream dbnStream = new(dbnBytes, writable: false))
             {
@@ -192,16 +422,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 }
             }
 
-            return records.Count == location.RecordCount
-                ? records.ToArray()
-                : throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd} holds {records.Count} records, the index {location.RecordCount}."));
-        }
-
-        /// <inheritdoc/>
-        public ValueTask DisposeAsync()
-        {
-            this.reader.Dispose();
-            return ValueTask.CompletedTask;
+            return records.ToArray();
         }
     }
 }

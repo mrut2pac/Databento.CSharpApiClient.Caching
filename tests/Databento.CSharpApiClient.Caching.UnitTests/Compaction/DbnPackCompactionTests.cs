@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Cache;
+using Databento.CSharpApiClient.Caching.UnitTests.Client;
 using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.DataModel.Dbn;
 using Databento.CSharpApiClient.DataModel.Json;
@@ -88,7 +89,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             CacheMetadata metadata = CacheMetadata.Read(this.cache.Root);
             Assert.AreEqual(ArchiveFormat.DbnPack, metadata.ArchiveFormat);
-            Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, metadata.FormatVersion);
+            Assert.AreEqual(CacheMetadata.DbnPack02FormatVersion, metadata.FormatVersion, "so 1.9, which cannot read DBNPK02 files, refuses the cache");
         }
 
         [TestMethod]
@@ -140,6 +141,55 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(0L, report.DayFilesAbsorbed);
             CollectionAssert.AreEqual(new[] { LaterFile }, this.cache.CbboArchiveFileNames(), "the format recorded is kept");
             CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Compact_MonthOfADbnPack01File_RewritesItAsDbnPack02WithEveryDay()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            string firstPath = Path.Combine(this.cache.CbboDirectory, FirstFile);
+            await RewriteAsDbnPack01Async(firstPath);
+            Assert.AreEqual(1, await GetFormatVersionAsync(firstPath));
+            CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray(), "a DBNPK01 file is still read");
+            this.clock.Advance(TimeSpan.FromHours(1));
+            this.cache.SaveCbbo(Put, October16, 12.5);
+            File.WriteAllText(Path.Combine(this.cache.Root, CacheMetadata.FileName), "{\"format_version\":3,\"day_cutoff\":\"UTC\",\"archive_format\":\"dbnpack\"}");
+
+            ArchiveCompactionReport report = await this.CompactAsync(null);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            CollectionAssert.AreEqual(new[] { LaterFile }, this.cache.CbboArchiveFileNames());
+            Assert.AreEqual(2, await GetFormatVersionAsync(Path.Combine(this.cache.CbboDirectory, LaterFile)));
+            CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
+            Assert.AreEqual(12.5, (await this.cache.ReadServedCbboAsync(Put, October16)).Single().Price);
+            Assert.AreEqual(CacheMetadata.DbnPack02FormatVersion, CacheMetadata.Read(this.cache.Root).FormatVersion, "a 1.9 cache of DBNPK01 files, marked version 4 before its first DBNPK02 file");
+        }
+
+        [TestMethod]
+        public async Task GetCbbo1sAsync_RangeOfADayCompactedInSlices_ServesExactlyTheRecordsOfTheRange()
+        {
+            using(CachedClientFixture fixture = new())
+            {
+                DateTime day = CachedClientFixture.Day;
+                int[] seconds = { 5, (14 * 60) + 59, 15 * 60, 20 * 60, 30 * 60, (13 * 3600) + (30 * 60) };
+                fixture.Cache.SaveDayFile(CacheFixture.Opra, Schema.ConsolidatedBBO1Sec, Call, day, seconds.Select(second => Cbbo1SecAt(day.AddSeconds(second))).ToArray());
+                ArchiveCompactorOptions options = fixture.Cache.CreateOptions(fixture.Clock);
+                options.ArchiveFormat = ArchiveFormat.DbnPack;
+                ArchiveCompactionReport report = await new DatabentoArchiveCompactor(options).CompactAsync();
+                Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+                Assert.AreEqual(1L, report.DayFilesAbsorbed);
+                fixture.Databento.Respond = request => throw new InvalidOperationException("Databento asked for " + request.EndpointPath);
+
+                using(CachedDatabentoClient client = fixture.CreateClient(change => change.Role = CacheRole.Offline))
+                {
+                    ICbboRecord[] quarter = await client.GetCbbo1sAsync(CacheFixture.Opra, new[] { Call }, new DateTimeOffset(day.AddMinutes(15)), new DateTimeOffset(day.AddMinutes(30)));
+                    ICbboRecord[] whole = await client.GetCbbo1sAsync(CacheFixture.Opra, new[] { Call }, CachedClientFixture.DayStart, CachedClientFixture.DayEnd);
+
+                    CollectionAssert.AreEqual(new DateTime?[] { day.AddMinutes(15), day.AddMinutes(20) }, quarter.Select(record => record.TsReceivedUtc).ToArray(), "slice 1 alone, trimmed to the range");
+                    CollectionAssert.AreEqual(seconds.Select(second => (DateTime?)day.AddSeconds(second)).ToArray(), whole.Select(record => record.TsReceivedUtc).ToArray());
+                }
+            }
         }
 
         [TestMethod]
@@ -240,7 +290,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task Compact_DbnPackVersionAndParquetSet_ConvertsItBackAndKeepsFormatVersion3()
+        public async Task Compact_DbnPackVersionAndParquetSet_ConvertsItBackAndKeepsFormatVersion4()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
             await this.CompactAsync(ArchiveFormat.DbnPack);
@@ -253,7 +303,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
             CacheMetadata metadata = CacheMetadata.Read(this.cache.Root);
             Assert.AreEqual(ArchiveFormat.Parquet, metadata.ArchiveFormat);
-            Assert.AreEqual(CacheMetadata.ArchiveFormatVersion, metadata.FormatVersion, "a cache that recorded a format keeps version 3");
+            Assert.AreEqual(CacheMetadata.DbnPack02FormatVersion, metadata.FormatVersion, "a cache that may hold DBNPK02 files keeps version 4");
         }
 
         [TestMethod]
@@ -408,6 +458,54 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             CollectionAssert.AreEquivalent(new[] { 0, 2 }, days.Select(day => day.Length).ToArray());
             CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, days.Single(day => day.Length == 2).Select(record => record.Price).ToArray());
             Assert.IsTrue(days.Single(day => day.Length == 2).All(record => record.Symbol == Call));
+        }
+
+        private static CbboRecordJson Cbbo1SecAt(DateTime receivedUtc)
+        {
+            CbboRecordJson record = CachedClientFixture.CbboAt(Call, receivedUtc);
+            record.Header.RecordType = RType.Cbbo1S;
+            return record;
+        }
+
+        private static async Task<int> GetFormatVersionAsync(string path)
+        {
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None))
+            {
+                return reader.Index.FormatVersion;
+            }
+        }
+
+        /// <summary>
+        /// Rewrites a DbnPack file as a release before <c>DBNPK02</c> wrote it: the same metadata, order and days, a block a day
+        /// </summary>
+        private static async Task RewriteAsDbnPack01Async(string path)
+        {
+            List<DbnPack01Day> days = new();
+            string metadata;
+            DbnPackOrder order;
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None))
+            {
+                metadata = reader.Index.Metadata;
+                order = reader.Index.Order;
+                foreach((string symbol, DbnPackEntry entry) in reader.Index.ListByOffset())
+                {
+                    days.Add(new DbnPack01Day(symbol, entry.Day, entry.RecordCount, DbnBlock.FromDbn(await reader.ReadDbnAsync(symbol, entry.Day, CancellationToken.None))));
+                }
+            }
+
+            await using(FileStream stream = File.Create(path))
+            {
+                await DbnPackFile.WriteDbnPack01Async(stream, metadata, order, ToAsync(days), CancellationToken.None);
+            }
+        }
+
+        private static async IAsyncEnumerable<T> ToAsync<T>(IEnumerable<T> items)
+        {
+            foreach(T item in items)
+            {
+                await Task.Yield();
+                yield return item;
+            }
         }
 
         private static RecordHeaderJson Header(RType recordType)

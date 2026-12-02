@@ -23,6 +23,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             Schema.Tcbbo,
             DbnSchema.Tcbbo,
             new TcbboArchiveSchema(RType.Tcbbo),
+            record => record.TsReceivedUtc ?? record.TsEventUtc,
             JsonRecordReader.ReadTcbboAsync,
             DbnReader.ReadTcbboAsync,
             DbnWriter.WriteTcbboAsync);
@@ -31,6 +32,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             Schema.Trades,
             DbnSchema.Trades,
             new TradeArchiveSchema(RType.Mbp0),
+            record => record.TsReceivedUtc ?? record.TsEventUtc,
             JsonRecordReader.ReadTradesAsync,
             DbnReader.ReadTradesAsync,
             DbnWriter.WriteTradesAsync);
@@ -49,23 +51,24 @@ namespace Databento.CSharpApiClient.Caching.Cache
             Schema.Statistics,
             DbnSchema.Statistics,
             new StatisticsArchiveSchema(RType.Statistics),
+            record => record.TsReceivedUtc ?? record.TsEventUtc,
             JsonRecordReader.ReadStatisticsAsync,
             DbnReader.ReadStatisticsAsync,
             DbnWriter.WriteStatisticsAsync);
 
         private static DayFileFormat<ICbboRecord, CbboRecordDbn> Cbbo(string schema, DbnSchema dbnSchema, RType recordType)
         {
-            return new DayFileFormat<ICbboRecord, CbboRecordDbn>(schema, dbnSchema, new CbboArchiveSchema(recordType), JsonRecordReader.ReadCbboAsync, DbnReader.ReadCbboAsync, DbnWriter.WriteCbboAsync);
+            return new DayFileFormat<ICbboRecord, CbboRecordDbn>(schema, dbnSchema, new CbboArchiveSchema(recordType), record => record.TsReceivedUtc ?? record.TsEventUtc, JsonRecordReader.ReadCbboAsync, DbnReader.ReadCbboAsync, DbnWriter.WriteCbboAsync);
         }
 
         private static DayFileFormat<IBboRecord, BboRecordDbn> Bbo(string schema, DbnSchema dbnSchema, RType recordType)
         {
-            return new DayFileFormat<IBboRecord, BboRecordDbn>(schema, dbnSchema, new BboArchiveSchema(recordType), JsonRecordReader.ReadBboAsync, DbnReader.ReadBboAsync, DbnWriter.WriteBboAsync);
+            return new DayFileFormat<IBboRecord, BboRecordDbn>(schema, dbnSchema, new BboArchiveSchema(recordType), record => record.TsReceivedUtc ?? record.TsEventUtc, JsonRecordReader.ReadBboAsync, DbnReader.ReadBboAsync, DbnWriter.WriteBboAsync);
         }
 
         private static DayFileFormat<IOhlcvRecord, OhlcvRecordDbn> Ohlcv(string schema, DbnSchema dbnSchema, RType recordType)
         {
-            return new DayFileFormat<IOhlcvRecord, OhlcvRecordDbn>(schema, dbnSchema, new OhlcvArchiveSchema(recordType), JsonRecordReader.ReadOhlcvAsync, DbnReader.ReadOhlcvAsync, DbnWriter.WriteOhlcvAsync);
+            return new DayFileFormat<IOhlcvRecord, OhlcvRecordDbn>(schema, dbnSchema, new OhlcvArchiveSchema(recordType), record => record.TsEventUtc, JsonRecordReader.ReadOhlcvAsync, DbnReader.ReadOhlcvAsync, DbnWriter.WriteOhlcvAsync);
         }
     }
 }
