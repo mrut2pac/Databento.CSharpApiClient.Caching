@@ -293,7 +293,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             DatabentoArchiveCompactor compactor = this.CreateCompactor();
 
             // the day file is changed once its records are written, so the file no longer matches it
-            compactor.TemporaryFileWritten = _ => this.cache.SaveCbbo(Call, October16, 6601);
+            compactor.OnTemporaryFileWritten = _ => this.cache.SaveCbbo(Call, October16, 6601);
             ArchiveCompactionReport report = await compactor.CompactAsync();
 
             Assert.AreEqual(0, report.GroupsCompacted);
@@ -313,7 +313,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.cache.SaveCbbo(Call, October16, 6600.5);
             string[] before = this.cache.CacheFiles();
             DatabentoArchiveCompactor compactor = this.CreateCompactor(options => options.Verification = verification);
-            compactor.TemporaryFileWritten = path => File.WriteAllBytes(path, new byte[64]);
+            compactor.OnTemporaryFileWritten = path => File.WriteAllBytes(path, new byte[64]);
 
             ArchiveCompactionReport report = await compactor.CompactAsync();
 
@@ -326,7 +326,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             string dayFile = this.cache.SaveCbbo(Call, October16, 6600.5);
             DatabentoArchiveCompactor compactor = this.CreateCompactor();
-            compactor.TemporaryFileWritten = _ => File.SetLastWriteTimeUtc(dayFile, File.GetLastWriteTimeUtc(dayFile).AddHours(1));
+            compactor.OnTemporaryFileWritten = _ => File.SetLastWriteTimeUtc(dayFile, File.GetLastWriteTimeUtc(dayFile).AddHours(1));
 
             ArchiveCompactionReport report = await compactor.CompactAsync();
 
@@ -729,7 +729,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
             DatabentoArchiveCompactor compactor = this.CreateCompactor();
-            compactor.TemporaryFileWritten = _ => this.cache.SaveChangedCbbo(Call, October16, record => record.Header.TsEventUtc = record.Header.TsEventUtc.Value.AddSeconds(1));
+            compactor.OnTemporaryFileWritten = _ => this.cache.SaveChangedCbbo(Call, October16, record => record.Header.TsEventUtc = record.Header.TsEventUtc.Value.AddSeconds(1));
 
             ArchiveCompactionReport report = await compactor.CompactAsync();
 
@@ -737,7 +737,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             this.cache.SaveCbbo(Call, October16, 6600.5);
             compactor = this.CreateCompactor();
-            compactor.TemporaryFileWritten = _ => this.cache.SaveChangedCbbo(Call, October16, record => record.Size += 1);
+            compactor.OnTemporaryFileWritten = _ => this.cache.SaveChangedCbbo(Call, October16, record => record.Size += 1);
 
             report = await compactor.CompactAsync();
 
@@ -837,7 +837,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             int groupsThatSawTheOther = 0;
             using(CountdownEvent bothWritten = new(2))
             {
-                compactor.TemporaryFileWritten = path =>
+                compactor.OnTemporaryFileWritten = path =>
                 {
                     // run one at a time, the first group would wait here for a second that only starts once it is done
                     bothWritten.Signal();
@@ -864,7 +864,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             ArchiveCompactionReport report;
             using(CancellationTokenSource cancellation = new())
             {
-                compactor.TemporaryFileWritten = path => cancellation.Cancel();
+                compactor.OnTemporaryFileWritten = path => cancellation.Cancel();
                 report = await compactor.CompactAsync(cancellation.Token);
             }
 
@@ -888,7 +888,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             {
                 // SPXW.OPT comes before SPY.OPT; the cancel comes as the second group's file is written
                 int written = 0;
-                compactor.TemporaryFileWritten = path =>
+                compactor.OnTemporaryFileWritten = path =>
                 {
                     if(++written == 2)
                     {
@@ -919,7 +919,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.cache.SaveCbbo(SpyCall, October16, 1.25);
             DatabentoArchiveCompactor compactor = this.CreateCompactor();
             string appeared = null;
-            compactor.TemporaryFileWritten = path =>
+            compactor.OnTemporaryFileWritten = path =>
             {
                 appeared ??= ArchiveTestRecords.WriteFile(new CbboArchiveSchema(RType.Cbbo1M), this.cache.CbboDirectory, new ArchiveFileIdentity(CacheFixture.Opra, CacheFixture.Cbbo, "SPY.OPT", 2026, 10, "UTC", PreviousBuiltUtc), new ArchiveSymbolDay<ICbboRecord>(SpyCall, October16, CacheFixture.CreateCbboRecords(2)));
             };
@@ -1274,7 +1274,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             {
                 // SPXW.OPT comes before SPY.OPT; the cancel comes as the second group's file is written
                 int written = 0;
-                compactor.TemporaryFileWritten = path =>
+                compactor.OnTemporaryFileWritten = path =>
                 {
                     if(++written == 2)
                     {

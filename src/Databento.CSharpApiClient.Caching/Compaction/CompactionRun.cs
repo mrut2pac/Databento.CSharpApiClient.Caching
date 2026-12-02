@@ -8,14 +8,14 @@ namespace Databento.CSharpApiClient.Caching.Compaction
     /// </summary>
     internal sealed class CompactionRun
     {
-        public CompactionRun(ArchiveCompactorOptions options, string cutoff, ArchiveFormat archiveFormat, ArchiveCompactionReport report, Action<string> temporaryFileWritten, Action<string> deleteFile)
+        public CompactionRun(ArchiveCompactorOptions options, string cutoff, ArchiveFormat archiveFormat, ArchiveCompactionReport report, Action<string> onTemporaryFileWritten, Action<string> deleteFile)
         {
             this.Options = options;
             this.Cutoff = cutoff;
             this.ArchiveFormat = archiveFormat;
             this.Report = report;
             this.FileOperations = new ArchiveFileOperations(options, deleteFile);
-            this.TemporaryFileWritten = temporaryFileWritten;
+            this.OnTemporaryFileWritten = onTemporaryFileWritten;
         }
 
         /// <summary>
@@ -46,7 +46,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// <summary>
         /// Gets what is called with each temporary file's path once it is written, before it is verified; <c>null</c> for nothing.
         /// </summary>
-        public Action<string> TemporaryFileWritten { get; }
+        public Action<string> OnTemporaryFileWritten { get; }
 
         /// <summary>
         /// Gets the day checks that judge a dataset's schema

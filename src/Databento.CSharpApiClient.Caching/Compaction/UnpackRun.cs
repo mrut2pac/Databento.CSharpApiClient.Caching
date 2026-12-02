@@ -7,12 +7,12 @@ namespace Databento.CSharpApiClient.Caching.Compaction
     /// </summary>
     internal sealed class UnpackRun
     {
-        public UnpackRun(ArchiveUnpackerOptions options, string cutoff, ArchiveUnpackReport report, Action<string> dayFileWritten, Action<string> deleteFile, TimeProvider timeProvider)
+        public UnpackRun(ArchiveUnpackerOptions options, string cutoff, ArchiveUnpackReport report, Action<string> onDayFileWritten, Action<string> deleteFile, TimeProvider timeProvider)
         {
             this.Options = options;
             this.Cutoff = cutoff;
             this.Report = report;
-            this.DayFileWritten = dayFileWritten;
+            this.OnDayFileWritten = onDayFileWritten;
 
             // the compactor's deletes, retried while a file is in use, with its default attempts and waits
             this.FileOperations = new ArchiveFileOperations(
@@ -48,6 +48,6 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// <summary>
         /// Gets what is told each day file's path once it is written; for tests, <c>null</c> otherwise.
         /// </summary>
-        public Action<string> DayFileWritten { get; }
+        public Action<string> OnDayFileWritten { get; }
     }
 }

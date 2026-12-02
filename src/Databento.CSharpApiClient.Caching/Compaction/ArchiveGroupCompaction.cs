@@ -225,7 +225,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             {
                 index = await this.WriteAsync(temporaryPath, identity, cancellationToken).ConfigureAwait(false);
                 this.options.Logger.ArchiveFileWritten(temporaryPath, this.options.Verification);
-                this.run.TemporaryFileWritten?.Invoke(temporaryPath);
+                this.run.OnTemporaryFileWritten?.Invoke(temporaryPath);
                 await this.VerifyAsync(temporaryPath, index, cancellationToken).ConfigureAwait(false);
 
                 if(this.options.Verification != ArchiveVerification.None)

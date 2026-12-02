@@ -233,7 +233,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 await writer.WriteEntryAsync(entry, cancellationToken).ConfigureAwait(false);
                 return new BackupManifestFile
                 {
-                    Path = entryName,
+                    RelativePath = entryName,
                     Size = hashingStream.BytesRead,
                     Sha256 = hashingStream.GetHashHex(),
                 };
@@ -289,7 +289,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
 
                 return new BackupManifestFile
                 {
-                    Path = entry.Name,
+                    RelativePath = entry.Name,
                     Size = hashingStream.BytesRead,
                     Sha256 = hashingStream.GetHashHex(),
                 };
@@ -341,19 +341,19 @@ namespace Databento.CSharpApiClient.Caching.Backup
             HashSet<string> listed = new(StringComparer.Ordinal);
             foreach(BackupManifestFile file in manifest.Files)
             {
-                if(!listed.Add(file.Path ?? string.Empty))
+                if(!listed.Add(file.RelativePath ?? string.Empty))
                 {
-                    throw new InvalidDataException(Invariant($"The backup's manifest lists {file.Path} twice."));
+                    throw new InvalidDataException(Invariant($"The backup's manifest lists {file.RelativePath} twice."));
                 }
 
-                if(!found.TryGetValue(file.Path ?? string.Empty, out BackupManifestFile held))
+                if(!found.TryGetValue(file.RelativePath ?? string.Empty, out BackupManifestFile held))
                 {
-                    throw new InvalidDataException(Invariant($"The backup's manifest lists {file.Path}, which the backup does not hold."));
+                    throw new InvalidDataException(Invariant($"The backup's manifest lists {file.RelativePath}, which the backup does not hold."));
                 }
 
                 if(held.Size != file.Size || !string.Equals(held.Sha256, file.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidDataException(Invariant($"The backup's {file.Path} differs from its manifest: {held.Size:N0} bytes, SHA-256 {held.Sha256}, listed as {file.Size:N0} bytes, {file.Sha256}."));
+                    throw new InvalidDataException(Invariant($"The backup's {file.RelativePath} differs from its manifest: {held.Size:N0} bytes, SHA-256 {held.Sha256}, listed as {file.Size:N0} bytes, {file.Sha256}."));
                 }
             }
 

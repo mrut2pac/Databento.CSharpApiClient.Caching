@@ -340,7 +340,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             options.ArchiveFormat = ArchiveFormat.DbnPack;
             DatabentoArchiveCompactor compactor = new(options);
             int written = 0;
-            compactor.TemporaryFileWritten = _ => ++written;
+            compactor.OnTemporaryFileWritten = _ => ++written;
 
             ArchiveCompactionReport report = await compactor.CompactAsync();
 

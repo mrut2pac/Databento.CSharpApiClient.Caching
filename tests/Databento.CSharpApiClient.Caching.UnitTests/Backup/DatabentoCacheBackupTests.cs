@@ -84,12 +84,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             BackupManifest manifest = JsonSerializer.Deserialize<BackupManifest>(entries[^1].Value);
             Assert.AreEqual(new DateTime(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc), manifest.RunStartUtc, "to the second, as the name");
-            CollectionAssert.AreEqual(cacheFiles, manifest.Files.Select(file => file.Path).ToArray());
+            CollectionAssert.AreEqual(cacheFiles, manifest.Files.Select(file => file.RelativePath).ToArray());
             foreach(BackupManifestFile file in manifest.Files)
             {
-                byte[] bytes = File.ReadAllBytes(this.CachePath(file.Path));
-                Assert.AreEqual(bytes.Length, file.Size, file.Path);
-                Assert.AreEqual(BackupTarTestFiles.Sha256(bytes), file.Sha256, file.Path);
+                byte[] bytes = File.ReadAllBytes(this.CachePath(file.RelativePath));
+                Assert.AreEqual(bytes.Length, file.Size, file.RelativePath);
+                Assert.AreEqual(BackupTarTestFiles.Sha256(bytes), file.Sha256, file.RelativePath);
             }
 
             Assert.AreEqual(BackupTarTestFiles.Sha256(File.ReadAllBytes(this.BackupTar)) + "  " + Name + ".tar\n", File.ReadAllText(this.BackupTar + ".sha256"));

@@ -124,7 +124,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
                     options.TimeProvider = clock;
                     options.Progress = progress;
                 },
-                export => export.GroupMonthExported = () => clock.Advance(TimeSpan.FromMinutes(10)));
+                export => export.OnGroupMonthExported = () => clock.Advance(TimeSpan.FromMinutes(10)));
 
             Assert.AreEqual(3, report.FilesWritten.Count);
             Assert.AreEqual(3, progress.Reports.Count);
@@ -312,7 +312,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             this.cache.SaveCbbo(Call, October16, 6600.5);
             Exception second = null;
 
-            CacheExportReport report = await this.ExportAsync(Fixed, export => export.GroupMonthExported = () =>
+            CacheExportReport report = await this.ExportAsync(Fixed, export => export.OnGroupMonthExported = () =>
             {
                 second = Assert.ThrowsException<IOException>(() => this.ExportAsync(Fixed).GetAwaiter().GetResult());
             });
@@ -397,7 +397,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
                     options.OutputDirectoryMode = mode;
                     options.Label = mode == OutputDirectoryMode.Fixed ? "Latest" : null;
                 },
-                export => export.GroupMonthExported = () =>
+                export => export.OnGroupMonthExported = () =>
                 {
                     string folder = Directory.GetDirectories(this.exports).Single();
                     mine = Path.Combine(folder, "mine.txt");
@@ -447,7 +447,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
                 options.Partitioning = ExportPartitioning.Day;
             };
 
-            await Assert.ThrowsExceptionAsync<IOException>(() => this.ExportAsync(configure, export => export.GroupMonthExported = () => throw new IOException("The disk is full.")));
+            await Assert.ThrowsExceptionAsync<IOException>(() => this.ExportAsync(configure, export => export.OnGroupMonthExported = () => throw new IOException("The disk is full.")));
 
             CollectionAssert.AreEqual(Array.Empty<string>(), Directory.GetFileSystemEntries(this.exports, "*", SearchOption.AllDirectories).Where(entry => !Directory.Exists(entry) || Directory.EnumerateFileSystemEntries(entry).Any()).ToArray(), "no file is left, the journal included");
 

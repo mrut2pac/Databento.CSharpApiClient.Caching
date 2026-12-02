@@ -433,7 +433,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             // the same change fails EveryRecord, see DatabentoArchiveCompactorTests
             this.cache.SaveCbbo(Call, October16, 6600.5);
             DatabentoArchiveCompactor compactor = this.CreateCompactor(options => options.Verification = ArchiveVerification.CountsOnly);
-            compactor.TemporaryFileWritten = _ => this.cache.SaveCbbo(Call, October16, 6601);
+            compactor.OnTemporaryFileWritten = _ => this.cache.SaveCbbo(Call, October16, 6601);
 
             ArchiveCompactionReport report = await compactor.CompactAsync();
 
@@ -448,7 +448,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.cache.SaveCbbo(Call, October16, 6600.5);
             string[] before = this.cache.CacheFiles();
             DatabentoArchiveCompactor compactor = this.CreateCompactor(options => options.Verification = ArchiveVerification.CountsOnly);
-            compactor.TemporaryFileWritten = path =>
+            compactor.OnTemporaryFileWritten = path =>
             {
                 // a whole file of the same version, holding a record more than was written
                 using(FileStream stream = File.Create(path))
@@ -471,7 +471,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             string dayFile = this.cache.SaveCbbo(Call, October16, 6600.5);
             DatabentoArchiveCompactor compactor = this.CreateCompactor(options => options.Verification = ArchiveVerification.None);
-            compactor.TemporaryFileWritten = path => File.WriteAllBytes(path, new byte[64]);
+            compactor.OnTemporaryFileWritten = path => File.WriteAllBytes(path, new byte[64]);
 
             ArchiveCompactionReport report = await compactor.CompactAsync();
 
@@ -491,7 +491,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             DatabentoArchiveCompactor compactor = this.CreateCompactor(options => options.Progress = progress);
 
             // each group takes ten minutes of the run's clock
-            compactor.TemporaryFileWritten = _ => this.clock.Advance(TimeSpan.FromMinutes(10));
+            compactor.OnTemporaryFileWritten = _ => this.clock.Advance(TimeSpan.FromMinutes(10));
             await compactor.CompactAsync();
 
             string folder = Path.Combine(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "10");

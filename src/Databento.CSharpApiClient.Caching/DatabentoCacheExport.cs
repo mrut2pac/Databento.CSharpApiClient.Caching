@@ -26,7 +26,7 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class DatabentoCacheExport
     {
-        private static readonly Regex TimestampedName = new(@"^(?:.+_)?\d{8}T\d{6}$", RegexOptions.CultureInvariant);
+        private static readonly Regex TimestampedFolderNamePattern = new(@"^(?:.+_)?\d{8}T\d{6}$", RegexOptions.CultureInvariant);
 
         private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
@@ -67,7 +67,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets or sets what is told once each group-month is exported, so a test can act between them.
         /// </summary>
-        internal Action GroupMonthExported { get; set; }
+        internal Action OnGroupMonthExported { get; set; }
 
         /// <summary>
         /// Exports the range into a folder of <see cref="CacheExportOptions.Directory"/> chosen by
@@ -129,30 +129,30 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         /// <returns>The files it lists, or <c>null</c> with why when there is a manifest that is not to be trusted; none when there is no
         /// manifest</returns>
-        private static IReadOnlyList<ExportManifestFile> ReadPreviousManifest(string folder, out string distrusted)
+        private static IReadOnlyList<ExportManifestFile> ReadPreviousManifest(string folder, out string distrustReason)
         {
-            distrusted = null;
-            string path = Path.Combine(folder, ExportPaths.ManifestFileName);
-            if(!File.Exists(path))
+            distrustReason = null;
+            string manifestPath = Path.Combine(folder, ExportPaths.ManifestFileName);
+            if(!File.Exists(manifestPath))
             {
                 return Array.Empty<ExportManifestFile>();
             }
 
             try
             {
-                byte[] bytes = File.ReadAllBytes(path);
+                byte[] manifestBytes = File.ReadAllBytes(manifestPath);
                 string hashPath = Path.Combine(folder, ExportPaths.ManifestHashFileName);
-                string expected = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant() + "  " + ExportPaths.ManifestFileName + "\n";
-                if(!File.Exists(hashPath) || File.ReadAllText(hashPath) != expected)
+                string expectedHashFileText = Convert.ToHexString(SHA256.HashData(manifestBytes)).ToLowerInvariant() + "  " + ExportPaths.ManifestFileName + "\n";
+                if(!File.Exists(hashPath) || File.ReadAllText(hashPath) != expectedHashFileText)
                 {
-                    distrusted = Invariant($"{path} does not match its SHA-256 in {ExportPaths.ManifestHashFileName}, so it is no manifest an export wrote as it is");
+                    distrustReason = Invariant($"{manifestPath} does not match its SHA-256 in {ExportPaths.ManifestHashFileName}, so it is no manifest an export wrote as it is");
                     return null;
                 }
 
-                ExportManifest manifest = JsonSerializer.Deserialize<ExportManifest>(bytes);
+                ExportManifest manifest = JsonSerializer.Deserialize<ExportManifest>(manifestBytes);
                 if(manifest?.FormatVersion != ExportManifest.CurrentFormatVersion || manifest.Files == null || manifest.Files.Any(file => file?.RelativePath == null || !ExportJournal.IsInside(folder, file.RelativePath)))
                 {
-                    distrusted = Invariant($"{path} is no manifest of this version");
+                    distrustReason = Invariant($"{manifestPath} is no manifest of this version");
                     return null;
                 }
 
@@ -160,7 +160,7 @@ namespace Databento.CSharpApiClient.Caching
             }
             catch(Exception ex) when(ex is JsonException || ex is NotSupportedException || ex is IOException || ex is UnauthorizedAccessException)
             {
-                distrusted = Invariant($"{path} cannot be read: {ex.Message}");
+                distrustReason = Invariant($"{manifestPath} cannot be read: {ex.Message}");
                 return null;
             }
         }
@@ -266,10 +266,10 @@ namespace Databento.CSharpApiClient.Caching
                     ProgressMath.ReportIgnoringErrors(this.options.Progress, new CacheExportProgress(groupMonth.Dataset, groupMonth.Schema, groupMonth.Group, groupMonth.Year, groupMonth.Month, ++groupMonthNumber, groupMonths.Count, bytesDone, plannedBytes, clock.GetElapsedTime(groupMonthsStartTimestamp), bytesPace, groupMonthsPace));
                     await groupMonth.Handler.ExportAsync(groupMonth, run, cancellationToken).ConfigureAwait(false);
                     bytesDone += ExportGroupMonth.EstimateBytes(groupMonth);
-                    this.GroupMonthExported?.Invoke();
-                    TimeSpan groupMonthEnded = clock.GetElapsedTime(groupMonthsStartTimestamp);
-                    bytesPace.Add(groupMonthEnded, bytesDone);
-                    groupMonthsPace.Add(groupMonthEnded, groupMonthNumber);
+                    this.OnGroupMonthExported?.Invoke();
+                    TimeSpan groupMonthEndElapsed = clock.GetElapsedTime(groupMonthsStartTimestamp);
+                    bytesPace.Add(groupMonthEndElapsed, bytesDone);
+                    groupMonthsPace.Add(groupMonthEndElapsed, groupMonthNumber);
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -338,25 +338,25 @@ namespace Databento.CSharpApiClient.Caching
                 throw new IOException(Invariant($"{folder} is being written by another export: {ex.Message}"), ex);
             }
 
-            bool moved = false;
+            bool previousExportMovedAside = false;
             try
             {
-                HashSet<string> stopped = new(journal.PreviousRunFiles, PathComparer);
-                IReadOnlyList<ExportManifestFile> listed = ReadPreviousManifest(folder, out string distrusted) ?? Array.Empty<ExportManifestFile>();
+                HashSet<string> stoppedRunPaths = new(journal.PreviousRunFiles, PathComparer);
+                IReadOnlyList<ExportManifestFile> manifestFiles = ReadPreviousManifest(folder, out string distrustReason) ?? Array.Empty<ExportManifestFile>();
                 List<string> recognized = journal.PreviousRunFiles.ToList();
-                if(distrusted == null && File.Exists(Path.Combine(folder, ExportPaths.ManifestFileName)))
+                if(distrustReason == null && File.Exists(Path.Combine(folder, ExportPaths.ManifestFileName)))
                 {
-                    foreach(ExportManifestFile file in listed.Where(file => !stopped.Contains(file.RelativePath)))
+                    foreach(ExportManifestFile file in manifestFiles.Where(file => !stoppedRunPaths.Contains(file.RelativePath)))
                     {
-                        FileInfo info = new(ExportJournal.PathOf(folder, file.RelativePath));
-                        string off = !info.Exists ? "is gone" : info.Length != file.Length ? Invariant($"is {info.Length:N0} bytes, not {file.Length:N0}") : info.LastWriteTimeUtc != file.LastWriteUtc ? Invariant($"was written {info.LastWriteTimeUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}, not {file.LastWriteUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}") : null;
-                        if(off != null)
+                        FileInfo onDiskFile = new(ExportJournal.PathOf(folder, file.RelativePath));
+                        string mismatch = !onDiskFile.Exists ? "is gone" : onDiskFile.Length != file.Length ? Invariant($"is {onDiskFile.Length:N0} bytes, not {file.Length:N0}") : onDiskFile.LastWriteTimeUtc != file.LastWriteUtc ? Invariant($"was written {onDiskFile.LastWriteTimeUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}, not {file.LastWriteUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}") : null;
+                        if(mismatch != null)
                         {
-                            throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{info.FullName}, of the previous export in {folder}, {off} as its manifest says, so the export stopped with nothing deleted. Clean the folder by hand, or give another Label.")));
+                            throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{onDiskFile.FullName}, of the previous export in {folder}, {mismatch} as its manifest says, so the export stopped with nothing deleted. Clean the folder by hand, or give another Label.")));
                         }
                     }
 
-                    recognized.AddRange(listed.Select(file => file.RelativePath).Append(ExportPaths.ManifestFileName).Append(ExportPaths.ManifestHashFileName));
+                    recognized.AddRange(manifestFiles.Select(file => file.RelativePath).Append(ExportPaths.ManifestFileName).Append(ExportPaths.ManifestHashFileName));
                 }
 
                 recognized = recognized.Distinct(PathComparer).ToList();
@@ -364,7 +364,7 @@ namespace Databento.CSharpApiClient.Caching
                 if(foreign.Count > 0)
                 {
                     string others = foreign.Count > 1 ? Invariant($", and {foreign.Count - 1} other item(s) no export wrote") : string.Empty;
-                    string why = distrusted != null ? " " + distrusted + "." : string.Empty;
+                    string why = distrustReason != null ? " " + distrustReason + "." : string.Empty;
                     throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{folder} holds {ExportJournal.PathOf(folder, foreign[0])}, which no export of this version wrote{others}.{why} An export deletes only what an export wrote, so clean the folder by hand, or give another Label.")));
                 }
 
@@ -387,7 +387,7 @@ namespace Databento.CSharpApiClient.Caching
                     throw new IOException(Invariant($"The previous export in {folder} could not be set aside to be deleted, so nothing is deleted: {ex.Message} A file in it may be held open, by DuckDB say; close it and run again."), ex);
                 }
 
-                moved = true;
+                previousExportMovedAside = true;
                 this.FinishDeleting(refusal, deletingFolder);
                 Directory.CreateDirectory(folder);
                 return ExportJournal.Open(folder, createNew: true);
@@ -395,7 +395,7 @@ namespace Databento.CSharpApiClient.Caching
             catch
             {
                 // a refused run leaves the folder as it found it; a deletion stopped part way is left to the next run
-                if(!moved)
+                if(!previousExportMovedAside)
                 {
                     if(journalThere)
                     {
@@ -452,9 +452,9 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         private void CleanIncompleteExports(string directory, CacheExportReport report)
         {
-            List<string> deleted = new();
-            List<string> kept = new();
-            foreach(string folder in Directory.EnumerateDirectories(directory).Where(folder => TimestampedName.IsMatch(Path.GetFileName(folder))).Order(StringComparer.Ordinal))
+            List<string> deletedFolders = new();
+            List<string> keptFolders = new();
+            foreach(string folder in Directory.EnumerateDirectories(directory).Where(folder => TimestampedFolderNamePattern.IsMatch(Path.GetFileName(folder))).Order(StringComparer.Ordinal))
             {
                 if(!File.Exists(Path.Combine(folder, ExportJournal.FileName)) || File.Exists(Path.Combine(folder, ExportPaths.ManifestFileName)))
                 {
@@ -485,7 +485,7 @@ namespace Databento.CSharpApiClient.Caching
                     if(keptFor == null)
                     {
                         Directory.Delete(folder);
-                        deleted.Add(folder);
+                        deletedFolders.Add(folder);
                         this.options.Logger.ExportIncompleteDeleted(folder);
                         continue;
                     }
@@ -499,11 +499,11 @@ namespace Databento.CSharpApiClient.Caching
                     journal.Dispose();
                 }
 
-                kept.Add(folder);
+                keptFolders.Add(folder);
                 this.options.Logger.ExportIncompleteKept(folder, keptFor);
             }
 
-            report.SetIncompleteExports(deleted, kept);
+            report.SetIncompleteExports(deletedFolders, keptFolders);
         }
 
         /// <summary>
@@ -562,30 +562,30 @@ namespace Databento.CSharpApiClient.Caching
                 }).ToList(),
             };
 
-            string path = Path.Combine(folder, ExportPaths.ManifestFileName);
-            string temporaryPath = path + ExportJournal.TemporarySuffix;
-            using(FileStream stream = new(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            string manifestPath = Path.Combine(folder, ExportPaths.ManifestFileName);
+            string temporaryPath = manifestPath + ExportJournal.TemporarySuffix;
+            using(FileStream manifestStream = new(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                stream.Write(JsonSerializer.SerializeToUtf8Bytes(manifest, new JsonSerializerOptions { WriteIndented = true }));
+                manifestStream.Write(JsonSerializer.SerializeToUtf8Bytes(manifest, new JsonSerializerOptions { WriteIndented = true }));
 
                 // on disk before it is published, since a manifest marks the export complete
-                stream.Flush(flushToDisk: true);
+                manifestStream.Flush(flushToDisk: true);
             }
 
-            File.Move(temporaryPath, path);
+            File.Move(temporaryPath, manifestPath);
 
             // the manifest's hash beside it, so a manifest changed by hand is told from the one the export wrote
-            string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+            string manifestSha256Hex = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(manifestPath))).ToLowerInvariant();
             string hashPath = Path.Combine(folder, ExportPaths.ManifestHashFileName);
             string temporaryHashPath = hashPath + ExportJournal.TemporarySuffix;
-            using(FileStream stream = new(temporaryHashPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using(FileStream hashFileStream = new(temporaryHashPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                stream.Write(Encoding.ASCII.GetBytes(hash + "  " + ExportPaths.ManifestFileName + "\n"));
-                stream.Flush(flushToDisk: true);
+                hashFileStream.Write(Encoding.ASCII.GetBytes(manifestSha256Hex + "  " + ExportPaths.ManifestFileName + "\n"));
+                hashFileStream.Flush(flushToDisk: true);
             }
 
             File.Move(temporaryHashPath, hashPath);
-            return new FileInfo(path).Length + new FileInfo(hashPath).Length;
+            return new FileInfo(manifestPath).Length + new FileInfo(hashPath).Length;
         }
 
         /// <summary>

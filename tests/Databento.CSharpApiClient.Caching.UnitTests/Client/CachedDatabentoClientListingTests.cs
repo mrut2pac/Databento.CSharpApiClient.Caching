@@ -37,7 +37,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Call, Day, 1)), ReceivedTimes(call));
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Put, Day, 2)), ReceivedTimes(put));
-                Assert.AreEqual(0, client.MonthFolderListings);
+                Assert.AreEqual(0, client.MonthFolderListingCount);
             }
         }
 
@@ -52,7 +52,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayEnd, CacheMode.CacheOnly);
 
                 Assert.AreEqual(2, served.Length);
-                Assert.AreEqual(1, client.MonthFolderListings);
+                Assert.AreEqual(1, client.MonthFolderListingCount);
             }
         }
 
@@ -69,7 +69,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Put }, DayStart, DayEnd, CacheMode.CacheOnly);
 
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Put, Day, 2)), ReceivedTimes(served));
-                Assert.AreEqual(2, client.MonthFolderListings);
+                Assert.AreEqual(2, client.MonthFolderListingCount);
             }
         }
 
@@ -89,7 +89,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Call, Day, 1)), ReceivedTimes(call));
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Put, Day, 2)), ReceivedTimes(put));
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Call, Day, 1)), ReceivedTimes(callAgain));
-                Assert.AreEqual(1, client.MonthFolderListings);
+                Assert.AreEqual(1, client.MonthFolderListingCount);
             }
         }
 
@@ -108,7 +108,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(1, first.AlreadyCached);
                 Assert.AreEqual(1, second.AlreadyCached);
                 Assert.AreEqual(0, fixture.Databento.TimeseriesRequests.Count);
-                Assert.AreEqual(1, client.MonthFolderListings);
+                Assert.AreEqual(1, client.MonthFolderListingCount);
             }
         }
 
@@ -130,7 +130,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Put }, DayStart, DayEnd, CacheMode.CacheOnly);
 
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Put, Day, 2)), ReceivedTimes(served));
-                Assert.AreEqual(2, client.MonthFolderListings);
+                Assert.AreEqual(2, client.MonthFolderListingCount);
             }
         }
 
@@ -143,7 +143,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 fixture.Cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 Directory.SetLastWriteTimeUtc(fixture.Cache.CbboDirectory, DateTime.UtcNow.AddHours(-1));
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call }, DayStart, DayEnd, CacheMode.CacheOnly);
-                Assert.AreEqual(1, client.MonthFolderListings);
+                Assert.AreEqual(1, client.MonthFolderListingCount);
 
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Put, Day, Cbbo(Put, Day, 2));
                 ArchiveCompactionReport report = await new DatabentoArchiveCompactor(fixture.Cache.CreateOptions(fixture.Clock)).CompactAsync();
@@ -152,7 +152,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(1, report.DayFilesDeleted);
                 Assert.IsFalse(File.Exists(fixture.DayFilePath(CacheFixture.Cbbo, Put, Day)));
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Put, Day, 2)), ReceivedTimes(served));
-                Assert.AreEqual(2, client.MonthFolderListings);
+                Assert.AreEqual(2, client.MonthFolderListingCount);
             }
         }
 
@@ -172,7 +172,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call }, DayStart, DayEnd, CacheMode.CacheOnly);
 
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Call, Day, 3)), ReceivedTimes(served));
-                Assert.AreEqual(2, client.MonthFolderListings);
+                Assert.AreEqual(2, client.MonthFolderListingCount);
             }
         }
 
@@ -194,7 +194,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 Assert.IsTrue(File.Exists(fixture.DayFilePath(CacheFixture.Cbbo, Call, Day)));
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Call, Day, 1)), ReceivedTimes(call));
-                Assert.AreEqual(2, client.MonthFolderListings);
+                Assert.AreEqual(2, client.MonthFolderListingCount);
             }
         }
 
@@ -230,7 +230,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 Assert.AreEqual(2, report.AlreadyCached);
                 Assert.AreEqual(0, fixture.Databento.TimeseriesRequests.Count);
-                Assert.AreEqual(0, client.MonthFolderListings);
+                Assert.AreEqual(0, client.MonthFolderListingCount);
             }
         }
 
@@ -244,7 +244,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Directory.SetLastWriteTimeUtc(fixture.Cache.CbboDirectory, DateTime.UtcNow.AddHours(-1));
 
                 await Assert.ThrowsExceptionAsync<NotCachedException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Put }, DayStart, DayEnd, CacheMode.CacheOnly));
-                Assert.AreEqual(1, client.MonthFolderListings);
+                Assert.AreEqual(1, client.MonthFolderListingCount);
             }
         }
     }

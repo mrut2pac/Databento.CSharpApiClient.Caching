@@ -190,7 +190,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             }
 
             this.run.Report.DayFileWritten(writtenLength);
-            this.run.DayFileWritten?.Invoke(path);
+            this.run.OnDayFileWritten?.Invoke(path);
             return true;
         }
 

@@ -54,7 +54,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Backup
             {
                 manifest.Files.Add(new BackupManifestFile
                 {
-                    Path = file.Key,
+                    RelativePath = file.Key,
                     Size = file.Value.Length,
                     Sha256 = Sha256(file.Value),
                 });
