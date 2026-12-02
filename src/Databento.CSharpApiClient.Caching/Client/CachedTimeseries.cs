@@ -364,6 +364,25 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
+        /// Reads a symbol-day's cached copy for a bypass to weigh against what it downloaded; a copy another handle still holds counts as none,
+        /// so the download, paid for, is served and saved rather than lost
+        /// </summary>
+        /// <returns>The cached records, or <c>null</c> when the day is not cached or its copy is held</returns>
+        private async Task<TSource[]> LookAtCachedAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, string symbol, DateTime day, CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            try
+            {
+                return await this.store.ReadAsync(schema, this.store.GetMonthFolder(dataset, schema.Name, day), symbol, day, cancellationToken, logServed: false).ConfigureAwait(false);
+            }
+            catch(IOException ex) when(HeldFileRetry.IsSharingViolation(ex))
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Serves a symbol-day's records, unless none are kept
         /// </summary>
         private static void Serve<TSource>(Dictionary<SymbolDay, TSource[]> served, SymbolDay symbolDay, IEnumerable<TSource> records)
@@ -667,7 +686,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                     answer.Records.TryGetValue(symbolDay, out List<TRecord> records);
 
                     // only looked at: what a bypass serves is the download's, so no cache hit is logged
-                    TSource[] cached = bypass && (final || records == null) ? await this.store.ReadAsync(schema, this.store.GetMonthFolder(dataset, schema.Name, day), symbol, day, cancellationToken, logServed: false).ConfigureAwait(false) : null;
+                    TSource[] cached = bypass && (final || records == null) ? await this.LookAtCachedAsync(schema, dataset, symbol, day, cancellationToken).ConfigureAwait(false) : null;
                     if(records != null)
                     {
                         Serve(served, symbolDay, records);

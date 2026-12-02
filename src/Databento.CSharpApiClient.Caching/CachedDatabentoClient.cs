@@ -116,7 +116,7 @@ namespace Databento.CSharpApiClient.Caching
                 }
 
                 this.catalog = new ArchiveCatalog(settings.TimeProvider, this.OnArchiveFileUnreadable, settings.Logger, settings.ArchiveMemoryBudget, settings.MaxSliceDecodesPerRead);
-                this.store = new SymbolDayStore(settings.CacheRoot, CacheMetadata.UtcCutoff, this.catalog, settings.Logger, keepUnparseable: readOnly);
+                this.store = new SymbolDayStore(settings.CacheRoot, CacheMetadata.UtcCutoff, this.catalog, settings.Logger, keepUnparseable: readOnly, clock: settings.TimeProvider);
                 DatasetAvailability availability = new();
                 this.timeseries = new CachedTimeseries(settings, this.jsonClient, this.dbnClient, this.store, availability);
                 this.batchJobs = new BatchJobs(settings, this.jsonClient, this.store, availability, new BatchIngestion(settings, this.jsonClient, this.store));

@@ -30,6 +30,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
     {
         private const string Unlisted = "SPXW  261016C09999000";
 
+        /// <summary>
+        /// The event of a symbol-day read as not cached
+        /// </summary>
+        private const int NotCachedEventId = 1004;
+
         [TestMethod]
         public async Task GetCbbo1mAsync_DayNotCached_LogsTheDownloadBeforeAndAfterAtInformation()
         {
@@ -671,24 +676,43 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task GetCbbo1mAsync_DayFileTheDiskCannotRead_LogsAWarningThatItIsLeft()
         {
-            if(!OperatingSystem.IsWindows())
-            {
-                Assert.Inconclusive("Only Windows refuses to open a file another handle holds open.");
-            }
-
             using(CachedClientFixture fixture = new())
             {
                 FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
+                    // a folder where the day file should be: opening it is refused as access denied, on every platform
+                    string dayFile = fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
+                    File.Delete(dayFile);
+                    Directory.CreateDirectory(dayFile);
+
+                    await Assert.ThrowsExceptionAsync<NotCachedException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.CacheOnly));
+
+                    logger.AssertLogged(LogLevel.Warning, "The day file " + dayFile, "cannot be read and is left as it is", "read from the archive, or downloaded as the cache mode allows");
+                    Assert.IsTrue(Directory.Exists(dayFile));
+                }
+            }
+        }
+
+        [TestMethod]
+        public async Task GetCbbo1mAsync_DayFileAnotherProcessHolds_ThrowsTheRefusalAndDownloadsNothing()
+        {
+            using(CachedClientFixture fixture = new())
+            {
+                FakeLogger logger = new();
+                fixture.Databento.Respond = request => throw new InvalidOperationException("Databento asked for " + request.EndpointPath);
+                using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
+                {
                     string dayFile = fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
                     using(new FileStream(dayFile, FileMode.Open, FileAccess.Read, FileShare.None))
                     {
-                        await Assert.ThrowsExceptionAsync<NotCachedException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.CacheOnly));
+                        // read as not cached, the day would be downloaded again and paid for
+                        await Assert.ThrowsExceptionAsync<IOException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.Use));
                     }
 
-                    logger.AssertLogged(LogLevel.Warning, "The day file " + dayFile, "cannot be read and is left as it is", "read from the archive, or downloaded as the cache mode allows");
+                    Assert.IsFalse(logger.Entries.Any(entry => entry.EventId.Id == NotCachedEventId), "nothing was read as not cached");
                     Assert.IsTrue(File.Exists(dayFile));
+                    Assert.AreEqual(1, (await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.CacheOnly)).Length, "served once released");
                 }
             }
         }

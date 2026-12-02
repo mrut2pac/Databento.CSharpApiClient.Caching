@@ -148,8 +148,9 @@ namespace Databento.CSharpApiClient.Caching
         public int MaxSliceDecodesPerRead { get; set; } = DefaultMaxSliceDecodesPerRead;
 
         /// <summary>
-        /// Gets or sets the clock, which decides when an unreadable archive file is tried again, paces the batch job polls and times the downloads
-        /// the logger is told of. Default <see cref="System.TimeProvider.System"/>.
+        /// Gets or sets the clock, which decides when an unreadable archive file is tried again, paces the batch job polls and the short waits
+        /// before a cache file another process holds is opened again, and times the downloads the logger is told of. A clock whose timers fire
+        /// only when a test moves it holds such a wait until it does. Default <see cref="System.TimeProvider.System"/>.
         /// </summary>
         public TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 

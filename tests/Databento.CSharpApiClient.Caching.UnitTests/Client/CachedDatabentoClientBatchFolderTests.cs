@@ -223,6 +223,27 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
+        public async Task IngestBatchFolderAsync_ArchiveFileAnotherProcessHolds_SavesTheDaysWithRecordsAndNoEmptyDay()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new Caching.Archive.ArchiveSymbolDay<ICbboRecord>(Call, First, new ICbboRecord[] { Cbbo(Call, First, 1) }));
+
+                BatchReport report;
+                using(new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    report = await client.IngestBatchFolderAsync(Sample("H_unlisted_symbol"));
+                }
+
+                Assert.AreEqual(0, report.SymbolDaysAlreadyCached, "whether the held archive holds them is unknown");
+                Assert.AreEqual(429, fixture.ReadCbboDayFile(Call, First).Length, "the records, paid for, are saved: the day file is served ahead of the archive");
+                Assert.AreEqual(0, report.SymbolDaysSavedEmpty, "an empty day file would hide any records the held archive holds");
+                Assert.IsNull(fixture.ReadCbboDayFile(Unlisted, First));
+            }
+        }
+
+        [TestMethod]
         public async Task IngestBatchFolderAsync_DayTheArchiveHolds_GetsNoDayFile()
         {
             using(CachedClientFixture fixture = new())

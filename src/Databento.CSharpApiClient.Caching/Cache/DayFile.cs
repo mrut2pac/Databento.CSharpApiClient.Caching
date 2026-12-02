@@ -61,12 +61,24 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <param name="path">File path</param>
         /// <param name="format">The schema's day files</param>
         /// <param name="cancellationToken">Cancellation token</param>
+        /// <param name="clock">The clock the waits go by while another handle holds the file (<see cref="HeldFileRetry"/>), the open and
+        /// read tried again from the start; <c>null</c> for the system's</param>
         /// <returns>The records, in the order they were written</returns>
         /// <exception cref="InvalidDataException">The file is not zstd-compressed DBN of the schema (or, for a legacy file, gzip holding a JSON array
         /// of the schema's records)</exception>
         /// <exception cref="System.Text.Json.JsonException">A legacy file's JSON is malformed</exception>
-        /// <exception cref="IOException">The file cannot be read</exception>
-        public static async Task<TRecord[]> ReadAsync<TSource, TRecord>(string path, DayFileFormat<TSource, TRecord> format, CancellationToken cancellationToken)
+        /// <exception cref="IOException">The file cannot be read, or another handle still holds it after the last try</exception>
+        public static Task<TRecord[]> ReadAsync<TSource, TRecord>(string path, DayFileFormat<TSource, TRecord> format, CancellationToken cancellationToken, TimeProvider clock = null)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            return HeldFileRetry.RunAsync(() => ReadOnceAsync(path, format, cancellationToken), clock, cancellationToken);
+        }
+
+        /// <summary>
+        /// Opens and reads a day file once, as <see cref="ReadAsync{TSource, TRecord}"/> says
+        /// </summary>
+        private static async Task<TRecord[]> ReadOnceAsync<TSource, TRecord>(string path, DayFileFormat<TSource, TRecord> format, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {

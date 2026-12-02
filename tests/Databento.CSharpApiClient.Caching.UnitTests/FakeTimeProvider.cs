@@ -68,6 +68,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             }
         }
 
+        /// <summary>
+        /// Gets or sets what is called as each timer fires, before its callback, with how many timers fired so far; <c>null</c> for nothing.
+        /// </summary>
+        public Action<int> OnWait { get; set; }
+
         public void SetUtcNow(DateTime utcNow)
         {
             lock(this.timeLock)
@@ -93,12 +98,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private void Fire(TimeSpan dueTime, TimerCallback callback, object state)
         {
+            int waitCount;
             lock(this.timeLock)
             {
                 this.waits.Add(dueTime);
                 this.utcNow += dueTime;
+                waitCount = this.waits.Count;
             }
 
+            this.OnWait?.Invoke(waitCount);
             ThreadPool.QueueUserWorkItem(_ => callback(state));
         }
 

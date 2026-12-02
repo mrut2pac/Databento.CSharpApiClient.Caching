@@ -153,14 +153,25 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Saves a symbol-day unless the cache already holds it
+        /// Saves a symbol-day unless the cache already holds it. Its records are paid for, so an archive file another handle holds counts
+        /// as not holding it: the day file saved is served ahead of the archive.
         /// </summary>
         /// <returns><c>true</c> when it was saved</returns>
         private async Task<bool> SaveNewAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, SymbolDayRun run, SymbolDay symbolDay, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            if(await this.store.ContainsAsync(schema, run.GetMonthFolder(this.store, schema.Name, symbolDay.Day), symbolDay.Symbol, symbolDay.Day).ConfigureAwait(false))
+            bool cached;
+            try
+            {
+                cached = await this.store.ContainsAsync(schema, run.GetMonthFolder(this.store, schema.Name, symbolDay.Day), symbolDay.Symbol, symbolDay.Day).ConfigureAwait(false);
+            }
+            catch(IOException ex) when(HeldFileRetry.IsSharingViolation(ex))
+            {
+                cached = false;
+            }
+
+            if(cached)
             {
                 return false;
             }
@@ -170,7 +181,8 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         /// <summary>
         /// Saves as empty, as <see cref="EmptyDayPolicy"/> says, the final symbol-days the folder holds no records for and the cache does not
-        /// hold; under <see cref="EmptyDayPolicy.CacheWhenNotListed"/> only those the symbology lookup confirms were not listed
+        /// hold; under <see cref="EmptyDayPolicy.CacheWhenNotListed"/> only those the symbology lookup confirms were not listed. A day whose
+        /// archive file another handle holds is left: an empty day file would be served ahead of any records the archive holds for it.
         /// </summary>
         private async Task SaveEmptyDaysAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, SymbolDayRun run, BatchCounts counts, CancellationToken cancellationToken)
             where TSource : class, IRecord
@@ -188,7 +200,18 @@ namespace Databento.CSharpApiClient.Caching.Client
                         continue;
                     }
 
-                    if(await this.store.ContainsAsync(schema, run.GetMonthFolder(this.store, schema.Name, day), symbol, day).ConfigureAwait(false))
+                    bool cached;
+                    try
+                    {
+                        cached = await this.store.ContainsAsync(schema, run.GetMonthFolder(this.store, schema.Name, day), symbol, day).ConfigureAwait(false);
+                    }
+                    catch(IOException ex) when(HeldFileRetry.IsSharingViolation(ex))
+                    {
+                        this.options.Logger.EmptyDayNotSaved(symbol, day, schema.Name, "an archive file of its month is held by another process");
+                        continue;
+                    }
+
+                    if(cached)
                     {
                         ++counts.AlreadyCached;
                         continue;
