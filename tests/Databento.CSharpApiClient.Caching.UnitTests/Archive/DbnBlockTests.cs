@@ -133,6 +133,193 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(Array.Empty<byte>()));
         }
 
+        [TestMethod]
+        [DataRow(0)]
+        [DataRow(1)]
+        [DataRow(7)]
+        [DataRow(8)]
+        [DataRow(9)]
+        [DataRow(15)]
+        [DataRow(16)]
+        [DataRow(1003)]
+        public void FromDbn_RecordCounts_ArrangeAsTheByteAtATimeCodecAndDecodeExactly(int count)
+        {
+            foreach(int size in new[] { 8, 16, 80, 1016 })
+            {
+                foreach(Pattern pattern in Enum.GetValues<Pattern>())
+                {
+                    byte[] dbn = Dbn(Records(size, count, pattern));
+
+                    byte[] block = DbnBlock.FromDbn(dbn);
+
+                    string what = Invariant($"{count} records of {size} bytes, {pattern}");
+                    Assert.AreEqual((byte)DbnBlockEncoding.DeltaShuffleZstd, block[0], what);
+                    CollectionAssert.AreEqual(ArrangeByteAtATime(dbn, size, count), Decompress(block.Skip(1).ToArray()), what + ": the arrangement 1.9.0 wrote");
+                    CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block), what);
+                }
+            }
+        }
+
+        [TestMethod]
+        [DataRow(0)]
+        [DataRow(7)]
+        [DataRow(9)]
+        [DataRow(1003)]
+        public void ToDbn_BlockAs1Point9WroteIt_DecodesToItsExactDbn(int count)
+        {
+            foreach(Pattern pattern in Enum.GetValues<Pattern>())
+            {
+                byte[] dbn = Dbn(Records(80, count, pattern));
+                byte[] block = new byte[] { (byte)DbnBlockEncoding.DeltaShuffleZstd }.Concat(Compress(ArrangeByteAtATime(dbn, 80, count))).ToArray();
+
+                CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block), Invariant($"{count} records, {pattern}"));
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void ToDbn_FrameThatStatesNoSize_DecodesAsAStream(bool shuffled)
+        {
+            DbnBlockEncoding encoding = shuffled ? DbnBlockEncoding.DeltaShuffleZstd : DbnBlockEncoding.Zstd;
+            byte[] dbn = Dbn(Records(16, 21, Pattern.Random));
+            byte[] body = shuffled ? ArrangeByteAtATime(dbn, 16, 21) : dbn;
+            byte[] frame = CompressAsStream(body);
+            Assert.AreEqual(0, frame[4] & 0xE0, "the frame's header states no content size, nor that it is a single segment");
+
+            byte[] block = new byte[] { (byte)encoding }.Concat(frame).ToArray();
+
+            CollectionAssert.AreEqual(dbn, DbnBlock.ToDbn(block));
+        }
+
+        [TestMethod]
+        public void ToDbn_FrameCutShort_Throws()
+        {
+            byte[] block = DbnBlock.FromDbn(Dbn(Records(16, 200, Pattern.Random)));
+
+            Assert.ThrowsException<InvalidDataException>(() => DbnBlock.ToDbn(block.AsSpan(0, block.Length - 5)));
+        }
+
+        [TestMethod]
+        [DataRow(16, 3, 48, 40, DisplayName = "planes shorter than the records")]
+        [DataRow(16, 3, 40, 40, DisplayName = "records shorter than the count")]
+        [DataRow(12, 2, 24, 24, DisplayName = "a size not of 8-byte words")]
+        public void ArrangeAndRestore_LayoutThatDoesNotFit_Throws(int size, int count, int fromLength, int toLength)
+        {
+            Assert.ThrowsException<ArgumentException>(() => DbnBlock.Arrange(new byte[fromLength], new byte[toLength], size, count));
+            Assert.ThrowsException<ArgumentException>(() => DbnBlock.Restore(new byte[fromLength], new byte[toLength], size, count));
+        }
+
+        [TestMethod]
+        public void Transpose_EightWords_SwapsRowsAndColumns()
+        {
+            ulong[] rows = new ulong[8];
+            for(int k = 0; k < 8; ++k)
+            {
+                for(int i = 0; i < 8; ++i)
+                {
+                    rows[k] |= (ulong)((k * 16) + i) << (8 * i);
+                }
+            }
+
+            DbnBlock.Transpose(ref rows[0], ref rows[1], ref rows[2], ref rows[3], ref rows[4], ref rows[5], ref rows[6], ref rows[7]);
+
+            for(int k = 0; k < 8; ++k)
+            {
+                for(int i = 0; i < 8; ++i)
+                {
+                    Assert.AreEqual((i * 16) + k, (int)((rows[k] >> (8 * i)) & 0xFF), Invariant($"byte {i} of word {k}"));
+                }
+            }
+        }
+
+        /// <summary>
+        /// How the 8-byte words after a record's first change from one record to the next
+        /// </summary>
+        public enum Pattern
+        {
+            Rising,
+            Falling,
+            Flat,
+            Extreme,
+            Random,
+        }
+
+        /// <summary>
+        /// Builds records of a size whose first byte is their length in 4-byte units and whose other words follow a pattern
+        /// </summary>
+        private static byte[][] Records(int size, int count, Pattern pattern)
+        {
+            Random random = new(20261202 + count + size);
+            byte[][] records = new byte[count][];
+            for(int r = 0; r < count; ++r)
+            {
+                byte[] record = new byte[size];
+                for(int w = 0; w < size / 8; ++w)
+                {
+                    ulong value = pattern switch
+                    {
+                        Pattern.Rising => 1_700_000_000_000_000_000UL + ((ulong)r * 1_000_000_000UL) + (ulong)w,
+                        Pattern.Falling => 9_000_000_000UL - ((ulong)r * 250_000UL) - (ulong)w,
+                        Pattern.Flat => 0x0123_4567_89AB_CDEFUL + (ulong)w,
+                        Pattern.Extreme => ((r + w) % 3) switch
+                        {
+                            0 => ulong.MaxValue,
+                            1 => 0,
+                            _ => 1UL << 63,
+                        },
+                        _ => (ulong)random.NextInt64() ^ ((ulong)random.Next() << 40),
+                    };
+                    BinaryPrimitives.WriteUInt64LittleEndian(record.AsSpan(w * 8), value);
+                }
+
+                // the first byte is the record's length, as DBN has it, whatever the pattern put there
+                record[0] = (byte)(size / 4);
+                records[r] = record;
+            }
+
+            return records;
+        }
+
+        /// <summary>
+        /// Arranges a DBN's records a byte at a time, as 1.9.0 wrote its shuffled blocks: the header as it is, then byte b of record r's
+        /// difference from record r - 1 at plane b, position r
+        /// </summary>
+        private static byte[] ArrangeByteAtATime(byte[] dbn, int size, int count)
+        {
+            int start = dbn.Length - (size * count);
+            byte[] arranged = new byte[dbn.Length];
+            dbn.AsSpan(0, start).CopyTo(arranged);
+            byte[] difference = new byte[size];
+            for(int r = 0; r < count; ++r)
+            {
+                for(int w = 0; w < size; w += 8)
+                {
+                    ulong current = BinaryPrimitives.ReadUInt64LittleEndian(dbn.AsSpan(start + (r * size) + w));
+                    ulong previous = r == 0 ? 0 : BinaryPrimitives.ReadUInt64LittleEndian(dbn.AsSpan(start + ((r - 1) * size) + w));
+                    BinaryPrimitives.WriteUInt64LittleEndian(difference.AsSpan(w), current - previous);
+                }
+
+                for(int b = 0; b < size; ++b)
+                {
+                    arranged[start + (b * count) + r] = difference[b];
+                }
+            }
+
+            return arranged;
+        }
+
+        private static byte[] CompressAsStream(byte[] bytes)
+        {
+            using MemoryStream target = new();
+            using(CompressionStream zstd = new(target, DbnBlock.CompressionLevel, leaveOpen: true))
+            {
+                zstd.Write(bytes);
+            }
+
+            return target.ToArray();
+        }
+
         /// <summary>
         /// Builds a DBN of records: "DBN", version 2, 4 bytes of metadata, then the records
         /// </summary>
