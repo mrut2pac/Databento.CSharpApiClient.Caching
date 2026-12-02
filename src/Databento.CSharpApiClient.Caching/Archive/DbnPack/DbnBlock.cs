@@ -70,11 +70,6 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         public const int CompressionLevel = 3;
 
         /// <summary>
-        /// The largest record an encoding-2 block holds: its size is kept as DBN keeps it, a byte of 4-byte units
-        /// </summary>
-        public const int MaxTransformedRecordSize = byte.MaxValue * 4 / sizeof(ulong) * sizeof(ulong);
-
-        /// <summary>
         /// Bytes of a DBN file before its metadata: "DBN", the version, and the metadata's length
         /// </summary>
         private const int PreludeLength = 8;
@@ -154,7 +149,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         public static byte[] FromRecords(ReadOnlySpan<byte> recordBytes, ReadOnlySpan<DbnWordTransform> wordTransforms)
         {
             byte[] plainBlock = CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, recordBytes);
-            if(!TryFindRecordSize(recordBytes, out int recordSize) || recordSize > MaxTransformedRecordSize)
+            if(!TryFindRecordSize(recordBytes, out int recordSize))
             {
                 return plainBlock;
             }
@@ -166,15 +161,14 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <summary>
         /// Encodes records of one size of 8-byte words into a block of encoding 2, even where encoding 0 would be smaller
         /// </summary>
-        /// <param name="recordBytes">The records, at least one, all of one size, a whole number of 8-byte words up to
-        /// <see cref="MaxTransformedRecordSize"/></param>
+        /// <param name="recordBytes">The records, at least one, all of one size, a whole number of 8-byte words</param>
         /// <param name="wordTransforms">The transform of each 8-byte word of a record, or zigzag delta on every word when it names no
         /// transform for each word of the size</param>
         /// <returns>The block of encoding 2</returns>
         /// <exception cref="ArgumentException">The records are not all of one such size</exception>
         internal static byte[] EncodeWordTransformed(ReadOnlySpan<byte> recordBytes, ReadOnlySpan<DbnWordTransform> wordTransforms)
         {
-            if(!TryFindRecordSize(recordBytes, out int recordSize) || recordSize > MaxTransformedRecordSize)
+            if(!TryFindRecordSize(recordBytes, out int recordSize))
             {
                 throw new ArgumentException(Invariant($"{recordBytes.Length} bytes are no records of one size of 8-byte words."), nameof(recordBytes));
             }
@@ -611,7 +605,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 
         /// <summary>
         /// Finds the size of records that are all of one size, a whole number of 8-byte words, from each record's first byte, its length
-        /// in 4-byte units
+        /// in 4-byte units. That byte caps a DBN record at 1,020 bytes, so a record of whole words is at most 1,016 bytes, which the byte
+        /// encoding 2 keeps the size in always holds; today's largest is a definition, 520 bytes in DBN version 3.
         /// </summary>
         /// <returns><c>true</c> when there are records and they are all of one such size</returns>
         /// <exception cref="InvalidDataException">A record's length runs past the bytes</exception>
