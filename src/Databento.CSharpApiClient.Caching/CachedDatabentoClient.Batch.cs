@@ -30,7 +30,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="InvalidDataException">A downloaded file does not match its SHA-256</exception>
         public Task<BatchReport> RunBatchJobAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, CancellationToken ct = default)
         {
-            return this.batchJobs.RunAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, null, ct);
+            return this.batchJobs.RunBatchJobsAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, null, ct);
         }
 
         /// <summary>
@@ -53,7 +53,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="InvalidDataException">A downloaded file does not match its SHA-256</exception>
         public Task<BatchReport> RunBatchJobAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, IProgress<BatchProgress> progress, CancellationToken ct = default)
         {
-            return this.batchJobs.RunAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, progress, ct);
+            return this.batchJobs.RunBatchJobsAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, progress, ct);
         }
 
         /// <summary>

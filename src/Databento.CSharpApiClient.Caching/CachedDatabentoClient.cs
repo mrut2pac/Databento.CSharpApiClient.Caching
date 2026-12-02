@@ -146,7 +146,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets how many times a month folder was listed, for tests
         /// </summary>
-        internal long MonthFolderListings => this.store.MonthFolderListings;
+        internal long MonthFolderListings => this.store.MonthFolderListingCount;
 
         /// <summary>
         /// Releases the Databento clients and their HTTP transport, closes the archive files kept open, and releases the owner's lock of

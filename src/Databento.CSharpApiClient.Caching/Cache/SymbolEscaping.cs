@@ -22,15 +22,15 @@ namespace Databento.CSharpApiClient.Caching.Cache
             ArgumentException.ThrowIfNullOrEmpty(symbol);
 
             StringBuilder escaped = new(symbol.Length);
-            foreach(byte character in Encoding.UTF8.GetBytes(symbol))
+            foreach(byte utf8Byte in Encoding.UTF8.GetBytes(symbol))
             {
-                if(IsKept((char)character))
+                if(IsKept((char)utf8Byte))
                 {
-                    escaped.Append((char)character);
+                    escaped.Append((char)utf8Byte);
                 }
                 else
                 {
-                    escaped.Append('%').Append(character.ToString("X2", CultureInfo.InvariantCulture));
+                    escaped.Append('%').Append(utf8Byte.ToString("X2", CultureInfo.InvariantCulture));
                 }
             }
 
@@ -51,20 +51,20 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 return false;
             }
 
-            byte[] bytes = new byte[escaped.Length];
-            int length = 0;
+            byte[] unescapedBuffer = new byte[escaped.Length];
+            int unescapedLength = 0;
             for(int i = 0; i < escaped.Length; ++i)
             {
                 char character = escaped[i];
                 if(character == '%' && i + 2 < escaped.Length
                     && byte.TryParse(escaped.AsSpan(i + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out byte value))
                 {
-                    bytes[length++] = value;
+                    unescapedBuffer[unescapedLength++] = value;
                     i += 2;
                 }
                 else if(IsKept(character))
                 {
-                    bytes[length++] = (byte)character;
+                    unescapedBuffer[unescapedLength++] = (byte)character;
                 }
                 else
                 {
@@ -75,7 +75,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             string decoded;
             try
             {
-                decoded = new UTF8Encoding(false, true).GetString(bytes, 0, length);
+                decoded = new UTF8Encoding(false, true).GetString(unescapedBuffer, 0, unescapedLength);
             }
             catch(DecoderFallbackException)
             {

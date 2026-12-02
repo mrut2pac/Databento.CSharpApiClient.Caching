@@ -380,7 +380,7 @@ namespace Databento.CSharpApiClient.Caching
             Stream tar = await this.options.Store.OpenReadAsync(backupName, cancellationToken).ConfigureAwait(false);
             BackupManifest manifest;
             ByteProgress reading = progress.StartReading(tar);
-            HashingReadStream hashing = new(tar, bytesRead: reading == null ? null : reading.Add);
+            HashingReadStream hashing = new(tar, onBytesRead: reading == null ? null : reading.Add);
             await using(hashing.ConfigureAwait(false))
             {
                 manifest = await BackupTar.ReadAsync(hashing, restoreDirectory, cancellationToken).ConfigureAwait(false);

@@ -177,7 +177,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             ArchiveUnpackReport report = new(this.options.DryRun, ReadFreeBytes(this.options.CacheRoot));
-            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, mark: false);
+            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: false);
             if(metadata == null)
             {
                 if(Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry)))

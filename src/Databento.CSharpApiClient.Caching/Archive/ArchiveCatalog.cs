@@ -167,13 +167,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 catch(Exception ex) when(IsRetired(ex))
                 {
                     // listed here, in the catch, so a folder that cannot be listed fails the read rather than reading as not cached
-                    folder.Refresh();
+                    folder.DropListing();
                     _ = folder.ArchiveFiles;
                     continue;
                 }
                 catch(Exception ex) when(file != null && IsUnreadable(ex))
                 {
-                    await this.MarkUnreadableAsync(folder.Directory, prefix, file.FilePath, file.Stamp, ex).ConfigureAwait(false);
+                    await this.MarkUnreadableAsync(folder.DirectoryPath, prefix, file.FilePath, file.Stamp, ex).ConfigureAwait(false);
                     return null;
                 }
                 catch(Exception ex) when(IsUnreadable(ex))
@@ -227,14 +227,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     ArchiveVersion current = ArchiveFileName.FindCurrentVersion(folder.ArchiveFiles, prefix);
                     if(strict && current != null && (version == null || version.Files.Count != current.Paths.Count))
                     {
-                        throw new InvalidDataException(Invariant($"An archive file of {Path.Combine(folder.Directory, prefix)}* cannot be read, so whether it holds {symbol} {date:yyyy-MM-dd} is unknown."));
+                        throw new InvalidDataException(Invariant($"An archive file of {Path.Combine(folder.DirectoryPath, prefix)}* cannot be read, so whether it holds {symbol} {date:yyyy-MM-dd} is unknown."));
                     }
 
                     return false;
                 }
                 catch(Exception ex) when(IsRetired(ex))
                 {
-                    folder.Refresh();
+                    folder.DropListing();
                     _ = folder.ArchiveFiles;
                 }
                 catch(Exception ex) when(!strict && IsUnreadable(ex))
@@ -336,7 +336,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 return null;
             }
 
-            string key = Path.Combine(folder.Directory, prefix);
+            string key = Path.Combine(folder.DirectoryPath, prefix);
             this.versionsByPrefix.TryGetValue(key, out LoadedVersion cached);
             List<LoadedArchiveFile> files = new();
             List<LoadedArchiveFile> opened = new();
@@ -351,7 +351,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     if(file == null)
                     {
                         unchanged = false;
-                        file = await this.TryOpenAsync(dayFileFormat, folder.Directory, prefix, path, stamp).ConfigureAwait(false);
+                        file = await this.TryOpenAsync(dayFileFormat, folder.DirectoryPath, prefix, path, stamp).ConfigureAwait(false);
                         if(file != null)
                         {
                             opened.Add(file);

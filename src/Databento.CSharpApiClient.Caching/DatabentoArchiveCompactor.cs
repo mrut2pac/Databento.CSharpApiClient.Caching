@@ -137,7 +137,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             ArchiveCompactionReport report = new(this.options.DryRun);
-            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, mark: !this.options.DryRun);
+            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: !this.options.DryRun);
             if(metadata == null)
             {
                 // a lock file a killed run left, which only Linux leaves behind, is no file of a cache

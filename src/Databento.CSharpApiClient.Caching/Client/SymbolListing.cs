@@ -74,12 +74,12 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <returns>The raw symbol, or <c>null</c> when none of the symbols looked up was that instrument on that day</returns>
         public string FindSymbol(uint instrumentId, DateTime day)
         {
-            string id = instrumentId.ToString(CultureInfo.InvariantCulture);
-            foreach(KeyValuePair<string, List<DateSpan>> symbol in this.listedSpans)
+            string instrumentIdText = instrumentId.ToString(CultureInfo.InvariantCulture);
+            foreach(KeyValuePair<string, List<DateSpan>> symbolSpans in this.listedSpans)
             {
-                if(symbol.Value.Any(span => span.InstrumentId == id && span.Start <= day && day < span.End))
+                if(symbolSpans.Value.Any(span => span.InstrumentId == instrumentIdText && span.Start <= day && day < span.End))
                 {
-                    return symbol.Key;
+                    return symbolSpans.Key;
                 }
             }
 

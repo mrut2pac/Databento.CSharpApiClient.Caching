@@ -40,7 +40,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 string putDayFile = cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Put, Day, Cbbo(Put, Day, 2));
-                CacheMonthFolder folder = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                CacheMonthFolder folder = store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day);
                 Assert.IsNotNull(await store.ReadAsync(CachedSchemas.Cbbo1Min, folder, Call, Day, CancellationToken.None));
 
                 // what a compaction does: the delta first, then the day file it absorbed goes
@@ -61,7 +61,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 string archive = cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
-                CacheMonthFolder folder = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                CacheMonthFolder folder = store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day);
 
                 // the read finds no day file; the unpack then writes it and retires the archive before the read lists the folder
                 store.DayFileMissed = () =>
@@ -85,7 +85,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 string putDayFile = cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Put, Day, Cbbo(Put, Day, 2));
-                CacheMonthFolder folder = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                CacheMonthFolder folder = store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day);
                 Assert.IsTrue(await store.ContainsAsync(CachedSchemas.Cbbo1Min, folder, Call, Day));
 
                 cache.WriteCbboFile(NovemberBuild, 1, new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
@@ -104,18 +104,18 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 Directory.SetLastWriteTimeUtc(cache.CbboDirectory, DateTime.UtcNow.AddHours(-2));
-                CacheMonthFolder first = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                CacheMonthFolder first = store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day);
                 Assert.IsNotNull(await store.ReadAsync(CachedSchemas.Cbbo1Min, first, Call, Day, CancellationToken.None));
 
                 // a compaction adds the day, and a second request lists the folder before the first one misses it
                 cache.WriteCbboFile(NovemberBuild, 1, new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
                 Directory.SetLastWriteTimeUtc(cache.CbboDirectory, DateTime.UtcNow.AddHours(-1));
-                CacheMonthFolder second = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                CacheMonthFolder second = store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day);
                 Assert.IsNotNull(await store.ReadAsync(CachedSchemas.Cbbo1Min, second, Put, Day, CancellationToken.None));
                 ICbboRecord[] served = await store.ReadAsync(CachedSchemas.Cbbo1Min, first, Put, Day, CancellationToken.None);
 
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Put, Day, 2)), ReceivedTimes(served));
-                Assert.AreEqual(2, store.MonthFolderListings);
+                Assert.AreEqual(2, store.MonthFolderListingCount);
             }
         }
 
@@ -128,12 +128,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 Directory.SetLastWriteTimeUtc(cache.CbboDirectory, DateTime.UtcNow.AddHours(-2));
-                CacheMonthFolder first = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                CacheMonthFolder first = store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day);
                 Assert.IsTrue(await store.ContainsAsync(CachedSchemas.Cbbo1Min, first, Call, Day, strict: true));
 
                 cache.WriteCbboFile(NovemberBuild, 1, new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
                 Directory.SetLastWriteTimeUtc(cache.CbboDirectory, DateTime.UtcNow.AddHours(-1));
-                CacheMonthFolder second = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                CacheMonthFolder second = store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day);
                 Assert.IsTrue(await store.ContainsAsync(CachedSchemas.Cbbo1Min, second, Put, Day, strict: true));
 
                 Assert.IsTrue(await store.ContainsAsync(CachedSchemas.Cbbo1Min, first, Put, Day, strict: true));
@@ -149,11 +149,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 Directory.SetLastWriteTimeUtc(cache.CbboDirectory, DateTime.UtcNow.AddHours(-1));
-                CacheMonthFolder folder = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                CacheMonthFolder folder = store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day);
 
                 Assert.IsNull(await store.ReadAsync(CachedSchemas.Cbbo1Min, folder, Put, Day, CancellationToken.None));
                 Assert.IsNull(await store.ReadAsync(CachedSchemas.Cbbo1Min, folder, Put, Day.AddDays(1), CancellationToken.None));
-                Assert.AreEqual(1, store.MonthFolderListings);
+                Assert.AreEqual(1, store.MonthFolderListingCount);
             }
         }
 
@@ -177,7 +177,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     File.SetUnixFileMode(cache.CbboDirectory, UnixFileMode.None);
                 }
 
-                CacheMonthFolder folder = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                CacheMonthFolder folder = store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day);
                 Exception thrown = null;
                 try
                 {
@@ -236,14 +236,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
                 cache.SaveLegacyDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
-                CacheMonthFolder folder = store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day);
+                CacheMonthFolder folder = store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day);
 
                 ICbboRecord[] served = await store.ReadAsync(CachedSchemas.Cbbo1Min, folder, Call, Day, CancellationToken.None);
 
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Call, Day, 1)), ReceivedTimes(served));
                 Assert.IsInstanceOfType<CbboRecordDbn>(served[0]);
                 Assert.IsTrue(await store.ContainsAsync(CachedSchemas.Cbbo1Min, folder, Call, Day));
-                Assert.AreEqual(0, store.MonthFolderListings, "opened by name, as a day file is");
+                Assert.AreEqual(0, store.MonthFolderListingCount, "opened by name, as a day file is");
             }
         }
 
@@ -257,7 +257,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 cache.SaveLegacyDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
                 cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 2), Cbbo(Call, Day, 3));
 
-                ICbboRecord[] served = await store.ReadAsync(CachedSchemas.Cbbo1Min, store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day), Call, Day, CancellationToken.None);
+                ICbboRecord[] served = await store.ReadAsync(CachedSchemas.Cbbo1Min, store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day), Call, Day, CancellationToken.None);
 
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Call, Day, 2), Cbbo(Call, Day, 3)), ReceivedTimes(served));
             }
@@ -273,7 +273,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 cache.SaveLegacyDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
                 string unreadable = cache.WriteUnreadableCbbo(Call, Day);
 
-                ICbboRecord[] served = await store.ReadAsync(CachedSchemas.Cbbo1Min, store.GetMonth(CacheFixture.Opra, CacheFixture.Cbbo, Day), Call, Day, CancellationToken.None);
+                ICbboRecord[] served = await store.ReadAsync(CachedSchemas.Cbbo1Min, store.GetMonthFolder(CacheFixture.Opra, CacheFixture.Cbbo, Day), Call, Day, CancellationToken.None);
 
                 CollectionAssert.AreEqual(ReceivedTimes(Cbbo(Call, Day, 1)), ReceivedTimes(served));
                 Assert.IsFalse(File.Exists(unreadable));
@@ -352,7 +352,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 };
                 string legacy = cache.SaveLegacyDayFile(CacheFixture.Opra, Schema.Tcbbo, Call, Day, overflowing);
 
-                ITcbboRecord[] served = await store.ReadAsync(CachedSchemas.Tcbbo, store.GetMonth(CacheFixture.Opra, Schema.Tcbbo, Day), Call, Day, CancellationToken.None);
+                ITcbboRecord[] served = await store.ReadAsync(CachedSchemas.Tcbbo, store.GetMonthFolder(CacheFixture.Opra, Schema.Tcbbo, Day), Call, Day, CancellationToken.None);
 
                 Assert.IsNull(served);
                 Assert.IsTrue(File.Exists(legacy));

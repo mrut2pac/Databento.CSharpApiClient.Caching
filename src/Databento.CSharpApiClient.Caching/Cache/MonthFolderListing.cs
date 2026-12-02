@@ -20,7 +20,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
         private readonly object sync = new();
 
-        private readonly Action listed;
+        private readonly Action onListed;
 
         private IReadOnlyList<string> archiveFiles;
 
@@ -40,18 +40,18 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// </summary>
         private long generation;
 
-        /// <param name="directory">The month folder's path</param>
-        /// <param name="listed">Called each time the folder is listed, for tests</param>
-        public MonthFolderListing(string directory, Action listed = null)
+        /// <param name="directoryPath">The month folder's path</param>
+        /// <param name="onListed">Called each time the folder is listed, for tests</param>
+        public MonthFolderListing(string directoryPath, Action onListed = null)
         {
-            this.Directory = directory;
-            this.listed = listed;
+            this.DirectoryPath = directoryPath;
+            this.onListed = onListed;
         }
 
         /// <summary>
         /// Gets the folder's path.
         /// </summary>
-        public string Directory { get; }
+        public string DirectoryPath { get; }
 
         /// <summary>
         /// Gets which listing is the current one: it moves each time the folder is listed.
@@ -68,12 +68,12 @@ namespace Databento.CSharpApiClient.Caching.Cache
             {
                 if(this.archiveFiles == null)
                 {
-                    this.listed?.Invoke();
-                    this.listedWriteTimeUtc = System.IO.Directory.GetLastWriteTimeUtc(this.Directory);
+                    this.onListed?.Invoke();
+                    this.listedWriteTimeUtc = Directory.GetLastWriteTimeUtc(this.DirectoryPath);
                     this.listedAtUtc = DateTime.UtcNow;
                     try
                     {
-                        this.archiveFiles = ArchiveFileName.ListArchiveFiles(this.Directory);
+                        this.archiveFiles = ArchiveFileName.ListArchiveFiles(this.DirectoryPath);
                     }
                     catch(DirectoryNotFoundException)
                     {
@@ -92,7 +92,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// soon after its last change that another change could share its timestamp
         /// </summary>
         /// <returns><c>true</c> when the next look lists the archive files again, as it does when there is no listing</returns>
-        public bool RefreshIfChanged()
+        public bool DropIfChanged()
         {
             lock(this.sync)
             {
@@ -101,7 +101,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                     return true;
                 }
 
-                bool changed = System.IO.Directory.GetLastWriteTimeUtc(this.Directory) != this.listedWriteTimeUtc
+                bool changed = Directory.GetLastWriteTimeUtc(this.DirectoryPath) !=this.listedWriteTimeUtc
                     || this.listedAtUtc - this.listedWriteTimeUtc < TimestampResolution;
                 if(changed)
                 {

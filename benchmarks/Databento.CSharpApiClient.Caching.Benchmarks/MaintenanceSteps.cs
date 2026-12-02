@@ -48,7 +48,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Values["FailedGroups"] = report.FailedGroups.Count;
 
             // as the cache records it: with no ArchiveFormat set, the compactor keeps the one an imported cache came with
-            result.Values["ArchiveFormat"] = (int)CacheMetadata.Read(settings.CacheRoot, mark: false).ArchiveFormat;
+            result.Values["ArchiveFormat"] = (int)CacheMetadata.Read(settings.CacheRoot, markLegacyAsCurrent: false).ArchiveFormat;
             result.Values["DayFilesPerSecond"] = report.DayFilesAbsorbed / Math.Max(0.001, use.ElapsedSeconds);
             result.Values["RowsPerSecond"] = report.RowsWritten / Math.Max(0.001, use.ElapsedSeconds);
             result.Save(settings.ResultsFolder);

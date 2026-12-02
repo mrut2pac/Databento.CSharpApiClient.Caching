@@ -229,7 +229,7 @@ namespace Databento.CSharpApiClient.Caching
 
             string directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(this.options.Directory));
             this.ThrowIfOverlapsTheCache(refusal, directory);
-            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, mark: false);
+            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: false);
             if(metadata == null && Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry)))
             {
                 throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds files but no {CacheMetadata.FileName}, so it is no cache this package wrote.")));

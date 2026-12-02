@@ -79,7 +79,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <summary>
         /// Gets the folder's path.
         /// </summary>
-        public string Directory => this.listing.Directory;
+        public string DirectoryPath => this.listing.DirectoryPath;
 
         /// <summary>
         /// Gets the full paths of the folder's archive files as this request listed them; its first look lists them again when the folder may
@@ -96,7 +96,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                     {
                         if(!this.looked)
                         {
-                            this.listing.RefreshIfChanged();
+                            this.listing.DropIfChanged();
                             this.looked = true;
                         }
 
@@ -114,7 +114,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// share its timestamp
         /// </summary>
         /// <returns><c>true</c> when the next look takes another listing; <c>false</c> before the request first looked</returns>
-        public bool RefreshIfChanged()
+        public bool DropListingIfChanged()
         {
             lock(this.sync)
             {
@@ -123,7 +123,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                     return false;
                 }
 
-                if(this.archiveFiles == null || this.listing.Generation != this.generation || this.listing.RefreshIfChanged())
+                if(this.archiveFiles == null || this.listing.Generation != this.generation || this.listing.DropIfChanged())
                 {
                     this.archiveFiles = null;
                     return true;
@@ -137,7 +137,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// Lists the archive files again on the next look, for a file of this request's listing found gone; a newer listing another request
         /// took is used as it is
         /// </summary>
-        public void Refresh()
+        public void DropListing()
         {
             lock(this.sync)
             {

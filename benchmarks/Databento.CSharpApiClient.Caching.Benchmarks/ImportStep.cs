@@ -93,7 +93,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             (long sourceFiles, long sourceBytes) = await CopyAsync(source, reference, "the source into the reference", maxParallelGroups, copyProgress, cancellationToken).ConfigureAwait(false);
 
             // the copy is the benchmark's own, so a version 1 cache is marked as its owner would mark it, for the steps to read it
-            CacheMetadata.Read(reference, mark: true);
+            CacheMetadata.Read(reference, markLegacyAsCurrent: true);
             int archiveFiles = ArchiveFileName.ListArchiveFiles(reference, SearchOption.AllDirectories).Length;
             if(archiveFiles > 0)
             {

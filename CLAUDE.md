@@ -120,7 +120,7 @@ A name says what the thing holds or does, specifically enough that a reader neve
 - **Bytes say which bytes:** `compressedBytes`, `dbnBytes`, `frameBytes`, `indexBytes`, never `buffer`, `data`, `bytes` or `compressed` alone. A buffer larger than what it holds says so (`frameBuffer`, beside its `frameLength`).
 - **Streams end in `Stream` and say what they carry:** `dbnStream`, `tarStream`, `jsonStream`, `lockFileStream`, never `stream`, `file`, `source`, `target`, `tar` or `gzip` alone.
 - **Counts, lengths, sizes and offsets are numbers, and say of what:** `dayFileCount`, `compressedLength`, `blockOffset`, `plannedBytes`. A plural noun alone (`files`, `groups`, `kept`, `deleted`) is a collection, never an `int`. A public count property ends in `Count` (`DayFileCount`), as `FileCount` does.
-- **Booleans read as a fact:** `dbnBytesRented`, `isShuffled`, `markLegacyAsCurrent`, never `rented` or `flag` alone.
+- **Booleans read as a fact:** `dbnBufferRented`, `isShuffled`, `markLegacyAsCurrent`, never `rented` or `flag` alone.
 - **Callbacks start with `on`:** an `Action` or `Func` parameter or field is `onBytesRead`, `onDirectoryCreated`, never a name that reads as a value (`bytesRead`, `listed`).
 - **Paths are strings, and say whose:** `manifestPath`, `temporaryPath`, `schemaDirectory`. A `FileInfo` or `DirectoryInfo` is `writtenFile`, `exportDirectory`.
 - **Methods say what they produce or do,** with the verb first: `EncodeZstdFrameAsync`, `TryDecompressToStatedSize`, `GetMonthFolder`, `DropListingIfChanged`. Never `Run`, `Process`, `Handle`, `Do`, `Tell`, `Is` or `Create` alone. When two methods of one type are close (`RunAsync` and `RunCompactionAsync`), each name tells them apart.

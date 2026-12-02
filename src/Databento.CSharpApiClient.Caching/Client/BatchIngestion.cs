@@ -36,7 +36,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             this.store = store;
         }
 
-        public async Task<BatchCounts> IngestAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, BatchFolder folder, Action fileRead, CancellationToken cancellationToken)
+        public async Task<BatchCounts> IngestAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, BatchFolder folder, Action onFileRead, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -49,19 +49,19 @@ namespace Databento.CSharpApiClient.Caching.Client
             }
 
             SymbolDayRun run = new(folder, finalDays);
-            IEnumerable<IReadOnlyList<string>> groups = folder.SplitBySize ? new[] { folder.DataFiles } : folder.DataFiles.Select(file => (IReadOnlyList<string>)new[] { file });
-            foreach(IReadOnlyList<string> group in groups)
+            IEnumerable<IReadOnlyList<string>> fileGroups = folder.SplitBySize ? new[] { folder.DataFiles } : folder.DataFiles.Select(filePath => (IReadOnlyList<string>)new[] { filePath });
+            foreach(IReadOnlyList<string> fileGroup in fileGroups)
             {
                 Dictionary<SymbolDay, List<TRecord>> buckets = new();
-                foreach(string file in group)
+                foreach(string filePath in fileGroup)
                 {
-                    await this.ReadFileAsync(schema, run, file, buckets, cancellationToken).ConfigureAwait(false);
-                    fileRead?.Invoke();
+                    await this.ReadFileAsync(schema, run, filePath, buckets, cancellationToken).ConfigureAwait(false);
+                    onFileRead?.Invoke();
                 }
 
                 foreach(KeyValuePair<SymbolDay, List<TRecord>> bucket in buckets.OrderBy(bucket => bucket.Key.Day).ThenBy(bucket => bucket.Key.Symbol, StringComparer.Ordinal))
                 {
-                    run.Handled.Add(bucket.Key);
+                    run.HandledSymbolDays.Add(bucket.Key);
                     if(await this.SaveNewAsync(schema, run, bucket.Key, bucket.Value, cancellationToken).ConfigureAwait(false))
                     {
                         ++counts.Saved;
@@ -93,22 +93,22 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            FileStream file = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-            await using(file.ConfigureAwait(false))
+            FileStream dataFileStream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+            await using(dataFileStream.ConfigureAwait(false))
             {
-                Stream data = BatchFolder.IsZstd(path) ? new DecompressionStream(file) : file;
+                Stream recordStream = BatchFolder.IsZstd(path) ? new DecompressionStream(dataFileStream) : dataFileStream;
                 try
                 {
-                    Func<Stream, CancellationToken, IAsyncEnumerable<TRecord>> read = BatchFolder.IsDbn(path) ? schema.ReadDbn : schema.ReadJson;
-                    await foreach(TRecord record in read(data, cancellationToken).ConfigureAwait(false))
+                    Func<Stream, CancellationToken, IAsyncEnumerable<TRecord>> readRecords = BatchFolder.IsDbn(path) ? schema.ReadDbn : schema.ReadJson;
+                    await foreach(TRecord record in readRecords(recordStream, cancellationToken).ConfigureAwait(false))
                     {
-                        DateTime? time = schema.GetFilterTime(record);
-                        if(!time.HasValue)
+                        DateTime? filterTime = schema.GetFilterTime(record);
+                        if(!filterTime.HasValue)
                         {
                             continue;
                         }
 
-                        DateTime day = DateTime.SpecifyKind(time.Value.Date, DateTimeKind.Utc);
+                        DateTime day = DateTime.SpecifyKind(filterTime.Value.Date, DateTimeKind.Utc);
                         if(!run.FinalDays.Contains(day))
                         {
                             continue;
@@ -144,9 +144,9 @@ namespace Databento.CSharpApiClient.Caching.Client
                 }
                 finally
                 {
-                    if(data != file)
+                    if(recordStream != dataFileStream)
                     {
-                        await data.DisposeAsync().ConfigureAwait(false);
+                        await recordStream.DisposeAsync().ConfigureAwait(false);
                     }
                 }
             }
@@ -160,7 +160,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            if(await this.store.ContainsAsync(schema, run.GetMonth(this.store, schema.Name, symbolDay.Day), symbolDay.Symbol, symbolDay.Day).ConfigureAwait(false))
+            if(await this.store.ContainsAsync(schema, run.GetMonthFolder(this.store, schema.Name, symbolDay.Day), symbolDay.Symbol, symbolDay.Day).ConfigureAwait(false))
             {
                 return false;
             }
@@ -183,12 +183,12 @@ namespace Databento.CSharpApiClient.Caching.Client
                 foreach(string symbol in run.Folder.Symbols)
                 {
                     SymbolDay symbolDay = new(symbol, day);
-                    if(run.Handled.Contains(symbolDay))
+                    if(run.HandledSymbolDays.Contains(symbolDay))
                     {
                         continue;
                     }
 
-                    if(await this.store.ContainsAsync(schema, run.GetMonth(this.store, schema.Name, day), symbol, day).ConfigureAwait(false))
+                    if(await this.store.ContainsAsync(schema, run.GetMonthFolder(this.store, schema.Name, day), symbol, day).ConfigureAwait(false))
                     {
                         ++counts.AlreadyCached;
                         continue;
@@ -269,16 +269,16 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             public HashSet<string> Symbols { get; }
 
-            public HashSet<SymbolDay> Handled { get; } = new HashSet<SymbolDay>();
+            public HashSet<SymbolDay> HandledSymbolDays { get; } = new HashSet<SymbolDay>();
 
             public SymbolListing Listing { get; set; }
 
-            public CacheMonthFolder GetMonth(SymbolDayStore store, string schema, DateTime day)
+            public CacheMonthFolder GetMonthFolder(SymbolDayStore store, string schema, DateTime day)
             {
                 DateTime month = new(day.Year, day.Month, 1);
                 if(!this.months.TryGetValue(month, out CacheMonthFolder folder))
                 {
-                    folder = store.GetMonth(this.Folder.Dataset, schema, day);
+                    folder = store.GetMonthFolder(this.Folder.Dataset, schema, day);
                     this.months.Add(month, folder);
                 }
 

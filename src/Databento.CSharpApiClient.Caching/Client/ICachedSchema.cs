@@ -22,10 +22,10 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         /// <param name="ingestion">The ingestion that saves it</param>
         /// <param name="folder">The folder, its metadata read</param>
-        /// <param name="fileRead">What is told as each data file is read, for the call's progress, or <c>null</c></param>
+        /// <param name="onFileRead">What is told as each data file is read, for the call's progress, or <c>null</c></param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>What was saved</returns>
-        Task<BatchCounts> IngestAsync(BatchIngestion ingestion, BatchFolder folder, Action fileRead, CancellationToken cancellationToken);
+        Task<BatchCounts> IngestAsync(BatchIngestion ingestion, BatchFolder folder, Action onFileRead, CancellationToken cancellationToken);
 
         /// <summary>
         /// Tells whether the cache holds a symbol-day of this schema, from the day file's name or the archive's index, reading no records

@@ -107,7 +107,7 @@ namespace Databento.CSharpApiClient.Caching
         private static async Task<string> CheckAsync(string tarPath, Action<int> bytesRead, CancellationToken cancellationToken)
         {
             FileStream tar = new(tarPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            HashingReadStream hashing = new(tar, bytesRead: bytesRead);
+            HashingReadStream hashing = new(tar, onBytesRead: bytesRead);
             await using(hashing.ConfigureAwait(false))
             {
                 await BackupTar.ReadAsync(hashing, extractFolder: null, cancellationToken).ConfigureAwait(false);
@@ -148,7 +148,7 @@ namespace Databento.CSharpApiClient.Caching
                 throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
             }
 
-            if(CacheMetadata.Read(this.options.CacheRoot, mark: false) == null)
+            if(CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: false) == null)
             {
                 // an empty or wrongly mapped cache root would otherwise push the good backups out one run at a time
                 bool holdsFiles = Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry));

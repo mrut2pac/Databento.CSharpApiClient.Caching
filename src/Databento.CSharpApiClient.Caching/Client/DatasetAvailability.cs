@@ -51,27 +51,27 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <param name="lastDay">Last UTC day of the span</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The span's availability</returns>
-        public async Task<DayAvailability> GetAsync(DatabentoJsonClient client, string dataset, string schema, DateTime firstDay, DateTime lastDay, CancellationToken cancellationToken)
+        public async Task<DayAvailability> GetDayAvailabilityAsync(DatabentoJsonClient client, string dataset, string schema, DateTime firstDay, DateTime lastDay, CancellationToken cancellationToken)
         {
             DateTime availableEnd = await GetAvailableEndAsync(client, dataset, schema, cancellationToken).ConfigureAwait(false);
-            ConcurrentDictionary<DateTime, bool> final = this.finalDays.GetOrAdd(dataset, _ => new ConcurrentDictionary<DateTime, bool>());
+            ConcurrentDictionary<DateTime, bool> finalDaysOfDataset = this.finalDays.GetOrAdd(dataset, _ => new ConcurrentDictionary<DateTime, bool>());
 
             // a day ending past the available end is not final whatever its condition says, and asking about one past it is refused
             DateTime lastWhole = availableEnd.Date.AddDays(-1);
             DateTime lastAsked = lastDay < lastWhole ? lastDay : lastWhole;
-            List<DateTime> unknown = new();
+            List<DateTime> unknownDays = new();
             for(DateTime day = firstDay; day <= lastAsked; day = day.AddDays(1))
             {
-                if(!final.ContainsKey(day))
+                if(!finalDaysOfDataset.ContainsKey(day))
                 {
-                    unknown.Add(day);
+                    unknownDays.Add(day);
                 }
             }
 
-            await ReadConditionsAsync(client, dataset, final, unknown, false, cancellationToken).ConfigureAwait(false);
+            await ReadConditionsAsync(client, dataset, finalDaysOfDataset, unknownDays, false, cancellationToken).ConfigureAwait(false);
 
             // the days found final are the dataset's, but the end is the schema's: a day another schema found final may not be this one's
-            return new DayAvailability(availableEnd, day => day.AddDays(1) <= availableEnd && final.ContainsKey(day));
+            return new DayAvailability(availableEnd, day => day.AddDays(1) <= availableEnd && finalDaysOfDataset.ContainsKey(day));
         }
 
         /// <summary>
@@ -87,9 +87,9 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// final</returns>
         public async Task<IReadOnlyDictionary<DateTime, string>> GetNotFinalAsync(DatabentoJsonClient client, string dataset, IEnumerable<DateTime> days, CancellationToken cancellationToken)
         {
-            ConcurrentDictionary<DateTime, bool> final = this.finalDays.GetOrAdd(dataset, _ => new ConcurrentDictionary<DateTime, bool>());
-            List<DateTime> unknown = days.Select(day => day.Date).Distinct().Where(day => !final.ContainsKey(day)).OrderBy(day => day).ToList();
-            return await ReadConditionsAsync(client, dataset, final, unknown, true, cancellationToken).ConfigureAwait(false);
+            ConcurrentDictionary<DateTime, bool> finalDaysOfDataset = this.finalDays.GetOrAdd(dataset, _ => new ConcurrentDictionary<DateTime, bool>());
+            List<DateTime> unknownDays = days.Select(day => day.Date).Distinct().Where(day => !finalDaysOfDataset.ContainsKey(day)).OrderBy(day => day).ToList();
+            return await ReadConditionsAsync(client, dataset, finalDaysOfDataset, unknownDays, true, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -98,17 +98,17 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// when <paramref name="omittedNeedsLaterDay"/>, a later day listed)
         /// </summary>
         /// <returns>The condition of each of the days that is not final, <c>null</c> for one omitted with no later day listed</returns>
-        private static async Task<Dictionary<DateTime, string>> ReadConditionsAsync(DatabentoJsonClient client, string dataset, ConcurrentDictionary<DateTime, bool> final, List<DateTime> unknown, bool omittedNeedsLaterDay, CancellationToken cancellationToken)
+        private static async Task<Dictionary<DateTime, string>> ReadConditionsAsync(DatabentoJsonClient client, string dataset, ConcurrentDictionary<DateTime, bool> finalDaysOfDataset, List<DateTime> unknownDays, bool omittedNeedsLaterDay, CancellationToken cancellationToken)
         {
             Dictionary<DateTime, string> notFinal = new();
-            if(unknown.Count == 0)
+            if(unknownDays.Count == 0)
             {
                 return notFinal;
             }
 
             // asked up to Databento's latest listed day when an omitted day needs a later one, so a trailing weekend can count
-            string endDate = omittedNeedsLaterDay ? null : unknown[^1].ToString(DateFormat, CultureInfo.InvariantCulture);
-            DatasetCondition[] conditions = await client.ListConditionsAsync(dataset, unknown[0].ToString(DateFormat, CultureInfo.InvariantCulture), endDate, cancellationToken).ConfigureAwait(false);
+            string endDate = omittedNeedsLaterDay ? null : unknownDays[^1].ToString(DateFormat, CultureInfo.InvariantCulture);
+            DatasetCondition[] conditions = await client.ListConditionsAsync(dataset, unknownDays[0].ToString(DateFormat, CultureInfo.InvariantCulture), endDate, cancellationToken).ConfigureAwait(false);
             Dictionary<DateTime, string> listed = new();
             foreach(DatasetCondition condition in conditions)
             {
@@ -117,13 +117,13 @@ namespace Databento.CSharpApiClient.Caching.Client
                     listed[date] = condition.Condition;
                     if(string.Equals(condition.Condition, AvailableCondition, StringComparison.Ordinal))
                     {
-                        final[date] = true;
+                        finalDaysOfDataset[date] = true;
                     }
                 }
             }
 
             DateTime? lastListed = listed.Count > 0 ? listed.Keys.Max() : null;
-            foreach(DateTime day in unknown)
+            foreach(DateTime day in unknownDays)
             {
                 if(!listed.TryGetValue(day, out string condition))
                 {
@@ -134,7 +134,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                     }
                     else
                     {
-                        final[day] = true;
+                        finalDaysOfDataset[day] = true;
                     }
                 }
                 else if(!string.Equals(condition, AvailableCondition, StringComparison.Ordinal))
