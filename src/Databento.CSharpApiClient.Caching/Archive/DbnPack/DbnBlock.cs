@@ -75,9 +75,10 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         private const int PreludeLength = 8;
 
         /// <summary>
-        /// Words whose transform one byte of an encoding-2 block names, 2 bits each
+        /// How many words' transform codes fit in one byte of an encoding-2 block's head: each word's transform is written as a 2-bit code
+        /// (0 none, 1 delta, 2 zigzag delta; 3 is refused), so one byte holds the codes of 4 words
         /// </summary>
-        private const int TransformsPerByte = 4;
+        private const int TransformCodesPerByte = 4;
 
         /// <summary>
         /// The largest bound on a frame's decompressed size that is still decompressed into a buffer of that size; a frame of a larger one is
@@ -200,7 +201,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                     throw new ArgumentException(Invariant($"Word {w} has transform {(byte)transforms[w]}, which no block has."), nameof(wordTransforms));
                 }
 
-                prefix[1 + (w / TransformsPerByte)] |= (byte)((byte)transforms[w] << (2 * (w % TransformsPerByte)));
+                prefix[1 + (w / TransformCodesPerByte)] |= (byte)((byte)transforms[w] << (2 * (w % TransformCodesPerByte)));
             }
 
             byte[] rentedPlanesBuffer = ArrayPool<byte>.Shared.Rent(recordBytes.Length);
@@ -536,9 +537,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             }
 
             Span<DbnWordTransform> transforms = wordsPerRecord <= 64 ? stackalloc DbnWordTransform[wordsPerRecord] : new DbnWordTransform[wordsPerRecord];
-            for(int code = 0; code < transformByteCount * TransformsPerByte; ++code)
+            for(int code = 0; code < transformByteCount * TransformCodesPerByte; ++code)
             {
-                int transform = (body[1 + (code / TransformsPerByte)] >> (2 * (code % TransformsPerByte))) & 3;
+                int transform = (body[1 + (code / TransformCodesPerByte)] >> (2 * (code % TransformCodesPerByte))) & 3;
                 if(code >= wordsPerRecord ? transform != 0 : !Enum.IsDefined((DbnWordTransform)transform))
                 {
                     throw new InvalidDataException(Invariant($"A block of encoding 2 names transform {transform} for word {code} of {wordsPerRecord}."));
@@ -600,7 +601,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// </summary>
         private static int GetTransformByteCount(int wordsPerRecord)
         {
-            return (wordsPerRecord + TransformsPerByte - 1) / TransformsPerByte;
+            return (wordsPerRecord + TransformCodesPerByte - 1) / TransformCodesPerByte;
         }
 
         /// <summary>
