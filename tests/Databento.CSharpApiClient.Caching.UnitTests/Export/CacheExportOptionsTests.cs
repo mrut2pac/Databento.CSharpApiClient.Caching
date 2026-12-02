@@ -44,7 +44,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             Assert.AreEqual(8192, options.RowGroupSize);
             Assert.AreEqual(ExportCompression.Zstd, options.Compression);
             Assert.AreEqual(CompressionLevel.Optimal, options.CompressionLevel);
-            Assert.AreSame(TimeProvider.System, options.TimeProvider);
+            Assert.AreSame(TimeProvider.System, options.Clock);
             Assert.AreSame(NullLogger.Instance, options.Logger);
             Assert.IsNull(options.Progress);
         }
@@ -73,7 +73,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         [DataRow("undefined partitioning", nameof(CacheExportOptions.Partitioning))]
         [DataRow("undefined compression", nameof(CacheExportOptions.Compression))]
         [DataRow("undefined compression level", nameof(CacheExportOptions.CompressionLevel))]
-        [DataRow("no time provider", nameof(CacheExportOptions.TimeProvider))]
+        [DataRow("no time provider", "TimeProvider")]
         [DataRow("no logger", nameof(CacheExportOptions.Logger))]
         public void Validate_Refuses(string setting, string optionName)
         {
@@ -97,7 +97,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
                 case "undefined partitioning": options.Partitioning = (ExportPartitioning)9; break;
                 case "undefined compression": options.Compression = (ExportCompression)9; break;
                 case "undefined compression level": options.CompressionLevel = (CompressionLevel)9; break;
-                case "no time provider": options.TimeProvider = null; break;
+                case "no time provider": options.Clock = null; break;
                 case "no logger": options.Logger = null; break;
                 default: Assert.Fail(setting); break;
             }

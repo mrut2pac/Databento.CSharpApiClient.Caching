@@ -664,7 +664,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.CacheRoot = " "));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.Databento = null));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.EmptyDayPolicy = (EmptyDayPolicy)7));
-                Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.TimeProvider = null));
+                Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.Clock = null));
                 ArgumentException noBudget = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.ArchiveMemoryBudget = 0));
                 StringAssert.Contains(noBudget.Message, "ArchiveMemoryBudget 0 must be above zero.");
                 fixture.CreateClient(options => options.ArchiveMemoryBudget = 1).Dispose();

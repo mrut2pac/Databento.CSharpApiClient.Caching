@@ -147,7 +147,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CacheExportReport report = await this.ExportAsync(
                 options =>
                 {
-                    options.TimeProvider = clock;
+                    options.Clock = clock;
                     options.Progress = progress;
                 },
                 export => export.OnGroupMonthExported = () => clock.Advance(TimeSpan.FromMinutes(10)));
@@ -225,7 +225,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             {
                 CacheRoot = this.cache.Root,
                 ParentDirectory = this.exports,
-                TimeProvider = new FakeTimeProvider(NowUtc),
+                Clock = new FakeTimeProvider(NowUtc),
             };
             DatabentoCacheExport export = new(options);
             FakeProgress<CacheExportProgress> progress = new();
@@ -947,7 +947,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             {
                 CacheRoot = this.cache.Root,
                 ParentDirectory = this.exports,
-                TimeProvider = new FakeTimeProvider(NowUtc),
+                Clock = new FakeTimeProvider(NowUtc),
             };
             configure?.Invoke(options);
             DatabentoCacheExport export = new(options);

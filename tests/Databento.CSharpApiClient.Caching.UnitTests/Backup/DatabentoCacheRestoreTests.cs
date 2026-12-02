@@ -753,7 +753,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.ThrowsException<ArgumentException>(() => this.CreateRestore(change: options => options.CacheRoot = string.Empty));
             Assert.ThrowsException<ArgumentNullException>(() => this.CreateRestore(change: options => options.StagingFolder = null));
             Assert.ThrowsException<ArgumentException>(() => this.CreateRestore(change: options => options.Store = null));
-            Assert.ThrowsException<ArgumentException>(() => this.CreateRestore(change: options => options.TimeProvider = null));
+            Assert.ThrowsException<ArgumentException>(() => this.CreateRestore(change: options => options.Clock = null));
             Assert.ThrowsException<ArgumentException>(() => this.CreateRestore(change: options => options.ExistingFiles = (ExistingCacheFiles)7));
         }
 
@@ -880,7 +880,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 InUseChecker = checker,
                 DryRun = dryRun,
                 DryRunFolder = this.cache.DryRunFolder,
-                TimeProvider = new FakeTimeProvider(new DateTime(2026, 11, 24, 12, 0, 0, DateTimeKind.Utc)),
+                Clock = new FakeTimeProvider(new DateTime(2026, 11, 24, 12, 0, 0, DateTimeKind.Utc)),
             };
 
             change?.Invoke(options);

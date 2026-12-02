@@ -121,7 +121,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 DryRunFolder = this.DryRunFolder,
                 RetireAttempts = 2,
                 RetireRetryDelay = TimeSpan.Zero,
-                TimeProvider = clock,
+                Clock = clock,
             };
         }
 

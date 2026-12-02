@@ -69,7 +69,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                     this.options.Logger.DeleteRetried(path, attempt, this.options.RetireAttempts, delay, ex.Message);
                 }
 
-                await Task.Delay(delay, this.options.TimeProvider, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(delay, this.options.Clock, cancellationToken).ConfigureAwait(false);
                 delay = delay + delay < maxDelay ? delay + delay : maxDelay;
             }
         }

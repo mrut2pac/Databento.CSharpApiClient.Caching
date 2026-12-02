@@ -121,8 +121,8 @@ namespace Databento.CSharpApiClient.Caching
                     this.logger.JsonTransportObsolete();
                 }
 
-                this.catalog = new ArchiveCatalog(settings.TimeProvider, this.OnArchiveFileUnreadable, settings.Logger, settings.ArchiveMemoryBudget, settings.MaxSliceDecodesPerRead);
-                this.store = new SymbolDayStore(settings.CacheRoot, CacheMetadata.UtcCutoff, this.catalog, settings.Logger, keepUnparseable: readOnly, clock: settings.TimeProvider);
+                this.catalog = new ArchiveCatalog(settings.Clock, this.OnArchiveFileUnreadable, settings.Logger, settings.ArchiveMemoryBudget, settings.MaxSliceDecodesPerRead);
+                this.store = new SymbolDayStore(settings.CacheRoot, CacheMetadata.UtcCutoff, this.catalog, settings.Logger, keepUnparseable: readOnly, clock: settings.Clock);
                 DatasetAvailability availability = new();
                 this.timeseries = new CachedTimeseries(settings, this.jsonClient, this.dbnClient, this.store, availability);
                 this.batchJobs = new BatchJobs(settings, this.jsonClient, this.store, availability, new BatchIngestion(settings, this.jsonClient, this.store));
@@ -216,7 +216,7 @@ namespace Databento.CSharpApiClient.Caching
                 throw new ArgumentException(Invariant($"MaxSliceDecodesPerRead {options.MaxSliceDecodesPerRead} must be 1 or more."), nameof(options));
             }
 
-            if(options.TimeProvider == null)
+            if(options.Clock == null)
             {
                 throw new ArgumentException("A TimeProvider is needed.", nameof(options));
             }
@@ -254,7 +254,7 @@ namespace Databento.CSharpApiClient.Caching
                 BatchDownloadFolder = options.BatchDownloadFolder,
                 ArchiveMemoryBudget = options.ArchiveMemoryBudget,
                 MaxSliceDecodesPerRead = options.MaxSliceDecodesPerRead,
-                TimeProvider = options.TimeProvider,
+                Clock = options.Clock,
                 Logger = NonThrowingLogger.Wrap(options.Logger),
             };
         }

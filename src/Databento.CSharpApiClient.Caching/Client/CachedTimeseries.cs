@@ -133,7 +133,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         {
             NonOwnerRefusals.ThrowIfNotOwner(this.options, nameof(CachedDatabentoClient.EnsureCachedAsync));
             List<string> distinctSymbols = CheckRange(dataset, symbols, startUtc, endUtc);
-            long startTimestamp = this.options.TimeProvider.GetTimestamp();
+            long startTimestamp = this.options.Clock.GetTimestamp();
             List<DateTime> days = GetDays(startUtc, endUtc);
             List<SymbolDay> asked = distinctSymbols.SelectMany(symbol => days.Select(day => new SymbolDay(symbol, day))).ToList();
             HashSet<SymbolDay> pending = new(asked);
@@ -141,13 +141,13 @@ namespace Databento.CSharpApiClient.Caching.Client
             List<SymbolDay> missing = asked.Where(pending.Contains).ToList();
 
             // the downloads' pace is their own: the search of the cache before them costs no download
-            long downloadTimestamp = this.options.TimeProvider.GetTimestamp();
+            long downloadTimestamp = this.options.Clock.GetTimestamp();
             int symbolDaysDoneCount = 0;
             PaceWindow pace = new();
             void ReportProgress()
             {
-                pace.Add(this.options.TimeProvider.GetElapsedTime(downloadTimestamp), symbolDaysDoneCount);
-                ProgressMath.ReportIgnoringErrors(progress, new EnsureCachedProgress(asked.Count, asked.Count - missing.Count, missing.Count, symbolDaysDoneCount, this.options.TimeProvider.GetElapsedTime(startTimestamp), pace.Remaining(symbolDaysDoneCount, missing.Count)));
+                pace.Add(this.options.Clock.GetElapsedTime(downloadTimestamp), symbolDaysDoneCount);
+                ProgressMath.ReportIgnoringErrors(progress, new EnsureCachedProgress(asked.Count, asked.Count - missing.Count, missing.Count, symbolDaysDoneCount, this.options.Clock.GetElapsedTime(startTimestamp), pace.Remaining(symbolDaysDoneCount, missing.Count)));
             }
 
             Action<int> onSymbolDaysDone = null;
@@ -166,7 +166,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             // what the download left uncached is found as the cached days were: by name and index
             HashSet<SymbolDay> notCached = new(missing);
             await this.ReadCachedAsync(schema, dataset, notCached, null, cancellationToken).ConfigureAwait(false);
-            DateTimeOffset nowUtc = this.options.TimeProvider.GetUtcNow();
+            DateTimeOffset nowUtc = this.options.Clock.GetUtcNow();
             int pastEndCount = notCached.Count(symbolDay => GetDayEnd(symbolDay.Day) > cutAtUtc);
             int notSettledCount = notCached.Count(symbolDay => !(GetDayEnd(symbolDay.Day) > cutAtUtc) && !IsSettled(symbolDay.Day, nowUtc, this.options.SettleDelay));
             List<KeyValuePair<string, DateTime>> notCachedDays = missing.Where(notCached.Contains).Select(symbolDay => new KeyValuePair<string, DateTime>(symbolDay.Symbol, symbolDay.Day)).ToList();
@@ -406,7 +406,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TRecord : class, TSource
         {
             Dictionary<string, HashSet<DateTime>> daysBySymbol = claimed.GroupBy(symbolDay => symbolDay.Symbol, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Select(symbolDay => symbolDay.Day).ToHashSet(), StringComparer.Ordinal);
-            DateTimeOffset nowUtc = this.options.TimeProvider.GetUtcNow();
+            DateTimeOffset nowUtc = this.options.Clock.GetUtcNow();
             bool checkFirst = this.options.CheckAvailabilityFirst;
 
             // thrown once every chunk is served, with AvailableEndRefusal.Throw
@@ -554,7 +554,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <returns>The end read, or <c>null</c> when the read failed</returns>
         private async Task<DateTime?> ReadAvailableEndAsync(string schema, string dataset, CancellationToken cancellationToken)
         {
-            DateTimeOffset readUtc = this.options.TimeProvider.GetUtcNow();
+            DateTimeOffset readUtc = this.options.Clock.GetUtcNow();
             DateTime availableEndUtc;
             try
             {
@@ -585,7 +585,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         {
             TRecord[] records;
             HashSet<string> notListed = new(StringComparer.Ordinal);
-            long startTimestamp = this.options.TimeProvider.GetTimestamp();
+            long startTimestamp = this.options.Clock.GetTimestamp();
 
             // the symbols of the request answered or failed, and when it was sent: the retry's after a refusal
             string[] askedSymbols = chunk;
@@ -621,14 +621,14 @@ namespace Databento.CSharpApiClient.Caching.Client
                     {
                         this.logger.RefusedAskingAgain(schema.Name, dataset, chunk.Length, ex.Message, listed.Length);
                         askedSymbols = listed;
-                        startTimestamp = this.options.TimeProvider.GetTimestamp();
+                        startTimestamp = this.options.Clock.GetTimestamp();
                         records = await this.FetchAsync(schema, dataset, listed, startUtc, endUtc, cancellationToken).ConfigureAwait(false);
                     }
                 }
             }
             catch(Exception ex) when(!ReferenceEquals(ex, unresolvedRefusal) && !(pastEndHandled && ex is DatabentoHttpException http && IsPastAvailableEnd(http)) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
             {
-                this.logger.DownloadFailed(schema.Name, dataset, askedSymbols, this.options.TimeProvider.GetElapsedTime(startTimestamp), ex);
+                this.logger.DownloadFailed(schema.Name, dataset, askedSymbols, this.options.Clock.GetElapsedTime(startTimestamp), ex);
                 throw;
             }
 
@@ -658,7 +658,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             if(notListed.Count < chunk.Length && this.logger.IsEnabled(LogLevel.Information))
             {
                 int symbolsWithRecords = bySymbolDay.Keys.Select(symbolDay => symbolDay.Symbol).Distinct(StringComparer.Ordinal).Count();
-                this.logger.Downloaded(records.Length, schema.Name, dataset, symbolsWithRecords, askedSymbols.Length, this.options.TimeProvider.GetElapsedTime(startTimestamp));
+                this.logger.Downloaded(records.Length, schema.Name, dataset, symbolsWithRecords, askedSymbols.Length, this.options.Clock.GetElapsedTime(startTimestamp));
             }
 
             return new ChunkAnswer<TRecord>(bySymbolDay, notListed);

@@ -88,7 +88,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     MaxRetries = 0,
                 },
                 CacheRoot = this.Cache.Root,
-                TimeProvider = this.Clock,
+                Clock = this.Clock,
             };
         }
 
