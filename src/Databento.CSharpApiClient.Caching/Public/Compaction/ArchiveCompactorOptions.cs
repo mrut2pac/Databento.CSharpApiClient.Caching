@@ -118,7 +118,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets or sets the clock of build times, day ages and retry waits.
         /// </summary>
-        public TimeProvider TimeProvider { get; set; } = TimeProvider.System;
+        internal TimeProvider Clock { get; set; } = TimeProvider.System;
+
+        /// <summary>
+        /// Gets or sets the same clock, the package's own tests' to set; leave it unset. Removed from the public API in 2.0.0.
+        /// </summary>
+        [Obsolete("TimeProvider is for this package's own tests; leave it unset. It is removed from the public API in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public TimeProvider TimeProvider { get => this.Clock; set => this.Clock = value; }
 
         /// <summary>
         /// Gets or sets what is told the run's progress as each group starts; <c>null</c> for nothing. With <see cref="MaxParallelGroups"/>

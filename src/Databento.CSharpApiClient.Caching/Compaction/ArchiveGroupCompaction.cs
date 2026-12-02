@@ -119,7 +119,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             {
                 foreach(string path in version == null ? Enumerable.Empty<string>() : version.Paths)
                 {
-                    this.currentFiles.Add(await ArchiveFileOpener.OpenAsync(path, this.handler.DayFileFormat).ConfigureAwait(false));
+                    this.currentFiles.Add(await ArchiveFileOpener.OpenAsync(path, this.handler.DayFileFormat, clock: this.options.Clock).ConfigureAwait(false));
                 }
 
                 this.writesRebuild = this.ChooseRebuild(version);
@@ -207,7 +207,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// </summary>
         private DateTime GetBuildTime(DateTime? latestBuildUtc)
         {
-            DateTime now = this.options.TimeProvider.GetUtcNow().UtcDateTime;
+            DateTime now = this.options.Clock.GetUtcNow().UtcDateTime;
             DateTime builtUtc = new(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
             if(latestBuildUtc.HasValue && builtUtc <= latestBuildUtc.Value)
             {
@@ -442,7 +442,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 TRecord[] dayFileRecords;
                 try
                 {
-                    dayFileRecords = await DayFile.ReadAsync(source.Value.FilePath, this.handler.DayFileFormat, cancellationToken).ConfigureAwait(false);
+                    dayFileRecords = await DayFile.ReadAsync(source.Value.FilePath, this.handler.DayFileFormat, cancellationToken, this.options.Clock).ConfigureAwait(false);
                 }
                 catch(Exception ex) when(IsUnreadable(ex))
                 {
@@ -661,7 +661,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         {
             try
             {
-                TRecord[] records = await DayFile.ReadAsync(dayFile.FilePath, this.handler.DayFileFormat, cancellationToken).ConfigureAwait(false);
+                TRecord[] records = await DayFile.ReadAsync(dayFile.FilePath, this.handler.DayFileFormat, cancellationToken, this.options.Clock).ConfigureAwait(false);
                 foreach(TRecord record in records)
                 {
                     string problem = this.schema.FindUnwritableValue(record);
@@ -673,6 +673,12 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
                 // refuses records of another symbol
                 return new ArchiveSymbolDay<TSource>(dayFile.RawSymbol, dayFile.Date, records);
+            }
+            catch(IOException ex) when(HeldFileRetry.IsSharingViolation(ex))
+            {
+                // whole, only held by another handle for now: left out and on disk for the next run, not reported unreadable
+                this.options.Logger.DayFileLeftOut(dayFile.FilePath, ex.Message);
+                return null;
             }
             catch(Exception ex) when(IsUnreadable(ex))
             {
@@ -762,7 +768,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
                 FoundDayFile dayFile = this.sources[(entry.Symbol, entry.Day)];
                 TSource[] expected = dayFile != null
-                    ? await DayFile.ReadAsync(dayFile.FilePath, this.handler.DayFileFormat, cancellationToken).ConfigureAwait(false)
+                    ? await DayFile.ReadAsync(dayFile.FilePath, this.handler.DayFileFormat, cancellationToken, this.options.Clock).ConfigureAwait(false)
                     : await this.FindCurrentCopy((entry.Symbol, entry.Day)).ReadSymbolDayAsync(entry.Symbol, date).ConfigureAwait(false);
                 TRecord[] actual = await written.ReadSymbolDayAsync(entry.Symbol, date).ConfigureAwait(false);
                 if(expected == null || actual == null || expected.Length != actual.Length)
@@ -892,7 +898,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             {
                 try
                 {
-                    IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(path, this.handler.DayFileFormat).ConfigureAwait(false);
+                    IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(path, this.handler.DayFileFormat, clock: this.options.Clock).ConfigureAwait(false);
                     await using(reader.ConfigureAwait(false))
                     {
                         index = reader.Index;

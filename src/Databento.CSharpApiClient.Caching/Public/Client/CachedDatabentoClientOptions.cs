@@ -148,10 +148,18 @@ namespace Databento.CSharpApiClient.Caching
         public int MaxSliceDecodesPerRead { get; set; } = DefaultMaxSliceDecodesPerRead;
 
         /// <summary>
-        /// Gets or sets the clock, which decides when an unreadable archive file is tried again, paces the batch job polls and times the downloads
-        /// the logger is told of. Default <see cref="System.TimeProvider.System"/>.
+        /// Gets or sets the clock, which decides when an unreadable archive file is tried again, paces the batch job polls and the short waits
+        /// before a cache file another process holds is opened again, and times the downloads the logger is told of. A clock whose timers fire
+        /// only when a test moves it holds such a wait until it does. Default <see cref="System.TimeProvider.System"/>.
         /// </summary>
-        public TimeProvider TimeProvider { get; set; } = TimeProvider.System;
+        internal TimeProvider Clock { get; set; } = TimeProvider.System;
+
+        /// <summary>
+        /// Gets or sets the same clock, the package's own tests' to set; leave it unset. Removed from the public API in 2.0.0.
+        /// </summary>
+        [Obsolete("TimeProvider is for this package's own tests; leave it unset. It is removed from the public API in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public TimeProvider TimeProvider { get => this.Clock; set => this.Clock = value; }
 
         /// <summary>
         /// Gets or sets the logger the client's decisions are written to: each symbol-day served from its day file or the archive or not

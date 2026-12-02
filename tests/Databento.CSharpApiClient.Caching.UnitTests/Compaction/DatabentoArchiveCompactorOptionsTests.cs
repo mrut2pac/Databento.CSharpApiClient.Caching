@@ -149,7 +149,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             switch(setting)
             {
                 case "no clock":
-                    options.TimeProvider = null;
+                    options.Clock = null;
                     break;
                 case "no checks":
                     options.DayChecks = null;

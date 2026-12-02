@@ -195,7 +195,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 ExistingFiles = existingFiles,
                 DryRun = dryRun,
                 DryRunFolder = this.cache.DryRunFolder,
-                TimeProvider = new FakeTimeProvider(new DateTime(2026, 11, 24, 12, 0, 0, DateTimeKind.Utc)),
+                Clock = new FakeTimeProvider(new DateTime(2026, 11, 24, 12, 0, 0, DateTimeKind.Utc)),
                 Logger = this.logger,
             });
         }

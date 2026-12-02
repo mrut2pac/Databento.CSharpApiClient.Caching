@@ -243,6 +243,78 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Assert.IsTrue((await Task.WhenAll(readers)).All(reads => reads > 0), "every reader read while versions were replaced");
         }
 
+        [TestMethod]
+        public async Task ReadSymbolDayAsync_FileAnotherProcessHoldsUntilTheFirstWait_ServesTheDayAndReportsNothing()
+        {
+            string full = this.cache.WriteCbboFile(FullBuiltUtc, 0, Day(Call, 2));
+            FakeTimeProvider clock = new(new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc));
+            List<string> reported = this.UseReportingCatalog(clock);
+            FileStream held = new(full, FileMode.Open, FileAccess.Read, FileShare.None);
+            clock.OnWait = _ => held.Dispose();
+
+            CbboRecordDbn[] read = await this.ReadAsync(Call);
+
+            held.Dispose();
+            Assert.AreEqual(2, read.Length);
+            CollectionAssert.AreEqual(new[] { HeldFileRetry.RetryWaits[0] }, clock.Waits.ToArray(), "opened again once the hold ended");
+            Assert.AreEqual(0, reported.Count);
+        }
+
+        [TestMethod]
+        public async Task ReadSymbolDayAsync_FileAnotherProcessHoldsThroughEveryTry_ThrowsAndServesTheDayOnceReleased()
+        {
+            string full = this.cache.WriteCbboFile(FullBuiltUtc, 0, Day(Call, 2));
+            FakeTimeProvider clock = new(new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc));
+            List<string> reported = this.UseReportingCatalog(clock);
+
+            using(new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                IOException refused = await Assert.ThrowsExceptionAsync<IOException>(() => this.ReadAsync(Call), "never read as not cached, which would download the day again");
+                Assert.IsTrue(HeldFileRetry.IsSharingViolation(refused));
+            }
+
+            CollectionAssert.AreEqual(HeldFileRetry.RetryWaits.ToArray(), clock.Waits.ToArray());
+            Assert.AreEqual(0, reported.Count, "a held file is whole, so it is never reported unreadable");
+            Assert.AreEqual(2, (await this.ReadAsync(Call)).Length, "and read as soon as it is released, not 10 minutes later");
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task ContainsSymbolDayAsync_FileAnotherProcessHolds_ThrowsStrictOrNot(bool strict)
+        {
+            string full = this.cache.WriteCbboFile(FullBuiltUtc, 0, Day(Call, 2));
+            FakeTimeProvider clock = new(new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc));
+            List<string> reported = this.UseReportingCatalog(clock);
+
+            using(new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                // whether the file lists the day is unknown, not no: no would have a caller download the day again
+                await Assert.ThrowsExceptionAsync<IOException>(() => this.catalog.ContainsSymbolDayAsync(DayFileFormats.Cbbo1Min, this.GetFolder(October16), Call, October16, strict));
+            }
+
+            Assert.AreEqual(0, reported.Count);
+            Assert.IsTrue(await this.catalog.ContainsSymbolDayAsync(DayFileFormats.Cbbo1Min, this.GetFolder(October16), Call, October16, strict));
+        }
+
+        /// <summary>
+        /// Replaces the catalog by one that goes by the clock given and notes each file it reports unreadable
+        /// </summary>
+        /// <returns>The paths reported</returns>
+        private List<string> UseReportingCatalog(FakeTimeProvider clock)
+        {
+            List<string> reported = new();
+            this.catalog.Dispose();
+            this.catalog = new ArchiveCatalog(clock, (path, _) =>
+            {
+                lock(reported)
+                {
+                    reported.Add(path);
+                }
+            }, NullLogger.Instance, CachedDatabentoClientOptions.DefaultArchiveMemoryBudget);
+            return reported;
+        }
+
         private static ArchiveCatalog CreateCatalog(long memoryBudgetBytes)
         {
             return new ArchiveCatalog(new FakeTimeProvider(new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc)), (path, ex) => { }, NullLogger.Instance, memoryBudgetBytes);

@@ -535,6 +535,26 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
+        public async Task GetCbbo1mAsync_BypassOfAnArchivedDayWhoseFileAnotherProcessHolds_ServesAndSavesTheDownload()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
+                fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 5), Cbbo(Call, Day, 6));
+
+                ICbboRecord[] served;
+                using(new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    served = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.Bypass);
+                }
+
+                Assert.AreEqual(2, served.Length, "the download, paid for, is served though the cached copy could not be looked at");
+                Assert.AreEqual(2, fixture.ReadCbboDayFile(Call, Day).Length, "and saved, served ahead of the archive");
+            }
+        }
+
+        [TestMethod]
         public async Task GetCbbo1mAsync_BypassSkipsTheArchive_AndItsDayFileWinsAfterwards()
         {
             using(CachedClientFixture fixture = new())
@@ -644,7 +664,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.CacheRoot = " "));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.Databento = null));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.EmptyDayPolicy = (EmptyDayPolicy)7));
-                Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.TimeProvider = null));
+                Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.Clock = null));
                 ArgumentException noBudget = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.ArchiveMemoryBudget = 0));
                 StringAssert.Contains(noBudget.Message, "ArchiveMemoryBudget 0 must be above zero.");
                 fixture.CreateClient(options => options.ArchiveMemoryBudget = 1).Dispose();

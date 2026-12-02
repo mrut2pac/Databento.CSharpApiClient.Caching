@@ -20,7 +20,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 {
                     CacheRoot = options.CacheRoot,
                     Logger = options.Logger,
-                    TimeProvider = timeProvider,
+                    Clock = timeProvider,
                 },
                 deleteFile);
         }

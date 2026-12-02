@@ -47,7 +47,7 @@ namespace Databento.CSharpApiClient.Caching
                 StagingFolder = options.StagingFolder,
                 Retention = options.Retention,
                 MaxBackupDayFiles = options.MaxBackupDayFiles,
-                TimeProvider = options.TimeProvider,
+                Clock = options.Clock,
                 Logger = NonThrowingLogger.Wrap(options.Logger),
                 Progress = options.Progress,
             };
@@ -55,7 +55,7 @@ namespace Databento.CSharpApiClient.Caching
             ArgumentException.ThrowIfNullOrEmpty(this.options.CacheRoot, nameof(options));
             ArgumentException.ThrowIfNullOrEmpty(this.options.StagingFolder, nameof(options));
             ArgumentOutOfRangeException.ThrowIfNegative(this.options.MaxBackupDayFiles, nameof(options));
-            if(this.options.Store == null || this.options.Retention == null || this.options.TimeProvider == null)
+            if(this.options.Store == null || this.options.Retention == null || this.options.Clock == null)
             {
                 throw new ArgumentException("Store, Retention and TimeProvider are required.", nameof(options));
             }
@@ -171,7 +171,7 @@ namespace Databento.CSharpApiClient.Caching
 
                 this.options.Logger.DayFilesCounted(dayFileCount, this.options.CacheRoot);
 
-                DateTime startUtc = this.options.TimeProvider.GetUtcNow().UtcDateTime;
+                DateTime startUtc = this.options.Clock.GetUtcNow().UtcDateTime;
                 string backupName = BackupName.Format(startUtc);
                 BackupName.TryParse(backupName, out startUtc);
                 string tarPath = Path.Combine(this.options.StagingFolder, backupName + StagingExtension);
@@ -182,13 +182,13 @@ namespace Databento.CSharpApiClient.Caching
                     this.options.Logger.WritingTar(tarPath);
 
                     // the cache's files are read into the tar, then the tar is read back; the store tells nothing
-                    long progressStart = this.options.TimeProvider.GetTimestamp();
+                    long progressStart = this.options.Clock.GetTimestamp();
                     long cacheBytes = this.options.Progress == null ? 0 : BackupTar.MeasureBytes(this.options.CacheRoot);
                     long plannedBytes = 2 * cacheBytes;
                     PaceWindow pace = new();
                     void ReportProgress(CacheBackupPhase phase, long bytesDone)
                     {
-                        TimeSpan elapsed = this.options.TimeProvider.GetElapsedTime(progressStart);
+                        TimeSpan elapsed = this.options.Clock.GetElapsedTime(progressStart);
                         pace.Add(elapsed, bytesDone);
                         ProgressMath.ReportIgnoringErrors(this.options.Progress, new CacheBackupProgress(phase, bytesDone, plannedBytes, elapsed, pace.Remaining(bytesDone, plannedBytes)));
                     }

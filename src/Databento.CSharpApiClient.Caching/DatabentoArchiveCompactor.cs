@@ -45,7 +45,7 @@ namespace Databento.CSharpApiClient.Caching
             ArgumentOutOfRangeException.ThrowIfNegative(this.options.MinDayAgeDays, nameof(options));
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(this.options.RetireAttempts, nameof(options));
             ArgumentOutOfRangeException.ThrowIfLessThan(this.options.RetireRetryDelay, TimeSpan.Zero, nameof(options));
-            if(this.options.TimeProvider == null || this.options.DayChecks == null || this.options.DayChecks.Any(check => check == null))
+            if(this.options.Clock == null || this.options.DayChecks == null || this.options.DayChecks.Any(check => check == null))
             {
                 throw new ArgumentException("TimeProvider and DayChecks are required, and DayChecks holds no null check.", nameof(options));
             }
@@ -117,7 +117,7 @@ namespace Databento.CSharpApiClient.Caching
                 RetireAttempts = options.RetireAttempts,
                 RetireRetryDelay = options.RetireRetryDelay,
                 MaxParallelGroups = options.MaxParallelGroups,
-                TimeProvider = options.TimeProvider,
+                Clock = options.Clock,
                 Progress = options.Progress,
                 Logger = NonThrowingLogger.Wrap(options.Logger),
             };
@@ -305,7 +305,7 @@ namespace Databento.CSharpApiClient.Caching
             this.options.Logger.CompactionPlanning(this.options.CacheRoot);
             List<MonthFolder> monthFolders = this.EnumerateMonthFolders(report).ToList();
             CompactionProgress progressTracker = this.PlanRun(monthFolders, run);
-            long startTimestamp = this.options.TimeProvider.GetTimestamp();
+            long startTimestamp = this.options.Clock.GetTimestamp();
             ParallelOptions parallelOptions = new()
             {
                 MaxDegreeOfParallelism = this.options.MaxParallelGroups,
@@ -316,11 +316,11 @@ namespace Databento.CSharpApiClient.Caching
             await Parallel.ForEachAsync(this.EnumerateGroups(monthFolders, run), parallelOptions, async (group, groupCancellationToken) =>
             {
                 long estimatedGroupBytes = CompactionWork.EstimateBytes(group.Request, run);
-                ArchiveCompactionProgress started = progressTracker.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.TimeProvider.GetElapsedTime(startTimestamp), estimatedGroupBytes);
+                ArchiveCompactionProgress started = progressTracker.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.Clock.GetElapsedTime(startTimestamp), estimatedGroupBytes);
                 this.TellProgress(started);
                 this.options.Logger.GroupStarted(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count);
                 await CompactGroupAsync(group, run, groupCancellationToken).ConfigureAwait(false);
-                this.TellProgress(progressTracker.EndGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, estimatedGroupBytes, started.GroupNumber, this.options.TimeProvider.GetElapsedTime(startTimestamp)));
+                this.TellProgress(progressTracker.EndGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, estimatedGroupBytes, started.GroupNumber, this.options.Clock.GetElapsedTime(startTimestamp)));
             }).ConfigureAwait(false);
         }
 
@@ -415,7 +415,7 @@ namespace Databento.CSharpApiClient.Caching
             int year = monthFolder.Month.Year;
             int month = monthFolder.Month.Month;
             string schema = monthFolder.Handler.Schema;
-            DateTime newestEligibleDay = this.options.TimeProvider.GetUtcNow().UtcDateTime.Date.AddDays(-this.options.MinDayAgeDays);
+            DateTime newestEligibleDay = this.options.Clock.GetUtcNow().UtcDateTime.Date.AddDays(-this.options.MinDayAgeDays);
             Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> dayFilesByGroup = new(StringComparer.Ordinal);
             Dictionary<string, List<string>> archiveFiles = new(StringComparer.Ordinal);
             DirectoryInfo directory = new(monthFolder.DirectoryPath);
