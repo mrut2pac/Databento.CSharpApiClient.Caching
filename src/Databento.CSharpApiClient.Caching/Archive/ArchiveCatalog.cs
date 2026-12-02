@@ -440,13 +440,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
                 this.versionsByPrefix[key] = version;
                 long heldMemoryBytes = this.versionsByPrefix.Values.Sum(entry => entry.EstimatedMemory);
-                while((heldMemoryBytes >this.memoryBudget || this.versionsByPrefix.Count > MaxHeldVersions) && this.versionsByPrefix.Count > 1)
+                while((heldMemoryBytes > this.memoryBudget || this.versionsByPrefix.Count > MaxHeldVersions) && this.versionsByPrefix.Count > 1)
                 {
                     // the version just stored is left out by its key: reads of other versions in the meantime may have used them since
                     KeyValuePair<string, LoadedVersion> oldest = this.versionsByPrefix.Where(entry => !string.Equals(entry.Key, key, StringComparison.Ordinal)).MinBy(entry => entry.Value.LastUse);
                     this.versionsByPrefix.TryRemove(oldest);
                     dropped.AddRange(oldest.Value.Files);
-                    heldMemoryBytes -=oldest.Value.EstimatedMemory;
+                    heldMemoryBytes -= oldest.Value.EstimatedMemory;
                 }
             }
 

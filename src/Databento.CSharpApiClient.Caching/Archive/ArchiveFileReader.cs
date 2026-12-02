@@ -189,7 +189,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             using(ParquetRowGroupReader rowGroupReader = this.reader.OpenRowGroupReader(rowGroupNumber))
             {
                 int rowCount = (int)rowGroupReader.RowCount;
-                DecodedRowGroup decodedRowGroup = new(rowGroupNumber,ArrayPool<DateOnly>.Shared.Rent(rowCount), new object[this.schema.Columns.Count]);
+                DecodedRowGroup decodedRowGroup = new(rowGroupNumber, ArrayPool<DateOnly>.Shared.Rent(rowCount), new object[this.schema.Columns.Count]);
                 try
                 {
                     // cleared first: a rented array holds an earlier row group's days, which a short read would leave to pass the date check

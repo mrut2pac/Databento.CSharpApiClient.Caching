@@ -193,7 +193,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 || !string.Equals(parts[0], dataset, StringComparison.Ordinal)
                 || !string.Equals(parts[1], schema, StringComparison.Ordinal)
                 || !SymbolEscaping.TryUnescape(parts[2], out string parsedGroup)
-                || !TryParseFileName(name,GetSearchPrefix(dataset, schema, parsedGroup, year, month, cutoff), out _, out _, out _))
+                || !TryParseFileName(name, GetSearchPrefix(dataset, schema, parsedGroup, year, month, cutoff), out _, out _, out _))
             {
                 return false;
             }
@@ -210,7 +210,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="prefix">File name up to the build time, from <see cref="GetSearchPrefix"/></param>
         public static bool IsTemporaryFileOf(string fileName, string prefix)
         {
-            return TryGetFinalName(fileName, out string finalName) && TryParseFileName(finalName,prefix, out _, out _, out _);
+            return TryGetFinalName(fileName, out string finalName) && TryParseFileName(finalName, prefix, out _, out _, out _);
         }
 
         /// <summary>
@@ -293,6 +293,6 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <summary>
         /// A file of an archive file: its path, its format, its full file's build time and its generation, 0 for the full file
         /// </summary>
-        private readonly record struct NamedFile(string FilePath,ArchiveFormat Format, DateTime BuiltUtc, int Generation);
+        private readonly record struct NamedFile(string FilePath, ArchiveFormat Format, DateTime BuiltUtc, int Generation);
     }
 }
