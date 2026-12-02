@@ -64,7 +64,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 Assert.IsTrue((await reader.ReadSymbolDayAsync(Call, October16)).All(record => record.Symbol == Call));
                 Assert.AreEqual(0, (await reader.ReadSymbolDayAsync(Put, October16)).Length);
                 Assert.IsNull(await reader.ReadSymbolDayAsync(Call, October16.AddDays(1)));
-                Assert.IsTrue(reader.EstimatedMemory > 0);
+                Assert.IsTrue(reader.EstimatedMemoryBytes > 0);
             }
         }
 

@@ -21,7 +21,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <summary>
         /// Gets about how many bytes of heap the open file keeps.
         /// </summary>
-        long EstimatedMemory { get; }
+        long EstimatedMemoryBytes { get; }
 
         /// <summary>
         /// Reads one symbol-day

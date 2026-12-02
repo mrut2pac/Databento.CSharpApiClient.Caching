@@ -111,7 +111,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             this.reader = reader;
             this.dayFileFormat = dayFileFormat;
             this.Index = index;
-            this.EstimatedMemory = reader.Index.EstimatedMemory + ((long)index.Entries.Count * ArchiveFile.BytesPerIndexedDay);
+            this.EstimatedMemoryBytes = reader.Index.EstimatedMemoryBytes + ((long)index.Entries.Count * ArchiveFile.BytesPerIndexedDay);
         }
 
         /// <inheritdoc/>
@@ -121,7 +121,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// Gets about how many bytes of heap the open file keeps: the format's index of where each block sits, and the cache's index of the
         /// same symbol-days.
         /// </summary>
-        public long EstimatedMemory { get; }
+        public long EstimatedMemoryBytes { get; }
 
         /// <summary>
         /// Opens a file and reads its index

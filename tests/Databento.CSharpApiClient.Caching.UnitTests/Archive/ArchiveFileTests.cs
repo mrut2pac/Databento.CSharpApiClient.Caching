@@ -61,7 +61,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
-        public async Task OpenAsync_EstimatedMemory_CountsColumnChunksAndIndexedDays()
+        public async Task OpenAsync_EstimatedMemoryBytes_CountsColumnChunksAndIndexedDays()
         {
             Dictionary<(string, DateTime), CbboRecordDbn[]> days = new()
             {
@@ -77,7 +77,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 {
                     int columns = Schema().ParquetSchema.GetDataFields().Length;
                     long expected = (4L * columns * ArchiveFile.BytesPerColumnChunk) + (3L * ArchiveFile.BytesPerIndexedDay) + (3L * ArchiveFile.BytesPerDecodedRow);
-                    Assert.AreEqual(expected, reader.EstimatedMemory);
+                    Assert.AreEqual(expected, reader.EstimatedMemoryBytes);
                 }
             }
         }

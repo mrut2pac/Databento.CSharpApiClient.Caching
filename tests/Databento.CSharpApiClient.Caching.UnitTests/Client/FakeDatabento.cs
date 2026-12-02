@@ -150,7 +150,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         {
             lock(this.sync)
             {
-                return this.requests.Where(request => request.Path == path).ToList();
+                return this.requests.Where(request => request.EndpointPath == path).ToList();
             }
         }
 
@@ -170,7 +170,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 return response;
             }
 
-            switch(fake.Path)
+            switch(fake.EndpointPath)
             {
                 case "timeseries.get_range":
                     if(this.BeforeTimeseries != null)

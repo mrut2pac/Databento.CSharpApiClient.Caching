@@ -165,7 +165,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     options.Logger = logger;
                 }))
                 {
-                    fixture.Databento.Respond = request => request.Path == ConditionPath ? FakeDatabento.Error(HttpStatusCode.InternalServerError, "internal_error") : null;
+                    fixture.Databento.Respond = request => request.EndpointPath == ConditionPath ? FakeDatabento.Error(HttpStatusCode.InternalServerError, "internal_error") : null;
 
                     ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayEnd);
 
@@ -446,7 +446,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 {
                     SaveCached(fixture, Call, Day, Cbbo(Call, Day, 1));
                     fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 5), Cbbo(Call, Day, 6));
-                    fixture.Databento.Respond = request => request.Path == ConditionPath ? FakeDatabento.Error(HttpStatusCode.InternalServerError, "internal_error") : null;
+                    fixture.Databento.Respond = request => request.EndpointPath == ConditionPath ? FakeDatabento.Error(HttpStatusCode.InternalServerError, "internal_error") : null;
 
                     ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.Bypass);
 

@@ -338,7 +338,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            ulong? statedDayDataSize = ZstdFrame.StatedContentSize(compressedBuffer.AsSpan(0, compressedLength));
+            ulong? statedDayDataSize = ZstdFrame.GetStatedContentSize(compressedBuffer.AsSpan(0, compressedLength));
             if(statedDayDataSize <= MaxStatedDayDataSize && TryDecompressToStatedSize(compressedBuffer.AsSpan(0, compressedLength), (int)statedDayDataSize.Value, out byte[] dbnBuffer, out int dbnLength, out bool dbnBufferRented))
             {
                 try

@@ -243,9 +243,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Assert.IsTrue((await Task.WhenAll(readers)).All(reads => reads > 0), "every reader read while versions were replaced");
         }
 
-        private static ArchiveCatalog CreateCatalog(long memoryBudget)
+        private static ArchiveCatalog CreateCatalog(long memoryBudgetBytes)
         {
-            return new ArchiveCatalog(new FakeTimeProvider(new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc)), (path, ex) => { }, NullLogger.Instance, memoryBudget);
+            return new ArchiveCatalog(new FakeTimeProvider(new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc)), (path, ex) => { }, NullLogger.Instance, memoryBudgetBytes);
         }
 
         private static ArchiveSymbolDay<ICbboRecord> Day(string symbol, int records)
@@ -287,7 +287,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         {
             await using(ArchiveFileReader<ICbboRecord, CbboRecordDbn> reader = await ArchiveFile.OpenAsync(path, Schema))
             {
-                return reader.EstimatedMemory;
+                return reader.EstimatedMemoryBytes;
             }
         }
 
@@ -306,10 +306,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Assert.AreEqual(1, (await this.ReadAsync(Call, MonthDate(month))).Length);
         }
 
-        private void UseCatalog(long memoryBudget)
+        private void UseCatalog(long memoryBudgetBytes)
         {
             this.catalog.Dispose();
-            this.catalog = CreateCatalog(memoryBudget);
+            this.catalog = CreateCatalog(memoryBudgetBytes);
         }
 
         private CacheMonthFolder GetFolder(DateTime date)

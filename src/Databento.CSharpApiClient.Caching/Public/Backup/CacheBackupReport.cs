@@ -8,12 +8,12 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class CacheBackupReport
     {
-        internal CacheBackupReport(string name, int fileCount, long totalBytes, int dayFiles, int oldBackupsDeleted)
+        internal CacheBackupReport(string name, int fileCount, long totalBytes, int dayFileCount, int oldBackupsDeleted)
         {
             this.Name = name;
             this.FileCount = fileCount;
             this.TotalBytes = totalBytes;
-            this.DayFileCount = dayFiles;
+            this.DayFileCount = dayFileCount;
             this.OldBackupsDeleted = oldBackupsDeleted;
         }
 

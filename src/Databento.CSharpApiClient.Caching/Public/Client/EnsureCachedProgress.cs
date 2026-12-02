@@ -10,13 +10,13 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class EnsureCachedProgress
     {
-        internal EnsureCachedProgress(int symbolDays, int foundCached, int toDownload, int symbolDaysDone, TimeSpan elapsed, TimeSpan? estimatedRemaining)
+        internal EnsureCachedProgress(int symbolDayCount, int foundCachedCount, int toDownloadCount, int symbolDaysDone, TimeSpan elapsed, TimeSpan? estimatedRemaining)
         {
-            this.SymbolDayCount = symbolDays;
-            this.FoundCachedCount = foundCached;
-            this.ToDownloadCount = toDownload;
+            this.SymbolDayCount = symbolDayCount;
+            this.FoundCachedCount = foundCachedCount;
+            this.ToDownloadCount = toDownloadCount;
             this.SymbolDaysDone = symbolDaysDone;
-            this.PercentDone = toDownload <= 0 ? 100 : Math.Min(100, 100.0 * symbolDaysDone / toDownload);
+            this.PercentDone = toDownloadCount <= 0 ? 100 : Math.Min(100, 100.0 * symbolDaysDone / toDownloadCount);
             this.Elapsed = elapsed;
             this.EstimatedRemaining = estimatedRemaining;
         }

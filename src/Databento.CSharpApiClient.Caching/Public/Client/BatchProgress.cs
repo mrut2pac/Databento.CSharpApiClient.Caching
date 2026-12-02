@@ -11,15 +11,15 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class BatchProgress
     {
-        internal BatchProgress(BatchPhase phase, string jobId, int jobNumber, int jobs, double percentDone, int filesDone, int files, long bytesDone, long plannedBytes, TimeSpan elapsed)
+        internal BatchProgress(BatchPhase phase, string jobId, int jobNumber, int jobCount, double percentDone, int filesDone, int fileCount, long bytesDone, long plannedBytes, TimeSpan elapsed)
         {
             this.Phase = phase;
             this.JobId = jobId;
             this.JobNumber = jobNumber;
-            this.JobCount = jobs;
+            this.JobCount = jobCount;
             this.PercentDone = percentDone;
             this.FilesDone = filesDone;
-            this.FileCount = files;
+            this.FileCount = fileCount;
             this.BytesDone = bytesDone;
             this.PlannedBytes = plannedBytes;
             this.Elapsed = elapsed;

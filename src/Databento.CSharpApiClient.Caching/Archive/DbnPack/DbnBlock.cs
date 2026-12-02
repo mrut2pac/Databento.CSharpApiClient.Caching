@@ -47,10 +47,10 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         private const int PreludeLength = 8;
 
         /// <summary>
-        /// The largest size a frame may state and still be decompressed into a buffer of that size; a larger one is decompressed as a
-        /// stream, so a corrupt size cannot ask for an outsized buffer
+        /// The largest bound on a frame's decompressed size that is still decompressed into a buffer of that size; a frame of a larger one is
+        /// decompressed as a stream, so a corrupt size cannot ask for an outsized buffer
         /// </summary>
-        private const int MaxStatedContentSize = 1 << 30;
+        private const int MaxDecompressedSizeBound = 1 << 30;
 
         /// <summary>
         /// The largest buffer rented from the shared pool; a larger one is allocated, so the pool does not keep it
@@ -76,14 +76,14 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         {
             ArgumentNullException.ThrowIfNull(dbnBytes);
             bool isShuffled = TryFindRecords(dbnBytes, out int recordsOffset, out int recordSize, out int recordCount);
-            byte[] rentedArrangedBytes = null;
+            byte[] rentedArrangedBuffer = null;
             ReadOnlySpan<byte> bytesToCompress = dbnBytes;
             if(isShuffled)
             {
-                rentedArrangedBytes = ArrayPool<byte>.Shared.Rent(dbnBytes.Length);
-                dbnBytes.AsSpan(0, recordsOffset).CopyTo(rentedArrangedBytes);
-                DeltaEncodeAndShuffle(dbnBytes.AsSpan(recordsOffset), rentedArrangedBytes.AsSpan(recordsOffset, dbnBytes.Length - recordsOffset), recordSize, recordCount);
-                bytesToCompress = rentedArrangedBytes.AsSpan(0, dbnBytes.Length);
+                rentedArrangedBuffer = ArrayPool<byte>.Shared.Rent(dbnBytes.Length);
+                dbnBytes.AsSpan(0, recordsOffset).CopyTo(rentedArrangedBuffer);
+                DeltaEncodeAndShuffle(dbnBytes.AsSpan(recordsOffset), rentedArrangedBuffer.AsSpan(recordsOffset, dbnBytes.Length - recordsOffset), recordSize, recordCount);
+                bytesToCompress = rentedArrangedBuffer.AsSpan(0, dbnBytes.Length);
             }
 
             Compressor compressor = Compressors.Rent();
@@ -104,9 +104,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             }
             finally
             {
-                if(rentedArrangedBytes != null)
+                if(rentedArrangedBuffer != null)
                 {
-                    ArrayPool<byte>.Shared.Return(rentedArrangedBytes);
+                    ArrayPool<byte>.Shared.Return(rentedArrangedBuffer);
                 }
             }
         }
@@ -129,7 +129,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                 case DbnBlockEncoding.Zstd:
                     return DecompressZstdFrame(frameBytes, allowPooledBuffer: false, out _, out _);
                 case DbnBlockEncoding.DeltaShuffleZstd:
-                    byte[] arrangedBuffer = DecompressZstdFrame(frameBytes, allowPooledBuffer: true, out int arrangedLength, out bool decompressedBytesRented);
+                    byte[] arrangedBuffer = DecompressZstdFrame(frameBytes, allowPooledBuffer: true, out int arrangedLength, out bool arrangedBufferRented);
                     try
                     {
                         ReadOnlySpan<byte> arrangedBytes = arrangedBuffer.AsSpan(0, arrangedLength);
@@ -145,7 +145,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                     }
                     finally
                     {
-                        if(decompressedBytesRented)
+                        if(arrangedBufferRented)
                         {
                             ArrayPool<byte>.Shared.Return(arrangedBuffer);
                         }
@@ -398,32 +398,33 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Decompresses a zstd frame into a buffer as large as the size its header gives, or as a stream when the header gives none or one
-        /// beyond <see cref="MaxStatedContentSize"/>. zstd itself fails a frame that holds more than that size, or other than a size it states.
+        /// Decompresses a zstd frame into a buffer as large as zstd's bound on its decompressed size (the size its header states, when it
+        /// states one), or as a stream when that bound cannot be read or passes <see cref="MaxDecompressedSizeBound"/>. zstd itself fails a
+        /// frame that holds more than the bound, or other than a size it states.
         /// </summary>
         /// <param name="frame">The zstd frame</param>
         /// <param name="allowPooledBuffer">Whether the bytes may go into a buffer rented from the shared pool, rather than an array of exactly
         /// their length</param>
         /// <param name="decompressedLength">How many bytes of the returned buffer hold the decompressed bytes</param>
-        /// <param name="decompressedBytesRented">Whether the returned buffer was rented from the shared pool, for the caller to return</param>
+        /// <param name="decompressedBufferRented">Whether the returned buffer was rented from the shared pool, for the caller to return</param>
         /// <exception cref="InvalidDataException">The bytes are no zstd</exception>
-        private static byte[] DecompressZstdFrame(ReadOnlySpan<byte> frame, bool allowPooledBuffer, out int decompressedLength, out bool decompressedBytesRented)
+        private static byte[] DecompressZstdFrame(ReadOnlySpan<byte> frame, bool allowPooledBuffer, out int decompressedLength, out bool decompressedBufferRented)
         {
             Decompressor decompressor = Decompressors.Rent();
-            byte[] decompressedBytes = null;
-            decompressedBytesRented = false;
+            byte[] decompressedBuffer = null;
+            decompressedBufferRented = false;
             try
             {
-                ulong statedContentSize = GetStatedContentSize(frame);
-                if(statedContentSize > 0 && statedContentSize <= MaxStatedContentSize)
+                ulong decompressedSizeBound = GetDecompressedSizeBound(frame);
+                if(decompressedSizeBound > 0 && decompressedSizeBound <= MaxDecompressedSizeBound)
                 {
-                    int capacity = (int)statedContentSize;
-                    decompressedBytesRented = allowPooledBuffer && capacity <= MaxPooledBufferSize;
-                    decompressedBytes = decompressedBytesRented ? ArrayPool<byte>.Shared.Rent(capacity) : GC.AllocateUninitializedArray<byte>(capacity);
-                    decompressedLength = decompressor.Unwrap(frame, decompressedBytes.AsSpan(0, capacity));
+                    int capacity = (int)decompressedSizeBound;
+                    decompressedBufferRented = allowPooledBuffer && capacity <= MaxPooledBufferSize;
+                    decompressedBuffer = decompressedBufferRented ? ArrayPool<byte>.Shared.Rent(capacity) : GC.AllocateUninitializedArray<byte>(capacity);
+                    decompressedLength = decompressor.Unwrap(frame, decompressedBuffer.AsSpan(0, capacity));
                     if(!allowPooledBuffer && decompressedLength != capacity)
                     {
-                        decompressedBytes = decompressedBytes.AsSpan(0, decompressedLength).ToArray();
+                        decompressedBuffer = decompressedBuffer.AsSpan(0, decompressedLength).ToArray();
                     }
                 }
                 else
@@ -433,20 +434,20 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                     using MemoryStream decompressedStream = new();
                     decompressionStream.CopyTo(decompressedStream);
                     decompressedLength = (int)decompressedStream.Length;
-                    decompressedBytes = decompressedStream.ToArray();
+                    decompressedBuffer = decompressedStream.ToArray();
                 }
 
                 Decompressors.Return(decompressor);
-                return decompressedBytes;
+                return decompressedBuffer;
             }
             catch(Exception ex)
             {
                 // never given back: a decompressor a stream failed on fails the next stream too
                 decompressor.Dispose();
-                if(decompressedBytesRented)
+                if(decompressedBufferRented)
                 {
-                    ArrayPool<byte>.Shared.Return(decompressedBytes);
-                    decompressedBytesRented = false;
+                    ArrayPool<byte>.Shared.Return(decompressedBuffer);
+                    decompressedBufferRented = false;
                 }
 
                 if(ex is ZstdException || ex is EndOfStreamException)
@@ -459,9 +460,10 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Gets the size a zstd frame's header gives for its content, or 0 when its header cannot be read
+        /// Gets zstd's bound on a frame's decompressed size: the size its header states when it states one, else an upper bound from its
+        /// blocks; 0 when its header cannot be read
         /// </summary>
-        private static ulong GetStatedContentSize(ReadOnlySpan<byte> frame)
+        private static ulong GetDecompressedSizeBound(ReadOnlySpan<byte> frame)
         {
             try
             {

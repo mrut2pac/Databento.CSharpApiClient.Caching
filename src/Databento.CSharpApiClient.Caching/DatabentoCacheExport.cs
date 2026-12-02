@@ -224,11 +224,11 @@ namespace Databento.CSharpApiClient.Caching
 
             if(!Directory.Exists(this.options.ParentDirectory))
             {
-                throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The export directory {this.options.ParentDirectory} does not exist.")));
+                throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The parent directory {this.options.ParentDirectory} does not exist.")));
             }
 
-            string directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(this.options.ParentDirectory));
-            this.ThrowIfOverlapsTheCache(refusal, directory);
+            string parentDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(this.options.ParentDirectory));
+            this.ThrowIfOverlapsTheCache(refusal, parentDirectory);
             CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: false);
             if(metadata == null && Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry)))
             {
@@ -239,10 +239,10 @@ namespace Databento.CSharpApiClient.Caching
             bool timestamped = this.options.OutputDirectoryMode == OutputDirectoryMode.Timestamped;
             if(timestamped)
             {
-                this.CleanIncompleteExports(directory, report);
+                this.CleanIncompleteExports(parentDirectory, report);
             }
 
-            using ExportJournal journal = timestamped ? ClaimTimestampedFolder(directory, this.options.Label, startUtc) : this.ClaimFixedFolder(refusal, directory);
+            using ExportJournal journal = timestamped ? ClaimTimestampedFolder(parentDirectory, this.options.Label, startUtc) : this.ClaimFixedFolder(refusal, parentDirectory);
             report.SetExportDirectory(journal.Folder);
             ExportRun run = new(journal.Folder, this.options.Partitioning, new ExportParquetSettings(this.options.RowGroupSize, this.options.Compression, this.options.CompressionLevel), this.options.Logger)
             {

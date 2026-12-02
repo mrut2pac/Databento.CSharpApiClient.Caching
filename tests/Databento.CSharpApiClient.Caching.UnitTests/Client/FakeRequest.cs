@@ -14,7 +14,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
     {
         private FakeRequest(string path, Uri uri, Dictionary<string, string> fields)
         {
-            this.Path = path;
+            this.EndpointPath = path;
             this.Uri = uri;
             this.Fields = fields;
         }
@@ -22,7 +22,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         /// <summary>
         /// Gets the endpoint, e.g. <c>timeseries.get_range</c>.
         /// </summary>
-        public string Path { get; }
+        public string EndpointPath { get; }
 
         /// <summary>
         /// Gets the request's full URI.

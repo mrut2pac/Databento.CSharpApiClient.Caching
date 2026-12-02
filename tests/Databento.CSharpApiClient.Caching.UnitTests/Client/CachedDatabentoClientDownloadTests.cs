@@ -262,7 +262,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
-                fixture.Databento.Respond = request => request.Path == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_schema_not_fully_available") : null;
+                fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_schema_not_fully_available") : null;
 
                 DatabentoHttpException thrown = await Assert.ThrowsExceptionAsync<DatabentoHttpException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayEnd));
 
@@ -308,7 +308,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 fixture.Databento.List(Third);
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Put, Day, 1), Cbbo(Third, Day, 1));
-                fixture.Databento.Respond = request => request.Path == "timeseries.get_range" && fixture.Databento.TimeseriesRequests.Count == 3 ? FakeDatabento.Error(HttpStatusCode.Forbidden, "license_not_found_unauthorized") : null;
+                fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" && fixture.Databento.TimeseriesRequests.Count == 3 ? FakeDatabento.Error(HttpStatusCode.Forbidden, "license_not_found_unauthorized") : null;
 
                 DatabentoHttpException thrown = await Assert.ThrowsExceptionAsync<DatabentoHttpException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put, Third }, DayStart, DayEnd));
 
@@ -401,7 +401,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 fixture.Databento.Listings[Call] = new[] { Day.AddDays(1), Day.AddDays(10) };
-                fixture.Databento.Respond = request => request.Path == "symbology.resolve" ? FakeDatabento.Error(HttpStatusCode.InternalServerError, "internal") : null;
+                fixture.Databento.Respond = request => request.EndpointPath == "symbology.resolve" ? FakeDatabento.Error(HttpStatusCode.InternalServerError, "internal") : null;
 
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
 
@@ -477,7 +477,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                fixture.Databento.Respond = request => request.Path == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.BadRequest, "symbology_invalid_request") : null;
+                fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.BadRequest, "symbology_invalid_request") : null;
 
                 DatabentoHttpException thrown = await Assert.ThrowsExceptionAsync<DatabentoHttpException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayEnd));
 
@@ -493,7 +493,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
                 // the lookup names Unlisted not found and says nothing of Put
-                fixture.Databento.Respond = request => request.Path == "symbology.resolve"
+                fixture.Databento.Respond = request => request.EndpointPath == "symbology.resolve"
                     ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"result\":{\"" + Call + "\":[{\"d0\":\"2026-10-16\",\"d1\":\"2026-10-17\",\"s\":\"1001\"}]},\"not_found\":[\"" + Unlisted + "\"],\"partial\":[],\"status\":0}") }
                     : null;
 
@@ -510,7 +510,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                fixture.Databento.Respond = request => request.Path == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.Forbidden, "license_not_found_unauthorized") : null;
+                fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.Forbidden, "license_not_found_unauthorized") : null;
 
                 await Assert.ThrowsExceptionAsync<DatabentoHttpException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd));
 
@@ -588,7 +588,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.BypassMissAction = BypassMissAction.Replace))
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
-                fixture.Databento.Respond = request => request.Path == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.ServiceUnavailable, "unavailable") : null;
+                fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.ServiceUnavailable, "unavailable") : null;
 
                 await Assert.ThrowsExceptionAsync<DatabentoHttpException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.Bypass));
 

@@ -54,7 +54,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             this.schema = schema;
             this.Index = index;
             this.rowGroupStarts = rowGroupStarts;
-            this.EstimatedMemory = ((long)rowGroupStarts.Length * reader.Schema.GetDataFields().Length * ArchiveFile.BytesPerColumnChunk)
+            this.EstimatedMemoryBytes = ((long)rowGroupStarts.Length * reader.Schema.GetDataFields().Length * ArchiveFile.BytesPerColumnChunk)
                 + ((long)index.Entries.Count * ArchiveFile.BytesPerIndexedDay)
                 + (LargestRowGroupRowCount(rowGroupStarts, index.RowCount) * ArchiveFile.BytesPerDecodedRow);
         }
@@ -68,7 +68,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// Gets about how many bytes of heap the open file keeps: its Parquet footer, one entry per column of each row group, its index, and
         /// the row group the last read decoded, counted as its largest.
         /// </summary>
-        public long EstimatedMemory { get; }
+        public long EstimatedMemoryBytes { get; }
 
         /// <summary>
         /// Gets how many times a read decoded a row group, so a test can tell a row group is decoded once for the days that share it.
@@ -106,10 +106,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
             int recordsFilled = 0;
 
             // the row group the day starts in: the last one starting at or before its first row
-            int rowGroupNumber = Array.BinarySearch(this.rowGroupStarts, location.FirstRow);
-            if(rowGroupNumber < 0)
+            int rowGroupIndex = Array.BinarySearch(this.rowGroupStarts, location.FirstRow);
+            if(rowGroupIndex < 0)
             {
-                rowGroupNumber = ~rowGroupNumber - 1;
+                rowGroupIndex = ~rowGroupIndex - 1;
             }
 
             await this.readLock.WaitAsync().ConfigureAwait(false);
@@ -117,11 +117,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
             {
                 ObjectDisposedException.ThrowIf(this.disposed, this);
 
-                for(; rowGroupNumber < this.rowGroupStarts.Length && recordsFilled < records.Length; ++rowGroupNumber)
+                for(; rowGroupIndex < this.rowGroupStarts.Length && recordsFilled < records.Length; ++rowGroupIndex)
                 {
                     // the file's row count is the index's, checked when the file was opened
-                    long groupStart = this.rowGroupStarts[rowGroupNumber];
-                    long groupEnd = rowGroupNumber + 1 < this.rowGroupStarts.Length ? this.rowGroupStarts[rowGroupNumber + 1] : this.Index.RowCount;
+                    long groupStart = this.rowGroupStarts[rowGroupIndex];
+                    long groupEnd = rowGroupIndex + 1 < this.rowGroupStarts.Length ? this.rowGroupStarts[rowGroupIndex + 1] : this.Index.RowCount;
                     if(groupEnd <= location.FirstRow)
                     {
                         // an empty row group starting at the same row as the next one
@@ -132,13 +132,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     int runRowCount = (int)(Math.Min(dayEnd, groupEnd) - groupStart) - firstRowInGroup;
                     try
                     {
-                        DecodedRowGroup decodedRowGroup = await this.GetDecodedRowGroupAsync(rowGroupNumber).ConfigureAwait(false);
+                        DecodedRowGroup decodedRowGroup = await this.GetDecodedRowGroupAsync(rowGroupIndex).ConfigureAwait(false);
                         this.FillRows(decodedRowGroup, firstRowInGroup, records, recordsFilled, runRowCount, symbol, day);
                     }
                     catch(Exception ex) when(ex is IndexOutOfRangeException || ex is OverflowException || ex is FormatException)
                     {
                         // what Parquet.Net's decoders throw on a damaged page; a fault of this code is left to reach the caller
-                        throw new InvalidDataException(Invariant($"Row group {rowGroupNumber} cannot be read: {ex.Message}"), ex);
+                        throw new InvalidDataException(Invariant($"Row group {rowGroupIndex} cannot be read: {ex.Message}"), ex);
                     }
 
                     recordsFilled += runRowCount;
@@ -174,11 +174,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <summary>
         /// Decodes every column of a row group, unless it is the row group the last read decoded
         /// </summary>
-        /// <param name="rowGroupNumber">Row group's number</param>
+        /// <param name="rowGroupIndex">Row group's index</param>
         /// <returns>The row group's days and column values</returns>
-        private async Task<DecodedRowGroup> GetDecodedRowGroupAsync(int rowGroupNumber)
+        private async Task<DecodedRowGroup> GetDecodedRowGroupAsync(int rowGroupIndex)
         {
-            if(this.lastDecodedRowGroup != null && this.lastDecodedRowGroup.RowGroupNumber == rowGroupNumber)
+            if(this.lastDecodedRowGroup != null && this.lastDecodedRowGroup.RowGroupIndex == rowGroupIndex)
             {
                 return this.lastDecodedRowGroup;
             }
@@ -186,10 +186,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
             // dropped first, so a decode that fails leaves no row group to be taken for another
             this.ReturnLastDecodedToPool();
             ++this.RowGroupsDecoded;
-            using(ParquetRowGroupReader rowGroupReader = this.reader.OpenRowGroupReader(rowGroupNumber))
+            using(ParquetRowGroupReader rowGroupReader = this.reader.OpenRowGroupReader(rowGroupIndex))
             {
                 int rowCount = (int)rowGroupReader.RowCount;
-                DecodedRowGroup decodedRowGroup = new(rowGroupNumber, ArrayPool<DateOnly>.Shared.Rent(rowCount), new object[this.schema.Columns.Count]);
+                DecodedRowGroup decodedRowGroup = new(rowGroupIndex, ArrayPool<DateOnly>.Shared.Rent(rowCount), new object[this.schema.Columns.Count]);
                 try
                 {
                     // cleared first: a rented array holds an earlier row group's days, which a short read would leave to pass the date check
@@ -284,6 +284,6 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <summary>
         /// A row group's rows as decoded, in arrays rented from the pool: each row's day, and each record column's values in the schema's column order
         /// </summary>
-        private sealed record DecodedRowGroup(int RowGroupNumber, DateOnly[] Days, object[] ColumnValues);
+        private sealed record DecodedRowGroup(int RowGroupIndex, DateOnly[] Days, object[] ColumnValues);
     }
 }

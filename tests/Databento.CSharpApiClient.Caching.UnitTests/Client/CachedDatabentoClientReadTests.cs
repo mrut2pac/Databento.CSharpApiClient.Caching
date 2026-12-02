@@ -372,10 +372,20 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(1, served.Length);
                 Assert.AreEqual(2, fixture.Databento.TimeseriesRequests.Count);
                 Assert.AreEqual(1, raised.Count);
-                Assert.AreEqual(archive, raised[0].Path);
+                Assert.AreEqual(archive, raised[0].FilePath);
                 Assert.IsInstanceOfType<InvalidDataException>(raised[0].Exception);
                 Assert.IsTrue(File.Exists(archive));
             }
+        }
+
+        [TestMethod]
+        public void Path_IsObsoleteAndForwardsToFilePath()
+        {
+            ArchiveFileUnreadableEventArgs args = new("archive.parquet", new InvalidDataException());
+
+            Assert.AreEqual(args.FilePath, args.Path);
+            Assert.AreEqual("archive.parquet", args.FilePath);
+            Assert.IsTrue(Attribute.IsDefined(typeof(ArchiveFileUnreadableEventArgs).GetProperty("Path"), typeof(ObsoleteAttribute)));
         }
 
         [TestMethod]

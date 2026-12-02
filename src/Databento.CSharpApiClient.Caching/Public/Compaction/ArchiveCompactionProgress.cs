@@ -12,11 +12,11 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class ArchiveCompactionProgress
     {
-        internal ArchiveCompactionProgress(string relativeDirectory, string group, int dayFiles, int groupNumber, int plannedGroups, int groupsFinished, long dayFilesDone, long plannedDayFiles, long bytesDone, long plannedBytes, double percentDone, TimeSpan elapsed, TimeSpan? estimatedRemaining, bool groupEnded)
+        internal ArchiveCompactionProgress(string relativeDirectory, string group, int dayFileCount, int groupNumber, int plannedGroups, int groupsFinished, long dayFilesDone, long plannedDayFiles, long bytesDone, long plannedBytes, double percentDone, TimeSpan elapsed, TimeSpan? estimatedRemaining, bool groupEnded)
         {
             this.RelativeDirectory = relativeDirectory;
             this.Group = group;
-            this.DayFileCount = dayFiles;
+            this.DayFileCount = dayFileCount;
             this.GroupNumber = groupNumber;
             this.PlannedGroups = plannedGroups;
             this.GroupsFinished = groupsFinished;

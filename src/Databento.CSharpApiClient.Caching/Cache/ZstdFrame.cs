@@ -25,7 +25,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// </summary>
         /// <param name="frameBytes">The frame's bytes, or at least its header</param>
         /// <returns>The size, or <c>null</c> when the header states none, or the bytes start no zstd frame whose header can be read</returns>
-        public static ulong? StatedContentSize(ReadOnlySpan<byte> frameBytes)
+        public static ulong? GetStatedContentSize(ReadOnlySpan<byte> frameBytes)
         {
             if(frameBytes.Length < FixedHeaderLength || BinaryPrimitives.ReadUInt32LittleEndian(frameBytes) != FrameMagicNumber)
             {

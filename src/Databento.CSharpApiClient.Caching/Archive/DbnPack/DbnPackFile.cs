@@ -174,7 +174,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <summary>
         /// Gets about how many bytes of heap the index keeps.
         /// </summary>
-        public long EstimatedMemory => (2L * this.Metadata.Length) + (this.entries.Length * 24L) + this.symbols.Sum(symbol => 24L + (2L * symbol.Length)) + (this.firstEntries.Length * 4L);
+        public long EstimatedMemoryBytes => (2L * this.Metadata.Length) + (this.entries.Length * 24L) + this.symbols.Sum(symbol => 24L + (2L * symbol.Length)) + (this.firstEntries.Length * 4L);
 
         /// <summary>
         /// Reads an index from its encoded form
