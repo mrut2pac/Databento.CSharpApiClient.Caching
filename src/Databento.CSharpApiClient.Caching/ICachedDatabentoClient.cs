@@ -23,6 +23,11 @@ namespace Databento.CSharpApiClient.Caching
     /// <see cref="ArgumentException"/>: it keeps each symbol's days apart, so it needs the raw symbols. Each time-series call returns a new
     /// array the caller owns. A call added in a later version comes with a default implementation that throws
     /// <see cref="NotSupportedException"/>, so implementations written against this version keep compiling.
+    /// <para>
+    /// A day the cache does not hold throws <see cref="NotCachedException"/> where it is not downloaded. An <see cref="System.IO.IOException"/>
+    /// never means that: the cache could not be read or written just then, as <see cref="CachedDatabentoClient"/> says. One for a cache file
+    /// another process holds is temporary, and the same call can be tried again.
+    /// </para>
     /// </remarks>
     public interface ICachedDatabentoClient : IDatabentoTimeseriesClient
     {

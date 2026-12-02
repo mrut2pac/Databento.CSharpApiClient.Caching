@@ -13,6 +13,16 @@ How `CachedDatabentoClient` decides what to download, what to save and what to s
 - **`CacheMode.CacheOnly`**: serves what the cache holds and never asks Databento anything; a missing symbol-day throws `NotCachedException`, naming them. Use it to work from a restored backup at no cost, or while Databento should not be reached.
 - **`CacheMode.Bypass`**: downloads the days again, serves the download, and replaces a cached day once it is settled and its condition is `available`, whatever the record counts, so a cached day holding duplicates is corrected. `BypassMissAction` says what happens to a cached day Databento now answers with no records.
 
+## Errors
+
+- **`NotCachedException`** means the cache does not hold a symbol-day the call needed and was not allowed to download it: `CacheOnly`, or a reader or offline client. It names the symbol-days.
+- **`IOException`** never means a day is missing. The cache could not be read or written just then:
+  - a month folder could not be listed;
+  - a day file could not be saved;
+  - a cache file another process holds open without sharing it, such as an antivirus scan of a file compaction just wrote, an indexer or a backup tool, was still held after 750 ms of tries (paced by `TimeProvider`).
+
+  The last is temporary: the same call can be tried again once the other process lets go. Before 1.10 such a file was read as not cached, so `CacheOnly` threw `NotCachedException` and `Use` downloaded the day again.
+
 ## Owner and readers
 
 A cache has one owner: the process that downloads into it. Other processes may read it beside the owner. `CachedDatabentoClientOptions.Role` says which a client is:

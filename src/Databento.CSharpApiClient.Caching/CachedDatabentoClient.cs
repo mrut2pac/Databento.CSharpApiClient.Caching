@@ -24,6 +24,12 @@ namespace Databento.CSharpApiClient.Caching
     /// downloads into it, and may have readers beside it (<see cref="CachedDatabentoClientOptions.Role"/>). A record's day is the UTC date of the timestamp Databento filters a range on, <c>ts_recv</c> where the schema has one,
     /// else <c>ts_event</c>. A symbol's download covers its first to its last uncached day, so cached days between them are bought again,
     /// and not saved over: ask for runs of days to avoid it.
+    /// <para>
+    /// A day the cache does not hold throws <see cref="NotCachedException"/> where it is not downloaded. An <see cref="System.IO.IOException"/>
+    /// never means that: the cache could not be read or written just then. A month folder could not be listed, a day file could not be
+    /// saved, or a cache file another process holds open without sharing it, such as an antivirus scan, was still held after 750 ms of
+    /// tries. The last is temporary, and the same call can be tried again.
+    /// </para>
     /// </remarks>
     public sealed partial class CachedDatabentoClient : ICachedDatabentoClient
     {

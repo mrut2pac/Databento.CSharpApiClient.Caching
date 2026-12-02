@@ -13,6 +13,8 @@ Otherwise nothing to do for a host with one cached client per cache root, which 
 - **A client left undisposed:** it holds the lock until it is finalized, so the next client on its root fails. Dispose each one.
 - **A cache root the host cannot write,** such as a read-only copy: an owner now fails when it opens, as it cannot create its lock. Open it with `Role = CacheRole.Reader`, or `CacheRole.Offline` with no key. Both refuse a version 1 cache, so have its owner open a version 1 cache once, while it can be written, before it is copied.
 
+A time-series call that meets a cache file another process still holds after 750 ms now throws `IOException`, where it read the day as not cached: it threw `NotCachedException` in `CacheOnly` and downloaded the day again in `Use` ([#103](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/103)). Code that catches `NotCachedException` to fall back elsewhere should expect `IOException` too. It is temporary: the same call can be tried again once the other process lets go.
+
 ### Added
 - `CachedDatabentoClientOptions.MaxSliceDecodesPerRead`: how many of a symbol-day's slices one read of a DbnPack archive decodes and parses at once, 1 or more; default 4, or the processor count when there are fewer.
 - `CachedDatabentoClientOptions.Role`, a `CacheRole`: `Owner`, the default, `Reader` or `Offline`. A reader serves only what the cache holds, and writes nothing to it:
