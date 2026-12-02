@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -11,11 +12,11 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class ArchiveCompactionProgress
     {
-        internal ArchiveCompactionProgress(string relativeDirectory, string group, int dayFiles, int groupNumber, int plannedGroups, int groupsFinished, long dayFilesDone, long plannedDayFiles, long bytesDone, long plannedBytes, double percentDone, TimeSpan elapsed, TimeSpan? estimatedRemaining, bool groupEnded)
+        internal ArchiveCompactionProgress(string relativeDirectory, string group, int dayFileCount, int groupNumber, int plannedGroups, int groupsFinished, long dayFilesDone, long plannedDayFiles, long bytesDone, long plannedBytes, double percentDone, TimeSpan elapsed, TimeSpan? estimatedRemaining, bool groupEnded)
         {
             this.RelativeDirectory = relativeDirectory;
             this.Group = group;
-            this.DayFiles = dayFiles;
+            this.DayFileCount = dayFileCount;
             this.GroupNumber = groupNumber;
             this.PlannedGroups = plannedGroups;
             this.GroupsFinished = groupsFinished;
@@ -42,7 +43,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets the number of day files the group starting folds in.
         /// </summary>
-        public int DayFiles { get; }
+        public int DayFileCount { get; }
+
+        /// <summary>
+        /// Gets the same as <see cref="DayFileCount"/>, its name before 1.10.0.
+        /// </summary>
+        [Obsolete("Use DayFileCount. DayFiles is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public int DayFiles => this.DayFileCount;
 
         /// <summary>
         /// Gets the group's number in the run, from 1.

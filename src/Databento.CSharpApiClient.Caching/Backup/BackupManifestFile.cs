@@ -11,7 +11,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// Gets or sets the file's path relative to the cache root, <c>/</c>-separated, as its tar entry is named.
         /// </summary>
         [JsonPropertyName("path")]
-        public string Path { get; set; }
+        public string RelativePath { get; set; }
 
         /// <summary>
         /// Gets or sets the file's size in bytes.

@@ -85,7 +85,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
             DatabentoCacheExport export = this.Create();
-            export.GroupMonthExported = () => throw new IOException("The disk is full.");
+            export.OnGroupMonthExported = () => throw new IOException("The disk is full.");
 
             await Assert.ThrowsExceptionAsync<IOException>(() => export.ExportAsync());
 
@@ -131,7 +131,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             return new DatabentoCacheExport(new CacheExportOptions
             {
                 CacheRoot = this.cache.Root,
-                Directory = this.exports,
+                ParentDirectory = this.exports,
                 OutputDirectoryMode = mode,
                 Label = mode == OutputDirectoryMode.Fixed ? "Latest" : null,
                 TimeProvider = new FakeTimeProvider(NowUtc),

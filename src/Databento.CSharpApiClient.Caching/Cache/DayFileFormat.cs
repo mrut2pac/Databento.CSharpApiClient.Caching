@@ -68,9 +68,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// Reads decompressed JSON records, an array or one a line, as the DBN record type, converted as they are read
         /// </summary>
         /// <exception cref="InvalidDataException">The JSON is no records of the schema, or holds a value the record interface cannot give</exception>
-        public async IAsyncEnumerable<TRecord> ReadJsonAsync(Stream stream, [EnumeratorCancellation] CancellationToken cancellationToken)
+        public async IAsyncEnumerable<TRecord> ReadJsonAsync(Stream jsonStream, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            await foreach(TSource record in this.readJson(stream, cancellationToken).ConfigureAwait(false))
+            await foreach(TSource record in this.readJson(jsonStream, cancellationToken).ConfigureAwait(false))
             {
                 yield return this.RecordSchema.ToRecord(record);
             }

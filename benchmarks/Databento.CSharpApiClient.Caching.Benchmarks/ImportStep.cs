@@ -93,7 +93,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             (long sourceFiles, long sourceBytes) = await CopyAsync(source, reference, "the source into the reference", maxParallelGroups, copyProgress, cancellationToken).ConfigureAwait(false);
 
             // the copy is the benchmark's own, so a version 1 cache is marked as its owner would mark it, for the steps to read it
-            CacheMetadata.Read(reference, mark: true);
+            CacheMetadata.Read(reference, markLegacyAsCurrent: true);
             int archiveFiles = ArchiveFileName.ListArchiveFiles(reference, SearchOption.AllDirectories).Length;
             if(archiveFiles > 0)
             {
@@ -106,7 +106,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 ArchiveUnpackReport report = await unpacker.UnpackAsync(cancellationToken).ConfigureAwait(false);
                 if(report.FailedGroups.Count > 0)
                 {
-                    throw new InvalidDataException(Invariant($"{report.FailedGroups.Count} groups of the copy failed to unpack; the first: {report.FailedGroups[0].Group}: {report.FailedGroups[0].Exception.Message}"));
+                    throw new InvalidDataException(Invariant($"{report.FailedGroups.Count} groups of the copy failed to unpack; the first: {report.FailedGroups[0].GroupDisplayName}: {report.FailedGroups[0].Exception.Message}"));
                 }
             }
 

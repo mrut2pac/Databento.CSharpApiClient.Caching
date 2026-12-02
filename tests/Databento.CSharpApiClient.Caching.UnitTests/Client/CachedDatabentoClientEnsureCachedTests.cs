@@ -29,6 +29,37 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         private static readonly string[] Symbols = { Call, Put, Third };
 
         [TestMethod]
+        public void SymbolDaysFoundCachedAndToDownload_AreObsoleteAndForwardToTheirCounts()
+        {
+            EnsureCachedProgress progress = new(6, 2, 4, 1, TimeSpan.Zero, null);
+
+#pragma warning disable CS0618
+            Assert.AreEqual(progress.SymbolDayCount, progress.SymbolDays);
+            Assert.AreEqual(progress.FoundCachedCount, progress.FoundCached);
+            Assert.AreEqual(progress.ToDownloadCount, progress.ToDownload);
+#pragma warning restore CS0618
+            Assert.AreEqual(6, progress.SymbolDayCount);
+            Assert.AreEqual(2, progress.FoundCachedCount);
+            Assert.AreEqual(4, progress.ToDownloadCount);
+            Assert.IsTrue(Attribute.IsDefined(typeof(EnsureCachedProgress).GetProperty("SymbolDays"), typeof(ObsoleteAttribute)));
+            Assert.IsTrue(Attribute.IsDefined(typeof(EnsureCachedProgress).GetProperty("FoundCached"), typeof(ObsoleteAttribute)));
+            Assert.IsTrue(Attribute.IsDefined(typeof(EnsureCachedProgress).GetProperty("ToDownload"), typeof(ObsoleteAttribute)));
+        }
+
+        [TestMethod]
+        public void NotCached_IsObsoleteAndForwardsToNotCachedSymbolDays()
+        {
+            KeyValuePair<string, DateTime>[] notCached = { new(Call, Day) };
+            EnsureCachedReport report = new(0, 0, 0, 1, notCached);
+
+#pragma warning disable CS0618
+            Assert.AreSame(report.NotCachedSymbolDays, report.NotCached);
+#pragma warning restore CS0618
+            Assert.AreSame(notCached, report.NotCachedSymbolDays);
+            Assert.IsTrue(Attribute.IsDefined(typeof(EnsureCachedReport).GetProperty("NotCached"), typeof(ObsoleteAttribute)));
+        }
+
+        [TestMethod]
         public async Task EnsureCachedAsync_Progress_TellsTheSearchThenEachDownload()
         {
             using(CachedClientFixture fixture = new())
@@ -44,9 +75,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(2, report.Saved);
                 Assert.AreEqual(3, progress.Reports.Count, "the search, then each of the two requests");
                 EnsureCachedProgress searched = progress.Reports[0];
-                Assert.AreEqual(3, searched.SymbolDays);
-                Assert.AreEqual(1, searched.FoundCached);
-                Assert.AreEqual(2, searched.ToDownload);
+                Assert.AreEqual(3, searched.SymbolDayCount);
+                Assert.AreEqual(1, searched.FoundCachedCount);
+                Assert.AreEqual(2, searched.ToDownloadCount);
                 Assert.AreEqual(0, searched.SymbolDaysDone);
                 Assert.AreEqual(0.0, searched.PercentDone);
                 Assert.IsNull(searched.EstimatedRemaining);
@@ -70,8 +101,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 await client.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call }, DayStart, DayEnd, progress);
 
                 EnsureCachedProgress searched = progress.Reports.Single();
-                Assert.AreEqual(1, searched.FoundCached);
-                Assert.AreEqual(0, searched.ToDownload);
+                Assert.AreEqual(1, searched.FoundCachedCount);
+                Assert.AreEqual(0, searched.ToDownloadCount);
                 Assert.AreEqual(100.0, searched.PercentDone);
             }
         }
@@ -113,7 +144,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                     Assert.AreEqual(2, report.AlreadyCached);
                     Assert.AreEqual(0, report.Saved);
-                    Assert.AreEqual(0, report.NotCached.Count);
+                    Assert.AreEqual(0, report.NotCachedSymbolDays.Count);
                     Assert.AreEqual(0, Asked(fixture), "neither downloaded nor any metadata asked");
                     Assert.IsTrue(File.Exists(dayFile), "a read would have deleted it as unreadable");
                     Assert.AreEqual(0, logger.Entries.Count(entry => entry.EventId.Id == 1002 || entry.EventId.Id == 1003), "no day served from a day file or the archive");
@@ -134,7 +165,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 Assert.AreEqual(0, report.AlreadyCached);
                 Assert.AreEqual(3, report.Saved);
-                Assert.AreEqual(0, report.NotCached.Count);
+                Assert.AreEqual(0, report.NotCachedSymbolDays.Count);
                 CollectionAssert.AreEqual(new[] { 2, 1 }, fixture.Databento.TimeseriesRequests.Select(request => request.Symbols.Length).ToArray());
 
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd, CacheMode.CacheOnly);
@@ -183,7 +214,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     EnsureCachedReport report = await ensuring;
 
                     Assert.AreEqual(1, report.Saved, "saved by the other request");
-                    Assert.AreEqual(0, report.NotCached.Count);
+                    Assert.AreEqual(0, report.NotCachedSymbolDays.Count);
                     Assert.AreEqual(1, fixture.Databento.TimeseriesRequests.Count);
                     Assert.AreEqual(0, logger.Entries.Count(entry => entry.EventId.Id == 1002 || entry.EventId.Id == 1003), "no day served from a day file or the archive");
                 }
@@ -205,7 +236,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(0, report.Saved);
                 Assert.AreEqual(1, report.NotSettled);
                 Assert.AreEqual(0, report.PastAvailableEnd);
-                CollectionAssert.AreEqual(new[] { new KeyValuePair<string, DateTime>(Call, Day) }, report.NotCached.ToArray());
+                CollectionAssert.AreEqual(new[] { new KeyValuePair<string, DateTime>(Call, Day) }, report.NotCachedSymbolDays.ToArray());
                 Assert.IsFalse(File.Exists(fixture.DayFilePath(CacheFixture.Cbbo, Call, Day)));
             }
         }
@@ -226,7 +257,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(2, report.Saved);
                 Assert.AreEqual(1, report.PastAvailableEnd);
                 Assert.AreEqual(0, report.NotSettled, "a day past the end is counted there, though it has not settled either");
-                CollectionAssert.AreEqual(new[] { new KeyValuePair<string, DateTime>(Call, today) }, report.NotCached.ToArray());
+                CollectionAssert.AreEqual(new[] { new KeyValuePair<string, DateTime>(Call, today) }, report.NotCachedSymbolDays.ToArray());
             }
         }
 
@@ -263,7 +294,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(2, report.Saved, "the call's day, and the empty day of the symbol not listed");
                 Assert.AreEqual(0, report.NotSettled);
                 Assert.AreEqual(0, report.PastAvailableEnd);
-                CollectionAssert.AreEqual(new[] { new KeyValuePair<string, DateTime>(Put, Day) }, report.NotCached.ToArray());
+                CollectionAssert.AreEqual(new[] { new KeyValuePair<string, DateTime>(Put, Day) }, report.NotCachedSymbolDays.ToArray());
             }
         }
 

@@ -22,7 +22,7 @@ namespace Databento.CSharpApiClient.Caching.Logging
         /// <summary>
         /// How many suspect days a group's warning names, the rest counted only
         /// </summary>
-        private const int SuspectsNamed = 3;
+        private const int MaxSuspectsNamed = 3;
 
         // the cached client
 
@@ -497,8 +497,8 @@ namespace Databento.CSharpApiClient.Caching.Logging
         {
             if(suspects.Count > 0 && logger.IsEnabled(LogLevel.Warning))
             {
-                string named = string.Join(", ", suspects.Take(SuspectsNamed).Select(suspect => Invariant($"{suspect.RelativePath} ({suspect.Reason})")));
-                SuspectDaysFound(logger, suspects.Count, Invariant($"{directory} {group}"), suspects.Count > SuspectsNamed ? named + Invariant($" and {suspects.Count - SuspectsNamed} more") : named);
+                string named = string.Join(", ", suspects.Take(MaxSuspectsNamed).Select(suspect => Invariant($"{suspect.RelativePath} ({suspect.Reason})")));
+                SuspectDaysFound(logger, suspects.Count, Invariant($"{directory} {group}"), suspects.Count > MaxSuspectsNamed ? named + Invariant($" and {suspects.Count - MaxSuspectsNamed} more") : named);
             }
         }
 

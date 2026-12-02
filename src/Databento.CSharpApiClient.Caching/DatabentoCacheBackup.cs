@@ -20,7 +20,7 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class DatabentoCacheBackup
     {
-        private const int BufferSize = 1024 * 1024;
+        private const int TarFileStreamBufferSize = 1024 * 1024;
 
         /// <summary>
         /// Extension of a tar being staged, so the staging folder's clean-up never takes a backup some other store keeps there
@@ -93,7 +93,7 @@ namespace Databento.CSharpApiClient.Caching
                 this.options.Logger.BackupCanceled(this.options.CacheRoot);
                 throw;
             }
-            catch(Exception ex) when(!refusal.Is(ex))
+            catch(Exception ex) when(!refusal.IsNotedRefusal(ex))
             {
                 this.options.Logger.BackupFailed(this.options.CacheRoot, ex);
                 throw;
@@ -104,14 +104,14 @@ namespace Databento.CSharpApiClient.Caching
         /// Reads the tar back and checks every file against its manifest
         /// </summary>
         /// <returns>The tar's SHA-256</returns>
-        private static async Task<string> CheckAsync(string tarPath, Action<int> bytesRead, CancellationToken cancellationToken)
+        private static async Task<string> ReadBackTarSha256Async(string tarPath, Action<int> onBytesRead, CancellationToken cancellationToken)
         {
-            FileStream tar = new(tarPath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            HashingReadStream hashing = new(tar, bytesRead: bytesRead);
-            await using(hashing.ConfigureAwait(false))
+            FileStream tarStream = new(tarPath, FileMode.Open, FileAccess.Read, FileShare.Read, TarFileStreamBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            HashingReadStream hashingStream = new(tarStream, onBytesRead: onBytesRead);
+            await using(hashingStream.ConfigureAwait(false))
             {
-                await BackupTar.ReadAsync(hashing, extractFolder: null, cancellationToken).ConfigureAwait(false);
-                return hashing.GetHashHex();
+                await BackupTar.ReadAsync(hashingStream, extractFolder: null, cancellationToken).ConfigureAwait(false);
+                return hashingStream.GetHashHex();
             }
         }
 
@@ -148,7 +148,7 @@ namespace Databento.CSharpApiClient.Caching
                 throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
             }
 
-            if(CacheMetadata.Read(this.options.CacheRoot, mark: false) == null)
+            if(CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: false) == null)
             {
                 // an empty or wrongly mapped cache root would otherwise push the good backups out one run at a time
                 bool holdsFiles = Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry));
@@ -163,18 +163,18 @@ namespace Databento.CSharpApiClient.Caching
                 this.ThrowIfRestoring(refusal);
 
                 // unforced, the count stops past the limit, so a refusal does not walk a cache of millions of day files
-                int dayFiles = this.CountDayFiles(force ? int.MaxValue : (int)Math.Min((long)this.options.MaxBackupDayFiles + 1, int.MaxValue), cancellationToken);
-                if(dayFiles > this.options.MaxBackupDayFiles && !force)
+                int dayFileCount = this.CountDayFiles(force ? int.MaxValue : (int)Math.Min((long)this.options.MaxBackupDayFiles + 1, int.MaxValue), cancellationToken);
+                if(dayFileCount > this.options.MaxBackupDayFiles && !force)
                 {
                     throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds more than MaxBackupDayFiles ({this.options.MaxBackupDayFiles:N0}) day files, so it was not backed up: compact it first, or back it up as it is with force.")));
                 }
 
-                this.options.Logger.DayFilesCounted(dayFiles, this.options.CacheRoot);
+                this.options.Logger.DayFilesCounted(dayFileCount, this.options.CacheRoot);
 
                 DateTime startUtc = this.options.TimeProvider.GetUtcNow().UtcDateTime;
-                string name = BackupName.Format(startUtc);
-                BackupName.TryParse(name, out startUtc);
-                string tarPath = Path.Combine(this.options.StagingFolder, name + StagingExtension);
+                string backupName = BackupName.Format(startUtc);
+                BackupName.TryParse(backupName, out startUtc);
+                string tarPath = Path.Combine(this.options.StagingFolder, backupName + StagingExtension);
                 BackupManifest manifest;
                 try
                 {
@@ -186,41 +186,41 @@ namespace Databento.CSharpApiClient.Caching
                     long cacheBytes = this.options.Progress == null ? 0 : BackupTar.MeasureBytes(this.options.CacheRoot);
                     long plannedBytes = 2 * cacheBytes;
                     PaceWindow pace = new();
-                    void Tell(CacheBackupPhase phase, long bytesDone)
+                    void ReportProgress(CacheBackupPhase phase, long bytesDone)
                     {
                         TimeSpan elapsed = this.options.TimeProvider.GetElapsedTime(progressStart);
                         pace.Add(elapsed, bytesDone);
-                        ProgressMath.Tell(this.options.Progress, new CacheBackupProgress(phase, bytesDone, plannedBytes, elapsed, pace.Remaining(bytesDone, plannedBytes)));
+                        ProgressMath.ReportIgnoringErrors(this.options.Progress, new CacheBackupProgress(phase, bytesDone, plannedBytes, elapsed, pace.Remaining(bytesDone, plannedBytes)));
                     }
 
-                    ByteProgress writing = null;
+                    ByteProgress writeProgress = null;
                     if(this.options.Progress != null)
                     {
-                        Tell(CacheBackupPhase.WritingTar, 0);
-                        writing = new ByteProgress(cacheBytes, done => Tell(CacheBackupPhase.WritingTar, done));
+                        ReportProgress(CacheBackupPhase.WritingTar, 0);
+                        writeProgress = new ByteProgress(cacheBytes, done => ReportProgress(CacheBackupPhase.WritingTar, done));
                     }
 
-                    manifest = await BackupTar.WriteAsync(this.options.CacheRoot, tarPath, startUtc, cancellationToken, writing == null ? null : writing.Add).ConfigureAwait(false);
+                    manifest = await BackupTar.WriteAsync(this.options.CacheRoot, tarPath, startUtc, cancellationToken, writeProgress == null ? null : writeProgress.Add).ConfigureAwait(false);
                     this.options.Logger.TarWritten(manifest.FileCount, manifest.TotalBytes);
-                    ByteProgress checking = null;
-                    long written = writing?.Done ?? 0;
+                    ByteProgress checkProgress = null;
+                    long bytesWritten = writeProgress?.BytesDone ?? 0;
                     if(this.options.Progress != null)
                     {
                         // the tar is larger than its files by its headers, so its check counts in their bytes and the percent never falls back
                         long tarBytes = new FileInfo(tarPath).Length;
-                        plannedBytes = 2 * written;
-                        Tell(CacheBackupPhase.CheckingTar, written);
-                        checking = new ByteProgress(tarBytes, done => Tell(CacheBackupPhase.CheckingTar, written + (long)((double)written * done / tarBytes)));
+                        plannedBytes = 2 * bytesWritten;
+                        ReportProgress(CacheBackupPhase.CheckingTar, bytesWritten);
+                        checkProgress = new ByteProgress(tarBytes, done => ReportProgress(CacheBackupPhase.CheckingTar, bytesWritten + (long)((double)bytesWritten * done / tarBytes)));
                     }
 
-                    string sha256 = await CheckAsync(tarPath, checking == null ? null : checking.Add, cancellationToken).ConfigureAwait(false);
+                    string sha256 = await ReadBackTarSha256Async(tarPath, checkProgress == null ? null : checkProgress.Add, cancellationToken).ConfigureAwait(false);
                     if(this.options.Progress != null)
                     {
-                        Tell(CacheBackupPhase.Storing, plannedBytes);
+                        ReportProgress(CacheBackupPhase.Storing, plannedBytes);
                     }
 
-                    this.options.Logger.StoringBackup(sha256, name, this.options.Store);
-                    await this.options.Store.PutAsync(name, tarPath, sha256, cancellationToken).ConfigureAwait(false);
+                    this.options.Logger.StoringBackup(sha256, backupName, this.options.Store);
+                    await this.options.Store.PutAsync(backupName, tarPath, sha256, cancellationToken).ConfigureAwait(false);
                 }
                 catch
                 {
@@ -233,9 +233,9 @@ namespace Databento.CSharpApiClient.Caching
                 TryDeleteFile(tarPath);
 
                 // the backup is in the store, so nothing after this fails it, a cancellation included
-                int oldBackupsDeleted = await this.DeleteOldBackupsAsync(name).ConfigureAwait(false);
-                this.options.Logger.BackupStored(name, this.options.Store, manifest.FileCount, manifest.TotalBytes, dayFiles, oldBackupsDeleted);
-                return new CacheBackupReport(name, manifest.FileCount, manifest.TotalBytes, dayFiles, oldBackupsDeleted);
+                int oldBackupsDeleted = await this.DeleteOldBackupsAsync(backupName).ConfigureAwait(false);
+                this.options.Logger.BackupStored(backupName, this.options.Store, manifest.FileCount, manifest.TotalBytes, dayFileCount, oldBackupsDeleted);
+                return new CacheBackupReport(backupName, manifest.FileCount, manifest.TotalBytes, dayFileCount, oldBackupsDeleted);
             }
         }
 
@@ -306,10 +306,10 @@ namespace Databento.CSharpApiClient.Caching
         private void DeleteLeftStagingFiles()
         {
             Directory.CreateDirectory(this.options.StagingFolder);
-            foreach(string file in Directory.EnumerateFiles(this.options.StagingFolder).Where(IsLeftBackupFile).ToList())
+            foreach(string stagingFilePath in Directory.EnumerateFiles(this.options.StagingFolder).Where(IsLeftBackupFile).ToList())
             {
-                File.Delete(file);
-                this.options.Logger.StagingTarDeleted(file);
+                File.Delete(stagingFilePath);
+                this.options.Logger.StagingTarDeleted(stagingFilePath);
             }
         }
 
@@ -332,13 +332,13 @@ namespace Databento.CSharpApiClient.Caching
                 return 0;
             }
 
-            int deleted = 0;
+            int deletedBackupCount = 0;
             foreach(string backup in this.options.Retention.SelectExpired(backups, newBackup))
             {
                 try
                 {
                     await this.options.Store.DeleteAsync(backup, CancellationToken.None).ConfigureAwait(false);
-                    ++deleted;
+                    ++deletedBackupCount;
                     this.options.Logger.OldBackupDeleted(backup);
                 }
                 catch(Exception ex)
@@ -348,7 +348,7 @@ namespace Databento.CSharpApiClient.Caching
                 }
             }
 
-            return deleted;
+            return deletedBackupCount;
         }
     }
 }

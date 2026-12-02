@@ -13,7 +13,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             ArgumentException.ThrowIfNullOrEmpty(path);
             ArgumentException.ThrowIfNullOrEmpty(rawSymbol);
 
-            this.Path = path;
+            this.FilePath = path;
             this.RawSymbol = rawSymbol;
             this.Date = date.Date;
             this.Length = length;
@@ -23,7 +23,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// <summary>
         /// Gets the full path.
         /// </summary>
-        public string Path { get; }
+        public string FilePath { get; }
 
         /// <summary>
         /// Gets the Databento raw symbol the day is archived under.
@@ -55,7 +55,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// </summary>
         public FoundDayFile Superseding(FoundDayFile legacy)
         {
-            return new FoundDayFile(this.Path, this.RawSymbol, this.Date, this.Length, this.LastWriteUtc)
+            return new FoundDayFile(this.FilePath, this.RawSymbol, this.Date, this.Length, this.LastWriteUtc)
             {
                 Superseded = legacy,
             };

@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -13,7 +14,7 @@ namespace Databento.CSharpApiClient.Caching
             this.RelativePath = relativePath;
             this.Day = suspect.Day;
             this.Reason = suspect.Reason;
-            this.ExpectedRecords = suspect.ExpectedRecords;
+            this.ExpectedRecordCount = suspect.ExpectedRecordCount;
             this.Detail = suspect.Detail;
             this.LastWriteUtc = lastWriteUtc;
         }
@@ -36,7 +37,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets the record count it was judged against; 0 when the check counts none.
         /// </summary>
-        public double ExpectedRecords { get; }
+        public double ExpectedRecordCount { get; }
+
+        /// <summary>
+        /// Gets the same as <see cref="ExpectedRecordCount"/>, its name before 1.10.0.
+        /// </summary>
+        [Obsolete("Use ExpectedRecordCount. ExpectedRecords is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public double ExpectedRecords => this.ExpectedRecordCount;
 
         /// <summary>
         /// Gets what the check found; <c>null</c> when the reason says it all.

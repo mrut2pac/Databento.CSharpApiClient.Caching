@@ -204,7 +204,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(2, progress.Started().Count);
             Assert.AreEqual(1L, progress.Started()[1].PlannedDayFiles);
             Assert.AreEqual(spxw + spy, progress.Started()[1].PlannedBytes);
-            Assert.AreEqual(0, progress.Started()[0].DayFiles, "the group without day files goes first");
+            Assert.AreEqual(0, progress.Started()[0].DayFileCount, "the group without day files goes first");
             Assert.AreEqual(0L, progress.Started()[1].DayFilesDone);
             Assert.AreEqual(100.0 * spxw / (spxw + spy), progress.Started()[1].PercentDone, 1e-9, "no day file is done, but the first group's version is");
             Assert.IsNotNull(progress.Started()[1].EstimatedRemaining, "the first group done gives the pace");
@@ -284,7 +284,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             using(DbnPackReader reader = await DbnPackReader.OpenAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), CancellationToken.None))
             {
-                Assert.AreEqual(DbnPackArchive.ToBlocksOrder(order), reader.Index.Order);
+                Assert.AreEqual(DbnPackArchive.ToDbnPackOrder(order), reader.Index.Order);
                 CollectionAssert.AreEqual(new[] { first, second }, reader.Index.ListByOffset().Select(entry => entry.Symbol).ToArray());
             }
         }
@@ -325,7 +325,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 Assert.AreEqual(0, (await catalog.ReadSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Put, October16, logServed: false)).Length);
                 Assert.IsNull(await catalog.ReadSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Call, October15, logServed: false));
                 Assert.IsTrue(await catalog.ContainsSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Put, October16, strict: true));
-                Assert.AreEqual(1, catalog.OpenFiles);
+                Assert.AreEqual(1, catalog.OpenFileCount);
             }
         }
 
@@ -340,7 +340,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             options.ArchiveFormat = ArchiveFormat.DbnPack;
             DatabentoArchiveCompactor compactor = new(options);
             int written = 0;
-            compactor.TemporaryFileWritten = _ => ++written;
+            compactor.OnTemporaryFileWritten = _ => ++written;
 
             ArchiveCompactionReport report = await compactor.CompactAsync();
 

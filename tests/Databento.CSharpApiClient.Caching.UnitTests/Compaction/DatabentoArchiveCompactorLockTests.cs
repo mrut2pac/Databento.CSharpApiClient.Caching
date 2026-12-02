@@ -51,7 +51,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             DatabentoArchiveCompactor second = this.CreateCompactor();
             Exception refused = null;
             bool lockedDuringTheRun = false;
-            first.TemporaryFileWritten = _ =>
+            first.OnTemporaryFileWritten = _ =>
             {
                 lockedDuringTheRun = File.Exists(this.LockPath);
                 try
@@ -126,7 +126,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             ArchiveCompactionReport report;
             using(CancellationTokenSource cancellation = new())
             {
-                compactor.TemporaryFileWritten = _ => cancellation.Cancel();
+                compactor.OnTemporaryFileWritten = _ => cancellation.Cancel();
                 report = await compactor.CompactAsync(cancellation.Token);
             }
 

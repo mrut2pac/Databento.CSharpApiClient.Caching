@@ -54,18 +54,18 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// </summary>
         /// <param name="relativeDirectory">The group's month folder under the cache root</param>
         /// <param name="group">The group</param>
-        /// <param name="dayFiles">The number of day files the group folds in</param>
+        /// <param name="dayFileCount">The number of day files the group folds in</param>
         /// <param name="elapsed">Time the run has spent compacting so far</param>
-        /// <param name="bytes">The bytes the group is to read, as its end will count them</param>
+        /// <param name="groupBytesToRead">The bytes the group is to read, as its end will count them</param>
         /// <returns>The progress</returns>
-        public ArchiveCompactionProgress StartGroup(string relativeDirectory, string group, int dayFiles, TimeSpan elapsed, long bytes = 0)
+        public ArchiveCompactionProgress StartGroup(string relativeDirectory, string group, int dayFileCount, TimeSpan elapsed, long groupBytesToRead = 0)
         {
             lock(this.updateLock)
             {
                 ++this.groupsStarted;
-                this.runningGroups.Start(this.groupsStarted, elapsed, bytes);
+                this.runningGroups.Start(this.groupsStarted, elapsed, groupBytesToRead);
                 this.Sample(elapsed);
-                return this.Snapshot(relativeDirectory, group, dayFiles, this.groupsStarted, elapsed, groupEnded: false);
+                return this.Snapshot(relativeDirectory, group, dayFileCount, this.groupsStarted, elapsed, groupEnded: false);
             }
         }
 
@@ -74,19 +74,19 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// </summary>
         /// <param name="relativeDirectory">The group's month folder under the cache root</param>
         /// <param name="group">The group</param>
-        /// <param name="dayFiles">The number of day files the group folded in</param>
-        /// <param name="bytes">The bytes the group was to read</param>
+        /// <param name="dayFileCount">The number of day files the group folded in</param>
+        /// <param name="groupBytesToRead">The bytes the group was to read</param>
         /// <param name="groupNumber">The group's number, as its start told it</param>
         /// <param name="elapsed">Time the run has spent compacting so far</param>
         /// <returns>The progress</returns>
-        public ArchiveCompactionProgress EndGroup(string relativeDirectory, string group, int dayFiles, long bytes, int groupNumber, TimeSpan elapsed)
+        public ArchiveCompactionProgress EndGroup(string relativeDirectory, string group, int dayFileCount, long groupBytesToRead, int groupNumber, TimeSpan elapsed)
         {
             lock(this.updateLock)
             {
                 ++this.groupsFinished;
-                this.dayFilesDone += dayFiles;
-                this.bytesDone += bytes;
-                this.runningGroups.End(groupNumber, elapsed, bytes);
+                this.dayFilesDone += dayFileCount;
+                this.bytesDone += groupBytesToRead;
+                this.runningGroups.End(groupNumber, elapsed, groupBytesToRead);
                 if(this.groupsFinished == 1)
                 {
                     // the work in flight is credited from the first group's pace on, so the points before it counted the work otherwise
@@ -95,7 +95,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 }
 
                 this.Sample(elapsed);
-                return this.Snapshot(relativeDirectory, group, dayFiles, groupNumber, elapsed, groupEnded: true);
+                return this.Snapshot(relativeDirectory, group, dayFileCount, groupNumber, elapsed, groupEnded: true);
             }
         }
 
@@ -108,7 +108,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             this.groupsPace.Add(elapsed, (1000L * this.groupsFinished) + this.runningGroups.CreditThousandthsOfGroups(elapsed));
         }
 
-        private ArchiveCompactionProgress Snapshot(string relativeDirectory, string group, int dayFiles, int groupNumber, TimeSpan elapsed, bool groupEnded)
+        private ArchiveCompactionProgress Snapshot(string relativeDirectory, string group, int dayFileCount, int groupNumber, TimeSpan elapsed, bool groupEnded)
         {
             int groupsTotal = Math.Max(this.groupsStarted, this.plannedGroups);
 
@@ -126,7 +126,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             {
                 remaining = this.groupsPace.Remaining((1000L * this.groupsFinished) + this.runningGroups.CreditThousandthsOfGroups(elapsed), 1000L * total);
             }
-            return new ArchiveCompactionProgress(relativeDirectory, group, dayFiles, groupNumber, groupsTotal, this.groupsFinished, this.dayFilesDone, this.plannedDayFiles, this.bytesDone, this.plannedBytes, 100.0 * done / total, elapsed, remaining, groupEnded);
+            return new ArchiveCompactionProgress(relativeDirectory, group, dayFileCount, groupNumber, groupsTotal, this.groupsFinished, this.dayFilesDone, this.plannedDayFiles, this.bytesDone, this.plannedBytes, 100.0 * done / total, elapsed, remaining, groupEnded);
         }
     }
 }

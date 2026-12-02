@@ -102,7 +102,7 @@ namespace Databento.CSharpApiClient.Caching
                 this.options.Logger.RestoreCanceled(this.options.CacheRoot, backupName);
                 throw;
             }
-            catch(Exception ex) when(!refusal.Is(ex))
+            catch(Exception ex) when(!refusal.IsNotedRefusal(ex))
             {
                 this.options.Logger.RestoreFailed(this.options.CacheRoot, backupName, ex);
                 throw;
@@ -160,7 +160,7 @@ namespace Databento.CSharpApiClient.Caching
                 DateTime startUtc = this.options.TimeProvider.GetUtcNow().UtcDateTime;
                 string movedAsideFolder = this.GetMovedAsideFolder(startUtc);
                 BackupManifest manifest;
-                RunProgress progress = new(this.options.Progress, this.options.TimeProvider);
+                RestoreProgressTeller progress = new(this.options.Progress, this.options.TimeProvider);
                 try
                 {
                     CacheRestoreMarker.Write(this.options.CacheRoot, backupName, startUtc);
@@ -189,7 +189,7 @@ namespace Databento.CSharpApiClient.Caching
                     throw;
                 }
 
-                progress.Tell(CacheRestorePhase.SwappingIn);
+                progress.ReportPhase(CacheRestorePhase.SwappingIn);
                 this.options.Logger.SwappingIn(backupName, this.options.CacheRoot, this.options.ExistingFiles);
                 CacheRestoreReport report = this.SwapIn(backupName, restoreDirectory, manifest, movedAsideFolder);
 
@@ -237,7 +237,7 @@ namespace Databento.CSharpApiClient.Caching
 
         private static string ToPath(string folder, BackupManifestFile file)
         {
-            return Path.Combine(folder, Path.Combine(file.Path.Split('/')));
+            return Path.Combine(folder, Path.Combine(file.RelativePath.Split('/')));
         }
 
         /// <summary>
@@ -256,22 +256,22 @@ namespace Databento.CSharpApiClient.Caching
             Directory.CreateDirectory(restoreDirectory);
             try
             {
-                BackupManifest manifest = await this.UnpackCheckedAsync(backupName, restoreDirectory, new RunProgress(this.options.Progress, this.options.TimeProvider), cancellationToken).ConfigureAwait(false);
+                BackupManifest manifest = await this.UnpackCheckedAsync(backupName, restoreDirectory, new RestoreProgressTeller(this.options.Progress, this.options.TimeProvider), cancellationToken).ConfigureAwait(false);
 
                 // the cache may change under the count, since it may be in use
                 string movedAsideFolder = this.GetMovedAsideFolder(this.options.TimeProvider.GetUtcNow().UtcDateTime);
-                int cleared = Directory.Exists(this.options.CacheRoot) ? this.ListClearedEntries().Sum(CountFiles) : 0;
+                int clearedFileCount = Directory.Exists(this.options.CacheRoot) ? this.ListClearedEntries().Sum(CountFiles) : 0;
                 CacheRestoreReport report;
                 if(this.options.ExistingFiles != ExistingCacheFiles.Keep)
                 {
                     report = new CacheRestoreReport(backupName, manifest.FileCount, manifest.TotalBytes, dryRun: true, restoreDirectory,
-                        this.options.ExistingFiles == ExistingCacheFiles.Delete ? cleared : 0, 0, this.options.ExistingFiles == ExistingCacheFiles.MoveAside ? cleared : 0, movedAsideFolder);
+                        this.options.ExistingFiles == ExistingCacheFiles.Delete ? clearedFileCount : 0, 0, this.options.ExistingFiles == ExistingCacheFiles.MoveAside ? clearedFileCount : 0, movedAsideFolder);
                 }
                 else
                 {
-                    int deleted = Directory.Exists(this.options.CacheRoot) ? Directory.EnumerateFiles(this.options.CacheRoot, "*", SearchOption.AllDirectories).Count(IsArchiveOrTemporaryFile) : 0;
-                    int kept = manifest.Files.Select(file => ToPath(this.options.CacheRoot, file)).Count(path => IsDayFile(path) && File.Exists(path));
-                    report = new CacheRestoreReport(backupName, manifest.FileCount, manifest.TotalBytes, dryRun: true, restoreDirectory, deleted, kept, 0, null);
+                    int deletedFileCount = Directory.Exists(this.options.CacheRoot) ? Directory.EnumerateFiles(this.options.CacheRoot, "*", SearchOption.AllDirectories).Count(IsArchiveOrTemporaryFile) : 0;
+                    int keptDayFileCount = manifest.Files.Select(file => ToPath(this.options.CacheRoot, file)).Count(path => IsDayFile(path) && File.Exists(path));
+                    report = new CacheRestoreReport(backupName, manifest.FileCount, manifest.TotalBytes, dryRun: true, restoreDirectory, deletedFileCount, keptDayFileCount, 0, null);
                 }
 
                 this.options.Logger.DryRunDone(backupName, restoreDirectory, report.FilesDeleted, report.DayFilesKept, report.FilesMovedAside);
@@ -291,10 +291,10 @@ namespace Databento.CSharpApiClient.Caching
                 throw this.Refuse(refusal, backupName, new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use, as its in-use checker reports, so it was not restored; stop what uses it and restore again.")));
             }
 
-            List<string> held = this.ListHeldArchiveFiles();
-            if(held.Count > 0)
+            List<string> heldArchiveFiles = this.ListHeldArchiveFiles();
+            if(heldArchiveFiles.Count > 0)
             {
-                throw this.Refuse(refusal, backupName, new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: {held.Count} archive file(s) are open, as a running cached client keeps them, so it was not restored; stop what uses it and restore again. Open: {string.Join(", ", held.Take(5))}{(held.Count > 5 ? ", ..." : string.Empty)}")));
+                throw this.Refuse(refusal, backupName, new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: {heldArchiveFiles.Count} archive file(s) are open, as a running cached client keeps them, so it was not restored; stop what uses it and restore again. Open: {string.Join(", ", heldArchiveFiles.Take(5))}{(heldArchiveFiles.Count > 5 ? ", ..." : string.Empty)}")));
             }
         }
 
@@ -304,27 +304,27 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         private List<string> ListHeldArchiveFiles()
         {
-            List<string> held = new();
+            List<string> heldArchiveFiles = new();
             if(!Directory.Exists(this.options.CacheRoot))
             {
-                return held;
+                return heldArchiveFiles;
             }
 
-            foreach(string file in ArchiveFileName.ListArchiveFiles(this.options.CacheRoot, SearchOption.AllDirectories))
+            foreach(string archiveFilePath in ArchiveFileName.ListArchiveFiles(this.options.CacheRoot, SearchOption.AllDirectories))
             {
                 try
                 {
-                    using(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+                    using(new FileStream(archiveFilePath, FileMode.Open, FileAccess.Read, FileShare.None))
                     {
                     }
                 }
                 catch(IOException ex) when(ex is not FileNotFoundException && ex is not DirectoryNotFoundException)
                 {
-                    held.Add(Path.GetRelativePath(this.options.CacheRoot, file));
+                    heldArchiveFiles.Add(Path.GetRelativePath(this.options.CacheRoot, archiveFilePath));
                 }
             }
 
-            return held;
+            return heldArchiveFiles;
         }
 
         /// <summary>
@@ -373,24 +373,24 @@ namespace Databento.CSharpApiClient.Caching
         /// Unpacks the backup into the restore directory, checking every file against the manifest, the tar against its stored SHA-256 and
         /// its <c>metadata.json</c> against what this package accepts
         /// </summary>
-        private async Task<BackupManifest> UnpackCheckedAsync(string backupName, string restoreDirectory, RunProgress progress, CancellationToken cancellationToken)
+        private async Task<BackupManifest> UnpackCheckedAsync(string backupName, string restoreDirectory, RestoreProgressTeller progress, CancellationToken cancellationToken)
         {
             this.options.Logger.Unpacking(backupName, restoreDirectory);
             string expectedSha256 = await this.options.Store.GetSha256Async(backupName, cancellationToken).ConfigureAwait(false);
-            Stream tar = await this.options.Store.OpenReadAsync(backupName, cancellationToken).ConfigureAwait(false);
+            Stream tarStream = await this.options.Store.OpenReadAsync(backupName, cancellationToken).ConfigureAwait(false);
             BackupManifest manifest;
-            ByteProgress reading = progress.StartReading(tar);
-            HashingReadStream hashing = new(tar, bytesRead: reading == null ? null : reading.Add);
-            await using(hashing.ConfigureAwait(false))
+            ByteProgress readProgress = progress.StartReading(tarStream);
+            HashingReadStream hashingStream = new(tarStream, onBytesRead: readProgress == null ? null : readProgress.Add);
+            await using(hashingStream.ConfigureAwait(false))
             {
-                manifest = await BackupTar.ReadAsync(hashing, restoreDirectory, cancellationToken).ConfigureAwait(false);
+                manifest = await BackupTar.ReadAsync(hashingStream, restoreDirectory, cancellationToken).ConfigureAwait(false);
                 if(BackupName.Format(manifest.RunStartUtc) != backupName)
                 {
                     throw new InvalidDataException(Invariant($"The backup {backupName} holds the manifest of the backup started {manifest.RunStartUtc:yyyy-MM-dd HH:mm:ss} UTC."));
                 }
 
-                progress.FinishReading(hashing.BytesRead);
-                string sha256 = hashing.GetHashHex();
+                progress.FinishReading(hashingStream.BytesRead);
+                string sha256 = hashingStream.GetHashHex();
                 if(!string.Equals(sha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidDataException(Invariant($"The backup {backupName} has SHA-256 {sha256}, but was stored with {expectedSha256}."));
@@ -412,14 +412,14 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         private CacheRestoreReport SwapIn(string backupName, string restoreDirectory, BackupManifest manifest, string movedAsideFolder)
         {
-            int deleted = 0;
-            int movedAside = 0;
+            int deletedFileCount = 0;
+            int movedAsideFileCount = 0;
             if(this.options.ExistingFiles == ExistingCacheFiles.Keep)
             {
-                foreach(string file in Directory.EnumerateFiles(this.options.CacheRoot, "*", SearchOption.AllDirectories).Where(IsArchiveOrTemporaryFile).ToList())
+                foreach(string cacheFilePath in Directory.EnumerateFiles(this.options.CacheRoot, "*", SearchOption.AllDirectories).Where(IsArchiveOrTemporaryFile).ToList())
                 {
-                    File.Delete(file);
-                    ++deleted;
+                    File.Delete(cacheFilePath);
+                    ++deletedFileCount;
                 }
             }
             else
@@ -431,54 +431,54 @@ namespace Databento.CSharpApiClient.Caching
 
                 foreach(string entry in this.ListClearedEntries())
                 {
-                    int files = CountFiles(entry);
-                    string target = movedAsideFolder == null ? null : Path.Combine(movedAsideFolder, Path.GetFileName(entry));
+                    int entryFileCount = CountFiles(entry);
+                    string movedAsidePath = movedAsideFolder == null ? null : Path.Combine(movedAsideFolder, Path.GetFileName(entry));
                     if(Directory.Exists(entry))
                     {
-                        if(target == null)
+                        if(movedAsidePath == null)
                         {
                             Directory.Delete(entry, recursive: true);
                         }
                         else
                         {
-                            Directory.Move(entry, target);
+                            Directory.Move(entry, movedAsidePath);
                         }
                     }
-                    else if(target == null)
+                    else if(movedAsidePath == null)
                     {
                         File.Delete(entry);
                     }
                     else
                     {
-                        File.Move(entry, target);
+                        File.Move(entry, movedAsidePath);
                     }
 
-                    if(target == null)
+                    if(movedAsidePath == null)
                     {
-                        deleted += files;
+                        deletedFileCount += entryFileCount;
                     }
                     else
                     {
-                        movedAside += files;
+                        movedAsideFileCount += entryFileCount;
                     }
                 }
             }
 
-            int kept = 0;
+            int keptDayFileCount = 0;
             foreach(BackupManifestFile file in manifest.Files)
             {
-                string target = ToPath(this.options.CacheRoot, file);
-                if(IsDayFile(target) && File.Exists(target))
+                string cacheFilePath = ToPath(this.options.CacheRoot, file);
+                if(IsDayFile(cacheFilePath) && File.Exists(cacheFilePath))
                 {
-                    ++kept;
+                    ++keptDayFileCount;
                     continue;
                 }
 
-                Directory.CreateDirectory(Path.GetDirectoryName(target));
-                File.Move(ToPath(restoreDirectory, file), target, overwrite: true);
+                Directory.CreateDirectory(Path.GetDirectoryName(cacheFilePath));
+                File.Move(ToPath(restoreDirectory, file), cacheFilePath, overwrite: true);
             }
 
-            return new CacheRestoreReport(backupName, manifest.FileCount, manifest.TotalBytes, dryRun: false, this.options.CacheRoot, deleted, kept, movedAside, movedAsideFolder);
+            return new CacheRestoreReport(backupName, manifest.FileCount, manifest.TotalBytes, dryRun: false, this.options.CacheRoot, deletedFileCount, keptDayFileCount, movedAsideFileCount, movedAsideFolder);
         }
 
         /// <summary>
@@ -525,7 +525,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Tells a restore's progress, when a handler is set: its reading of the backup's tar, then its swap
         /// </summary>
-        private sealed class RunProgress
+        private sealed class RestoreProgressTeller
         {
             private readonly IProgress<CacheRestoreProgress> progress;
 
@@ -539,7 +539,7 @@ namespace Databento.CSharpApiClient.Caching
 
             private readonly PaceWindow pace = new();
 
-            public RunProgress(IProgress<CacheRestoreProgress> progress, TimeProvider clock)
+            public RestoreProgressTeller(IProgress<CacheRestoreProgress> progress, TimeProvider clock)
             {
                 this.progress = progress;
                 this.clock = clock;
@@ -550,7 +550,7 @@ namespace Databento.CSharpApiClient.Caching
             /// Tells the reading's start, with the tar's size when its stream tells it
             /// </summary>
             /// <returns>The counter of the bytes read, or <c>null</c> with no handler</returns>
-            public ByteProgress StartReading(Stream tar)
+            public ByteProgress StartReading(Stream tarStream)
             {
                 if(this.progress == null)
                 {
@@ -559,18 +559,18 @@ namespace Databento.CSharpApiClient.Caching
 
                 try
                 {
-                    this.plannedBytes = tar.CanSeek ? tar.Length : null;
+                    this.plannedBytes = tarStream.CanSeek ? tarStream.Length : null;
                 }
                 catch(Exception ex) when(ex is NotSupportedException || ex is IOException)
                 {
                     this.plannedBytes = null;
                 }
 
-                this.Tell(CacheRestorePhase.ReadingBackup);
+                this.ReportPhase(CacheRestorePhase.ReadingBackup);
                 return new ByteProgress(this.plannedBytes, done =>
                 {
                     this.bytesDone = done;
-                    this.Tell(CacheRestorePhase.ReadingBackup);
+                    this.ReportPhase(CacheRestorePhase.ReadingBackup);
                 });
             }
 
@@ -585,14 +585,14 @@ namespace Databento.CSharpApiClient.Caching
             /// <summary>
             /// Tells where the restore is, the bytes read so far included
             /// </summary>
-            public void Tell(CacheRestorePhase phase)
+            public void ReportPhase(CacheRestorePhase phase)
             {
                 if(this.progress != null)
                 {
                     TimeSpan elapsed = this.clock.GetElapsedTime(this.startTimestamp);
                     this.pace.Add(elapsed, this.bytesDone);
                     TimeSpan? remaining = this.plannedBytes.HasValue ? this.pace.Remaining(this.bytesDone, this.plannedBytes.Value) : null;
-                    ProgressMath.Tell(this.progress, new CacheRestoreProgress(phase, this.bytesDone, this.plannedBytes, elapsed, remaining));
+                    ProgressMath.ReportIgnoringErrors(this.progress, new CacheRestoreProgress(phase, this.bytesDone, this.plannedBytes, elapsed, remaining));
                 }
             }
         }

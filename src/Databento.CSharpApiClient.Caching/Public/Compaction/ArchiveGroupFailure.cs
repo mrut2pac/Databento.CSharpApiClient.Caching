@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -11,14 +12,21 @@ namespace Databento.CSharpApiClient.Caching
     {
         internal ArchiveGroupFailure(string group, Exception exception)
         {
-            this.Group = group;
+            this.GroupDisplayName = group;
             this.Exception = exception;
         }
 
         /// <summary>
         /// Gets what failed: the month folder under the cache root and the group, e.g. <c>OPRA.PILLAR\cbbo-1m\2026\10 SPXW.OPT</c>.
         /// </summary>
-        public string Group { get; }
+        public string GroupDisplayName { get; }
+
+        /// <summary>
+        /// Gets the same as <see cref="GroupDisplayName"/>, its name before 1.10.0.
+        /// </summary>
+        [Obsolete("Use GroupDisplayName. Group is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public string Group => this.GroupDisplayName;
 
         /// <summary>
         /// Gets why it failed.

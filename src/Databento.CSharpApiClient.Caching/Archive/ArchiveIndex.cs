@@ -55,26 +55,26 @@ namespace Databento.CSharpApiClient.Caching.Archive
             this.readOnlyEntries = Array.AsReadOnly(this.entries);
 
             int daysInMonth = DateTime.DaysInMonth(identity.Year, identity.Month);
-            long row = 0;
+            long nextFirstRow = 0;
             foreach(ArchiveIndexEntry entry in this.entries)
             {
                 ValidateEntry(identity, daysInMonth, entry, nameof(entries));
 
-                if(!this.locations.TryGetValue(entry.Symbol, out Dictionary<int, ArchiveDayLocation> symbolDays))
+                if(!this.locations.TryGetValue(entry.Symbol, out Dictionary<int, ArchiveDayLocation> locationsByDay))
                 {
-                    symbolDays = new Dictionary<int, ArchiveDayLocation>();
-                    this.locations.Add(entry.Symbol, symbolDays);
+                    locationsByDay = new Dictionary<int, ArchiveDayLocation>();
+                    this.locations.Add(entry.Symbol, locationsByDay);
                 }
 
-                if(!symbolDays.TryAdd(entry.Day, new ArchiveDayLocation(row, entry.RecordCount)))
+                if(!locationsByDay.TryAdd(entry.Day, new ArchiveDayLocation(nextFirstRow, entry.RecordCount)))
                 {
                     throw new ArgumentException(Invariant($"{entry.Symbol} day {entry.Day} is listed twice."), nameof(entries));
                 }
 
-                row += entry.RecordCount;
+                nextFirstRow += entry.RecordCount;
             }
 
-            this.RowCount = row;
+            this.RowCount = nextFirstRow;
         }
 
         /// <summary>
@@ -134,17 +134,17 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
                     List<ArchiveIndexEntry> entries = new();
                     List<long> storedFirstRows = new();
-                    foreach(JsonProperty symbol in root.GetProperty("symbols").EnumerateObject())
+                    foreach(JsonProperty symbolProperty in root.GetProperty("symbols").EnumerateObject())
                     {
-                        foreach(JsonElement day in symbol.Value.EnumerateArray())
+                        foreach(JsonElement dayEntry in symbolProperty.Value.EnumerateArray())
                         {
-                            if(day.GetArrayLength() != 3)
+                            if(dayEntry.GetArrayLength() != 3)
                             {
-                                throw new InvalidDataException(Invariant($"{symbol.Name} has a day entry that is not [day, first row, record count]."));
+                                throw new InvalidDataException(Invariant($"{symbolProperty.Name} has a day entry that is not [day, first row, record count]."));
                             }
 
-                            entries.Add(new ArchiveIndexEntry(symbol.Name, day[0].GetInt32(), day[2].GetInt32()));
-                            storedFirstRows.Add(day[1].GetInt64());
+                            entries.Add(new ArchiveIndexEntry(symbolProperty.Name, dayEntry[0].GetInt32(), dayEntry[2].GetInt32()));
+                            storedFirstRows.Add(dayEntry[1].GetInt64());
                         }
                     }
 
@@ -181,8 +181,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
             location = default;
 
             return symbol != null
-                && this.locations.TryGetValue(symbol, out Dictionary<int, ArchiveDayLocation> symbolDays)
-                && symbolDays.TryGetValue(day, out location);
+                && this.locations.TryGetValue(symbol, out Dictionary<int, ArchiveDayLocation> locationsByDay)
+                && locationsByDay.TryGetValue(day, out location);
         }
 
         /// <summary>
@@ -192,12 +192,12 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <returns>The days, empty when the file holds none for the symbol</returns>
         public IReadOnlyList<int> GetDays(string symbol)
         {
-            if(symbol == null || !this.locations.TryGetValue(symbol, out Dictionary<int, ArchiveDayLocation> symbolDays))
+            if(symbol == null || !this.locations.TryGetValue(symbol, out Dictionary<int, ArchiveDayLocation> locationsByDay))
             {
                 return Array.Empty<int>();
             }
 
-            return symbolDays.Keys.OrderBy(day => day).ToArray();
+            return locationsByDay.Keys.OrderBy(day => day).ToArray();
         }
 
         /// <summary>
@@ -206,9 +206,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <returns>The JSON</returns>
         public string ToJson()
         {
-            using(MemoryStream stream = new())
+            using(MemoryStream jsonStream = new())
             {
-                using(Utf8JsonWriter writer = new(stream))
+                using(Utf8JsonWriter writer = new(jsonStream))
                 {
                     writer.WriteStartObject();
                     writer.WriteNumber("format_version", FormatVersion);
@@ -257,7 +257,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     writer.WriteEndObject();
                 }
 
-                return Encoding.UTF8.GetString(stream.ToArray());
+                return Encoding.UTF8.GetString(jsonStream.ToArray());
             }
         }
 

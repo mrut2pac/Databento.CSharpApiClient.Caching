@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -26,10 +27,17 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets or sets the folder the export's folder is made in, which must exist. The export's folder must not be the cache root, hold it
         /// or sit inside it. Required.
         /// </summary>
-        public string Directory { get; set; }
+        public string ParentDirectory { get; set; }
 
         /// <summary>
-        /// Gets or sets where in <see cref="Directory"/> the export is written; <see cref="OutputDirectoryMode.Timestamped"/>, a new folder
+        /// Gets or sets the same as <see cref="ParentDirectory"/>, its name before 1.10.0.
+        /// </summary>
+        [Obsolete("Use ParentDirectory. Directory is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public string Directory { get => this.ParentDirectory; set => this.ParentDirectory = value; }
+
+        /// <summary>
+        /// Gets or sets where in <see cref="ParentDirectory"/> the export is written; <see cref="OutputDirectoryMode.Timestamped"/>, a new folder
         /// each run, by default.
         /// </summary>
         public OutputDirectoryMode OutputDirectoryMode { get; set; } = OutputDirectoryMode.Timestamped;
@@ -115,9 +123,9 @@ namespace Databento.CSharpApiClient.Caching
                 throw Refuse(nameof(this.CacheRoot), "is required");
             }
 
-            if(string.IsNullOrWhiteSpace(this.Directory))
+            if(string.IsNullOrWhiteSpace(this.ParentDirectory))
             {
-                throw Refuse(nameof(this.Directory), "is required");
+                throw Refuse(nameof(this.ParentDirectory), "is required");
             }
 
             if(!Enum.IsDefined(this.OutputDirectoryMode))

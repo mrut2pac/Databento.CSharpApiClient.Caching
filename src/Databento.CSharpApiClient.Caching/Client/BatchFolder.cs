@@ -22,7 +22,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <summary>
         /// The folder's own files, which hold no records
         /// </summary>
-        private static readonly HashSet<string> FolderFiles = new(StringComparer.OrdinalIgnoreCase) { MetadataFileName, ConditionFileName, "manifest.json", "symbology.json" };
+        private static readonly HashSet<string> NonDataFileNames = new(StringComparer.OrdinalIgnoreCase) { MetadataFileName, ConditionFileName, "manifest.json", "symbology.json" };
 
         private BatchFolder()
         {
@@ -31,7 +31,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <summary>
         /// Gets the folder's path.
         /// </summary>
-        public string Path { get; private init; }
+        public string FolderPath { get; private init; }
 
         /// <summary>
         /// Gets the Databento dataset of the job.
@@ -89,8 +89,8 @@ namespace Databento.CSharpApiClient.Caching.Client
                 throw new DirectoryNotFoundException(Invariant($"There is no batch folder {path}."));
             }
 
-            string metadataPath = System.IO.Path.Combine(path, MetadataFileName);
-            string conditionPath = System.IO.Path.Combine(path, ConditionFileName);
+            string metadataPath = Path.Combine(path, MetadataFileName);
+            string conditionPath = Path.Combine(path, ConditionFileName);
             if(!File.Exists(metadataPath) || !File.Exists(conditionPath))
             {
                 throw new InvalidDataException(Invariant($"{path} holds no {MetadataFileName} and {ConditionFileName}: it is no Databento batch download."));
@@ -118,7 +118,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                     ThrowIfFilesMissing(path);
                     return new BatchFolder
                     {
-                        Path = path,
+                        FolderPath = path,
                         Dataset = query.GetProperty("dataset").GetString(),
                         Schema = query.GetProperty("schema").GetString(),
                         Symbols = query.GetProperty("symbols").EnumerateArray().Select(symbol => symbol.GetString()).Distinct(StringComparer.Ordinal).ToList(),
@@ -160,17 +160,17 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <returns>The final whole days</returns>
         public List<DateTime> GetFinalDays(out List<DateTime> leftOut)
         {
-            List<DateTime> final = new();
+            List<DateTime> finalDays = new();
             leftOut = new List<DateTime>();
             DateTime last = this.EndUtc.AddTicks(-1).Date;
             for(DateTime day = this.StartUtc.Date; day <= last; day = day.AddDays(1))
             {
                 bool whole = day >= this.StartUtc && day.AddDays(1) <= this.EndUtc;
                 bool available = !this.Conditions.TryGetValue(day, out string condition) || string.Equals(condition, "available", StringComparison.Ordinal);
-                (whole && available ? final : leftOut).Add(DateTime.SpecifyKind(day, DateTimeKind.Utc));
+                (whole && available ? finalDays : leftOut).Add(DateTime.SpecifyKind(day, DateTimeKind.Utc));
             }
 
-            return final;
+            return finalDays;
         }
 
         /// <summary>
@@ -180,7 +180,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <exception cref="InvalidDataException">A listed data file is missing or of another size</exception>
         private static void ThrowIfFilesMissing(string path)
         {
-            string manifestPath = System.IO.Path.Combine(path, "manifest.json");
+            string manifestPath = Path.Combine(path, "manifest.json");
             if(!File.Exists(manifestPath))
             {
                 return;
@@ -188,19 +188,19 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             using(JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(manifestPath)))
             {
-                foreach(JsonElement file in manifest.RootElement.GetProperty("files").EnumerateArray())
+                foreach(JsonElement fileEntry in manifest.RootElement.GetProperty("files").EnumerateArray())
                 {
-                    string name = file.GetProperty("filename").GetString();
-                    if(FolderFiles.Contains(name))
+                    string name = fileEntry.GetProperty("filename").GetString();
+                    if(NonDataFileNames.Contains(name))
                     {
                         continue;
                     }
 
-                    FileInfo info = new(System.IO.Path.Combine(path, System.IO.Path.GetFileName(name)));
-                    long size = file.GetProperty("size").GetInt64();
-                    if(!info.Exists || info.Length != size)
+                    FileInfo info = new(Path.Combine(path, Path.GetFileName(name)));
+                    long listedSize = fileEntry.GetProperty("size").GetInt64();
+                    if(!info.Exists || info.Length != listedSize)
                     {
-                        throw new InvalidDataException(Invariant($"{name}, which manifest.json lists at {size} bytes, is {(info.Exists ? Invariant($"{info.Length} bytes") : "missing")}: the folder is not whole."));
+                        throw new InvalidDataException(Invariant($"{name}, which manifest.json lists at {listedSize} bytes, is {(info.Exists ? Invariant($"{info.Length} bytes") : "missing")}: the folder is not whole."));
                     }
                 }
             }
@@ -232,21 +232,21 @@ namespace Databento.CSharpApiClient.Caching.Client
         private static List<string> ListDataFiles(string path, string encoding)
         {
             List<string> dataFiles = new();
-            foreach(string file in Directory.GetFiles(path).OrderBy(file => file, StringComparer.Ordinal))
+            foreach(string filePath in Directory.GetFiles(path).OrderBy(filePath => filePath, StringComparer.Ordinal))
             {
-                string name = System.IO.Path.GetFileName(file);
-                if(FolderFiles.Contains(name))
+                string name = Path.GetFileName(filePath);
+                if(NonDataFileNames.Contains(name))
                 {
                     continue;
                 }
 
-                string extension = name.EndsWith(".zst", StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetExtension(name.Substring(0, name.Length - 4)) : System.IO.Path.GetExtension(name);
+                string extension = name.EndsWith(".zst", StringComparison.OrdinalIgnoreCase) ? Path.GetExtension(name.Substring(0, name.Length - 4)) : Path.GetExtension(name);
                 if(!string.Equals(extension, "." + encoding, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidDataException(Invariant($"{name} is not a {encoding} file, as the job's other files are."));
                 }
 
-                dataFiles.Add(file);
+                dataFiles.Add(filePath);
             }
 
             return dataFiles;

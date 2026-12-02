@@ -26,7 +26,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// before it retires a file, so the second listing finds it; only another compaction finished between that listing and the open would
         /// need a third, and compactions take the root's lock and seconds each, against the milliseconds between the two.
         /// </summary>
-        private const int ListingAttempts = 2;
+        private const int MaxListingAttempts = 2;
 
         /// <summary>
         /// The most versions held whatever their size, at most two file handles each: a month of one stock is a version of its own and takes
@@ -52,7 +52,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <summary>
         /// Bytes of heap the open files of the versions held may take, by their estimate; the least recently used versions are closed beyond it
         /// </summary>
-        private readonly long memoryBudget;
+        private readonly long memoryBudgetBytes;
 
         /// <summary>
         /// The indexes of the version last found for each folder and file name prefix; a version with other files, a new delta generation
@@ -81,69 +81,69 @@ namespace Databento.CSharpApiClient.Caching.Archive
         private bool disposed;
 
         /// <summary>
-        /// Files opened and not closed yet, for <see cref="OpenFiles"/>
+        /// Files opened and not closed yet, for <see cref="OpenFileCount"/>
         /// </summary>
-        private int openFiles;
+        private int openFileCount;
 
         /// <summary>
-        /// Files opened since the catalog was created, for <see cref="FilesOpened"/>
+        /// Files opened since the catalog was created, for <see cref="TotalFilesOpened"/>
         /// </summary>
-        private int filesOpened;
+        private int totalFilesOpened;
 
         /// <param name="clock">Decides when an unreadable file is tried again</param>
         /// <param name="reportUnreadable">Told of each unreadable file once per UTC day</param>
         /// <param name="logger">Told of each symbol-day served</param>
-        /// <param name="memoryBudget">Bytes of heap the open files may take; the version read last is kept even when it alone takes more</param>
-        public ArchiveCatalog(TimeProvider clock, Action<string, Exception> reportUnreadable, ILogger logger, long memoryBudget)
+        /// <param name="memoryBudgetBytes">Bytes of heap the open files may take; the version read last is kept even when it alone takes more</param>
+        public ArchiveCatalog(TimeProvider clock, Action<string, Exception> reportUnreadable, ILogger logger, long memoryBudgetBytes)
         {
             ArgumentNullException.ThrowIfNull(clock);
             ArgumentNullException.ThrowIfNull(reportUnreadable);
             ArgumentNullException.ThrowIfNull(logger);
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(memoryBudget);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(memoryBudgetBytes);
 
             this.clock = clock;
             this.reportUnreadable = reportUnreadable;
             this.logger = logger;
-            this.memoryBudget = memoryBudget;
+            this.memoryBudgetBytes = memoryBudgetBytes;
         }
 
         /// <summary>
         /// Gets how many archive files are open, so a test can tell a file is closed once no version holds it.
         /// </summary>
-        internal int OpenFiles => Volatile.Read(ref this.openFiles);
+        internal int OpenFileCount => Volatile.Read(ref this.openFileCount);
 
         /// <summary>
         /// Gets how many times a file was opened for a version, so a test can tell which files a read found still open.
         /// </summary>
-        internal int FilesOpened => Volatile.Read(ref this.filesOpened);
+        internal int TotalFilesOpened => Volatile.Read(ref this.totalFilesOpened);
 
         /// <summary>
         /// Reads a symbol-day from the current version in its month folder
         /// </summary>
         /// <typeparam name="TSource">Record interface</typeparam>
         /// <typeparam name="TRecord">Record type a read returns</typeparam>
-        /// <param name="format">The schema's day files, which say how its records are read in each archive format</param>
+        /// <param name="dayFileFormat">The schema's day files, which say how its records are read in each archive format</param>
         /// <param name="folder">Month folder of the day, its archive files as listed; listed again when one of them is gone</param>
         /// <param name="symbol">Databento raw symbol</param>
         /// <param name="date">UTC day, in the folder's month</param>
         /// <param name="logServed">Whether the file the day was served from is logged</param>
         /// <returns>The day's records, empty for a day archived as empty, or <c>null</c> when no readable archive file lists the day</returns>
-        public async Task<TRecord[]> ReadSymbolDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, CacheMonthFolder folder, string symbol, DateTime date, bool logServed = true)
+        public async Task<TRecord[]> ReadSymbolDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, CacheMonthFolder folder, string symbol, DateTime date, bool logServed = true)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            ArgumentNullException.ThrowIfNull(format);
+            ArgumentNullException.ThrowIfNull(dayFileFormat);
             ArgumentNullException.ThrowIfNull(folder);
 
             string prefix = ArchiveFileName.GetSearchPrefix(folder.Dataset, folder.Schema, ArchiveGroup.Of(folder.Dataset, symbol), folder.Year, folder.Month, folder.Cutoff);
 
-            for(int attempt = 0; attempt < ListingAttempts; ++attempt)
+            for(int attempt = 0; attempt < MaxListingAttempts; ++attempt)
             {
-                LoadedIndex file = null;
+                LoadedArchiveFile file = null;
                 TRecord[] records;
                 try
                 {
-                    LoadedVersion version = await this.FindVersionAsync(format, folder, prefix).ConfigureAwait(false);
+                    LoadedVersion version = await this.FindVersionAsync(dayFileFormat, folder, prefix).ConfigureAwait(false);
                     if(version == null)
                     {
                         return null;
@@ -161,19 +161,19 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     }
                     else
                     {
-                        records = await ReadAsync(format, file, symbol, date).ConfigureAwait(false);
+                        records = await ReadAsync(dayFileFormat, file, symbol, date).ConfigureAwait(false);
                     }
                 }
                 catch(Exception ex) when(IsRetired(ex))
                 {
                     // listed here, in the catch, so a folder that cannot be listed fails the read rather than reading as not cached
-                    folder.Refresh();
+                    folder.DropListing();
                     _ = folder.ArchiveFiles;
                     continue;
                 }
                 catch(Exception ex) when(file != null && IsUnreadable(ex))
                 {
-                    await this.MarkUnreadableAsync(folder.Directory, prefix, file.Path, file.Stamp, ex).ConfigureAwait(false);
+                    await this.MarkUnreadableAsync(folder.DirectoryPath, prefix, file.FilePath, file.Stamp, ex).ConfigureAwait(false);
                     return null;
                 }
                 catch(Exception ex) when(IsUnreadable(ex))
@@ -185,7 +185,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 // logged once the read is done, apart from its failures
                 if(records != null && logServed)
                 {
-                    this.logger.ServedFromArchive(symbol, date, folder.Schema, Path.GetFileName(file.Path), records.Length);
+                    this.logger.ServedFromArchive(symbol, date, folder.Schema, Path.GetFileName(file.FilePath), records.Length);
                 }
 
                 return records;
@@ -199,26 +199,26 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         /// <typeparam name="TSource">Record interface</typeparam>
         /// <typeparam name="TRecord">Record type a read returns</typeparam>
-        /// <param name="format">The schema's day files, which say how its records are read in each archive format</param>
+        /// <param name="dayFileFormat">The schema's day files, which say how its records are read in each archive format</param>
         /// <param name="folder">Month folder of the day, its archive files as listed; listed again when one of them is gone</param>
         /// <param name="symbol">Databento raw symbol</param>
         /// <param name="date">UTC day, in the folder's month</param>
         /// <param name="strict">Whether a file of the version that cannot be read throws, rather than counting as not listing the day</param>
         /// <returns><c>true</c> when a readable archive file lists the day, empty or not</returns>
         /// <exception cref="InvalidDataException">Strict, and a file of the version cannot be read</exception>
-        public async Task<bool> ContainsSymbolDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, CacheMonthFolder folder, string symbol, DateTime date, bool strict)
+        public async Task<bool> ContainsSymbolDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, CacheMonthFolder folder, string symbol, DateTime date, bool strict)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            ArgumentNullException.ThrowIfNull(format);
+            ArgumentNullException.ThrowIfNull(dayFileFormat);
             ArgumentNullException.ThrowIfNull(folder);
 
             string prefix = ArchiveFileName.GetSearchPrefix(folder.Dataset, folder.Schema, ArchiveGroup.Of(folder.Dataset, symbol), folder.Year, folder.Month, folder.Cutoff);
-            for(int attempt = 0; attempt < ListingAttempts; ++attempt)
+            for(int attempt = 0; attempt < MaxListingAttempts; ++attempt)
             {
                 try
                 {
-                    LoadedVersion version = await this.FindVersionAsync(format, folder, prefix).ConfigureAwait(false);
+                    LoadedVersion version = await this.FindVersionAsync(dayFileFormat, folder, prefix).ConfigureAwait(false);
                     if(version?.Locate(symbol, date.Day, out _) != null)
                     {
                         return true;
@@ -227,14 +227,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     ArchiveVersion current = ArchiveFileName.FindCurrentVersion(folder.ArchiveFiles, prefix);
                     if(strict && current != null && (version == null || version.Files.Count != current.Paths.Count))
                     {
-                        throw new InvalidDataException(Invariant($"An archive file of {Path.Combine(folder.Directory, prefix)}* cannot be read, so whether it holds {symbol} {date:yyyy-MM-dd} is unknown."));
+                        throw new InvalidDataException(Invariant($"An archive file of {Path.Combine(folder.DirectoryPath, prefix)}* cannot be read, so whether it holds {symbol} {date:yyyy-MM-dd} is unknown."));
                     }
 
                     return false;
                 }
                 catch(Exception ex) when(IsRetired(ex))
                 {
-                    folder.Refresh();
+                    folder.DropListing();
                     _ = folder.ArchiveFiles;
                 }
                 catch(Exception ex) when(!strict && IsUnreadable(ex))
@@ -251,7 +251,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         public void Dispose()
         {
-            List<LoadedIndex> files;
+            List<LoadedArchiveFile> files;
             lock(this.versionsLock)
             {
                 this.disposed = true;
@@ -280,7 +280,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// Reads a symbol-day from a file's open reader, or from a handle of its own when another request closed the reader since this one
         /// found it, its version replaced or dropped
         /// </summary>
-        private static async Task<TRecord[]> ReadAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, LoadedIndex file, string symbol, DateTime date)
+        private static async Task<TRecord[]> ReadAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, LoadedArchiveFile file, string symbol, DateTime date)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -290,7 +290,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             }
             catch(ObjectDisposedException)
             {
-                IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(file.Path, format).ConfigureAwait(false);
+                IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(file.FilePath, dayFileFormat).ConfigureAwait(false);
                 await using(reader.ConfigureAwait(false))
                 {
                     return await reader.ReadSymbolDayAsync(symbol, date).ConfigureAwait(false);
@@ -298,13 +298,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
             }
         }
 
-        private async ValueTask CloseAsync(IEnumerable<LoadedIndex> files)
+        private async ValueTask CloseAsync(IEnumerable<LoadedArchiveFile> files)
         {
-            foreach(LoadedIndex file in files)
+            foreach(LoadedArchiveFile file in files)
             {
                 if(await file.CloseAsync().ConfigureAwait(false))
                 {
-                    Interlocked.Decrement(ref this.openFiles);
+                    Interlocked.Decrement(ref this.openFileCount);
                 }
             }
         }
@@ -325,7 +325,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         /// <returns>The version, or <c>null</c> when there is none or its full file cannot be read</returns>
         /// <exception cref="FileNotFoundException">A file of the version was retired while it was being read</exception>
-        private async Task<LoadedVersion> FindVersionAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, CacheMonthFolder folder, string prefix)
+        private async Task<LoadedVersion> FindVersionAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, CacheMonthFolder folder, string prefix)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -336,10 +336,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 return null;
             }
 
-            string key = Path.Combine(folder.Directory, prefix);
+            string key = Path.Combine(folder.DirectoryPath, prefix);
             this.versionsByPrefix.TryGetValue(key, out LoadedVersion cached);
-            List<LoadedIndex> files = new();
-            List<LoadedIndex> opened = new();
+            List<LoadedArchiveFile> files = new();
+            List<LoadedArchiveFile> opened = new();
             bool unchanged = cached != null && cached.Files.Count == version.Paths.Count;
             try
             {
@@ -347,11 +347,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 {
                     FileStamp stamp = GetStamp(path);
                     // a file closed since, by a request that dropped the version it was taken from, is opened again
-                    LoadedIndex file = cached?.Files.FirstOrDefault(loaded => string.Equals(loaded.Path, path, StringComparison.Ordinal) && loaded.Stamp == stamp && loaded.IsOpen);
+                    LoadedArchiveFile file = cached?.Files.FirstOrDefault(loaded => string.Equals(loaded.FilePath, path, StringComparison.Ordinal) && loaded.Stamp == stamp && loaded.IsOpen);
                     if(file == null)
                     {
                         unchanged = false;
-                        file = await this.TryOpenAsync(format, folder.Directory, prefix, path, stamp).ConfigureAwait(false);
+                        file = await this.TryOpenAsync(dayFileFormat, folder.DirectoryPath, prefix, path, stamp).ConfigureAwait(false);
                         if(file != null)
                         {
                             opened.Add(file);
@@ -362,7 +362,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     {
                         files.Add(file);
                     }
-                    else if(string.Equals(path, version.FullPath, StringComparison.Ordinal))
+                    else if(string.Equals(path, version.FullFilePath, StringComparison.Ordinal))
                     {
                         // a delta only adds to its full file, so without the full file the group-month is not cached
                         await this.CloseAsync(opened).ConfigureAwait(false);
@@ -393,7 +393,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         /// <returns>The open file, or <c>null</c> for a file that cannot be read, or was found so a moment ago and is unchanged since</returns>
         /// <exception cref="FileNotFoundException">The file was retired while it was being read</exception>
-        private async Task<LoadedIndex> TryOpenAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string directory, string prefix, string path, FileStamp stamp)
+        private async Task<LoadedArchiveFile> TryOpenAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, string directory, string prefix, string path, FileStamp stamp)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -404,10 +404,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
             try
             {
-                IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(path, format).ConfigureAwait(false);
-                Interlocked.Increment(ref this.openFiles);
-                Interlocked.Increment(ref this.filesOpened);
-                return new LoadedIndex(path, stamp, reader.Index, reader, reader.EstimatedMemory);
+                IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(path, dayFileFormat).ConfigureAwait(false);
+                Interlocked.Increment(ref this.openFileCount);
+                Interlocked.Increment(ref this.totalFilesOpened);
+                return new LoadedArchiveFile(path, stamp, reader.Index, reader, reader.EstimatedMemoryBytes);
             }
             catch(Exception ex) when(IsUnreadable(ex))
             {
@@ -422,9 +422,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// about to use
         /// </summary>
         /// <returns>The files no longer held, to close</returns>
-        private List<LoadedIndex> Store(string key, LoadedVersion version, IReadOnlyList<LoadedIndex> opened)
+        private List<LoadedArchiveFile> Store(string key, LoadedVersion version, IReadOnlyList<LoadedArchiveFile> opened)
         {
-            List<LoadedIndex> dropped = new();
+            List<LoadedArchiveFile> dropped = new();
             lock(this.versionsLock)
             {
                 if(this.disposed)
@@ -439,14 +439,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 }
 
                 this.versionsByPrefix[key] = version;
-                long held = this.versionsByPrefix.Values.Sum(entry => entry.EstimatedMemory);
-                while((held > this.memoryBudget || this.versionsByPrefix.Count > MaxHeldVersions) && this.versionsByPrefix.Count > 1)
+                long heldMemoryBytes = this.versionsByPrefix.Values.Sum(entry => entry.EstimatedMemoryBytes);
+                while((heldMemoryBytes > this.memoryBudgetBytes || this.versionsByPrefix.Count > MaxHeldVersions) && this.versionsByPrefix.Count > 1)
                 {
                     // the version just stored is left out by its key: reads of other versions in the meantime may have used them since
                     KeyValuePair<string, LoadedVersion> oldest = this.versionsByPrefix.Where(entry => !string.Equals(entry.Key, key, StringComparison.Ordinal)).MinBy(entry => entry.Value.LastUse);
                     this.versionsByPrefix.TryRemove(oldest);
                     dropped.AddRange(oldest.Value.Files);
-                    held -= oldest.Value.EstimatedMemory;
+                    heldMemoryBytes -= oldest.Value.EstimatedMemoryBytes;
                 }
             }
 
@@ -462,7 +462,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             LoadedVersion dropped = null;
             lock(this.versionsLock)
             {
-                if(this.versionsByPrefix.TryGetValue(key, out LoadedVersion cached) && cached.Files.Any(file => string.Equals(file.Path, path, StringComparison.Ordinal)))
+                if(this.versionsByPrefix.TryGetValue(key, out LoadedVersion cached) && cached.Files.Any(file => string.Equals(file.FilePath, path, StringComparison.Ordinal)))
                 {
                     this.versionsByPrefix.TryRemove(key, out dropped);
                 }
@@ -521,23 +521,23 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <summary>
         /// An archive file's path, its parsed index, and its reader, open while a version holds it
         /// </summary>
-        private sealed class LoadedIndex
+        private sealed class LoadedArchiveFile
         {
             /// <summary>
             /// 1 once the file is closed, so a file two versions held in a race is closed once
             /// </summary>
             private int closed;
 
-            public LoadedIndex(string path, FileStamp stamp, ArchiveIndex index, IAsyncDisposable reader, long estimatedMemory)
+            public LoadedArchiveFile(string path, FileStamp stamp, ArchiveIndex index, IAsyncDisposable reader, long estimatedMemoryBytes)
             {
-                this.Path = path;
+                this.FilePath = path;
                 this.Stamp = stamp;
                 this.Index = index;
                 this.Reader = reader;
-                this.EstimatedMemory = estimatedMemory;
+                this.EstimatedMemoryBytes = estimatedMemoryBytes;
             }
 
-            public string Path { get; }
+            public string FilePath { get; }
 
             public FileStamp Stamp { get; }
 
@@ -548,7 +548,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             /// <summary>
             /// Gets about how many bytes of heap the open file keeps.
             /// </summary>
-            public long EstimatedMemory { get; }
+            public long EstimatedMemoryBytes { get; }
 
             /// <summary>
             /// Gets whether the file is still open; one closed by an evicted or replaced version is opened again when found.
@@ -576,21 +576,21 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         private sealed class LoadedVersion
         {
-            public LoadedVersion(IReadOnlyList<LoadedIndex> files)
+            public LoadedVersion(IReadOnlyList<LoadedArchiveFile> files)
             {
                 this.Files = files;
-                this.EstimatedMemory = files.Sum(file => file.EstimatedMemory);
+                this.EstimatedMemoryBytes = files.Sum(file => file.EstimatedMemoryBytes);
             }
 
             /// <summary>
             /// Gets the readable files, the full file first, then its current delta.
             /// </summary>
-            public IReadOnlyList<LoadedIndex> Files { get; }
+            public IReadOnlyList<LoadedArchiveFile> Files { get; }
 
             /// <summary>
             /// Gets about how many bytes of heap the version's open files keep.
             /// </summary>
-            public long EstimatedMemory { get; }
+            public long EstimatedMemoryBytes { get; }
 
             /// <summary>
             /// Gets or sets the use count at the last use, larger meaning more recent.
@@ -601,7 +601,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             /// Finds the file a symbol-day is read from: the delta when it lists the day, else the full file
             /// </summary>
             /// <returns>The file, or <c>null</c> when none lists the day</returns>
-            public LoadedIndex Locate(string symbol, int day, out ArchiveDayLocation location)
+            public LoadedArchiveFile Locate(string symbol, int day, out ArchiveDayLocation location)
             {
                 for(int i = this.Files.Count - 1; i >= 0; --i)
                 {

@@ -112,12 +112,12 @@ namespace Databento.CSharpApiClient.Caching
             }
         }
 
-        internal void DayFileWritten(long bytes)
+        internal void DayFileWritten(long dayFileBytes)
         {
             lock(this.updateLock)
             {
                 ++this.DayFilesWritten;
-                this.DayFileBytes += bytes;
+                this.DayFileBytes += dayFileBytes;
             }
         }
 

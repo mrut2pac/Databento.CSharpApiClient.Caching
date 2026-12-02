@@ -19,6 +19,18 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
         private static readonly string Folder = Path.Combine(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2022", "02");
 
         [TestMethod]
+        public void DayFiles_IsObsoleteAndForwardsToDayFileCount()
+        {
+            ArchiveCompactionProgress progress = new(Folder, Group, 17, 1, 3, 0, 0, 51, 0, 1_000, 0, TimeSpan.Zero, null, false);
+
+#pragma warning disable CS0618
+            Assert.AreEqual(progress.DayFileCount, progress.DayFiles);
+#pragma warning restore CS0618
+            Assert.AreEqual(17, progress.DayFileCount);
+            Assert.IsTrue(Attribute.IsDefined(typeof(ArchiveCompactionProgress).GetProperty("DayFiles"), typeof(ObsoleteAttribute)));
+        }
+
+        [TestMethod]
         public void StartGroup_FirstGroup_IsEstimating()
         {
             CompactionProgress progress = new(3, 1_000, 1_000_000);
@@ -27,7 +39,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
 
             Assert.AreEqual(Folder, started.RelativeDirectory);
             Assert.AreEqual(Group, started.Group);
-            Assert.AreEqual(DayFiles, started.DayFiles);
+            Assert.AreEqual(DayFiles, started.DayFileCount);
             Assert.AreEqual(1, started.GroupNumber);
             Assert.AreEqual(3, started.PlannedGroups);
             Assert.AreEqual(0, started.GroupsFinished);

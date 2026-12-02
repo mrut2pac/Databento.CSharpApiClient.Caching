@@ -66,6 +66,30 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public void ExpectedRecords_IsObsoleteAndForwardsToExpectedRecordCount()
+        {
+            ArchiveDaySuspect suspect = new(new ArchiveDay(Call, new DateOnly(2026, 10, 16), 2), "short", 60, null);
+
+#pragma warning disable CS0618
+            Assert.AreEqual(suspect.ExpectedRecordCount, suspect.ExpectedRecords);
+#pragma warning restore CS0618
+            Assert.AreEqual(60, suspect.ExpectedRecordCount);
+            Assert.IsTrue(Attribute.IsDefined(typeof(ArchiveDaySuspect).GetProperty("ExpectedRecords"), typeof(ObsoleteAttribute)));
+        }
+
+        [TestMethod]
+        public void SuspectDayFileExpectedRecords_IsObsoleteAndForwardsToExpectedRecordCount()
+        {
+            SuspectDayFile suspectDayFile = new("path", new ArchiveDaySuspect(new ArchiveDay(Call, new DateOnly(2026, 10, 16), 2), "short", 60, null), DateTime.UnixEpoch);
+
+#pragma warning disable CS0618
+            Assert.AreEqual(suspectDayFile.ExpectedRecordCount, suspectDayFile.ExpectedRecords);
+#pragma warning restore CS0618
+            Assert.AreEqual(60, suspectDayFile.ExpectedRecordCount);
+            Assert.IsTrue(Attribute.IsDefined(typeof(SuspectDayFile).GetProperty("ExpectedRecords"), typeof(ObsoleteAttribute)));
+        }
+
+        [TestMethod]
         public async Task Compact_SuspectDay_IsReportedWithItsDayFileAndArchivedAllTheSame()
         {
             this.SavePeers(5);
@@ -75,13 +99,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             ArchiveCompactionReport report = await this.CompactAsync(check);
 
-            SuspectDayFile suspect = report.Suspects.Single();
+            SuspectDayFile suspect = report.SuspectDayFiles.Single();
             Assert.AreEqual(Path.Combine(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "10", "16", "SPXW%20%20261016C06800000_2026-10-16.UTC.dbn.zst"), suspect.RelativePath);
             Assert.AreEqual(Strike(6800), suspect.Day.Symbol);
             Assert.AreEqual(new DateOnly(2026, 10, 16), suspect.Day.Date);
             Assert.AreEqual(2, suspect.Day.RecordCount);
             Assert.AreEqual("short", suspect.Reason);
-            Assert.AreEqual(60d, suspect.ExpectedRecords);
+            Assert.AreEqual(60d, suspect.ExpectedRecordCount);
             Assert.AreEqual("2 of 60", suspect.Detail);
             Assert.AreEqual(written, suspect.LastWriteUtc);
 
@@ -179,7 +203,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                     Path.Combine(Datasets.GlbxMdp3, Schema.Bbo1Min, "2026", "10", "16", "MNQZ6_2026-10-16.UTC.dbn.zst"),
                     Path.Combine(Datasets.OpraPillar, Schema.Tcbbo, "2026", "10", "16", "SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst"),
                 },
-                report.Suspects.Select(suspect => suspect.RelativePath).ToArray());
+                report.SuspectDayFiles.Select(suspect => suspect.RelativePath).ToArray());
         }
 
         [TestMethod]
@@ -199,7 +223,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             ArchiveCompactionReport report = await this.CompactAsync(check);
 
             Assert.AreEqual(2, check.JudgedGroups.Single().ServedDays.Count, "the archived day is served beside the day file's");
-            SuspectDayFile suspect = report.Suspects.Single();
+            SuspectDayFile suspect = report.SuspectDayFiles.Single();
             Assert.AreEqual(Call, suspect.Day.Symbol);
             Assert.AreEqual("served", suspect.Reason);
             Assert.AreEqual(1, report.GroupsCompacted);
@@ -221,7 +245,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(0, report.FailedGroups.Count);
             Assert.AreEqual(1, report.GroupsCompacted);
             Assert.AreEqual(1, report.FullFilesWritten, "the run rebuilt the full file, copying the archived day");
-            Assert.AreEqual(Call, report.Suspects.Single().Day.Symbol);
+            Assert.AreEqual(Call, report.SuspectDayFiles.Single().Day.Symbol);
         }
 
         [TestMethod]
@@ -236,7 +260,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             ArchiveCompactionReport report = await this.CompactAsync(check);
 
             Assert.AreEqual(1, report.GroupsCompacted);
-            Assert.AreEqual(0, report.Suspects.Count);
+            Assert.AreEqual(0, report.SuspectDayFiles.Count);
         }
 
         [TestMethod]
@@ -248,7 +272,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             ArchiveCompactionReport report = await this.CompactAsync(new IArchiveDayCheck[] { first, second });
 
-            Assert.AreEqual("first", report.Suspects.Single().Reason);
+            Assert.AreEqual("first", report.SuspectDayFiles.Single().Reason);
             Assert.AreEqual(1, second.JudgedGroups.Count, "every check judges the days");
             Assert.AreEqual(1L, report.DayFilesAbsorbed);
         }
@@ -277,7 +301,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             ArchiveGroupFailure failure = report.FailedGroups.Single();
             Assert.IsInstanceOfType(failure.Exception, typeof(InvalidOperationException));
             Assert.AreEqual("The check failed.", failure.Exception.Message);
-            Assert.AreEqual(0, report.Suspects.Count);
+            Assert.AreEqual(0, report.SuspectDayFiles.Count);
             Assert.AreEqual(0, report.GroupsCompacted);
             CollectionAssert.AreEqual(before, this.cache.CacheFiles(), "no file is published and no temporary file is left");
         }
@@ -291,7 +315,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             ArchiveCompactionReport report = await this.CreateCompactor(new IArchiveDayCheck[] { ShortDayCheck() }, options => options.DryRun = true).CompactAsync();
 
-            Assert.AreEqual(1, report.Suspects.Count);
+            Assert.AreEqual(1, report.SuspectDayFiles.Count);
             Assert.AreEqual(6L, report.SymbolDaysWritten);
             CollectionAssert.AreEqual(before, this.cache.CacheFiles());
         }
@@ -302,13 +326,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             // the fix for a suspect day: its new day file is read ahead of the archive, and the next run's delta wins over the old copy
             this.SavePeers(5);
             this.cache.SaveCbbo(Strike(6800), October16, 6600.5);
-            Assert.AreEqual(1, (await this.CompactAsync(ShortDayCheck())).Suspects.Count);
+            Assert.AreEqual(1, (await this.CompactAsync(ShortDayCheck())).SuspectDayFiles.Count);
             this.clock.Advance(TimeSpan.FromDays(1));
             this.cache.SaveCbbo(Strike(6800), October16, Prices(SessionMinutes));
 
             ArchiveCompactionReport report = await this.CompactAsync(ShortDayCheck());
 
-            Assert.AreEqual(0, report.Suspects.Count);
+            Assert.AreEqual(0, report.SuspectDayFiles.Count);
             Assert.AreEqual(1L, report.DayFilesAbsorbed);
             Assert.AreEqual(1, report.DeltasWritten);
             Assert.AreEqual(0, this.cache.DayFiles(this.cache.CbboDirectory).Length);

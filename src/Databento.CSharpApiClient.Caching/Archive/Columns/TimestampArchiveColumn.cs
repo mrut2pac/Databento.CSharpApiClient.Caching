@@ -85,13 +85,13 @@ namespace Databento.CSharpApiClient.Caching.Archive.Columns
             ArrayPool<DateTime?>.Shared.Return((DateTime?[])values);
         }
 
-        internal override void Fill(object values, int firstRow, TRecord[] target, int targetOffset, int count)
+        internal override void Fill(object rowGroupValues, int firstRow, TRecord[] targetRecords, int targetOffset, int rowCount)
         {
-            DateTime?[] rowGroupValues = (DateTime?[])values;
-            for(int i = 0; i < count; ++i)
+            DateTime?[] typedRowGroupValues = (DateTime?[])rowGroupValues;
+            for(int i = 0; i < rowCount; ++i)
             {
-                DateTime? value = rowGroupValues[firstRow + i];
-                this.setValue(target[targetOffset + i], value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null);
+                DateTime? value = typedRowGroupValues[firstRow + i];
+                this.setValue(targetRecords[targetOffset + i], value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null);
             }
         }
 

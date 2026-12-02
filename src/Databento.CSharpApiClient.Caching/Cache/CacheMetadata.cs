@@ -51,7 +51,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <summary>
         /// What a refusal of a newer cache tells the caller to do
         /// </summary>
-        private const string Upgrade = "Upgrade the package to open this cache; nothing in it was changed.";
+        private const string UpgradeAdvice = "Upgrade the package to open this cache; nothing in it was changed.";
 
         private const string DbnPackName = "dbnpack";
 
@@ -83,10 +83,10 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// refuses to save into it.
         /// </summary>
         /// <param name="cacheRoot">Cache root</param>
-        /// <param name="mark">Whether a version 1 cache is marked version 2 on disk; not for a run that must change nothing, such as a dry run</param>
+        /// <param name="markLegacyAsCurrent">Whether a version 1 cache is marked version 2 on disk; not for a run that must change nothing, such as a dry run</param>
         /// <returns>The metadata, or <c>null</c> when the root has none</returns>
         /// <exception cref="InvalidDataException">The file is not metadata this build accepts: malformed, or of another format version or cutoff</exception>
-        public static CacheMetadata Read(string cacheRoot, bool mark = true)
+        public static CacheMetadata Read(string cacheRoot, bool markLegacyAsCurrent = true)
         {
             CacheMetadata onDisk = ReadOnDisk(cacheRoot, out string path);
             if(onDisk?.FormatVersion != LegacyFormatVersion)
@@ -94,7 +94,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 return onDisk;
             }
 
-            if(mark)
+            if(markLegacyAsCurrent)
             {
                 try
                 {
@@ -183,7 +183,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <exception cref="InvalidDataException">The root holds no metadata this build accepts</exception>
         public static CacheMetadata SetArchiveFormat(string cacheRoot, ArchiveFormat archiveFormat)
         {
-            CacheMetadata existing = Read(cacheRoot, mark: true) ?? throw new InvalidDataException(Invariant($"{Path.Combine(cacheRoot, FileName)} is missing."));
+            CacheMetadata existing = Read(cacheRoot, markLegacyAsCurrent: true) ?? throw new InvalidDataException(Invariant($"{Path.Combine(cacheRoot, FileName)} is missing."));
             if(existing.FormatVersion == ArchiveFormatVersion && existing.ArchiveFormat == archiveFormat)
             {
                 return existing;
@@ -256,7 +256,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
             if(formatVersion > ArchiveFormatVersion)
             {
-                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, so a newer version of {PackageName} wrote this cache; this build reads versions {LegacyFormatVersion} to {ArchiveFormatVersion}. {Upgrade}"));
+                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, so a newer version of {PackageName} wrote this cache; this build reads versions {LegacyFormatVersion} to {ArchiveFormatVersion}. {UpgradeAdvice}"));
             }
 
             if(formatVersion < LegacyFormatVersion)
@@ -268,12 +268,12 @@ namespace Databento.CSharpApiClient.Caching.Cache
             {
                 null or ParquetName => ArchiveFormat.Parquet,
                 DbnPackName => ArchiveFormat.DbnPack,
-                _ => throw new InvalidDataException(Invariant($"{path} says archive format '{archiveFormatName}', which this build does not know, so a newer version of {PackageName} may have written this cache; this build reads '{ParquetName}' and '{DbnPackName}'. {Upgrade}")),
+                _ => throw new InvalidDataException(Invariant($"{path} says archive format '{archiveFormatName}', which this build does not know, so a newer version of {PackageName} may have written this cache; this build reads '{ParquetName}' and '{DbnPackName}'. {UpgradeAdvice}")),
             };
 
             if(!string.Equals(dayCutoff, UtcCutoff, StringComparison.Ordinal))
             {
-                throw new InvalidDataException(Invariant($"{path} says day cutoff '{dayCutoff}', which this build does not know, so a newer version of {PackageName} may have written this cache; this build reads '{UtcCutoff}'. {Upgrade}"));
+                throw new InvalidDataException(Invariant($"{path} says day cutoff '{dayCutoff}', which this build does not know, so a newer version of {PackageName} may have written this cache; this build reads '{UtcCutoff}'. {UpgradeAdvice}"));
             }
 
             return new CacheMetadata(formatVersion, dayCutoff, archiveFormat);
@@ -281,9 +281,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
         private static string ToJson(int formatVersion, string dayCutoff, ArchiveFormat archiveFormat)
         {
-            using(MemoryStream stream = new())
+            using(MemoryStream jsonStream = new())
             {
-                using(Utf8JsonWriter writer = new(stream, new JsonWriterOptions { Indented = true }))
+                using(Utf8JsonWriter writer = new(jsonStream, new JsonWriterOptions { Indented = true }))
                 {
                     writer.WriteStartObject();
                     writer.WriteNumber("format_version", formatVersion);
@@ -295,7 +295,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                     writer.WriteEndObject();
                 }
 
-                return Encoding.UTF8.GetString(stream.ToArray());
+                return Encoding.UTF8.GetString(jsonStream.ToArray());
             }
         }
     }

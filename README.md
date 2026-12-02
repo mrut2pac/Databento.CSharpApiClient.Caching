@@ -130,7 +130,7 @@ The [compaction reference](https://github.com/mrut2pac/Databento.CSharpApiClient
 DatabentoCacheExport export = new DatabentoCacheExport(new CacheExportOptions
 {
     CacheRoot = @"D:\MarketData\Databento",
-    Directory = @"D:\Exports",                 // must exist; each run makes a new folder in it
+    ParentDirectory = @"D:\Exports",           // must exist; each run makes a new folder in it
     Label = "FullData",
     Schemas = new[] { "cbbo-1m" },              // optional: Datasets, Schemas, Groups, FirstDay, LastDay
     FirstDay = new DateOnly(2025, 1, 1),

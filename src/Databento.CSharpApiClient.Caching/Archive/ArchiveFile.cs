@@ -62,17 +62,17 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         /// <typeparam name="TSource">Record interface, which the JSON and DBN records both implement</typeparam>
         /// <typeparam name="TRecord">Record type a read returns</typeparam>
-        /// <param name="stream">Writable, seekable stream; left open</param>
+        /// <param name="parquetStream">Writable, seekable stream; left open</param>
         /// <param name="schema">Archive schema of the Databento schema</param>
         /// <param name="identity">Version being written</param>
         /// <param name="symbolDays">Symbol-days, any order; each of the identity's group and month, none twice</param>
         /// <param name="rowGroupSize">Rows per row group</param>
         /// <returns>The index written into the file</returns>
-        public static async Task<ArchiveIndex> WriteAsync<TSource, TRecord>(Stream stream, ArchiveRecordSchema<TSource, TRecord> schema, ArchiveFileIdentity identity, IEnumerable<ArchiveSymbolDay<TSource>> symbolDays, int rowGroupSize = DefaultRowGroupSize)
+        public static async Task<ArchiveIndex> WriteAsync<TSource, TRecord>(Stream parquetStream, ArchiveRecordSchema<TSource, TRecord> schema, ArchiveFileIdentity identity, IEnumerable<ArchiveSymbolDay<TSource>> symbolDays, int rowGroupSize = DefaultRowGroupSize)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            ArgumentNullException.ThrowIfNull(stream);
+            ArgumentNullException.ThrowIfNull(parquetStream);
             ArgumentNullException.ThrowIfNull(schema);
             ArgumentNullException.ThrowIfNull(identity);
             ArgumentNullException.ThrowIfNull(symbolDays);
@@ -82,7 +82,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             Dictionary<(string Symbol, int Day), ArchiveSymbolDay<TSource>> symbolDaysByDay = new();
             foreach(ArchiveSymbolDay<TSource> symbolDay in symbolDays)
             {
-                Validate(schema, identity, symbolDay, nameof(symbolDays));
+                ValidateSymbolDay(schema, identity, symbolDay, nameof(symbolDays));
                 if(!symbolDaysByDay.TryAdd((symbolDay.Symbol, symbolDay.Date.Day), symbolDay))
                 {
                     throw new ArgumentException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} is given twice."), nameof(symbolDays));
@@ -93,7 +93,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 .OrderBy(symbolDay => symbolDay.Symbol, StringComparer.Ordinal)
                 .ThenBy(symbolDay => symbolDay.Date);
 
-            return await WriteInOrderAsync(stream, schema, identity, ToAsyncEnumerable(inIndexOrder), rowGroupSize).ConfigureAwait(false);
+            return await WriteInOrderAsync(parquetStream, schema, identity, ToAsyncEnumerable(inIndexOrder), rowGroupSize).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -102,24 +102,24 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         /// <typeparam name="TSource">Record interface, which the JSON and DBN records both implement</typeparam>
         /// <typeparam name="TRecord">Record type a read returns</typeparam>
-        /// <param name="stream">Writable, seekable stream; left open, holding a partial file if the write fails</param>
+        /// <param name="parquetStream">Writable, seekable stream; left open, holding a partial file if the write fails</param>
         /// <param name="schema">Archive schema of the Databento schema</param>
         /// <param name="identity">Version being written</param>
         /// <param name="symbolDays">Symbol-days in index order; each of the identity's group and month</param>
         /// <param name="rowGroupSize">Rows per row group</param>
         /// <returns>The index written into the file</returns>
-        public static async Task<ArchiveIndex> WriteInOrderAsync<TSource, TRecord>(Stream stream, ArchiveRecordSchema<TSource, TRecord> schema, ArchiveFileIdentity identity, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, int rowGroupSize = DefaultRowGroupSize)
+        public static async Task<ArchiveIndex> WriteInOrderAsync<TSource, TRecord>(Stream parquetStream, ArchiveRecordSchema<TSource, TRecord> schema, ArchiveFileIdentity identity, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, int rowGroupSize = DefaultRowGroupSize)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            ArgumentNullException.ThrowIfNull(stream);
+            ArgumentNullException.ThrowIfNull(parquetStream);
             ArgumentNullException.ThrowIfNull(schema);
             ArgumentNullException.ThrowIfNull(identity);
             ArgumentNullException.ThrowIfNull(symbolDays);
             ThrowIfBadRowGroupSize(rowGroupSize);
 
             ArchiveIndex index = null;
-            await WriteRowsAsync(stream, schema, symbolDays, rowGroupSize, WriterOptions, symbolDay => Validate(schema, identity, symbolDay, nameof(symbolDays)), entries =>
+            await WriteRowsAsync(parquetStream, schema, symbolDays, rowGroupSize, WriterOptions, symbolDay => ValidateSymbolDay(schema, identity, symbolDay, nameof(symbolDays)), entries =>
             {
                 index = new ArchiveIndex(identity, entries);
                 return new Dictionary<string, string>
@@ -137,29 +137,29 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         /// <typeparam name="TSource">Record interface, which the JSON and DBN records both implement</typeparam>
         /// <typeparam name="TRecord">Record type a read returns</typeparam>
-        /// <param name="stream">Writable, seekable stream; left open, holding a partial file if the write fails</param>
+        /// <param name="parquetStream">Writable, seekable stream; left open, holding a partial file if the write fails</param>
         /// <param name="schema">Archive schema of the Databento schema</param>
         /// <param name="symbolDays">Symbol-days in index order, raw symbol (ordinal) then day</param>
         /// <param name="settings">Rows per row group and the columns' compression</param>
         /// <returns>The number of rows written</returns>
-        public static async Task<long> WritePlainAsync<TSource, TRecord>(Stream stream, ArchiveRecordSchema<TSource, TRecord> schema, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, ExportParquetSettings settings)
+        public static async Task<long> WritePlainAsync<TSource, TRecord>(Stream parquetStream, ArchiveRecordSchema<TSource, TRecord> schema, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, ExportParquetSettings settings)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            ArgumentNullException.ThrowIfNull(stream);
+            ArgumentNullException.ThrowIfNull(parquetStream);
             ArgumentNullException.ThrowIfNull(schema);
             ArgumentNullException.ThrowIfNull(symbolDays);
             ArgumentNullException.ThrowIfNull(settings);
             ThrowIfBadRowGroupSize(settings.RowGroupSize);
 
-            long rows = 0;
-            await WriteRowsAsync(stream, schema, symbolDays, settings.RowGroupSize, settings.ToParquetOptions(), symbolDay => ValidateRecordTypes(schema, symbolDay, nameof(symbolDays), null), entries =>
+            long rowsWritten = 0;
+            await WriteRowsAsync(parquetStream, schema, symbolDays, settings.RowGroupSize, settings.ToParquetOptions(), symbolDay => ValidateRecordTypes(schema, symbolDay, nameof(symbolDays), null), entries =>
             {
-                rows = entries.Sum(entry => (long)entry.RecordCount);
+                rowsWritten = entries.Sum(entry => (long)entry.RecordCount);
                 return null;
             }).ConfigureAwait(false);
 
-            return rows;
+            return rowsWritten;
         }
 
         /// <summary>
@@ -179,10 +179,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
             ArgumentException.ThrowIfNullOrEmpty(path);
 
             // a reader is kept open between reads, so it lets a compaction retire the file
-            FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            FileStream parquetFileStream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             try
             {
-                ArchiveFileReader<TSource, TRecord> reader = await OpenCoreAsync(stream, schema, leaveStreamOpen: false).ConfigureAwait(false);
+                ArchiveFileReader<TSource, TRecord> reader = await OpenCoreAsync(parquetFileStream, schema, leaveStreamOpen: false).ConfigureAwait(false);
 
                 // the name says which dataset, schema, group and month the file is, so a file renamed or copied elsewhere is refused
                 string fileName = Path.GetFileName(path);
@@ -196,7 +196,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             }
             catch
             {
-                await stream.DisposeAsync().ConfigureAwait(false);
+                await parquetFileStream.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
         }
@@ -206,17 +206,17 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         /// <typeparam name="TSource">Record interface</typeparam>
         /// <typeparam name="TRecord">Record type a read returns</typeparam>
-        /// <param name="stream">Readable, seekable stream; left open</param>
+        /// <param name="parquetStream">Readable, seekable stream; left open</param>
         /// <param name="schema">Archive schema of the Databento schema</param>
         /// <returns>The reader</returns>
         /// <exception cref="InvalidDataException">The stream is not an archive of this schema, or its index does not match its rows</exception>
-        public static Task<ArchiveFileReader<TSource, TRecord>> OpenAsync<TSource, TRecord>(Stream stream, ArchiveRecordSchema<TSource, TRecord> schema)
+        public static Task<ArchiveFileReader<TSource, TRecord>> OpenAsync<TSource, TRecord>(Stream parquetStream, ArchiveRecordSchema<TSource, TRecord> schema)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            ArgumentNullException.ThrowIfNull(stream);
+            ArgumentNullException.ThrowIfNull(parquetStream);
 
-            return OpenCoreAsync(stream, schema, leaveStreamOpen: true);
+            return OpenCoreAsync(parquetStream, schema, leaveStreamOpen: true);
         }
 
         /// <summary>
@@ -251,7 +251,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             }
         }
 
-        private static void Validate<TSource, TRecord>(ArchiveRecordSchema<TSource, TRecord> schema, ArchiveFileIdentity identity, ArchiveSymbolDay<TSource> symbolDay, string paramName)
+        private static void ValidateSymbolDay<TSource, TRecord>(ArchiveRecordSchema<TSource, TRecord> schema, ArchiveFileIdentity identity, ArchiveSymbolDay<TSource> symbolDay, string paramName)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -294,23 +294,23 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <summary>
         /// Writes symbol-days that arrive in index order as rows, one row group at a time, then the footer's key-value metadata
         /// </summary>
-        /// <param name="stream">Writable, seekable stream; left open</param>
+        /// <param name="parquetStream">Writable, seekable stream; left open</param>
         /// <param name="schema">Archive schema of the Databento schema</param>
         /// <param name="symbolDays">Symbol-days in index order</param>
         /// <param name="rowGroupSize">Rows per row group</param>
         /// <param name="options">The writer's options</param>
         /// <param name="validate">Checks each symbol-day before its rows are written</param>
         /// <param name="createMetadata">Gives the footer's key-value metadata from the symbol-days written, or <c>null</c> for none</param>
-        private static async Task WriteRowsAsync<TSource, TRecord>(Stream stream, ArchiveRecordSchema<TSource, TRecord> schema, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, int rowGroupSize, ParquetOptions options, Action<ArchiveSymbolDay<TSource>> validate, Func<List<ArchiveIndexEntry>, Dictionary<string, string>> createMetadata)
+        private static async Task WriteRowsAsync<TSource, TRecord>(Stream parquetStream, ArchiveRecordSchema<TSource, TRecord> schema, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, int rowGroupSize, ParquetOptions options, Action<ArchiveSymbolDay<TSource>> validate, Func<List<ArchiveIndexEntry>, Dictionary<string, string>> createMetadata)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
             List<ArchiveIndexEntry> entries = new();
-            ParquetWriter writer = await ParquetWriter.CreateAsync(schema.ParquetSchema, stream, options, false).ConfigureAwait(false);
+            ParquetWriter writer = await ParquetWriter.CreateAsync(schema.ParquetSchema, parquetStream, options, false).ConfigureAwait(false);
             await using(writer.ConfigureAwait(false))
             {
                 // rows go in the index's order, which is what makes its first rows true
-                RowGroupBuffer<TSource> buffer = new(rowGroupSize);
+                RowGroupBuffer<TSource> rowGroupBuffer = new(rowGroupSize);
                 ArchiveSymbolDay<TSource> previous = null;
                 await foreach(ArchiveSymbolDay<TSource> symbolDay in symbolDays.ConfigureAwait(false))
                 {
@@ -323,10 +323,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     DateOnly day = DateOnly.FromDateTime(symbolDay.Date);
                     foreach(TSource record in symbolDay.Records)
                     {
-                        buffer.Add(symbolDay.Symbol, day, record);
-                        if(buffer.IsFull)
+                        rowGroupBuffer.Add(symbolDay.Symbol, day, record);
+                        if(rowGroupBuffer.IsFull)
                         {
-                            await buffer.FlushAsync(writer, schema).ConfigureAwait(false);
+                            await rowGroupBuffer.FlushAsync(writer, schema).ConfigureAwait(false);
                         }
                     }
 
@@ -334,7 +334,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     previous = symbolDay;
                 }
 
-                await buffer.FlushAsync(writer, schema).ConfigureAwait(false);
+                await rowGroupBuffer.FlushAsync(writer, schema).ConfigureAwait(false);
 
                 // the metadata goes into the footer, which the writer puts down when it is disposed
                 Dictionary<string, string> metadata = createMetadata(entries);
@@ -365,7 +365,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             return bySymbol > 0 || (bySymbol == 0 && symbolDay.Date > previous.Date);
         }
 
-        private static async Task<ArchiveFileReader<TSource, TRecord>> OpenCoreAsync<TSource, TRecord>(Stream stream, ArchiveRecordSchema<TSource, TRecord> schema, bool leaveStreamOpen)
+        private static async Task<ArchiveFileReader<TSource, TRecord>> OpenCoreAsync<TSource, TRecord>(Stream parquetStream, ArchiveRecordSchema<TSource, TRecord> schema, bool leaveStreamOpen)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -374,7 +374,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             ParquetReader reader;
             try
             {
-                reader = await ParquetReader.CreateAsync(stream, ReaderOptions, leaveStreamOpen).ConfigureAwait(false);
+                reader = await ParquetReader.CreateAsync(parquetStream, ReaderOptions, leaveStreamOpen).ConfigureAwait(false);
             }
             catch(Exception ex) when(ex is not OperationCanceledException)
             {

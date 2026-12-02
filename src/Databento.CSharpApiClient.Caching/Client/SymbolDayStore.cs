@@ -42,7 +42,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         private readonly bool keepUnparseable;
 
-        private long monthFolderListings;
+        private long monthFolderListingCount;
 
         public SymbolDayStore(string cacheRoot, string cutoff, ArchiveCatalog catalog, ILogger logger, bool keepUnparseable = false)
         {
@@ -66,16 +66,16 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <summary>
         /// Gets how many times a month folder was listed, for tests.
         /// </summary>
-        internal long MonthFolderListings => Interlocked.Read(ref this.monthFolderListings);
+        internal long MonthFolderListingCount => Interlocked.Read(ref this.monthFolderListingCount);
 
         /// <summary>
         /// Gets a schema's month folder for one request: the first time it is asked for its archive files, it checks the folder's
         /// last-write time against the listing kept from earlier requests, and lists the folder again only when it may have changed
         /// </summary>
-        public CacheMonthFolder GetMonth(string dataset, string schema, DateTime day)
+        public CacheMonthFolder GetMonthFolder(string dataset, string schema, DateTime day)
         {
             string directory = DayFileName.GetMonthDirectory(this.cacheRoot, dataset, schema, day.Year, day.Month);
-            MonthFolderListing listing = this.listings.GetOrAdd(directory, static (path, store) => new MonthFolderListing(path, store.OnListed), this);
+            MonthFolderListing listing = this.listings.GetOrAdd(directory, static (path, store) => new MonthFolderListing(path, store.CountMonthFolderListing), this);
             return new CacheMonthFolder(dataset, schema, day.Year, day.Month, this.Cutoff, listing);
         }
 
@@ -95,35 +95,35 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            TRecord[] fromDayFile = await this.TryReadDayFilesAsync(schema.Format, folder, symbol, day, logServed, cancellationToken).ConfigureAwait(false);
-            if(fromDayFile != null)
+            TRecord[] dayFileRecords = await this.TryReadDayFilesAsync(schema.Format, folder, symbol, day, logServed, cancellationToken).ConfigureAwait(false);
+            if(dayFileRecords != null)
             {
-                return fromDayFile;
+                return dayFileRecords;
             }
 
             this.DayFileMissed?.Invoke();
 
             // listed here, not inside the archive read, so a folder that cannot be listed fails the request rather than reading as not cached
             _ = folder.ArchiveFiles;
-            TRecord[] archived = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed).ConfigureAwait(false);
-            if(archived == null && folder.RefreshIfChanged())
+            TRecord[] archiveRecords = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed).ConfigureAwait(false);
+            if(archiveRecords == null && folder.DropListingIfChanged())
             {
                 // a compaction since the listing may have absorbed the day file and deleted it, or an unpack written it and retired the archive
-                fromDayFile = await this.TryReadDayFilesAsync(schema.Format, folder, symbol, day, logServed, cancellationToken).ConfigureAwait(false);
-                if(fromDayFile != null)
+                dayFileRecords = await this.TryReadDayFilesAsync(schema.Format, folder, symbol, day, logServed, cancellationToken).ConfigureAwait(false);
+                if(dayFileRecords != null)
                 {
-                    return fromDayFile;
+                    return dayFileRecords;
                 }
 
                 _ = folder.ArchiveFiles;
-                archived = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed).ConfigureAwait(false);
+                archiveRecords = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed).ConfigureAwait(false);
             }
-            if(archived == null && logServed)
+            if(archiveRecords == null && logServed)
             {
                 this.logger.NotCached(symbol, day, folder.Schema, folder.Dataset);
             }
 
-            return archived;
+            return archiveRecords;
         }
 
         /// <summary>
@@ -140,7 +140,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            if(DayFileExists(DayFileName.GetPath(folder.Directory, symbol, day, this.Cutoff)) || DayFileExists(DayFileName.GetLegacyPath(folder.Directory, symbol, day, this.Cutoff)))
+            if(DayFileExists(DayFileName.GetPath(folder.DirectoryPath, symbol, day, this.Cutoff)) || DayFileExists(DayFileName.GetLegacyPath(folder.DirectoryPath, symbol, day, this.Cutoff)))
             {
                 return true;
             }
@@ -152,9 +152,9 @@ namespace Databento.CSharpApiClient.Caching.Client
             }
 
             // a compaction since the listing may have absorbed the day file and deleted it, or an unpack written it and retired the archive
-            if(folder.RefreshIfChanged())
+            if(folder.DropListingIfChanged())
             {
-                if(DayFileExists(DayFileName.GetPath(folder.Directory, symbol, day, this.Cutoff)) || DayFileExists(DayFileName.GetLegacyPath(folder.Directory, symbol, day, this.Cutoff)))
+                if(DayFileExists(DayFileName.GetPath(folder.DirectoryPath, symbol, day, this.Cutoff)) || DayFileExists(DayFileName.GetLegacyPath(folder.DirectoryPath, symbol, day, this.Cutoff)))
                 {
                     return true;
                 }
@@ -240,7 +240,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            foreach(string path in new[] { DayFileName.GetPath(folder.Directory, symbol, day, this.Cutoff), DayFileName.GetLegacyPath(folder.Directory, symbol, day, this.Cutoff) })
+            foreach(string path in new[] { DayFileName.GetPath(folder.DirectoryPath, symbol, day, this.Cutoff), DayFileName.GetLegacyPath(folder.DirectoryPath, symbol, day, this.Cutoff) })
             {
                 TRecord[] records = await this.TryReadDayFileAsync(format, path, cancellationToken).ConfigureAwait(false);
                 if(records != null)
@@ -303,9 +303,9 @@ namespace Databento.CSharpApiClient.Caching.Client
             return null;
         }
 
-        private void OnListed()
+        private void CountMonthFolderListing()
         {
-            Interlocked.Increment(ref this.monthFolderListings);
+            Interlocked.Increment(ref this.monthFolderListingCount);
         }
 
         /// <summary>

@@ -125,7 +125,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             using(CancellationTokenSource stop = new())
             {
                 DatabentoArchiveUnpacker stopped = this.CreateUnpacker();
-                stopped.DayFileWritten = _ => stop.Cancel();
+                stopped.OnDayFileWritten = _ => stop.Cancel();
 
                 ArchiveUnpackReport first = await stopped.UnpackAsync(stop.Token);
 

@@ -27,7 +27,7 @@ namespace Databento.CSharpApiClient.Caching.Client
     {
         private const string AllSymbols = "ALL_SYMBOLS";
 
-        private const string HashPrefix = "sha256:";
+        private const string Sha256HashPrefix = "sha256:";
 
         /// <summary>
         /// How long past now a job must stay downloadable to be reused, so its files are not withdrawn while they download
@@ -73,7 +73,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             this.logger = options.Logger;
         }
 
-        public async Task<BatchReport> RunAsync(string dataset, string schemaName, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, IProgress<BatchProgress> progress, CancellationToken cancellationToken)
+        public async Task<BatchReport> RunBatchJobsAsync(string dataset, string schemaName, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, IProgress<BatchProgress> progress, CancellationToken cancellationToken)
         {
             NonOwnerRefusals.ThrowIfNotOwner(this.options, nameof(CachedDatabentoClient.RunBatchJobAsync));
             ArgumentException.ThrowIfNullOrEmpty(dataset);
@@ -130,7 +130,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             BatchProgressTeller teller = new(progress, this.options.TimeProvider, 0);
             teller.StartSaving(folder.DataFiles.Count);
-            BatchCounts counts = await schema.IngestAsync(this.ingestion, folder, progress == null ? null : teller.FileRead, cancellationToken).ConfigureAwait(false);
+            BatchCounts counts = await schema.IngestAsync(this.ingestion, folder, progress == null ? null : teller.CountFileRead, cancellationToken).ConfigureAwait(false);
             this.logger.BatchFolderIngested(path, counts.Saved, counts.SavedEmpty, counts.AlreadyCached, counts.DaysLeftOut.Count);
             return ToReport(counts, Array.Empty<string>(), Array.Empty<string>(), 0m);
         }
@@ -138,7 +138,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <summary>
         /// Splits a symbol's days into runs of consecutive days
         /// </summary>
-        private static IEnumerable<DaySpan> ToRuns(IEnumerable<DateTime> days)
+        private static IEnumerable<DaySpan> ToDaySpans(IEnumerable<DateTime> days)
         {
             DateTime? first = null;
             DateTime last = default;
@@ -178,11 +178,11 @@ namespace Databento.CSharpApiClient.Caching.Client
             // only final days are asked for: the others are left to the time-series calls once Databento finishes them
             DateTime firstMissing = missing.Values.SelectMany(days => days).Min();
             DateTime lastMissing = missing.Values.SelectMany(days => days).Max();
-            DayAvailability dayAvailability = await this.availability.GetAsync(this.jsonClient, dataset, schema.Name, firstMissing, lastMissing, cancellationToken).ConfigureAwait(false);
-            foreach(KeyValuePair<string, List<DateTime>> symbol in missing)
+            DayAvailability dayAvailability = await this.availability.GetDayAvailabilityAsync(this.jsonClient, dataset, schema.Name, firstMissing, lastMissing, cancellationToken).ConfigureAwait(false);
+            foreach(KeyValuePair<string, List<DateTime>> symbolDays in missing)
             {
-                counts.DaysLeftOut.UnionWith(symbol.Value.Where(day => !dayAvailability.IsFinal(day)));
-                symbol.Value.RemoveAll(day => !dayAvailability.IsFinal(day));
+                counts.DaysLeftOut.UnionWith(symbolDays.Value.Where(day => !dayAvailability.IsFinal(day)));
+                symbolDays.Value.RemoveAll(day => !dayAvailability.IsFinal(day));
             }
 
             if(this.logger.IsEnabled(LogLevel.Debug))
@@ -193,7 +193,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             // a run of consecutive days per query, so no cached or unfinished day between two missing ones is bought; symbols in ordinal
             // order, so the same call chunks them the same way again
             List<BatchJobRequest> queries = missing
-                .SelectMany(symbol => ToRuns(symbol.Value).Select(run => new KeyValuePair<DaySpan, string>(run, symbol.Key)))
+                .SelectMany(symbolDays => ToDaySpans(symbolDays.Value).Select(daySpan => new KeyValuePair<DaySpan, string>(daySpan, symbolDays.Key)))
                 .GroupBy(pair => pair.Key, pair => pair.Value)
                 .OrderBy(span => span.Key.First)
                 .SelectMany(span => span.OrderBy(symbol => symbol, StringComparer.Ordinal).Chunk(this.options.MaxSymbolsPerRequest).Select(chunk => CreateRequest(dataset, schema.Name, chunk, span.Key)))
@@ -225,23 +225,23 @@ namespace Databento.CSharpApiClient.Caching.Client
             }
 
             // every new job is priced, and all refused together above the ceiling, before any is submitted
-            decimal estimate = 0m;
-            List<decimal> estimates = new();
+            decimal totalEstimateUsd = 0m;
+            List<decimal> estimatesUsd = new();
             foreach(BatchJobRequest query in newQueries)
             {
-                estimates.Add((decimal)await this.jsonClient.GetCostAsync(query.Dataset, query.Symbols, query.Schema, query.StartUtc, query.EndUtc, cancellationToken).ConfigureAwait(false));
-                estimate += estimates[^1];
+                estimatesUsd.Add((decimal)await this.jsonClient.GetCostAsync(query.Dataset, query.Symbols, query.Schema, query.StartUtc, query.EndUtc, cancellationToken).ConfigureAwait(false));
+                totalEstimateUsd += estimatesUsd[^1];
             }
 
-            if(estimate > maxCostUsd)
+            if(totalEstimateUsd > maxCostUsd)
             {
-                this.logger.BatchJobsTooExpensive(newQueries.Count, estimate, maxCostUsd);
-                throw new BatchJobTooExpensiveException(estimate, maxCostUsd);
+                this.logger.BatchJobsTooExpensive(newQueries.Count, totalEstimateUsd, maxCostUsd);
+                throw new BatchJobTooExpensiveException(totalEstimateUsd, maxCostUsd);
             }
 
             if(newQueries.Count > 0)
             {
-                this.logger.BatchJobsPriced(newQueries.Count, estimate, maxCostUsd);
+                this.logger.BatchJobsPriced(newQueries.Count, totalEstimateUsd, maxCostUsd);
             }
 
             List<string> newJobIds = new();
@@ -250,11 +250,11 @@ namespace Databento.CSharpApiClient.Caching.Client
                 BatchJobRequest query = newQueries[i];
                 BatchJob submitted = await this.jsonClient.SubmitBatchJobAsync(query, cancellationToken).ConfigureAwait(false);
                 newJobIds.Add(submitted.JobId);
-                this.logger.BatchJobSubmitted(submitted.JobId, schema.Name, dataset, query.Symbols, query.StartUtc, query.EndUtc, estimates[i]);
+                this.logger.BatchJobSubmitted(submitted.JobId, schema.Name, dataset, query.Symbols, query.StartUtc, query.EndUtc, estimatesUsd[i]);
             }
 
             // every job is downloaded even when one fails, so no paid job is left behind; the failures are thrown together after
-            decimal cost = 0m;
+            decimal costUsd = 0m;
             List<Exception> failures = new();
             List<string> jobIds = reusedJobIds.Concat(newJobIds).ToList();
             BatchProgressTeller teller = new(progress, this.options.TimeProvider, jobIds.Count);
@@ -264,10 +264,10 @@ namespace Databento.CSharpApiClient.Caching.Client
                 teller.StartJob(jobId, jobIndex + 1);
                 try
                 {
-                    BatchJob done = await this.WaitAsync(jobId, progress == null ? null : teller, cancellationToken).ConfigureAwait(false);
+                    BatchJob doneJob = await this.WaitUntilDoneAsync(jobId, progress == null ? null : teller, cancellationToken).ConfigureAwait(false);
                     if(newJobIds.Contains(jobId, StringComparer.Ordinal))
                     {
-                        cost += done.CostUsd ?? 0m;
+                        costUsd += doneJob.CostUsd ?? 0m;
                     }
 
                     counts.Add(await this.DownloadAndIngestAsync(schema, jobId, progress == null ? null : teller, cancellationToken).ConfigureAwait(false));
@@ -289,7 +289,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 throw new AggregateException(Invariant($"{failures.Count} batch jobs could not be saved; the others were. A next call downloads them again at no cost while they last."), failures);
             }
 
-            return ToReport(counts, newJobIds, reusedJobIds, cost);
+            return ToReport(counts, newJobIds, reusedJobIds, costUsd);
         }
 
         private static BatchJobRequest CreateRequest(string dataset, string schema, string[] symbols, DaySpan span)
@@ -345,11 +345,11 @@ namespace Databento.CSharpApiClient.Caching.Client
             for(DateTime day = startUtc.UtcDateTime.Date; day <= last; day = day.AddDays(1))
             {
                 DateTime utcDay = DateTime.SpecifyKind(day, DateTimeKind.Utc);
-                CacheMonthFolder month = this.store.GetMonth(dataset, schema.Name, utcDay);
+                CacheMonthFolder monthFolder = this.store.GetMonthFolder(dataset, schema.Name, utcDay);
                 foreach(string symbol in symbols)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if(await schema.ContainsAsync(this.store, month, symbol, utcDay, true, cancellationToken).ConfigureAwait(false))
+                    if(await schema.ContainsAsync(this.store, monthFolder, symbol, utcDay, true, cancellationToken).ConfigureAwait(false))
                     {
                         ++counts.AlreadyCached;
                         continue;
@@ -401,12 +401,12 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// Waits for a job to be done, asking for its state every <see cref="CachedDatabentoClientOptions.BatchPollInterval"/>
         /// </summary>
         /// <exception cref="InvalidOperationException">The job expired before it was downloaded</exception>
-        private async Task<BatchJob> WaitAsync(string jobId, BatchProgressTeller teller, CancellationToken cancellationToken)
+        private async Task<BatchJob> WaitUntilDoneAsync(string jobId, BatchProgressTeller teller, CancellationToken cancellationToken)
         {
             while(true)
             {
                 BatchJob job = await this.jsonClient.GetBatchJobDetailsAsync(jobId, cancellationToken).ConfigureAwait(false);
-                teller?.Waiting(job.Progress);
+                teller?.ReportWaiting(job.Progress);
                 if(string.Equals(job.State, BatchJobStates.Done, StringComparison.Ordinal))
                 {
                     this.logger.BatchJobDone(jobId);
@@ -428,52 +428,52 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <exception cref="InvalidDataException">A file does not match its hash, or the folder is not one the cache takes</exception>
         private async Task<BatchCounts> DownloadAndIngestAsync(ICachedSchema schema, string jobId, BatchProgressTeller teller, CancellationToken cancellationToken)
         {
-            string folder = Path.Combine(this.options.BatchDownloadFolder ?? Path.Combine(Path.GetTempPath(), "Databento.CSharpApiClient.Caching"), Invariant($"{jobId}_{Guid.NewGuid():N}"));
-            Directory.CreateDirectory(folder);
+            string downloadFolder = Path.Combine(this.options.BatchDownloadFolder ?? Path.Combine(Path.GetTempPath(), "Databento.CSharpApiClient.Caching"), Invariant($"{jobId}_{Guid.NewGuid():N}"));
+            Directory.CreateDirectory(downloadFolder);
             try
             {
                 BatchFile[] files = await this.jsonClient.ListBatchFilesAsync(jobId, cancellationToken).ConfigureAwait(false);
                 teller?.StartDownload(files.Length, files.Sum(file => Convert.ToInt64(file.Size, CultureInfo.InvariantCulture)));
                 foreach(BatchFile file in files)
                 {
-                    string path = Path.Combine(folder, Path.GetFileName(file.Filename));
+                    string path = Path.Combine(downloadFolder, Path.GetFileName(file.Filename));
                     using(IncrementalHash sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
                     {
-                        Stream download = await this.jsonClient.DownloadBatchFileAsync(file.HttpsUrl, cancellationToken).ConfigureAwait(false);
-                        await using(download.ConfigureAwait(false))
+                        Stream downloadStream = await this.jsonClient.DownloadBatchFileAsync(file.HttpsUrl, cancellationToken).ConfigureAwait(false);
+                        await using(downloadStream.ConfigureAwait(false))
                         {
-                            FileStream target = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-                            await using(target.ConfigureAwait(false))
+                            FileStream targetFileStream = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                            await using(targetFileStream.ConfigureAwait(false))
                             {
-                                byte[] buffer = new byte[81920];
-                                int read;
-                                while((read = await download.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                                byte[] downloadBuffer = new byte[81920];
+                                int bytesRead;
+                                while((bytesRead = await downloadStream.ReadAsync(downloadBuffer, cancellationToken).ConfigureAwait(false)) > 0)
                                 {
-                                    sha256.AppendData(buffer, 0, read);
-                                    await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                                    teller?.BytesRead(read);
+                                    sha256.AppendData(downloadBuffer, 0, bytesRead);
+                                    await targetFileStream.WriteAsync(downloadBuffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
+                                    teller?.CountBytesDownloaded(bytesRead);
                                 }
                             }
                         }
 
-                        string hash = ToHex(sha256.GetHashAndReset());
-                        if(file.Hash != null && file.Hash.StartsWith(HashPrefix, StringComparison.Ordinal) && !string.Equals(file.Hash.Substring(HashPrefix.Length), hash, StringComparison.OrdinalIgnoreCase))
+                        string sha256Hex = ToHex(sha256.GetHashAndReset());
+                        if(file.Hash != null && file.Hash.StartsWith(Sha256HashPrefix, StringComparison.Ordinal) && !string.Equals(file.Hash.Substring(Sha256HashPrefix.Length), sha256Hex, StringComparison.OrdinalIgnoreCase))
                         {
-                            throw new InvalidDataException(Invariant($"{file.Filename} of batch job {jobId} downloaded with SHA-256 {hash}, where Databento lists {file.Hash}."));
+                            throw new InvalidDataException(Invariant($"{file.Filename} of batch job {jobId} downloaded with SHA-256 {sha256Hex}, where Databento lists {file.Hash}."));
                         }
                     }
 
-                    teller?.FileDownloaded();
+                    teller?.CountFileDownloaded();
                 }
 
-                BatchFolder batch = BatchFolder.Read(folder);
-                if(!string.Equals(batch.Schema, schema.Name, StringComparison.Ordinal))
+                BatchFolder batchFolder = BatchFolder.Read(downloadFolder);
+                if(!string.Equals(batchFolder.Schema, schema.Name, StringComparison.Ordinal))
                 {
-                    throw new InvalidDataException(Invariant($"Batch job {jobId} holds {batch.Schema}, not {schema.Name}."));
+                    throw new InvalidDataException(Invariant($"Batch job {jobId} holds {batchFolder.Schema}, not {schema.Name}."));
                 }
 
-                teller?.StartSaving(batch.DataFiles.Count);
-                BatchCounts counts = await schema.IngestAsync(this.ingestion, batch, teller == null ? null : teller.FileRead, cancellationToken).ConfigureAwait(false);
+                teller?.StartSaving(batchFolder.DataFiles.Count);
+                BatchCounts counts = await schema.IngestAsync(this.ingestion, batchFolder, teller == null ? null : teller.CountFileRead, cancellationToken).ConfigureAwait(false);
                 this.logger.BatchJobIngested(jobId, files.Length, counts.Saved, counts.SavedEmpty, counts.AlreadyCached, counts.DaysLeftOut.Count);
                 return counts;
             }
@@ -481,7 +481,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             {
                 try
                 {
-                    Directory.Delete(folder, recursive: true);
+                    Directory.Delete(downloadFolder, recursive: true);
                 }
                 catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
                 {

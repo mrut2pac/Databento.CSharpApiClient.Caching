@@ -61,7 +61,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets or sets what is told each day file's path once it is written and checked, so a test can stop the run partway.
         /// </summary>
-        internal Action<string> DayFileWritten { get; set; }
+        internal Action<string> OnDayFileWritten { get; set; }
 
         /// <summary>
         /// Gets or sets what deletes each file the run retires, <see cref="File.Delete"/> when <c>null</c>, so a test can fail a delete.
@@ -93,7 +93,7 @@ namespace Databento.CSharpApiClient.Caching
             {
                 return await this.RunUnpackAsync(refusal, cancellationToken).ConfigureAwait(false);
             }
-            catch(Exception ex) when(!refusal.Is(ex) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+            catch(Exception ex) when(!refusal.IsNotedRefusal(ex) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
             {
                 this.options.Logger.UnpackFailed(this.options.CacheRoot, ex);
                 throw;
@@ -134,12 +134,12 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         private static long MeasureBytes(ArchiveVersion version)
         {
-            long bytes = 0;
+            long versionBytes = 0;
             foreach(string path in version.Paths)
             {
                 try
                 {
-                    bytes += new FileInfo(path).Length;
+                    versionBytes += new FileInfo(path).Length;
                 }
                 catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
                 {
@@ -147,12 +147,12 @@ namespace Databento.CSharpApiClient.Caching
                 }
             }
 
-            return bytes;
+            return versionBytes;
         }
 
         private void TellProgress(ArchiveUnpackRequest request, GroupProgressSnapshot snapshot, TimeSpan elapsed, bool groupEnded)
         {
-            ProgressMath.Tell(this.options.Progress, new ArchiveUnpackProgress(request.RelativeDirectory, request.Group, snapshot.GroupNumber, snapshot.PlannedGroups, snapshot.GroupsFinished, snapshot.BytesDone, snapshot.PlannedBytes, snapshot.PercentDone, elapsed, snapshot.EstimatedRemaining, groupEnded));
+            ProgressMath.ReportIgnoringErrors(this.options.Progress, new ArchiveUnpackProgress(request.RelativeDirectory, request.Group, snapshot.GroupNumber, snapshot.PlannedGroups, snapshot.GroupsFinished, snapshot.BytesDone, snapshot.PlannedBytes, snapshot.PercentDone, elapsed, snapshot.EstimatedRemaining, groupEnded));
         }
 
         private static async Task UnpackGroupAsync(IArchiveSchemaHandler handler, ArchiveUnpackRequest request, UnpackRun run, CancellationToken cancellationToken)
@@ -177,7 +177,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             ArchiveUnpackReport report = new(this.options.DryRun, ReadFreeBytes(this.options.CacheRoot));
-            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, mark: false);
+            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: false);
             if(metadata == null)
             {
                 if(Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry)))
@@ -201,7 +201,7 @@ namespace Databento.CSharpApiClient.Caching
                 this.options.Logger.UnpackStarted(this.options.CacheRoot, this.options.DryRun ? " (dry run)" : string.Empty);
                 try
                 {
-                    await this.RunAsync(new UnpackRun(this.options, metadata.DayCutoff, report, this.DayFileWritten, this.DeleteFile, this.TimeProvider), cancellationToken).ConfigureAwait(false);
+                    await this.UnpackAllGroupsAsync(new UnpackRun(this.options, metadata.DayCutoff, report, this.OnDayFileWritten, this.DeleteFile, this.TimeProvider), cancellationToken).ConfigureAwait(false);
                 }
                 catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested)
                 {
@@ -226,7 +226,7 @@ namespace Databento.CSharpApiClient.Caching
             return report;
         }
 
-        private async Task RunAsync(UnpackRun run, CancellationToken cancellationToken)
+        private async Task UnpackAllGroupsAsync(UnpackRun run, CancellationToken cancellationToken)
         {
             ParallelOptions parallelOptions = new()
             {
@@ -235,34 +235,34 @@ namespace Databento.CSharpApiClient.Caching
             };
 
             // with a progress to tell, the group-months are listed first, so the run knows its size
-            IEnumerable<(IArchiveSchemaHandler Handler, ArchiveUnpackRequest Request)> groups = this.EnumerateGroups(run.Cutoff, run.Report);
-            GroupByteProgress progress = null;
+            IEnumerable<(IArchiveSchemaHandler Handler, ArchiveUnpackRequest Request)> groupRequests = this.EnumerateGroups(run.Cutoff, run.Report);
+            GroupByteProgress progressTracker = null;
             if(this.options.Progress != null)
             {
-                List<(IArchiveSchemaHandler Handler, ArchiveUnpackRequest Request)> listed = groups.ToList();
-                progress = new GroupByteProgress(listed.Count, listed.Sum(group => MeasureBytes(group.Request.Version)));
-                groups = listed;
+                List<(IArchiveSchemaHandler Handler, ArchiveUnpackRequest Request)> listedGroupRequests = groupRequests.ToList();
+                progressTracker = new GroupByteProgress(listedGroupRequests.Count, listedGroupRequests.Sum(group => MeasureBytes(group.Request.Version)));
+                groupRequests = listedGroupRequests;
             }
 
             long startTimestamp = this.TimeProvider.GetTimestamp();
-            await Parallel.ForEachAsync(groups, parallelOptions, async (group, groupCancellationToken) =>
+            await Parallel.ForEachAsync(groupRequests, parallelOptions, async (group, groupCancellationToken) =>
             {
-                long bytes = 0;
+                long groupVersionBytes = 0;
                 int groupNumber = 0;
-                if(progress != null)
+                if(progressTracker != null)
                 {
-                    bytes = MeasureBytes(group.Request.Version);
+                    groupVersionBytes = MeasureBytes(group.Request.Version);
                     TimeSpan elapsed = this.TimeProvider.GetElapsedTime(startTimestamp);
-                    GroupProgressSnapshot started = progress.StartGroup(elapsed, bytes);
+                    GroupProgressSnapshot started = progressTracker.StartGroup(elapsed, groupVersionBytes);
                     groupNumber = started.GroupNumber;
                     this.TellProgress(group.Request, started, elapsed, groupEnded: false);
                 }
 
                 await UnpackGroupAsync(group.Handler, group.Request, run, groupCancellationToken).ConfigureAwait(false);
-                if(progress != null)
+                if(progressTracker != null)
                 {
                     TimeSpan elapsed = this.TimeProvider.GetElapsedTime(startTimestamp);
-                    this.TellProgress(group.Request, progress.EndGroup(bytes, groupNumber, elapsed), elapsed, groupEnded: true);
+                    this.TellProgress(group.Request, progressTracker.EndGroup(groupVersionBytes, groupNumber, elapsed), elapsed, groupEnded: true);
                 }
             }).ConfigureAwait(false);
         }
@@ -324,12 +324,12 @@ namespace Databento.CSharpApiClient.Caching
 
         private IEnumerable<ArchiveUnpackRequest> FindVersions(string dataset, string schema, string monthDirectory, DateTime month, string cutoff)
         {
-            string[] files = ArchiveFileName.ListArchiveFiles(monthDirectory);
+            string[] archiveFilePaths = ArchiveFileName.ListArchiveFiles(monthDirectory);
             string[] temporaryCandidates = Directory.GetFiles(monthDirectory, "*" + ArchiveFileName.TemporaryFileExtension);
             HashSet<string> groups = new(StringComparer.Ordinal);
-            foreach(string file in files)
+            foreach(string archiveFilePath in archiveFilePaths)
             {
-                if(ArchiveFileName.TryParseGroup(Path.GetFileName(file), dataset, schema, month.Year, month.Month, cutoff, out string group) && (this.options.Group == null || string.Equals(group, this.options.Group, StringComparison.Ordinal)))
+                if(ArchiveFileName.TryParseGroup(Path.GetFileName(archiveFilePath), dataset, schema, month.Year, month.Month, cutoff, out string group) && (this.options.Group == null || string.Equals(group, this.options.Group, StringComparison.Ordinal)))
                 {
                     groups.Add(group);
                 }
@@ -339,10 +339,10 @@ namespace Databento.CSharpApiClient.Caching
             foreach(string group in groups.Order(StringComparer.Ordinal))
             {
                 string prefix = ArchiveFileName.GetSearchPrefix(dataset, schema, group, month.Year, month.Month, cutoff);
-                ArchiveVersion version = ArchiveFileName.FindCurrentVersion(files, prefix);
+                ArchiveVersion version = ArchiveFileName.FindCurrentVersion(archiveFilePaths, prefix);
                 if(version != null)
                 {
-                    List<string> otherFiles = ArchiveFileName.FindFiles(files, prefix).Where(path => !version.Paths.Contains(path, StringComparer.OrdinalIgnoreCase)).ToList();
+                    List<string> otherFiles = ArchiveFileName.FindFiles(archiveFilePaths, prefix).Where(path => !version.Paths.Contains(path, StringComparer.OrdinalIgnoreCase)).ToList();
                     List<string> temporaryFiles = temporaryCandidates.Where(path => ArchiveFileName.IsTemporaryFileOf(Path.GetFileName(path), prefix)).ToList();
                     yield return new ArchiveUnpackRequest(monthDirectory, relativeDirectory, dataset, schema, group, month.Year, month.Month, version, otherFiles, temporaryFiles);
                 }

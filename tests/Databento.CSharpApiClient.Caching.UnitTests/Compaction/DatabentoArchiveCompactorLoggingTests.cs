@@ -96,7 +96,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.cache.SaveCbbo(Call, October16, 6600.5);
             DatabentoArchiveCompactor compactor = this.CreateCompactor();
-            compactor.TemporaryFileWritten = _ => this.cache.SaveCbbo(Call, October16, 6601);
+            compactor.OnTemporaryFileWritten = _ => this.cache.SaveCbbo(Call, October16, 6601);
 
             await compactor.CompactAsync();
 
@@ -204,7 +204,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             DatabentoArchiveCompactor compactor = this.CreateCompactor();
             using(CancellationTokenSource cancellation = new())
             {
-                compactor.TemporaryFileWritten = _ => cancellation.Cancel();
+                compactor.OnTemporaryFileWritten = _ => cancellation.Cancel();
                 await compactor.CompactAsync(cancellation.Token);
             }
 

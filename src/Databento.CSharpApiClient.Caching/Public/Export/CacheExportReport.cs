@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -36,7 +37,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets the files left out, each with why; the rest of the export was still published.
         /// </summary>
-        public IReadOnlyList<ExportLeftOutFile> LeftOut
+        public IReadOnlyList<ExportLeftOutFile> LeftOutFiles
         {
             get
             {
@@ -46,6 +47,13 @@ namespace Databento.CSharpApiClient.Caching
                 }
             }
         }
+
+        /// <summary>
+        /// Gets the same as <see cref="LeftOutFiles"/>, its name before 1.10.0.
+        /// </summary>
+        [Obsolete("Use LeftOutFiles. LeftOut is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public IReadOnlyList<ExportLeftOutFile> LeftOut => this.LeftOutFiles;
 
         /// <summary>
         /// Gets the number of symbol-days written, those cached as empty included.
@@ -84,22 +92,22 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         public TimeSpan Elapsed { get; private set; }
 
-        internal void FileWritten(string path, long symbolDays, long rows, long bytes)
+        internal void FileWritten(string path, long symbolDayCount, long rowCount, long fileBytes)
         {
             lock(this.updateLock)
             {
                 this.filesWritten.Add(path);
-                this.SymbolDaysWritten += symbolDays;
-                this.RowsWritten += rows;
-                this.BytesWritten += bytes;
+                this.SymbolDaysWritten += symbolDayCount;
+                this.RowsWritten += rowCount;
+                this.BytesWritten += fileBytes;
             }
         }
 
-        internal void ManifestWritten(long bytes)
+        internal void ManifestWritten(long manifestBytes)
         {
             lock(this.updateLock)
             {
-                this.BytesWritten += bytes;
+                this.BytesWritten += manifestBytes;
             }
         }
 
@@ -111,18 +119,18 @@ namespace Databento.CSharpApiClient.Caching
             }
         }
 
-        internal void WrittenTo(string directory)
+        internal void SetExportDirectory(string directory)
         {
             this.ExportDirectory = directory;
         }
 
-        internal void IncompleteExports(IReadOnlyList<string> deleted, IReadOnlyList<string> kept)
+        internal void SetIncompleteExports(IReadOnlyList<string> deletedFolders, IReadOnlyList<string> keptFolders)
         {
-            this.IncompleteExportsDeleted = deleted;
-            this.IncompleteExportsKept = kept;
+            this.IncompleteExportsDeleted = deletedFolders;
+            this.IncompleteExportsKept = keptFolders;
         }
 
-        internal void Finished(TimeSpan elapsed)
+        internal void SetElapsed(TimeSpan elapsed)
         {
             this.Elapsed = elapsed;
         }

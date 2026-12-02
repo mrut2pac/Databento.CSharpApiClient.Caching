@@ -47,15 +47,15 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         private const int PreludeLength = 8;
 
         /// <summary>
-        /// The largest size a frame may state and still be decompressed into a buffer of that size; a larger one is decompressed as a
-        /// stream, so a corrupt size cannot ask for an outsized buffer
+        /// The largest bound on a frame's decompressed size that is still decompressed into a buffer of that size; a frame of a larger one is
+        /// decompressed as a stream, so a corrupt size cannot ask for an outsized buffer
         /// </summary>
-        private const int MaxStatedSize = 1 << 30;
+        private const int MaxDecompressedSizeBound = 1 << 30;
 
         /// <summary>
         /// The largest buffer rented from the shared pool; a larger one is allocated, so the pool does not keep it
         /// </summary>
-        private const int MaxPooledSize = 16 << 20;
+        private const int MaxPooledBufferSize = 16 << 20;
 
         /// <summary>
         /// Compressors and decompressors, taken by an encode or decode and given back after it, since one serves one call at a time; each
@@ -69,31 +69,31 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// Encodes a symbol-day's DBN into a block: delta-encoded and shuffled when its records are all of one size of 8-byte words, as they
         /// are within a schema, else zstd-compressed as it is
         /// </summary>
-        /// <param name="dbn">The DBN bytes, uncompressed, header and records</param>
+        /// <param name="dbnBytes">The DBN bytes, uncompressed, header and records</param>
         /// <returns>The block, its first byte naming its encoding</returns>
         /// <exception cref="InvalidDataException">The bytes are no DBN</exception>
-        public static byte[] FromDbn(byte[] dbn)
+        public static byte[] FromDbn(byte[] dbnBytes)
         {
-            ArgumentNullException.ThrowIfNull(dbn);
-            bool shuffled = TryFindRecords(dbn, out int start, out int size, out int count);
-            byte[] rented = null;
-            ReadOnlySpan<byte> arranged = dbn;
-            if(shuffled)
+            ArgumentNullException.ThrowIfNull(dbnBytes);
+            bool isShuffled = TryFindRecords(dbnBytes, out int recordsOffset, out int recordSize, out int recordCount);
+            byte[] rentedArrangedBuffer = null;
+            ReadOnlySpan<byte> bytesToCompress = dbnBytes;
+            if(isShuffled)
             {
-                rented = ArrayPool<byte>.Shared.Rent(dbn.Length);
-                dbn.AsSpan(0, start).CopyTo(rented);
-                Arrange(dbn.AsSpan(start), rented.AsSpan(start, dbn.Length - start), size, count);
-                arranged = rented.AsSpan(0, dbn.Length);
+                rentedArrangedBuffer = ArrayPool<byte>.Shared.Rent(dbnBytes.Length);
+                dbnBytes.AsSpan(0, recordsOffset).CopyTo(rentedArrangedBuffer);
+                DeltaEncodeAndShuffle(dbnBytes.AsSpan(recordsOffset), rentedArrangedBuffer.AsSpan(recordsOffset, dbnBytes.Length - recordsOffset), recordSize, recordCount);
+                bytesToCompress = rentedArrangedBuffer.AsSpan(0, dbnBytes.Length);
             }
 
             Compressor compressor = Compressors.Rent();
             try
             {
-                int bound = Compressor.GetCompressBound(arranged.Length);
-                byte[] buffer = new byte[bound + 1];
-                buffer[0] = (byte)(shuffled ? DbnBlockEncoding.DeltaShuffleZstd : DbnBlockEncoding.Zstd);
-                int written = compressor.Wrap(arranged, buffer.AsSpan(1));
-                byte[] block = buffer.AsSpan(0, written + 1).ToArray();
+                int maxCompressedLength = Compressor.GetCompressBound(bytesToCompress.Length);
+                byte[] blockBuffer = new byte[maxCompressedLength + 1];
+                blockBuffer[0] = (byte)(isShuffled ? DbnBlockEncoding.DeltaShuffleZstd : DbnBlockEncoding.Zstd);
+                int compressedLength = compressor.Wrap(bytesToCompress, blockBuffer.AsSpan(1));
+                byte[] block = blockBuffer.AsSpan(0, compressedLength + 1).ToArray();
                 Compressors.Return(compressor);
                 return block;
             }
@@ -104,9 +104,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             }
             finally
             {
-                if(rented != null)
+                if(rentedArrangedBuffer != null)
                 {
-                    ArrayPool<byte>.Shared.Return(rented);
+                    ArrayPool<byte>.Shared.Return(rentedArrangedBuffer);
                 }
             }
         }
@@ -123,31 +123,31 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                 throw new InvalidDataException("A block is empty.");
             }
 
-            ReadOnlySpan<byte> body = block[1..];
+            ReadOnlySpan<byte> frameBytes = block[1..];
             switch((DbnBlockEncoding)block[0])
             {
                 case DbnBlockEncoding.Zstd:
-                    return Decompress(body, pooled: false, out _, out _);
+                    return DecompressZstdFrame(frameBytes, allowPooledBuffer: false, out _, out _);
                 case DbnBlockEncoding.DeltaShuffleZstd:
-                    byte[] decompressed = Decompress(body, pooled: true, out int length, out bool rented);
+                    byte[] arrangedBuffer = DecompressZstdFrame(frameBytes, allowPooledBuffer: true, out int arrangedLength, out bool arrangedBufferRented);
                     try
                     {
-                        ReadOnlySpan<byte> arranged = decompressed.AsSpan(0, length);
-                        if(!TryFindRecords(arranged, out int start, out int size, out int count, arranged: true))
+                        ReadOnlySpan<byte> arrangedBytes = arrangedBuffer.AsSpan(0, arrangedLength);
+                        if(!TryFindRecords(arrangedBytes, out int recordsOffset, out int recordSize, out int recordCount, isShuffled: true))
                         {
-                            throw new InvalidDataException(Invariant($"A shuffled block's {length} bytes hold no records of one size."));
+                            throw new InvalidDataException(Invariant($"A shuffled block's {arrangedLength} bytes hold no records of one size."));
                         }
 
-                        byte[] dbn = GC.AllocateUninitializedArray<byte>(length);
-                        arranged[..start].CopyTo(dbn);
-                        Restore(arranged[start..], dbn.AsSpan(start), size, count);
-                        return dbn;
+                        byte[] dbnBytes = GC.AllocateUninitializedArray<byte>(arrangedLength);
+                        arrangedBytes[..recordsOffset].CopyTo(dbnBytes);
+                        UnshuffleAndDeltaDecode(arrangedBytes[recordsOffset..], dbnBytes.AsSpan(recordsOffset), recordSize, recordCount);
+                        return dbnBytes;
                     }
                     finally
                     {
-                        if(rented)
+                        if(arrangedBufferRented)
                         {
-                            ArrayPool<byte>.Shared.Return(decompressed);
+                            ArrayPool<byte>.Shared.Return(arrangedBuffer);
                         }
                     }
                 default:
@@ -159,50 +159,50 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// Finds a DBN's records: where they start, the size of each and how many. They need to be all of one size, a whole number of
         /// 8-byte words, as a schema's records are.
         /// </summary>
-        /// <param name="dbn">The DBN bytes, uncompressed</param>
-        /// <param name="start">Where the records start, after the header</param>
-        /// <param name="size">Bytes of each record</param>
-        /// <param name="count">How many records there are</param>
-        /// <param name="arranged">Whether the records are shuffled: the first record's length is then still the first byte of the
+        /// <param name="dbnBytes">The DBN bytes, uncompressed</param>
+        /// <param name="recordsOffset">Where the records start, after the header</param>
+        /// <param name="recordSize">Bytes of each record</param>
+        /// <param name="recordCount">How many records there are</param>
+        /// <param name="isShuffled">Whether the records are shuffled: the first record's length is then still the first byte of the
         /// records, but the other records' lengths are not where a record's would be</param>
         /// <returns><c>true</c> when the bytes are DBN of records of one size, or of none</returns>
         /// <exception cref="InvalidDataException">The bytes are no DBN</exception>
-        private static bool TryFindRecords(ReadOnlySpan<byte> dbn, out int start, out int size, out int count, bool arranged = false)
+        private static bool TryFindRecords(ReadOnlySpan<byte> dbnBytes, out int recordsOffset, out int recordSize, out int recordCount, bool isShuffled = false)
         {
-            if(dbn.Length < PreludeLength || dbn[0] != (byte)'D' || dbn[1] != (byte)'B' || dbn[2] != (byte)'N')
+            if(dbnBytes.Length < PreludeLength || dbnBytes[0] != (byte)'D' || dbnBytes[1] != (byte)'B' || dbnBytes[2] != (byte)'N')
             {
                 throw new InvalidDataException("A day file's bytes are no DBN.");
             }
 
-            uint metadataLength = BinaryPrimitives.ReadUInt32LittleEndian(dbn[4..]);
-            start = 0;
-            size = 0;
-            count = 0;
-            if(metadataLength > (uint)(dbn.Length - PreludeLength))
+            uint metadataLength = BinaryPrimitives.ReadUInt32LittleEndian(dbnBytes[4..]);
+            recordsOffset = 0;
+            recordSize = 0;
+            recordCount = 0;
+            if(metadataLength > (uint)(dbnBytes.Length - PreludeLength))
             {
-                throw new InvalidDataException(Invariant($"A DBN of {dbn.Length} bytes claims {metadataLength} bytes of metadata."));
+                throw new InvalidDataException(Invariant($"A DBN of {dbnBytes.Length} bytes claims {metadataLength} bytes of metadata."));
             }
 
-            start = PreludeLength + (int)metadataLength;
-            int body = dbn.Length - start;
-            if(body == 0)
+            recordsOffset = PreludeLength + (int)metadataLength;
+            int recordsLength = dbnBytes.Length - recordsOffset;
+            if(recordsLength == 0)
             {
                 return true;
             }
 
             // a record's first byte is its length in 4-byte units
-            size = dbn[start] * 4;
-            if(size == 0 || size % sizeof(ulong) != 0 || body % size != 0)
+            recordSize = dbnBytes[recordsOffset] * 4;
+            if(recordSize == 0 || recordSize % sizeof(ulong) != 0 || recordsLength % recordSize != 0)
             {
                 return false;
             }
 
-            count = body / size;
-            if(!arranged)
+            recordCount = recordsLength / recordSize;
+            if(!isShuffled)
             {
-                for(int at = start; at < dbn.Length; at += size)
+                for(int at = recordsOffset; at < dbnBytes.Length; at += recordSize)
                 {
-                    if(dbn[at] * 4 != size)
+                    if(dbnBytes[at] * 4 != recordSize)
                     {
                         return false;
                     }
@@ -217,31 +217,31 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// b, at r. Eight records are taken at once, each 8-byte word of them transposed as an 8 by 8 byte matrix, so a plane gets 8 bytes
         /// in one write; the last records, fewer than 8, go a byte at a time.
         /// </summary>
-        /// <param name="records">The records, <paramref name="count"/> of <paramref name="size"/> bytes</param>
+        /// <param name="records">The records, <paramref name="recordCount"/> of <paramref name="recordSize"/> bytes</param>
         /// <param name="planes">Where the planes go, as many bytes as the records</param>
-        /// <param name="size">Bytes of each record, a whole number of 8-byte words</param>
-        /// <param name="count">How many records there are</param>
-        internal static void Arrange(ReadOnlySpan<byte> records, Span<byte> planes, int size, int count)
+        /// <param name="recordSize">Bytes of each record, a whole number of 8-byte words</param>
+        /// <param name="recordCount">How many records there are</param>
+        internal static void DeltaEncodeAndShuffle(ReadOnlySpan<byte> records, Span<byte> planes, int recordSize, int recordCount)
         {
-            CheckLayout(records.Length, planes.Length, size, count);
-            int words = size / sizeof(ulong);
-            int full = BitConverter.IsLittleEndian ? count & ~7 : 0;
+            CheckLayout(records.Length, planes.Length, recordSize, recordCount);
+            int wordsPerRecord = recordSize / sizeof(ulong);
+            int recordsInGroupsOf8 = BitConverter.IsLittleEndian ? recordCount & ~7 : 0;
             ref byte source = ref MemoryMarshal.GetReference(records);
             ref byte target = ref MemoryMarshal.GetReference(planes);
-            for(int r0 = 0; r0 < full; r0 += 8)
+            for(int r0 = 0; r0 < recordsInGroupsOf8; r0 += 8)
             {
-                for(int w = 0; w < words; ++w)
+                for(int w = 0; w < wordsPerRecord; ++w)
                 {
-                    int o = (r0 * size) + (w * sizeof(ulong));
-                    ulong previous = r0 == 0 ? 0 : Load(ref source, o - size);
-                    ulong x0 = Load(ref source, o);
-                    ulong x1 = Load(ref source, o + size);
-                    ulong x2 = Load(ref source, o + (2 * size));
-                    ulong x3 = Load(ref source, o + (3 * size));
-                    ulong x4 = Load(ref source, o + (4 * size));
-                    ulong x5 = Load(ref source, o + (5 * size));
-                    ulong x6 = Load(ref source, o + (6 * size));
-                    ulong x7 = Load(ref source, o + (7 * size));
+                    int recordWordOffset = (r0 * recordSize) + (w * sizeof(ulong));
+                    ulong previous = r0 == 0 ? 0 : Load(ref source, recordWordOffset - recordSize);
+                    ulong x0 = Load(ref source, recordWordOffset);
+                    ulong x1 = Load(ref source, recordWordOffset + recordSize);
+                    ulong x2 = Load(ref source, recordWordOffset + (2 * recordSize));
+                    ulong x3 = Load(ref source, recordWordOffset + (3 * recordSize));
+                    ulong x4 = Load(ref source, recordWordOffset + (4 * recordSize));
+                    ulong x5 = Load(ref source, recordWordOffset + (5 * recordSize));
+                    ulong x6 = Load(ref source, recordWordOffset + (6 * recordSize));
+                    ulong x7 = Load(ref source, recordWordOffset + (7 * recordSize));
                     ulong d0 = x0 - previous;
                     ulong d1 = x1 - x0;
                     ulong d2 = x2 - x1;
@@ -251,97 +251,97 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                     ulong d6 = x6 - x5;
                     ulong d7 = x7 - x6;
                     Transpose(ref d0, ref d1, ref d2, ref d3, ref d4, ref d5, ref d6, ref d7);
-                    int p = (w * sizeof(ulong) * count) + r0;
-                    Store(ref target, p, d0);
-                    Store(ref target, p + count, d1);
-                    Store(ref target, p + (2 * count), d2);
-                    Store(ref target, p + (3 * count), d3);
-                    Store(ref target, p + (4 * count), d4);
-                    Store(ref target, p + (5 * count), d5);
-                    Store(ref target, p + (6 * count), d6);
-                    Store(ref target, p + (7 * count), d7);
+                    int planeOffset = (w * sizeof(ulong) * recordCount) + r0;
+                    Store(ref target, planeOffset, d0);
+                    Store(ref target, planeOffset + recordCount, d1);
+                    Store(ref target, planeOffset + (2 * recordCount), d2);
+                    Store(ref target, planeOffset + (3 * recordCount), d3);
+                    Store(ref target, planeOffset + (4 * recordCount), d4);
+                    Store(ref target, planeOffset + (5 * recordCount), d5);
+                    Store(ref target, planeOffset + (6 * recordCount), d6);
+                    Store(ref target, planeOffset + (7 * recordCount), d7);
                 }
             }
 
-            for(int r = full; r < count; ++r)
+            for(int r = recordsInGroupsOf8; r < recordCount; ++r)
             {
-                for(int w = 0; w < words; ++w)
+                for(int w = 0; w < wordsPerRecord; ++w)
                 {
-                    int o = (r * size) + (w * sizeof(ulong));
-                    ulong difference = BinaryPrimitives.ReadUInt64LittleEndian(records[o..]) - (r == 0 ? 0 : BinaryPrimitives.ReadUInt64LittleEndian(records[(o - size)..]));
+                    int recordWordOffset = (r * recordSize) + (w * sizeof(ulong));
+                    ulong difference = BinaryPrimitives.ReadUInt64LittleEndian(records[recordWordOffset..]) - (r == 0 ? 0 : BinaryPrimitives.ReadUInt64LittleEndian(records[(recordWordOffset - recordSize)..]));
                     for(int k = 0; k < sizeof(ulong); ++k)
                     {
-                        planes[(((w * sizeof(ulong)) + k) * count) + r] = (byte)(difference >> (8 * k));
+                        planes[(((w * sizeof(ulong)) + k) * recordCount) + r] = (byte)(difference >> (8 * k));
                     }
                 }
             }
         }
 
         /// <summary>
-        /// Undoes <see cref="Arrange"/>: unshuffles 8 records by 8 bytes at a time, adding up the differences as it goes; the last records,
-        /// fewer than 8, go a byte at a time
+        /// Undoes <see cref="DeltaEncodeAndShuffle"/>: unshuffles 8 records by 8 bytes at a time, adding up the differences as it goes; the
+        /// last records, fewer than 8, go a byte at a time
         /// </summary>
         /// <param name="planes">The planes, as many bytes as the records</param>
-        /// <param name="records">Where the records go, <paramref name="count"/> of <paramref name="size"/> bytes</param>
-        /// <param name="size">Bytes of each record, a whole number of 8-byte words</param>
-        /// <param name="count">How many records there are</param>
-        internal static void Restore(ReadOnlySpan<byte> planes, Span<byte> records, int size, int count)
+        /// <param name="records">Where the records go, <paramref name="recordCount"/> of <paramref name="recordSize"/> bytes</param>
+        /// <param name="recordSize">Bytes of each record, a whole number of 8-byte words</param>
+        /// <param name="recordCount">How many records there are</param>
+        internal static void UnshuffleAndDeltaDecode(ReadOnlySpan<byte> planes, Span<byte> records, int recordSize, int recordCount)
         {
-            CheckLayout(planes.Length, records.Length, size, count);
-            int words = size / sizeof(ulong);
-            Span<ulong> sums = words <= 64 ? stackalloc ulong[words] : new ulong[words];
+            CheckLayout(planes.Length, records.Length, recordSize, recordCount);
+            int wordsPerRecord = recordSize / sizeof(ulong);
+            Span<ulong> sums = wordsPerRecord <= 64 ? stackalloc ulong[wordsPerRecord] : new ulong[wordsPerRecord];
             sums.Clear();
-            int full = BitConverter.IsLittleEndian ? count & ~7 : 0;
+            int recordsInGroupsOf8 = BitConverter.IsLittleEndian ? recordCount & ~7 : 0;
             ref byte source = ref MemoryMarshal.GetReference(planes);
             ref byte target = ref MemoryMarshal.GetReference(records);
-            for(int r0 = 0; r0 < full; r0 += 8)
+            for(int r0 = 0; r0 < recordsInGroupsOf8; r0 += 8)
             {
-                for(int w = 0; w < words; ++w)
+                for(int w = 0; w < wordsPerRecord; ++w)
                 {
-                    int p = (w * sizeof(ulong) * count) + r0;
-                    ulong x0 = Load(ref source, p);
-                    ulong x1 = Load(ref source, p + count);
-                    ulong x2 = Load(ref source, p + (2 * count));
-                    ulong x3 = Load(ref source, p + (3 * count));
-                    ulong x4 = Load(ref source, p + (4 * count));
-                    ulong x5 = Load(ref source, p + (5 * count));
-                    ulong x6 = Load(ref source, p + (6 * count));
-                    ulong x7 = Load(ref source, p + (7 * count));
+                    int planeOffset = (w * sizeof(ulong) * recordCount) + r0;
+                    ulong x0 = Load(ref source, planeOffset);
+                    ulong x1 = Load(ref source, planeOffset + recordCount);
+                    ulong x2 = Load(ref source, planeOffset + (2 * recordCount));
+                    ulong x3 = Load(ref source, planeOffset + (3 * recordCount));
+                    ulong x4 = Load(ref source, planeOffset + (4 * recordCount));
+                    ulong x5 = Load(ref source, planeOffset + (5 * recordCount));
+                    ulong x6 = Load(ref source, planeOffset + (6 * recordCount));
+                    ulong x7 = Load(ref source, planeOffset + (7 * recordCount));
                     Transpose(ref x0, ref x1, ref x2, ref x3, ref x4, ref x5, ref x6, ref x7);
-                    int o = (r0 * size) + (w * sizeof(ulong));
+                    int recordWordOffset = (r0 * recordSize) + (w * sizeof(ulong));
                     ulong sum = sums[w];
                     sum += x0;
-                    Store(ref target, o, sum);
+                    Store(ref target, recordWordOffset, sum);
                     sum += x1;
-                    Store(ref target, o + size, sum);
+                    Store(ref target, recordWordOffset + recordSize, sum);
                     sum += x2;
-                    Store(ref target, o + (2 * size), sum);
+                    Store(ref target, recordWordOffset + (2 * recordSize), sum);
                     sum += x3;
-                    Store(ref target, o + (3 * size), sum);
+                    Store(ref target, recordWordOffset + (3 * recordSize), sum);
                     sum += x4;
-                    Store(ref target, o + (4 * size), sum);
+                    Store(ref target, recordWordOffset + (4 * recordSize), sum);
                     sum += x5;
-                    Store(ref target, o + (5 * size), sum);
+                    Store(ref target, recordWordOffset + (5 * recordSize), sum);
                     sum += x6;
-                    Store(ref target, o + (6 * size), sum);
+                    Store(ref target, recordWordOffset + (6 * recordSize), sum);
                     sum += x7;
-                    Store(ref target, o + (7 * size), sum);
+                    Store(ref target, recordWordOffset + (7 * recordSize), sum);
                     sums[w] = sum;
                 }
             }
 
-            for(int r = full; r < count; ++r)
+            for(int r = recordsInGroupsOf8; r < recordCount; ++r)
             {
-                for(int w = 0; w < words; ++w)
+                for(int w = 0; w < wordsPerRecord; ++w)
                 {
                     ulong difference = 0;
                     for(int k = 0; k < sizeof(ulong); ++k)
                     {
-                        difference |= (ulong)planes[(((w * sizeof(ulong)) + k) * count) + r] << (8 * k);
+                        difference |= (ulong)planes[(((w * sizeof(ulong)) + k) * recordCount) + r] << (8 * k);
                     }
 
                     sums[w] += difference;
-                    BinaryPrimitives.WriteUInt64LittleEndian(records[((r * size) + (w * sizeof(ulong)))..], sums[w]);
+                    BinaryPrimitives.WriteUInt64LittleEndian(records[((r * recordSize) + (w * sizeof(ulong)))..], sums[w]);
                 }
             }
         }
@@ -373,15 +373,15 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Checks that records and planes are each exactly <paramref name="count"/> records of <paramref name="size"/> bytes, a whole number
-        /// of 8-byte words, or no records of size 0 for a day cached as empty, before the unchecked loads and stores of <see cref="Arrange"/>
-        /// and <see cref="Restore"/> touch them
+        /// Checks that records and planes are each exactly <paramref name="recordCount"/> records of <paramref name="recordSize"/> bytes, a
+        /// whole number of 8-byte words, or no records of size 0 for a day cached as empty, before the unchecked loads and stores of
+        /// <see cref="DeltaEncodeAndShuffle"/> and <see cref="UnshuffleAndDeltaDecode"/> touch them
         /// </summary>
-        private static void CheckLayout(int fromLength, int toLength, int size, int count)
+        private static void CheckLayout(int fromLength, int toLength, int recordSize, int recordCount)
         {
-            if(size < 0 || size % sizeof(ulong) != 0 || (size == 0 && count != 0) || count < 0 || (long)size * count != fromLength || fromLength != toLength)
+            if(recordSize < 0 || recordSize % sizeof(ulong) != 0 || (recordSize == 0 && recordCount != 0) || recordCount < 0 || (long)recordSize * recordCount != fromLength || fromLength != toLength)
             {
-                throw new ArgumentException(Invariant($"{count} records of {size} bytes do not fit {fromLength} and {toLength} bytes."));
+                throw new ArgumentException(Invariant($"{recordCount} records of {recordSize} bytes do not fit {fromLength} and {toLength} bytes."));
             }
         }
 
@@ -398,55 +398,56 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Decompresses a zstd frame into a buffer as large as the size its header gives, or as a stream when the header gives none or one
-        /// beyond <see cref="MaxStatedSize"/>. zstd itself fails a frame that holds more than that size, or other than a size it states.
+        /// Decompresses a zstd frame into a buffer as large as zstd's bound on its decompressed size (the size its header states, when it
+        /// states one), or as a stream when that bound cannot be read or passes <see cref="MaxDecompressedSizeBound"/>. zstd itself fails a
+        /// frame that holds more than the bound, or other than a size it states.
         /// </summary>
         /// <param name="frame">The zstd frame</param>
-        /// <param name="pooled">Whether the bytes may go into a buffer rented from the shared pool, rather than an array of exactly their
-        /// length</param>
-        /// <param name="length">How many bytes of the returned buffer hold the decompressed bytes</param>
-        /// <param name="rented">Whether the returned buffer was rented from the shared pool, for the caller to return</param>
+        /// <param name="allowPooledBuffer">Whether the bytes may go into a buffer rented from the shared pool, rather than an array of exactly
+        /// their length</param>
+        /// <param name="decompressedLength">How many bytes of the returned buffer hold the decompressed bytes</param>
+        /// <param name="decompressedBufferRented">Whether the returned buffer was rented from the shared pool, for the caller to return</param>
         /// <exception cref="InvalidDataException">The bytes are no zstd</exception>
-        private static byte[] Decompress(ReadOnlySpan<byte> frame, bool pooled, out int length, out bool rented)
+        private static byte[] DecompressZstdFrame(ReadOnlySpan<byte> frame, bool allowPooledBuffer, out int decompressedLength, out bool decompressedBufferRented)
         {
             Decompressor decompressor = Decompressors.Rent();
-            byte[] buffer = null;
-            rented = false;
+            byte[] decompressedBuffer = null;
+            decompressedBufferRented = false;
             try
             {
-                ulong stated = StatedSize(frame);
-                if(stated > 0 && stated <= MaxStatedSize)
+                ulong decompressedSizeBound = GetDecompressedSizeBound(frame);
+                if(decompressedSizeBound > 0 && decompressedSizeBound <= MaxDecompressedSizeBound)
                 {
-                    int capacity = (int)stated;
-                    rented = pooled && capacity <= MaxPooledSize;
-                    buffer = rented ? ArrayPool<byte>.Shared.Rent(capacity) : GC.AllocateUninitializedArray<byte>(capacity);
-                    length = decompressor.Unwrap(frame, buffer.AsSpan(0, capacity));
-                    if(!pooled && length != capacity)
+                    int capacity = (int)decompressedSizeBound;
+                    decompressedBufferRented = allowPooledBuffer && capacity <= MaxPooledBufferSize;
+                    decompressedBuffer = decompressedBufferRented ? ArrayPool<byte>.Shared.Rent(capacity) : GC.AllocateUninitializedArray<byte>(capacity);
+                    decompressedLength = decompressor.Unwrap(frame, decompressedBuffer.AsSpan(0, capacity));
+                    if(!allowPooledBuffer && decompressedLength != capacity)
                     {
-                        buffer = buffer.AsSpan(0, length).ToArray();
+                        decompressedBuffer = decompressedBuffer.AsSpan(0, decompressedLength).ToArray();
                     }
                 }
                 else
                 {
-                    using MemoryStream source = new(frame.ToArray(), writable: false);
-                    using DecompressionStream zstd = new(source, decompressor, 65536, checkEndOfStream: true, preserveDecompressor: true, leaveOpen: true);
-                    using MemoryStream target = new();
-                    zstd.CopyTo(target);
-                    length = (int)target.Length;
-                    buffer = target.ToArray();
+                    using MemoryStream frameStream = new(frame.ToArray(), writable: false);
+                    using DecompressionStream decompressionStream = new(frameStream, decompressor, 65536, checkEndOfStream: true, preserveDecompressor: true, leaveOpen: true);
+                    using MemoryStream decompressedStream = new();
+                    decompressionStream.CopyTo(decompressedStream);
+                    decompressedLength = (int)decompressedStream.Length;
+                    decompressedBuffer = decompressedStream.ToArray();
                 }
 
                 Decompressors.Return(decompressor);
-                return buffer;
+                return decompressedBuffer;
             }
             catch(Exception ex)
             {
                 // never given back: a decompressor a stream failed on fails the next stream too
                 decompressor.Dispose();
-                if(rented)
+                if(decompressedBufferRented)
                 {
-                    ArrayPool<byte>.Shared.Return(buffer);
-                    rented = false;
+                    ArrayPool<byte>.Shared.Return(decompressedBuffer);
+                    decompressedBufferRented = false;
                 }
 
                 if(ex is ZstdException || ex is EndOfStreamException)
@@ -459,9 +460,10 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Gets the size a zstd frame's header gives for its content, or 0 when its header cannot be read
+        /// Gets zstd's bound on a frame's decompressed size: the size its header states when it states one, else an upper bound from its
+        /// blocks; 0 when its header cannot be read
         /// </summary>
-        private static ulong StatedSize(ReadOnlySpan<byte> frame)
+        private static ulong GetDecompressedSizeBound(ReadOnlySpan<byte> frame)
         {
             try
             {

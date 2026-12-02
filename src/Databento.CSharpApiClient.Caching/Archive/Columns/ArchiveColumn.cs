@@ -47,12 +47,12 @@ namespace Databento.CSharpApiClient.Caching.Archive.Columns
         /// <summary>
         /// Sets a run of a row group's decoded values on the records of a day being read
         /// </summary>
-        /// <param name="values">The row group's values, from <see cref="ReadValuesAsync"/></param>
+        /// <param name="rowGroupValues">The row group's values, from <see cref="ReadValuesAsync"/></param>
         /// <param name="firstRow">First row of the run, within the row group</param>
-        /// <param name="target">Records to set the value on, already created</param>
-        /// <param name="targetOffset">Index in <paramref name="target"/> the run's first row goes to</param>
-        /// <param name="count">Number of rows in the run</param>
-        internal abstract void Fill(object values, int firstRow, TRecord[] target, int targetOffset, int count);
+        /// <param name="targetRecords">Records to set the value on, already created</param>
+        /// <param name="targetOffset">Index in <paramref name="targetRecords"/> the run's first row goes to</param>
+        /// <param name="rowCount">Number of rows in the run</param>
+        internal abstract void Fill(object rowGroupValues, int firstRow, TRecord[] targetRecords, int targetOffset, int rowCount);
 
         /// <summary>
         /// Sets the column's value of one record on another, such as a JSON record's on the DBN record it is converted to

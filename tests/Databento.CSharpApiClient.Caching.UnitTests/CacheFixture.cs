@@ -300,7 +300,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 }
             }
 
-            await using(ArchiveFileReader<TSource, TRecord> full = await ArchiveFile.OpenAsync(version.FullPath, schema))
+            await using(ArchiveFileReader<TSource, TRecord> full = await ArchiveFile.OpenAsync(version.FullFilePath, schema))
             {
                 return await full.ReadSymbolDayAsync(rawSymbol, date);
             }

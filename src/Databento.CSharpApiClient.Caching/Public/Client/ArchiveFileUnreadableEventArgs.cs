@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -16,14 +17,21 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="exception">What reading it threw</param>
         public ArchiveFileUnreadableEventArgs(string path, Exception exception)
         {
-            this.Path = path;
+            this.FilePath = path;
             this.Exception = exception;
         }
 
         /// <summary>
         /// Gets the full path of the file.
         /// </summary>
-        public string Path { get; }
+        public string FilePath { get; }
+
+        /// <summary>
+        /// Gets the same as <see cref="FilePath"/>, its name before 1.10.0.
+        /// </summary>
+        [Obsolete("Use FilePath. Path is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public string Path => this.FilePath;
 
         /// <summary>
         /// Gets what reading the file threw.

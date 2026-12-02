@@ -132,7 +132,7 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// Gets or sets the file's path under the export's folder, with forward slashes.
         /// </summary>
         [JsonPropertyName("path")]
-        public string Path { get; set; }
+        public string RelativePath { get; set; }
 
         /// <summary>
         /// Gets or sets the first day the file holds.
@@ -150,19 +150,19 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// Gets or sets how many symbol-days the file holds.
         /// </summary>
         [JsonPropertyName("symbol_days")]
-        public long SymbolDays { get; set; }
+        public long SymbolDayCount { get; set; }
 
         /// <summary>
         /// Gets or sets how many rows the file holds.
         /// </summary>
         [JsonPropertyName("rows")]
-        public long Rows { get; set; }
+        public long RowCount { get; set; }
 
         /// <summary>
         /// Gets or sets the file's size in bytes.
         /// </summary>
         [JsonPropertyName("bytes")]
-        public long Bytes { get; set; }
+        public long Length { get; set; }
 
         /// <summary>
         /// Gets or sets the file's last write time once it was written, so a later run can tell it is still the export's.
@@ -180,7 +180,7 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// Gets or sets the path the file would have had under the export's folder, with forward slashes.
         /// </summary>
         [JsonPropertyName("path")]
-        public string Path { get; set; }
+        public string RelativePath { get; set; }
 
         /// <summary>
         /// Gets or sets why the file was left out.

@@ -28,7 +28,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// </summary>
         public const int ManifestFormatVersion = 1;
 
-        private const int BufferSize = 1024 * 1024;
+        private const int FileStreamBufferSize = 1024 * 1024;
 
         private static readonly JsonSerializerOptions ManifestJsonOptions = new()
         {
@@ -51,9 +51,9 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// <param name="tarPath">The tar to create; one already there is not overwritten</param>
         /// <param name="startUtc">When the backup started, recorded in the manifest</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        /// <param name="bytesRead">What is told the bytes of each read of a cache file, for the run's progress, or <c>null</c></param>
+        /// <param name="onBytesRead">What is told the bytes of each read of a cache file, for the run's progress, or <c>null</c></param>
         /// <returns>The manifest written</returns>
-        public static async Task<BackupManifest> WriteAsync(string cacheRoot, string tarPath, DateTime startUtc, CancellationToken cancellationToken, Action<int> bytesRead = null)
+        public static async Task<BackupManifest> WriteAsync(string cacheRoot, string tarPath, DateTime startUtc, CancellationToken cancellationToken, Action<int> onBytesRead = null)
         {
             BackupManifest manifest = new()
             {
@@ -61,10 +61,10 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 RunStartUtc = startUtc,
             };
 
-            FileStream output = new(tarPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, BufferSize, useAsync: true);
-            await using(output.ConfigureAwait(false))
+            FileStream tarStream = new(tarPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, FileStreamBufferSize, useAsync: true);
+            await using(tarStream.ConfigureAwait(false))
             {
-                TarWriter writer = new(output, TarEntryFormat.Pax, leaveOpen: true);
+                TarWriter writer = new(tarStream, TarEntryFormat.Pax, leaveOpen: true);
                 await using(writer.ConfigureAwait(false))
                 {
                     foreach(string sourcePath in Directory.EnumerateFiles(cacheRoot, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
@@ -81,7 +81,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
                             throw new IOException(Invariant($"{sourcePath} has the name of the backup's manifest, so the cache root cannot be backed up."));
                         }
 
-                        BackupManifestFile file = await WriteEntryAsync(writer, sourcePath, entryName, bytesRead, cancellationToken).ConfigureAwait(false);
+                        BackupManifestFile file = await WriteEntryAsync(writer, sourcePath, entryName, onBytesRead, cancellationToken).ConfigureAwait(false);
                         if(file != null)
                         {
                             manifest.Files.Add(file);
@@ -101,8 +101,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
                     }
                 }
 
-                await output.FlushAsync(cancellationToken).ConfigureAwait(false);
-                output.Flush(flushToDisk: true);
+                await tarStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                tarStream.Flush(flushToDisk: true);
             }
 
             return manifest;
@@ -114,7 +114,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// </summary>
         public static long MeasureBytes(string cacheRoot)
         {
-            long bytes = 0;
+            long totalBytes = 0;
             foreach(string sourcePath in Directory.EnumerateFiles(cacheRoot, "*", SearchOption.AllDirectories))
             {
                 string entryName = Path.GetRelativePath(cacheRoot, sourcePath).Replace(Path.DirectorySeparatorChar, '/');
@@ -125,7 +125,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
 
                 try
                 {
-                    bytes += new FileInfo(sourcePath).Length;
+                    totalBytes += new FileInfo(sourcePath).Length;
                 }
                 catch(Exception ex) when(ex is FileNotFoundException || ex is DirectoryNotFoundException)
                 {
@@ -133,19 +133,19 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 }
             }
 
-            return bytes;
+            return totalBytes;
         }
 
         /// <summary>
         /// Reads a backup tar front to back and checks it holds exactly the files its manifest lists, each of the listed size and SHA-256,
         /// under paths that stay inside the cache root, and nothing else; the stream is read to its end.
         /// </summary>
-        /// <param name="tar">The tar's bytes</param>
+        /// <param name="tarStream">The tar's bytes</param>
         /// <param name="extractFolder">The folder the files are written into under their relative paths, or <c>null</c> to only check them</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The tar's manifest</returns>
         /// <exception cref="InvalidDataException">The tar is damaged, or differs from its manifest</exception>
-        public static async Task<BackupManifest> ReadAsync(Stream tar, string extractFolder, CancellationToken cancellationToken)
+        public static async Task<BackupManifest> ReadAsync(Stream tarStream, string extractFolder, CancellationToken cancellationToken)
         {
             // paths match exactly, as a case-sensitive disk reads them; two differing only in case would collide on a case-insensitive one
             Dictionary<string, BackupManifestFile> found = new(StringComparer.Ordinal);
@@ -153,7 +153,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
             BackupManifest manifest = null;
             try
             {
-                TarReader reader = new(tar, leaveOpen: true);
+                TarReader reader = new(tarStream, leaveOpen: true);
                 await using(reader.ConfigureAwait(false))
                 {
                     TarEntry entry;
@@ -187,7 +187,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 }
 
                 // the end-of-archive blocks, so a hash of the stream covers the whole tar
-                await tar.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
+                await tarStream.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
             }
             catch(Exception ex) when(ex is FormatException || ex is EndOfStreamException || ex is JsonException)
             {
@@ -208,12 +208,12 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 || string.Equals(entryName, CacheRestoreMarker.FileName, StringComparison.Ordinal);
         }
 
-        private static async Task<BackupManifestFile> WriteEntryAsync(TarWriter writer, string sourcePath, string entryName, Action<int> bytesRead, CancellationToken cancellationToken)
+        private static async Task<BackupManifestFile> WriteEntryAsync(TarWriter writer, string sourcePath, string entryName, Action<int> onBytesRead, CancellationToken cancellationToken)
         {
-            FileStream source;
+            FileStream sourceFileStream;
             try
             {
-                source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, BufferSize, useAsync: true);
+                sourceFileStream = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileStreamBufferSize, useAsync: true);
             }
             catch(Exception ex) when(ex is FileNotFoundException || ex is DirectoryNotFoundException)
             {
@@ -221,21 +221,21 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 return null;
             }
 
-            HashingReadStream hashing = new(source, length: source.Length, bytesRead: bytesRead);
-            await using(hashing.ConfigureAwait(false))
+            HashingReadStream hashingStream = new(sourceFileStream, sourceLength: sourceFileStream.Length, onBytesRead: onBytesRead);
+            await using(hashingStream.ConfigureAwait(false))
             {
                 PaxTarEntry entry = new(TarEntryType.RegularFile, entryName)
                 {
-                    DataStream = hashing,
-                    ModificationTime = File.GetLastWriteTimeUtc(source.SafeFileHandle),
+                    DataStream = hashingStream,
+                    ModificationTime = File.GetLastWriteTimeUtc(sourceFileStream.SafeFileHandle),
                 };
 
                 await writer.WriteEntryAsync(entry, cancellationToken).ConfigureAwait(false);
                 return new BackupManifestFile
                 {
-                    Path = entryName,
-                    Size = hashing.BytesRead,
-                    Sha256 = hashing.GetHashHex(),
+                    RelativePath = entryName,
+                    Size = hashingStream.BytesRead,
+                    Sha256 = hashingStream.GetHashHex(),
                 };
             }
         }
@@ -267,21 +267,21 @@ namespace Databento.CSharpApiClient.Caching.Backup
         private static async Task<BackupManifestFile> ReadEntryAsync(TarEntry entry, string extractPath, CancellationToken cancellationToken)
         {
             // the entry's data belongs to the reader, which moves past it on the next entry
-            HashingReadStream hashing = new(entry.DataStream ?? Stream.Null, leaveOpen: true);
-            await using(hashing.ConfigureAwait(false))
+            HashingReadStream hashingStream = new(entry.DataStream ?? Stream.Null, leaveOpen: true);
+            await using(hashingStream.ConfigureAwait(false))
             {
                 if(extractPath == null)
                 {
-                    await hashing.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
+                    await hashingStream.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(extractPath));
-                    FileStream target = new(extractPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, useAsync: true);
-                    await using(target.ConfigureAwait(false))
+                    FileStream extractFileStream = new(extractPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, FileStreamBufferSize, useAsync: true);
+                    await using(extractFileStream.ConfigureAwait(false))
                     {
-                        await hashing.CopyToAsync(target, BufferSize, cancellationToken).ConfigureAwait(false);
-                        target.Flush(flushToDisk: true);
+                        await hashingStream.CopyToAsync(extractFileStream, FileStreamBufferSize, cancellationToken).ConfigureAwait(false);
+                        extractFileStream.Flush(flushToDisk: true);
                     }
 
                     File.SetLastWriteTimeUtc(extractPath, entry.ModificationTime.UtcDateTime);
@@ -289,9 +289,9 @@ namespace Databento.CSharpApiClient.Caching.Backup
 
                 return new BackupManifestFile
                 {
-                    Path = entry.Name,
-                    Size = hashing.BytesRead,
-                    Sha256 = hashing.GetHashHex(),
+                    RelativePath = entry.Name,
+                    Size = hashingStream.BytesRead,
+                    Sha256 = hashingStream.GetHashHex(),
                 };
             }
         }
@@ -341,19 +341,19 @@ namespace Databento.CSharpApiClient.Caching.Backup
             HashSet<string> listed = new(StringComparer.Ordinal);
             foreach(BackupManifestFile file in manifest.Files)
             {
-                if(!listed.Add(file.Path ?? string.Empty))
+                if(!listed.Add(file.RelativePath ?? string.Empty))
                 {
-                    throw new InvalidDataException(Invariant($"The backup's manifest lists {file.Path} twice."));
+                    throw new InvalidDataException(Invariant($"The backup's manifest lists {file.RelativePath} twice."));
                 }
 
-                if(!found.TryGetValue(file.Path ?? string.Empty, out BackupManifestFile held))
+                if(!found.TryGetValue(file.RelativePath ?? string.Empty, out BackupManifestFile held))
                 {
-                    throw new InvalidDataException(Invariant($"The backup's manifest lists {file.Path}, which the backup does not hold."));
+                    throw new InvalidDataException(Invariant($"The backup's manifest lists {file.RelativePath}, which the backup does not hold."));
                 }
 
                 if(held.Size != file.Size || !string.Equals(held.Sha256, file.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidDataException(Invariant($"The backup's {file.Path} differs from its manifest: {held.Size:N0} bytes, SHA-256 {held.Sha256}, listed as {file.Size:N0} bytes, {file.Sha256}."));
+                    throw new InvalidDataException(Invariant($"The backup's {file.RelativePath} differs from its manifest: {held.Size:N0} bytes, SHA-256 {held.Sha256}, listed as {file.Size:N0} bytes, {file.Sha256}."));
                 }
             }
 

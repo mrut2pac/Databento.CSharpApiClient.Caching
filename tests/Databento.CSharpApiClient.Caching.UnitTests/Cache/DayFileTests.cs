@@ -250,7 +250,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 
             byte[] fileBytes = File.ReadAllBytes(this.DbnPath);
             byte[] dbnBytes = ReadDecompressed(this.DbnPath);
-            Assert.AreEqual((ulong)dbnBytes.Length, ZstdFrame.StatedContentSize(fileBytes));
+            Assert.AreEqual((ulong)dbnBytes.Length, ZstdFrame.GetStatedContentSize(fileBytes));
             Assert.AreEqual((ulong)dbnBytes.Length, Decompressor.GetDecompressedSize(fileBytes), "one frame: zstd's bound over all frames is that frame's size");
         }
 
@@ -260,7 +260,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             // the read's fast path: a day file written now never needs the stream
             WrittenDay writtenDay = await this.WriteFullyPopulatedDayAsync();
             byte[] fileBytes = File.ReadAllBytes(this.DbnPath);
-            int statedDayDataSize = (int)ZstdFrame.StatedContentSize(fileBytes).Value;
+            int statedDayDataSize = (int)ZstdFrame.GetStatedContentSize(fileBytes).Value;
 
             Assert.IsTrue(DayFile.TryDecompressToStatedSize(fileBytes, statedDayDataSize, out byte[] dbnBytes, out int dbnLength, out bool dbnBytesRented));
 
@@ -295,7 +295,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             WrittenDay writtenDay = await this.WriteFullyPopulatedDayAsync();
             byte[] fileBytes = CompressAsTwoFrames(writtenDay.DbnBytes);
 
-            Assert.IsFalse(DayFile.TryDecompressToStatedSize(fileBytes, (int)ZstdFrame.StatedContentSize(fileBytes).Value, out byte[] dbnBytes, out int dbnLength, out bool dbnBytesRented));
+            Assert.IsFalse(DayFile.TryDecompressToStatedSize(fileBytes, (int)ZstdFrame.GetStatedContentSize(fileBytes).Value, out byte[] dbnBytes, out int dbnLength, out bool dbnBytesRented));
 
             Assert.IsNull(dbnBytes);
             Assert.AreEqual(0, dbnLength);
@@ -319,7 +319,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             // as 1.9.0 and earlier wrote day files: a frame that states no size
             WrittenDay writtenDay = await this.WriteFullyPopulatedDayAsync();
             WriteZstd(this.DbnPath, writtenDay.DbnBytes);
-            Assert.IsNull(ZstdFrame.StatedContentSize(File.ReadAllBytes(this.DbnPath)));
+            Assert.IsNull(ZstdFrame.GetStatedContentSize(File.ReadAllBytes(this.DbnPath)));
 
             CbboRecordDbn[] read = await DayFile.ReadAsync(this.DbnPath, DayFileFormats.Cbbo1Min, CancellationToken.None);
 
@@ -358,7 +358,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             }
 
             File.WriteAllBytes(this.DbnPath, fileBytes);
-            Assert.IsNotNull(ZstdFrame.StatedContentSize(fileBytes), "the header still states a size");
+            Assert.IsNotNull(ZstdFrame.GetStatedContentSize(fileBytes), "the header still states a size");
 
             await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DayFile.ReadAsync(this.DbnPath, DayFileFormats.Cbbo1Min, CancellationToken.None));
         }

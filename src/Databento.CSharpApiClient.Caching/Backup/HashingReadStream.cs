@@ -11,30 +11,30 @@ namespace Databento.CSharpApiClient.Caching.Backup
     /// </summary>
     internal sealed class HashingReadStream : Stream
     {
-        private readonly Stream source;
+        private readonly Stream sourceStream;
 
         private readonly bool leaveOpen;
 
-        private readonly long? length;
+        private readonly long? sourceLength;
 
         private readonly IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
-        private readonly Action<int> bytesRead;
+        private readonly Action<int> onBytesRead;
 
         /// <summary>
         /// Wraps a stream to be read once, front to back
         /// </summary>
-        /// <param name="source">The stream read</param>
-        /// <param name="leaveOpen">Whether disposing of this stream leaves <paramref name="source"/> open</param>
-        /// <param name="length">The bytes the source holds when known, e.g. a file's; then the stream reports its length and position, so
+        /// <param name="sourceStream">The stream read</param>
+        /// <param name="leaveOpen">Whether disposing of this stream leaves <paramref name="sourceStream"/> open</param>
+        /// <param name="sourceLength">The bytes the source holds when known, e.g. a file's; then the stream reports its length and position, so
         /// a tar writer puts the size in the entry's header up front</param>
-        /// <param name="bytesRead">What is told the bytes of each read, for a run's progress, or <c>null</c></param>
-        public HashingReadStream(Stream source, bool leaveOpen = false, long? length = null, Action<int> bytesRead = null)
+        /// <param name="onBytesRead">What is told the bytes of each read, for a run's progress, or <c>null</c></param>
+        public HashingReadStream(Stream sourceStream, bool leaveOpen = false, long? sourceLength = null, Action<int> onBytesRead = null)
         {
-            this.source = source;
+            this.sourceStream = sourceStream;
             this.leaveOpen = leaveOpen;
-            this.length = length;
-            this.bytesRead = bytesRead;
+            this.sourceLength = sourceLength;
+            this.onBytesRead = onBytesRead;
         }
 
         /// <summary>
@@ -46,13 +46,13 @@ namespace Databento.CSharpApiClient.Caching.Backup
         public override bool CanRead => true;
 
         /// <inheritdoc/>
-        public override bool CanSeek => this.length.HasValue;
+        public override bool CanSeek => this.sourceLength.HasValue;
 
         /// <inheritdoc/>
         public override bool CanWrite => false;
 
         /// <inheritdoc/>
-        public override long Length => this.length ?? throw new NotSupportedException();
+        public override long Length => this.sourceLength ?? throw new NotSupportedException();
 
         /// <inheritdoc/>
         public override long Position
@@ -78,8 +78,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// <inheritdoc/>
         public override int Read(Span<byte> buffer)
         {
-            int read = this.source.Read(buffer);
-            this.Count(buffer[..read]);
+            int read = this.sourceStream.Read(buffer);
+            this.HashAndCount(buffer[..read]);
             return read;
         }
 
@@ -92,8 +92,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// <inheritdoc/>
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            int read = await this.source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            this.Count(buffer.Span[..read]);
+            int read = await this.sourceStream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            this.HashAndCount(buffer.Span[..read]);
             return read;
         }
 
@@ -107,19 +107,19 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// </summary>
         public override long Seek(long offset, SeekOrigin origin)
         {
-            long target = origin switch
+            long targetPosition = origin switch
             {
                 SeekOrigin.Begin => offset,
                 SeekOrigin.Current => this.BytesRead + offset,
                 _ => this.Length + offset,
             };
 
-            if(target != this.BytesRead)
+            if(targetPosition != this.BytesRead)
             {
                 throw new NotSupportedException("The stream is read once, front to back.");
             }
 
-            return target;
+            return targetPosition;
         }
 
         /// <inheritdoc/>
@@ -142,20 +142,20 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 this.hash.Dispose();
                 if(!this.leaveOpen)
                 {
-                    this.source.Dispose();
+                    this.sourceStream.Dispose();
                 }
             }
 
             base.Dispose(disposing);
         }
 
-        private void Count(ReadOnlySpan<byte> bytes)
+        private void HashAndCount(ReadOnlySpan<byte> justReadBytes)
         {
-            this.hash.AppendData(bytes);
-            this.BytesRead += bytes.Length;
-            if(bytes.Length > 0)
+            this.hash.AppendData(justReadBytes);
+            this.BytesRead += justReadBytes.Length;
+            if(justReadBytes.Length > 0)
             {
-                this.bytesRead?.Invoke(bytes.Length);
+                this.onBytesRead?.Invoke(justReadBytes.Length);
             }
         }
     }

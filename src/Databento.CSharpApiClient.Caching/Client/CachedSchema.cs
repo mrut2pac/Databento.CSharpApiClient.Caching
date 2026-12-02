@@ -74,9 +74,9 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         public Func<DatabentoClient, RangeRequest, Task<TRecord[]>> DownloadDbn { get; }
 
-        public Task<BatchCounts> IngestAsync(BatchIngestion ingestion, BatchFolder folder, Action fileRead, CancellationToken cancellationToken)
+        public Task<BatchCounts> IngestAsync(BatchIngestion ingestion, BatchFolder folder, Action onFileRead, CancellationToken cancellationToken)
         {
-            return ingestion.IngestAsync(this, folder, fileRead, cancellationToken);
+            return ingestion.IngestAsync(this, folder, onFileRead, cancellationToken);
         }
 
         public Task<bool> ContainsAsync(SymbolDayStore store, CacheMonthFolder folder, string symbol, DateTime day, bool strict, CancellationToken cancellationToken)

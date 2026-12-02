@@ -236,7 +236,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             const string Json = "{\"format_version\":1,\"day_cutoff\":\"UTC\"}";
             File.WriteAllText(this.MetadataPath, Json);
 
-            CacheMetadata metadata = CacheMetadata.Read(this.Root, mark: false);
+            CacheMetadata metadata = CacheMetadata.Read(this.Root, markLegacyAsCurrent: false);
 
             Assert.AreEqual(2, metadata.FormatVersion);
             Assert.AreEqual(Json, File.ReadAllText(this.MetadataPath));

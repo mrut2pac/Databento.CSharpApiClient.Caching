@@ -32,7 +32,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
                 frameBytes = compressor.Wrap(CreateContentBytes(contentLength)).ToArray();
             }
 
-            Assert.AreEqual((ulong)contentLength, ZstdFrame.StatedContentSize(frameBytes));
+            Assert.AreEqual((ulong)contentLength, ZstdFrame.GetStatedContentSize(frameBytes));
         }
 
         [TestMethod]
@@ -40,7 +40,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         [DataRow(300000)]
         public void StatedContentSize_StreamedFrame_IsNull(int contentLength)
         {
-            Assert.IsNull(ZstdFrame.StatedContentSize(CompressAsStream(CreateContentBytes(contentLength))));
+            Assert.IsNull(ZstdFrame.GetStatedContentSize(CompressAsStream(CreateContentBytes(contentLength))));
         }
 
         [TestMethod]
@@ -54,7 +54,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         {
             byte[] frameBytes = MagicNumberBytes().Concat(headerBytesBeforeContentSize).Concat(contentSizeField).Concat(new byte[] { 0x01, 0x00, 0x00 }).ToArray();
 
-            Assert.AreEqual(expectedContentSize, ZstdFrame.StatedContentSize(frameBytes));
+            Assert.AreEqual(expectedContentSize, ZstdFrame.GetStatedContentSize(frameBytes));
         }
 
         [TestMethod]
@@ -67,7 +67,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         [DataRow(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, DisplayName = "no zstd")]
         public void StatedContentSize_NoReadableSize_IsNull(byte[] frameBytes)
         {
-            Assert.IsNull(ZstdFrame.StatedContentSize(frameBytes));
+            Assert.IsNull(ZstdFrame.GetStatedContentSize(frameBytes));
         }
 
         [TestMethod]

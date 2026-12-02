@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 
 using Databento.CSharpApiClient.Caching.Archive;
@@ -144,7 +145,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets the day files a day check found suspect, archived all the same, ordered by path.
         /// </summary>
-        public IReadOnlyList<SuspectDayFile> Suspects
+        public IReadOnlyList<SuspectDayFile> SuspectDayFiles
         {
             get
             {
@@ -155,7 +156,14 @@ namespace Databento.CSharpApiClient.Caching
             }
         }
 
-        internal void GroupWritten(ArchiveFileKind kind, int dayFilesAbsorbed, bool deltaFolded, int symbolDays, long rows, long bytesBefore, long bytesAfter)
+        /// <summary>
+        /// Gets the same as <see cref="SuspectDayFiles"/>, its name before 1.10.0.
+        /// </summary>
+        [Obsolete("Use SuspectDayFiles. Suspects is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public IReadOnlyList<SuspectDayFile> Suspects => this.SuspectDayFiles;
+
+        internal void GroupWritten(ArchiveFileKind kind, int dayFilesAbsorbed, bool deltaFolded, int symbolDayCount, long rowCount, long bytesBefore, long bytesAfter)
         {
             lock(this.updateLock)
             {
@@ -175,8 +183,8 @@ namespace Databento.CSharpApiClient.Caching
                 }
 
                 this.DayFilesAbsorbed += dayFilesAbsorbed;
-                this.SymbolDaysWritten += symbolDays;
-                this.RowsWritten += rows;
+                this.SymbolDaysWritten += symbolDayCount;
+                this.RowsWritten += rowCount;
                 this.BytesBefore += bytesBefore;
                 this.BytesAfter += bytesAfter;
             }

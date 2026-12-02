@@ -50,10 +50,10 @@ namespace Databento.CSharpApiClient.Caching
                 throw new ArgumentException("TimeProvider and DayChecks are required, and DayChecks holds no null check.", nameof(options));
             }
 
-            if(!Enum.IsDefined(this.options.CompactionMode) || !Enum.IsDefined(this.options.EmptyDays) || !Enum.IsDefined(this.options.Verification)
+            if(!Enum.IsDefined(this.options.CompactionMode) || !Enum.IsDefined(this.options.EmptyDayArchiving) || !Enum.IsDefined(this.options.Verification)
                 || (this.options.ArchiveFormat.HasValue && !Enum.IsDefined(this.options.ArchiveFormat.Value)) || !Enum.IsDefined(this.options.DbnBlockOrder))
             {
-                throw new ArgumentException("CompactionMode, EmptyDays, Verification, ArchiveFormat and DbnBlockOrder take one of their enum's values.", nameof(options));
+                throw new ArgumentException("CompactionMode, EmptyDayArchiving, Verification, ArchiveFormat and DbnBlockOrder take one of their enum's values.", nameof(options));
             }
 
             if(this.options.DryRun)
@@ -65,7 +65,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets or sets what is called with each temporary file's path once it is written, before it is verified, so a test can tamper with it.
         /// </summary>
-        internal Action<string> TemporaryFileWritten { get; set; }
+        internal Action<string> OnTemporaryFileWritten { get; set; }
 
         /// <summary>
         /// Gets or sets what deletes each file the run retires, <see cref="File.Delete"/> when <c>null</c>, so a test can fail a delete on
@@ -90,7 +90,7 @@ namespace Databento.CSharpApiClient.Caching
             {
                 return await this.RunCompactionAsync(refusal, cancellationToken).ConfigureAwait(false);
             }
-            catch(Exception ex) when(!refusal.Is(ex) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
+            catch(Exception ex) when(!refusal.IsNotedRefusal(ex) && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
             {
                 this.options.Logger.CompactionFailed(this.options.CacheRoot, ex);
                 throw;
@@ -108,7 +108,7 @@ namespace Databento.CSharpApiClient.Caching
                 MaxDeltaGeneration = options.MaxDeltaGeneration,
                 MaxDeltaSizePercent = options.MaxDeltaSizePercent,
                 MinDayAgeDays = options.MinDayAgeDays,
-                EmptyDays = options.EmptyDays,
+                EmptyDayArchiving = options.EmptyDayArchiving,
                 Verification = options.Verification,
                 DayChecks = options.DayChecks?.ToArray(),
                 DryRun = options.DryRun,
@@ -137,7 +137,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             ArchiveCompactionReport report = new(this.options.DryRun);
-            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, mark: !this.options.DryRun);
+            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: !this.options.DryRun);
             if(metadata == null)
             {
                 // a lock file a killed run left, which only Linux leaves behind, is no file of a cache
@@ -164,7 +164,7 @@ namespace Databento.CSharpApiClient.Caching
 
                 try
                 {
-                    await this.RunAsync(metadata.DayCutoff, archiveFormat, report, cancellationToken).ConfigureAwait(false);
+                    await this.CompactAllGroupsAsync(metadata.DayCutoff, archiveFormat, report, cancellationToken).ConfigureAwait(false);
                 }
                 catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested)
                 {
@@ -187,9 +187,9 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// The <c>yyyy\MM</c> folders under a schema folder, oldest first
         /// </summary>
-        internal static IEnumerable<(string Directory, DateTime Month)> EnumerateMonthDirectories(string folder)
+        internal static IEnumerable<(string MonthDirectory, DateTime Month)> EnumerateMonthDirectories(string schemaDirectory)
         {
-            foreach(string yearDirectory in Directory.EnumerateDirectories(folder).Order(StringComparer.Ordinal))
+            foreach(string yearDirectory in Directory.EnumerateDirectories(schemaDirectory).Order(StringComparer.Ordinal))
             {
                 string yearName = Path.GetFileName(yearDirectory);
                 if(yearName.Length != 4 || !int.TryParse(yearName, NumberStyles.None, CultureInfo.InvariantCulture, out int year) || year < 1900)
@@ -294,12 +294,12 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="archiveFormat">The format the run writes archive files in</param>
         /// <param name="report">The run's report</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        private async Task RunAsync(string cutoff, ArchiveFormat archiveFormat, ArchiveCompactionReport report, CancellationToken cancellationToken)
+        private async Task CompactAllGroupsAsync(string cutoff, ArchiveFormat archiveFormat, ArchiveCompactionReport report, CancellationToken cancellationToken)
         {
-            CompactionRun run = new(this.options, cutoff, archiveFormat, report, this.TemporaryFileWritten, this.DeleteFile);
+            CompactionRun run = new(this.options, cutoff, archiveFormat, report, this.OnTemporaryFileWritten, this.DeleteFile);
             this.options.Logger.CompactionPlanning(this.options.CacheRoot);
             List<MonthFolder> monthFolders = this.EnumerateMonthFolders(report).ToList();
-            CompactionProgress progress = this.PlanRun(monthFolders, run);
+            CompactionProgress progressTracker = this.PlanRun(monthFolders, run);
             long startTimestamp = this.options.TimeProvider.GetTimestamp();
             ParallelOptions parallelOptions = new()
             {
@@ -310,12 +310,12 @@ namespace Databento.CSharpApiClient.Caching
             // the groups come one at a time from a lazy listing, so each month folder is listed right before its groups start
             await Parallel.ForEachAsync(this.EnumerateGroups(monthFolders, run), parallelOptions, async (group, groupCancellationToken) =>
             {
-                long bytes = CompactionWork.EstimateBytes(group.Request, run);
-                ArchiveCompactionProgress started = progress.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.TimeProvider.GetElapsedTime(startTimestamp), bytes);
+                long estimatedGroupBytes = CompactionWork.EstimateBytes(group.Request, run);
+                ArchiveCompactionProgress started = progressTracker.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.TimeProvider.GetElapsedTime(startTimestamp), estimatedGroupBytes);
                 this.TellProgress(started);
                 this.options.Logger.GroupStarted(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count);
                 await CompactGroupAsync(group, run, groupCancellationToken).ConfigureAwait(false);
-                this.TellProgress(progress.EndGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, bytes, started.GroupNumber, this.options.TimeProvider.GetElapsedTime(startTimestamp)));
+                this.TellProgress(progressTracker.EndGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, estimatedGroupBytes, started.GroupNumber, this.options.TimeProvider.GetElapsedTime(startTimestamp)));
             }).ConfigureAwait(false);
         }
 
@@ -372,18 +372,18 @@ namespace Databento.CSharpApiClient.Caching
         private CompactionProgress PlanRun(List<MonthFolder> monthFolders, CompactionRun run)
         {
             ArchiveCompactionReport planningReport = new(this.options.DryRun);
-            int groups = 0;
-            long dayFiles = 0;
-            long bytes = 0;
+            int groupCount = 0;
+            long dayFileCount = 0;
+            long estimatedBytes = 0;
             foreach(MonthFolder monthFolder in monthFolders)
             {
                 try
                 {
                     foreach(ArchiveGroupRequest request in this.FindGroups(monthFolder, run, planningReport))
                     {
-                        ++groups;
-                        dayFiles += request.DayFiles.Count;
-                        bytes += CompactionWork.EstimateBytes(request, run);
+                        ++groupCount;
+                        dayFileCount += request.DayFiles.Count;
+                        estimatedBytes += CompactionWork.EstimateBytes(request, run);
                     }
                 }
                 catch(Exception ex) when(ex is not OperationCanceledException)
@@ -392,8 +392,8 @@ namespace Databento.CSharpApiClient.Caching
                 }
             }
 
-            this.options.Logger.CompactionStarted(this.options.CacheRoot, this.options.CompactionMode, this.options.DryRun, groups, dayFiles);
-            return new CompactionProgress(groups, dayFiles, bytes);
+            this.options.Logger.CompactionStarted(this.options.CacheRoot, this.options.CompactionMode, this.options.DryRun, groupCount, dayFileCount);
+            return new CompactionProgress(groupCount, dayFileCount, estimatedBytes);
         }
 
         /// <summary>
@@ -411,9 +411,9 @@ namespace Databento.CSharpApiClient.Caching
             int month = monthFolder.Month.Month;
             string schema = monthFolder.Handler.Schema;
             DateTime newestEligibleDay = this.options.TimeProvider.GetUtcNow().UtcDateTime.Date.AddDays(-this.options.MinDayAgeDays);
-            Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> groups = new(StringComparer.Ordinal);
+            Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> dayFilesByGroup = new(StringComparer.Ordinal);
             Dictionary<string, List<string>> archiveFiles = new(StringComparer.Ordinal);
-            DirectoryInfo directory = new(monthFolder.Directory);
+            DirectoryInfo directory = new(monthFolder.DirectoryPath);
             foreach(FileInfo file in directory.EnumerateFiles("*", SearchOption.TopDirectoryOnly).OrderBy(file => file.Name, StringComparer.Ordinal))
             {
                 if(ArchiveFileName.TryParseGroup(file.Name, monthFolder.Dataset, schema, year, month, cutoff, out string archiveGroup))
@@ -430,7 +430,7 @@ namespace Databento.CSharpApiClient.Caching
 
                 if(DayFileName.TryParseLegacy(file.Name, cutoff, out string rawSymbol, out DateTime date) && date.Year == year && date.Month == month)
                 {
-                    this.AddDayFile(groups, monthFolder.Dataset, file, rawSymbol, date, newestEligibleDay, report);
+                    this.AddDayFile(dayFilesByGroup, monthFolder.Dataset, file, rawSymbol, date, newestEligibleDay, report);
                 }
             }
 
@@ -447,27 +447,27 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     if(DayFileName.TryParse(file.Name, cutoff, out string rawSymbol, out DateTime date) && date == new DateTime(year, month, day))
                     {
-                        this.AddDayFile(groups, monthFolder.Dataset, file, rawSymbol, date, newestEligibleDay, report);
+                        this.AddDayFile(dayFilesByGroup, monthFolder.Dataset, file, rawSymbol, date, newestEligibleDay, report);
                     }
                 }
             }
 
-            foreach(KeyValuePair<string, List<string>> group in archiveFiles.Where(group => !groups.ContainsKey(group.Key) && this.HasWorkWithoutDayFiles(monthFolder, group.Key, group.Value, cutoff, run.ArchiveFormat)))
+            foreach(KeyValuePair<string, List<string>> group in archiveFiles.Where(group => !dayFilesByGroup.ContainsKey(group.Key) && this.HasWorkWithoutDayFiles(monthFolder, group.Key, group.Value, cutoff, run.ArchiveFormat)))
             {
-                groups.Add(group.Key, new Dictionary<(string RawSymbol, int Day), FoundDayFile>());
+                dayFilesByGroup.Add(group.Key, new Dictionary<(string RawSymbol, int Day), FoundDayFile>());
             }
 
-            string relativeDirectory = Path.GetRelativePath(this.options.CacheRoot, monthFolder.Directory);
-            return groups
+            string relativeDirectory = Path.GetRelativePath(this.options.CacheRoot, monthFolder.DirectoryPath);
+            return dayFilesByGroup
                 .OrderBy(group => group.Key, StringComparer.Ordinal)
-                .Select(group => new ArchiveGroupRequest(monthFolder.Directory, relativeDirectory, monthFolder.Dataset, schema, group.Key, year, month, group.Value.Values.ToList(), archiveFiles.GetValueOrDefault(group.Key) ?? new List<string>()))
+                .Select(group => new ArchiveGroupRequest(monthFolder.DirectoryPath, relativeDirectory, monthFolder.Dataset, schema, group.Key, year, month, group.Value.Values.ToList(), archiveFiles.GetValueOrDefault(group.Key) ?? new List<string>()))
                 .ToList();
         }
 
         /// <summary>
         /// Adds a day file to its group, unless it is too recent; a day file found for a symbol-day that has a legacy one supersedes it
         /// </summary>
-        private void AddDayFile(Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> groups, string dataset, FileInfo file, string rawSymbol, DateTime date, DateTime newestEligibleDay, ArchiveCompactionReport report)
+        private void AddDayFile(Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> dayFilesByGroup, string dataset, FileInfo file, string rawSymbol, DateTime date, DateTime newestEligibleDay, ArchiveCompactionReport report)
         {
             if(this.options.MinDayAgeDays > 0 && date > newestEligibleDay)
             {
@@ -476,10 +476,10 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             string group = ArchiveGroup.Of(dataset, rawSymbol);
-            if(!groups.TryGetValue(group, out Dictionary<(string RawSymbol, int Day), FoundDayFile> dayFiles))
+            if(!dayFilesByGroup.TryGetValue(group, out Dictionary<(string RawSymbol, int Day), FoundDayFile> dayFiles))
             {
                 dayFiles = new Dictionary<(string RawSymbol, int Day), FoundDayFile>();
-                groups.Add(group, dayFiles);
+                dayFilesByGroup.Add(group, dayFiles);
             }
 
             // a name stands for one symbol-day only, so each folder holds at most one day file of each; the legacy ones are listed first
@@ -526,9 +526,9 @@ namespace Databento.CSharpApiClient.Caching
             catch(Exception ex) when(ex is not OperationCanceledException)
             {
                 // a folder that cannot be listed fails alone, as a group does
-                string folder = Path.GetRelativePath(this.options.CacheRoot, monthFolder.Directory);
-                this.options.Logger.GroupFailed(folder, ex.Message, ex);
-                run.Report.GroupFailed(folder, ex);
+                string relativeDirectory = Path.GetRelativePath(this.options.CacheRoot, monthFolder.DirectoryPath);
+                this.options.Logger.GroupFailed(relativeDirectory, ex.Message, ex);
+                run.Report.GroupFailed(relativeDirectory, ex);
                 return new List<ArchiveGroupRequest>();
             }
         }
@@ -536,7 +536,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// A <c>yyyy\MM</c> folder of a dataset's schema, and its month
         /// </summary>
-        private readonly record struct MonthFolder(IArchiveSchemaHandler Handler, string Dataset, string Directory, DateTime Month);
+        private readonly record struct MonthFolder(IArchiveSchemaHandler Handler, string Dataset, string DirectoryPath, DateTime Month);
 
         /// <summary>
         /// A group of day files and the schema it is compacted by

@@ -29,17 +29,17 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 return;
             }
 
-            string restore;
+            string markerText;
             try
             {
-                restore = File.ReadAllText(path).Trim();
+                markerText = File.ReadAllText(path).Trim();
             }
             catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
             {
-                restore = ex.Message;
+                markerText = ex.Message;
             }
 
-            throw new InvalidOperationException(Invariant($"{cacheRoot} is being restored from a backup ({restore}), so {refused} does not start. Let the restore finish, or run it again if it was stopped: {path} is deleted once the cache is whole."));
+            throw new InvalidOperationException(Invariant($"{cacheRoot} is being restored from a backup ({markerText}), so {refused} does not start. Let the restore finish, or run it again if it was stopped: {path} is deleted once the cache is whole."));
         }
 
         /// <summary>

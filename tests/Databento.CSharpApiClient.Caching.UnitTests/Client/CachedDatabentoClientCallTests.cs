@@ -51,7 +51,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 foreach(Func<CachedDatabentoClient, Task> call in schema.Value)
                 {
                     using(CachedClientFixture fixture = new())
-                    using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+                    using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
                     {
                         await call(client);
 
@@ -120,7 +120,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 string other = "SPXW  261016C06700000";
                 fixture.Databento.List(other);
                 string lines = JsonSerializer.Serialize(Cbbo(Call, Day, 1)) + "\n" + JsonSerializer.Serialize(Cbbo(Put, Day, 2)) + "\n";
-                fixture.Databento.Respond = request => request.Path == "timeseries.get_range" ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(lines) } : null;
+                fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(lines) } : null;
 
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, other }, DayStart, DayEnd);
 

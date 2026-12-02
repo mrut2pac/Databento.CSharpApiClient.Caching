@@ -13,7 +13,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
     /// </summary>
     internal static class ArchiveSchemaHandlers
     {
-        private static readonly IReadOnlyDictionary<string, IArchiveSchemaHandler> Handlers = Create();
+        private static readonly IReadOnlyDictionary<string, IArchiveSchemaHandler> Handlers = CreateHandlersBySchema();
 
         /// <summary>
         /// Gets the handler of a Databento schema
@@ -26,7 +26,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             return Handlers.TryGetValue(schema, out handler);
         }
 
-        private static IReadOnlyDictionary<string, IArchiveSchemaHandler> Create()
+        private static IReadOnlyDictionary<string, IArchiveSchemaHandler> CreateHandlersBySchema()
         {
             IArchiveSchemaHandler[] handlers =
             {

@@ -152,10 +152,10 @@ namespace Databento.CSharpApiClient.Caching.Cache
             }
 
             string baseName = fileName.Substring(0, fileName.Length - suffix.Length);
-            int separator = baseName.LastIndexOf('_');
-            if(separator < 1
-                || !DateTime.TryParseExact(baseName.AsSpan(separator + 1), DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
-                || !SymbolEscaping.TryUnescape(baseName.Substring(0, separator), out symbol))
+            int separatorIndex = baseName.LastIndexOf('_');
+            if(separatorIndex < 1
+                || !DateTime.TryParseExact(baseName.AsSpan(separatorIndex + 1), DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
+                || !SymbolEscaping.TryUnescape(baseName.Substring(0, separatorIndex), out symbol))
             {
                 symbol = null;
                 date = default;

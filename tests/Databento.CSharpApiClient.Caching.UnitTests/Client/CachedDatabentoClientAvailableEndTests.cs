@@ -116,7 +116,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 FakeLogger logger = new();
                 using(CachedDatabentoClient client = CreateClient(fixture, change: options =>
                 {
-                    options.EmptyDays = EmptyDayPolicy.CacheAlways;
+                    options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways;
                     options.Logger = logger;
                 }))
                 {
@@ -226,7 +226,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture, refusal))
             {
-                fixture.Databento.Respond = request => request.Path == TimeseriesPath && fixture.Databento.TimeseriesRequests.Count == 2 ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_start_after_available_end") : null;
+                fixture.Databento.Respond = request => request.EndpointPath == TimeseriesPath && fixture.Databento.TimeseriesRequests.Count == 2 ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_start_after_available_end") : null;
 
                 DatabentoHttpException thrown = await AssertRefusedAsync(() => client.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, TodayEnd));
 
@@ -247,7 +247,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 FakeLogger logger = new();
                 using(CachedDatabentoClient client = CreateClient(fixture, refusal, options => options.Logger = logger))
                 {
-                    fixture.Databento.Respond = request => request.Path == RangePath ? FakeDatabento.Error(HttpStatusCode.InternalServerError, "internal_error") : null;
+                    fixture.Databento.Respond = request => request.EndpointPath == RangePath ? FakeDatabento.Error(HttpStatusCode.InternalServerError, "internal_error") : null;
 
                     DatabentoHttpException thrown = await AssertRefusedAsync(() => client.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, TodayEnd));
                     await AssertRefusedAsync(() => client.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, TodayEnd));
@@ -276,7 +276,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 {
                     fixture.Databento.Respond = request =>
                     {
-                        if(request.Path != RangePath)
+                        if(request.EndpointPath != RangePath)
                         {
                             return null;
                         }
@@ -313,7 +313,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture, refusal))
             {
-                fixture.Databento.Respond = request => request.Path == TimeseriesPath ? FakeDatabento.Error(status, errorCase) : null;
+                fixture.Databento.Respond = request => request.EndpointPath == TimeseriesPath ? FakeDatabento.Error(status, errorCase) : null;
 
                 DatabentoHttpException first = await AssertRefusedAsync(() => client.GetCbbo1sAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd));
                 DatabentoHttpException second = await AssertRefusedAsync(() => client.GetCbbo1sAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd));
@@ -543,7 +543,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 FakeLogger logger = new();
                 using(CachedDatabentoClient client = CreateClient(fixture, change: options => options.Logger = logger))
                 {
-                    fixture.Databento.Respond = request => request.Path == TimeseriesPath && fixture.Databento.TimeseriesRequests.Count == 2 ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_start_after_available_end") : null;
+                    fixture.Databento.Respond = request => request.EndpointPath == TimeseriesPath && fixture.Databento.TimeseriesRequests.Count == 2 ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_start_after_available_end") : null;
 
                     await AssertRefusedAsync(() => client.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, TodayEnd));
 

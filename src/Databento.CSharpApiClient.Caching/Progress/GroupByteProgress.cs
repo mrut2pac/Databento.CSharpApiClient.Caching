@@ -42,13 +42,13 @@ namespace Databento.CSharpApiClient.Caching.Progress
         /// Starts the next group and tells where the run is
         /// </summary>
         /// <param name="elapsed">Time the run has spent on its groups so far</param>
-        /// <param name="bytes">The bytes the group is to read, as its end will count them</param>
-        public GroupProgressSnapshot StartGroup(TimeSpan elapsed, long bytes = 0)
+        /// <param name="groupBytesToRead">The bytes the group is to read, as its end will count them</param>
+        public GroupProgressSnapshot StartGroup(TimeSpan elapsed, long groupBytesToRead = 0)
         {
             lock(this.updateLock)
             {
                 ++this.groupsStarted;
-                this.runningGroups.Start(this.groupsStarted, elapsed, bytes);
+                this.runningGroups.Start(this.groupsStarted, elapsed, groupBytesToRead);
                 this.Sample(elapsed);
                 return this.Snapshot(this.groupsStarted, elapsed);
             }
@@ -57,16 +57,16 @@ namespace Databento.CSharpApiClient.Caching.Progress
         /// <summary>
         /// Counts a finished group and the bytes it was to read, done or failed alike, and tells where the run is
         /// </summary>
-        /// <param name="bytes">The bytes the group was to read</param>
+        /// <param name="groupBytesToRead">The bytes the group was to read</param>
         /// <param name="groupNumber">The group's number, as its start told it</param>
         /// <param name="elapsed">Time the run has spent on its groups so far</param>
-        public GroupProgressSnapshot EndGroup(long bytes, int groupNumber, TimeSpan elapsed)
+        public GroupProgressSnapshot EndGroup(long groupBytesToRead, int groupNumber, TimeSpan elapsed)
         {
             lock(this.updateLock)
             {
                 ++this.groupsFinished;
-                this.bytesDone += bytes;
-                this.runningGroups.End(groupNumber, elapsed, bytes);
+                this.bytesDone += groupBytesToRead;
+                this.runningGroups.End(groupNumber, elapsed, groupBytesToRead);
                 if(this.groupsFinished == 1)
                 {
                     // the work in flight is credited from the first group's pace on, so the points before it counted the work otherwise

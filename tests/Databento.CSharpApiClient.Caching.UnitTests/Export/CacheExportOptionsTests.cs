@@ -13,6 +13,22 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
     public class CacheExportOptionsTests
     {
         [TestMethod]
+        public void Directory_IsObsoleteAndForwardsToParentDirectory()
+        {
+            CacheExportOptions options = new()
+            {
+                ParentDirectory = "exports",
+            };
+
+#pragma warning disable CS0618
+            Assert.AreEqual("exports", options.Directory);
+            options.Directory = "other exports";
+#pragma warning restore CS0618
+            Assert.AreEqual("other exports", options.ParentDirectory);
+            Assert.IsTrue(Attribute.IsDefined(typeof(CacheExportOptions).GetProperty("Directory"), typeof(ObsoleteAttribute)));
+        }
+
+        [TestMethod]
         public void Validate_Defaults_AreAsDocumented()
         {
             CacheExportOptions options = new();
@@ -41,7 +57,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 
         [TestMethod]
         [DataRow("no cache root", nameof(CacheExportOptions.CacheRoot))]
-        [DataRow("no directory", nameof(CacheExportOptions.Directory))]
+        [DataRow("no directory", nameof(CacheExportOptions.ParentDirectory))]
         [DataRow("fixed with no label", nameof(CacheExportOptions.Label))]
         [DataRow("label with a separator", nameof(CacheExportOptions.Label))]
         [DataRow("label of dots", nameof(CacheExportOptions.Label))]
@@ -65,7 +81,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             switch(setting)
             {
                 case "no cache root": options.CacheRoot = " "; break;
-                case "no directory": options.Directory = null; break;
+                case "no directory": options.ParentDirectory = null; break;
                 case "fixed with no label": options.OutputDirectoryMode = OutputDirectoryMode.Fixed; break;
                 case "label with a separator": options.Label = "a" + System.IO.Path.DirectorySeparatorChar + "b"; break;
                 case "label of dots": options.Label = ".."; break;
@@ -105,7 +121,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             return new CacheExportOptions
             {
                 CacheRoot = @"C:\cache",
-                Directory = @"C:\exports",
+                ParentDirectory = @"C:\exports",
             };
         }
     }

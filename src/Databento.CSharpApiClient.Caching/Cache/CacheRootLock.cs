@@ -15,11 +15,11 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// </summary>
         public const string FileName = "cache.lock";
 
-        private readonly FileStream file;
+        private readonly FileStream lockFileStream;
 
-        private CacheRootLock(FileStream file)
+        private CacheRootLock(FileStream lockFileStream)
         {
-            this.file = file;
+            this.lockFileStream = lockFileStream;
         }
 
         /// <summary>
@@ -53,7 +53,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
         public void Dispose()
         {
-            this.file.Dispose();
+            this.lockFileStream.Dispose();
         }
 
         private static string GetPath(string cacheRoot)

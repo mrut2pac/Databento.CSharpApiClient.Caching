@@ -61,7 +61,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Assert.AreEqual(2, (await this.ReadAsync(Call)).Length);
             Assert.AreEqual(3, (await this.ReadAsync(Put)).Length);
 
-            Assert.AreEqual(1, this.catalog.OpenFiles);
+            Assert.AreEqual(1, this.catalog.OpenFileCount);
             AssertHeldOpen(full, true);
         }
 
@@ -71,13 +71,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             string full = this.cache.WriteCbboFile(FullBuiltUtc, 0, Day(Call, 2));
             string firstDelta = this.cache.WriteCbboFile(FullBuiltUtc, 1, Day(Put, 3));
             Assert.AreEqual(3, (await this.ReadAsync(Put)).Length);
-            Assert.AreEqual(2, this.catalog.OpenFiles);
+            Assert.AreEqual(2, this.catalog.OpenFileCount);
 
             this.cache.WriteCbboFile(FullBuiltUtc, 2, Day(Put, 4));
 
             Assert.AreEqual(4, (await this.ReadAsync(Put)).Length);
             Assert.AreEqual(2, (await this.ReadAsync(Call)).Length);
-            Assert.AreEqual(2, this.catalog.OpenFiles, "the full file and the new delta");
+            Assert.AreEqual(2, this.catalog.OpenFileCount, "the full file and the new delta");
             AssertHeldOpen(firstDelta, false);
             AssertHeldOpen(full, true);
         }
@@ -91,7 +91,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             this.cache.WriteCbboFile(FullBuiltUtc.AddDays(1), 0, Day(Call, 5));
 
             Assert.AreEqual(5, (await this.ReadAsync(Call)).Length);
-            Assert.AreEqual(1, this.catalog.OpenFiles);
+            Assert.AreEqual(1, this.catalog.OpenFileCount);
             AssertHeldOpen(old, false);
         }
 
@@ -109,18 +109,18 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             // a third file passes the budget of two and a half: the month read longest ago goes, not the month opened first
             await this.ReadMonthAsync(2);
 
-            Assert.AreEqual(2, this.catalog.OpenFiles);
+            Assert.AreEqual(2, this.catalog.OpenFileCount);
             AssertHeldOpen(files[0], true);
             AssertHeldOpen(files[1], false);
             AssertHeldOpen(files[2], true);
 
             // what a handle shows on Windows only, the count of files opened shows anywhere: reads of the months kept open no file
-            int opened = this.catalog.FilesOpened;
+            int opened = this.catalog.TotalFilesOpened;
             await this.ReadMonthAsync(0);
             await this.ReadMonthAsync(2);
-            Assert.AreEqual(opened, this.catalog.FilesOpened, "months 0 and 2 were kept open");
+            Assert.AreEqual(opened, this.catalog.TotalFilesOpened, "months 0 and 2 were kept open");
             await this.ReadMonthAsync(1);
-            Assert.AreEqual(opened + 1, this.catalog.FilesOpened, "month 1 was closed");
+            Assert.AreEqual(opened + 1, this.catalog.TotalFilesOpened, "month 1 was closed");
         }
 
         [TestMethod]
@@ -131,16 +131,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             await this.ReadMonthAsync(0);
             await this.ReadMonthAsync(0);
-            Assert.AreEqual(1, this.catalog.OpenFiles, "the version read last is kept, whatever its size");
-            Assert.AreEqual(1, this.catalog.FilesOpened, "the second read found the file open");
+            Assert.AreEqual(1, this.catalog.OpenFileCount, "the version read last is kept, whatever its size");
+            Assert.AreEqual(1, this.catalog.TotalFilesOpened, "the second read found the file open");
             AssertHeldOpen(files[0], true);
 
             await this.ReadMonthAsync(1);
-            Assert.AreEqual(1, this.catalog.OpenFiles);
+            Assert.AreEqual(1, this.catalog.OpenFileCount);
             AssertHeldOpen(files[0], false);
             AssertHeldOpen(files[1], true);
             await this.ReadMonthAsync(1);
-            Assert.AreEqual(2, this.catalog.FilesOpened, "month 1 was kept open and month 0 closed");
+            Assert.AreEqual(2, this.catalog.TotalFilesOpened, "month 1 was kept open and month 0 closed");
         }
 
         [TestMethod]
@@ -153,12 +153,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 await this.ReadMonthAsync(month);
             }
 
-            Assert.AreEqual(ArchiveCatalog.MaxHeldVersions, this.catalog.OpenFiles);
-            int opened = this.catalog.FilesOpened;
+            Assert.AreEqual(ArchiveCatalog.MaxHeldVersions, this.catalog.OpenFileCount);
+            int opened = this.catalog.TotalFilesOpened;
             await this.ReadMonthAsync(files.Length - 1);
-            Assert.AreEqual(opened, this.catalog.FilesOpened, "the month read last was kept open");
+            Assert.AreEqual(opened, this.catalog.TotalFilesOpened, "the month read last was kept open");
             await this.ReadMonthAsync(0);
-            Assert.AreEqual(opened + 1, this.catalog.FilesOpened, "the month read first was closed");
+            Assert.AreEqual(opened + 1, this.catalog.TotalFilesOpened, "the month read first was closed");
         }
 
         [TestMethod]
@@ -170,7 +170,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             File.WriteAllBytes(full, new byte[] { 1, 2, 3 });
 
             Assert.IsNull(await this.ReadAsync(Call));
-            Assert.AreEqual(0, this.catalog.OpenFiles);
+            Assert.AreEqual(0, this.catalog.OpenFileCount);
         }
 
         [TestMethod]
@@ -186,7 +186,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             // the first read is served through a handle of its own; the next finds the full file closed and opens it again
             Assert.AreEqual(2, (await this.ReadAsync(Call)).Length);
             Assert.AreEqual(2, (await this.ReadAsync(Call)).Length);
-            Assert.AreEqual(1, this.catalog.OpenFiles);
+            Assert.AreEqual(1, this.catalog.OpenFileCount);
         }
 
         [TestMethod]
@@ -197,7 +197,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Assert.IsTrue(await this.catalog.ContainsSymbolDayAsync(DayFileFormats.Cbbo1Min, this.GetFolder(October16), Call, October16, strict: true));
             Assert.AreEqual(2, (await this.ReadAsync(Call)).Length);
 
-            Assert.AreEqual(1, this.catalog.OpenFiles);
+            Assert.AreEqual(1, this.catalog.OpenFileCount);
         }
 
         [TestMethod]
@@ -208,7 +208,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             this.catalog.Dispose();
 
-            Assert.AreEqual(0, this.catalog.OpenFiles);
+            Assert.AreEqual(0, this.catalog.OpenFileCount);
             AssertHeldOpen(full, false);
             await Assert.ThrowsExceptionAsync<ObjectDisposedException>(() => this.ReadAsync(Call));
         }
@@ -243,9 +243,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Assert.IsTrue((await Task.WhenAll(readers)).All(reads => reads > 0), "every reader read while versions were replaced");
         }
 
-        private static ArchiveCatalog CreateCatalog(long memoryBudget)
+        private static ArchiveCatalog CreateCatalog(long memoryBudgetBytes)
         {
-            return new ArchiveCatalog(new FakeTimeProvider(new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc)), (path, ex) => { }, NullLogger.Instance, memoryBudget);
+            return new ArchiveCatalog(new FakeTimeProvider(new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc)), (path, ex) => { }, NullLogger.Instance, memoryBudgetBytes);
         }
 
         private static ArchiveSymbolDay<ICbboRecord> Day(string symbol, int records)
@@ -287,7 +287,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         {
             await using(ArchiveFileReader<ICbboRecord, CbboRecordDbn> reader = await ArchiveFile.OpenAsync(path, Schema))
             {
-                return reader.EstimatedMemory;
+                return reader.EstimatedMemoryBytes;
             }
         }
 
@@ -306,10 +306,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Assert.AreEqual(1, (await this.ReadAsync(Call, MonthDate(month))).Length);
         }
 
-        private void UseCatalog(long memoryBudget)
+        private void UseCatalog(long memoryBudgetBytes)
         {
             this.catalog.Dispose();
-            this.catalog = CreateCatalog(memoryBudget);
+            this.catalog = CreateCatalog(memoryBudgetBytes);
         }
 
         private CacheMonthFolder GetFolder(DateTime date)

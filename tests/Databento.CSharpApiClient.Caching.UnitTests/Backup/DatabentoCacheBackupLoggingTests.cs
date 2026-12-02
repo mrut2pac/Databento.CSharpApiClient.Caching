@@ -197,7 +197,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             CacheBackupReport report = await this.CreateBackup().BackUpAsync();
 
             Assert.AreEqual(Name, report.Name);
-            Assert.AreEqual(2, report.DayFiles);
+            Assert.AreEqual(2, report.DayFileCount);
             Assert.IsTrue(File.Exists(Path.Combine(this.StoreFolder, Name + ".tar")));
         }
 

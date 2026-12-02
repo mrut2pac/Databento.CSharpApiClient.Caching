@@ -101,7 +101,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
         private static void RefuseEveryRequest(CachedClientFixture fixture)
         {
-            fixture.Databento.Respond = request => throw new HttpRequestException("A cache-only call asked Databento: " + request.Path);
+            fixture.Databento.Respond = request => throw new HttpRequestException("A cache-only call asked Databento: " + request.EndpointPath);
         }
     }
 }

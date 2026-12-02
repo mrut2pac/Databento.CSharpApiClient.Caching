@@ -52,7 +52,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             }
 
             long deltaLength = new FileInfo(version.DeltaPath).Length;
-            long fullLength = new FileInfo(version.FullPath).Length;
+            long fullLength = new FileInfo(version.FullFilePath).Length;
             return deltaLength * 100 > fullLength * options.MaxDeltaSizePercent;
         }
 
@@ -61,9 +61,9 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// does (<see cref="CompactionMode.Rebuild"/> rewrites every version anyway); <see cref="CompactionMode.Auto"/> rebuilds only to
         /// take new day files
         /// </summary>
-        public static bool FoldsDelta(ArchiveVersion version, bool rebuild, CompactionRun run)
+        public static bool FoldsDelta(ArchiveVersion version, bool writesRebuild, CompactionRun run)
         {
-            return rebuild && run.Options.CompactionMode == CompactionMode.Full && version?.DeltaPath != null;
+            return writesRebuild && run.Options.CompactionMode == CompactionMode.Full && version?.DeltaPath != null;
         }
 
         /// <summary>
@@ -73,31 +73,31 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// </summary>
         public static long EstimateBytes(ArchiveGroupRequest request, CompactionRun run)
         {
-            long bytes = request.DayFiles.Sum(dayFile => dayFile.Length);
+            long dayFileBytes = request.DayFiles.Sum(dayFile => dayFile.Length);
             try
             {
                 string prefix = ArchiveFileName.GetSearchPrefix(request.Dataset, request.Schema, request.Group, request.Year, request.Month, run.Cutoff);
                 ArchiveVersion version = ArchiveFileName.FindCurrentVersion(request.ArchiveFiles, prefix);
                 if(version == null)
                 {
-                    return bytes;
+                    return dayFileBytes;
                 }
 
-                bool rebuild = ChoosesRebuild(version, run);
-                if(request.DayFiles.Count == 0 && !Rewrites(version, run) && !FoldsDelta(version, rebuild, run))
+                bool writesRebuild = ChoosesRebuild(version, run);
+                if(request.DayFiles.Count == 0 && !Rewrites(version, run) && !FoldsDelta(version, writesRebuild, run))
                 {
                     return 0;
                 }
 
-                return bytes + (rebuild ? Length(version.FullPath) : 0) + Length(version.DeltaPath);
+                return dayFileBytes + (writesRebuild ? GetFileLengthOrZero(version.FullFilePath) : 0) + GetFileLengthOrZero(version.DeltaPath);
             }
             catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
             {
-                return bytes;
+                return dayFileBytes;
             }
         }
 
-        private static long Length(string path)
+        private static long GetFileLengthOrZero(string path)
         {
             return path == null ? 0 : new FileInfo(path).Length;
         }

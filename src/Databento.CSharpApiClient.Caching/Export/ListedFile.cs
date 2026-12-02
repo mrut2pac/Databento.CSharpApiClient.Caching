@@ -6,14 +6,14 @@ namespace Databento.CSharpApiClient.Caching.Export
     /// <summary>
     /// A cache file as an export's snapshot listed it: its path, length and last write time, so a read can tell it is still that file
     /// </summary>
-    internal readonly record struct ListedFile(string Path, long Length, DateTime LastWriteUtc)
+    internal readonly record struct ListedFile(string FilePath, long Length, DateTime LastWriteUtc)
     {
         /// <summary>
         /// Lists a file as it is now
         /// </summary>
-        public static ListedFile Of(FileInfo file)
+        public static ListedFile Of(FileInfo cacheFile)
         {
-            return new ListedFile(file.FullName, file.Length, file.LastWriteTimeUtc);
+            return new ListedFile(cacheFile.FullName, cacheFile.Length, cacheFile.LastWriteTimeUtc);
         }
 
         /// <summary>
@@ -21,8 +21,8 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// </summary>
         public bool IsUnchanged()
         {
-            FileInfo file = new(this.Path);
-            return file.Exists && file.Length == this.Length && file.LastWriteTimeUtc == this.LastWriteUtc;
+            FileInfo currentFile = new(this.FilePath);
+            return currentFile.Exists && currentFile.Length == this.Length && currentFile.LastWriteTimeUtc == this.LastWriteUtc;
         }
     }
 }

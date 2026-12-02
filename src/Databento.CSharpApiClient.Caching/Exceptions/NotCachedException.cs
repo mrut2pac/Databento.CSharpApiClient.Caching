@@ -11,7 +11,7 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class NotCachedException : Exception
     {
-        private const int DaysNamedInMessage = 10;
+        private const int MaxDaysNamedInMessage = 10;
 
         /// <summary>
         /// Initializes the exception
@@ -20,7 +20,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="schema">Databento schema</param>
         /// <param name="missing">The symbol-days the cache lacks: raw symbol and UTC day</param>
         public NotCachedException(string dataset, string schema, IEnumerable<KeyValuePair<string, DateTime>> missing)
-            : this(dataset, schema, Order(missing))
+            : this(dataset, schema, OrderBySymbolThenDay(missing))
         {
         }
 
@@ -53,7 +53,7 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         public int MissingDayCount { get; }
 
-        private static KeyValuePair<string, DateTime>[] Order(IEnumerable<KeyValuePair<string, DateTime>> missing)
+        private static KeyValuePair<string, DateTime>[] OrderBySymbolThenDay(IEnumerable<KeyValuePair<string, DateTime>> missing)
         {
             ArgumentNullException.ThrowIfNull(missing);
             return missing.OrderBy(symbolDay => symbolDay.Key, StringComparer.Ordinal).ThenBy(symbolDay => symbolDay.Value).ToArray();
@@ -61,8 +61,8 @@ namespace Databento.CSharpApiClient.Caching
 
         private static string Describe(string dataset, string schema, KeyValuePair<string, DateTime>[] missing)
         {
-            string named = string.Join(", ", missing.Take(DaysNamedInMessage).Select(symbolDay => Invariant($"{symbolDay.Key} {symbolDay.Value:yyyy-MM-dd}")));
-            string more = missing.Length > DaysNamedInMessage ? Invariant($" and {missing.Length - DaysNamedInMessage} more") : string.Empty;
+            string named = string.Join(", ", missing.Take(MaxDaysNamedInMessage).Select(symbolDay => Invariant($"{symbolDay.Key} {symbolDay.Value:yyyy-MM-dd}")));
+            string more = missing.Length > MaxDaysNamedInMessage ? Invariant($" and {missing.Length - MaxDaysNamedInMessage} more") : string.Empty;
             return Invariant($"The cache lacks {missing.Length} {dataset} {schema} symbol-day(s), and nothing was downloaded: {named}{more}.");
         }
     }

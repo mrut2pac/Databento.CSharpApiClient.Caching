@@ -138,11 +138,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
             List<NamedFile> deltas = files.Where(file => file.Generation > 0 && file.BuiltUtc == full.BuiltUtc && file.Format == full.Format).ToList();
             if(deltas.Count == 0)
             {
-                return new ArchiveVersion(full.Format, full.BuiltUtc, full.Path, null, 0);
+                return new ArchiveVersion(full.Format, full.BuiltUtc, full.FilePath, null, 0);
             }
 
             NamedFile delta = deltas.MaxBy(file => file.Generation);
-            return new ArchiveVersion(full.Format, full.BuiltUtc, full.Path, delta.Path, delta.Generation);
+            return new ArchiveVersion(full.Format, full.BuiltUtc, full.FilePath, delta.FilePath, delta.Generation);
         }
 
         /// <summary>
@@ -153,7 +153,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <returns>The full paths, in the order given</returns>
         public static IReadOnlyList<string> FindFiles(IEnumerable<string> paths, string prefix)
         {
-            return ParseFiles(paths, prefix).Select(file => file.Path).ToList();
+            return ParseFiles(paths, prefix).Select(file => file.FilePath).ToList();
         }
 
         /// <summary>
@@ -193,7 +193,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 || !string.Equals(parts[0], dataset, StringComparison.Ordinal)
                 || !string.Equals(parts[1], schema, StringComparison.Ordinal)
                 || !SymbolEscaping.TryUnescape(parts[2], out string parsedGroup)
-                || !TryParse(name, GetSearchPrefix(dataset, schema, parsedGroup, year, month, cutoff), out _, out _, out _))
+                || !TryParseFileName(name, GetSearchPrefix(dataset, schema, parsedGroup, year, month, cutoff), out _, out _, out _))
             {
                 return false;
             }
@@ -210,7 +210,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="prefix">File name up to the build time, from <see cref="GetSearchPrefix"/></param>
         public static bool IsTemporaryFileOf(string fileName, string prefix)
         {
-            return TryGetFinalName(fileName, out string finalName) && TryParse(finalName, prefix, out _, out _, out _);
+            return TryGetFinalName(fileName, out string finalName) && TryParseFileName(finalName, prefix, out _, out _, out _);
         }
 
         /// <summary>
@@ -239,7 +239,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         {
             foreach(string path in paths)
             {
-                if(TryParse(Path.GetFileName(path), prefix, out ArchiveFormat format, out DateTime builtUtc, out int generation))
+                if(TryParseFileName(Path.GetFileName(path), prefix, out ArchiveFormat format, out DateTime builtUtc, out int generation))
                 {
                     yield return new NamedFile(path, format, builtUtc, generation);
                 }
@@ -251,7 +251,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <c>.delta.N</c> + a format's extension is not ours, and N must be written as the writer writes it, so no two names stand for one
         /// file.
         /// </summary>
-        private static bool TryParse(string fileName, string prefix, out ArchiveFormat format, out DateTime builtUtc, out int generation)
+        private static bool TryParseFileName(string fileName, string prefix, out ArchiveFormat format, out DateTime builtUtc, out int generation)
         {
             builtUtc = default;
             generation = 0;
@@ -284,15 +284,15 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 return false;
             }
 
-            ReadOnlySpan<char> number = kind.Slice(DeltaSuffix.Length);
-            return int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out generation)
+            ReadOnlySpan<char> generationText = kind.Slice(DeltaSuffix.Length);
+            return int.TryParse(generationText, NumberStyles.None, CultureInfo.InvariantCulture, out generation)
                 && generation > 0
-                && number.SequenceEqual(generation.ToString(CultureInfo.InvariantCulture));
+                && generationText.SequenceEqual(generation.ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>
         /// A file of an archive file: its path, its format, its full file's build time and its generation, 0 for the full file
         /// </summary>
-        private readonly record struct NamedFile(string Path, ArchiveFormat Format, DateTime BuiltUtc, int Generation);
+        private readonly record struct NamedFile(string FilePath, ArchiveFormat Format, DateTime BuiltUtc, int Generation);
     }
 }
