@@ -400,48 +400,18 @@ namespace Databento.CSharpApiClient.Caching.Client
                 DateTime spanEndUtc = span.Key.Last.AddDays(1);
                 foreach(string[] chunk in span.Chunk(this.options.MaxSymbolsPerRequest))
                 {
-                    DateTime endUtc = this.availableEnds.Cut(schema.Name, dataset, spanEndUtc, dayAvailability, nowUtc);
-                    ChunkAnswer<TRecord> answer = null;
-                    DatabentoHttpException refusal = null;
-                    if(endUtc > startUtc)
+                    DateTime cutEndUtc = this.availableEnds.Cut(schema.Name, dataset, spanEndUtc, dayAvailability, nowUtc);
+                    CutChunk<TRecord> cutChunk = await this.DownloadCutChunkAsync(schema, dataset, chunk, startUtc, cutEndUtc, checkFirst, cancellationToken).ConfigureAwait(false);
+                    DateTime endUtc = cutChunk.EndUtc;
+                    DatabentoHttpException refusal = cutChunk.Refusal;
+                    if(cutChunk.Answer != null)
                     {
-                        try
-                        {
-                            answer = await this.DownloadChunkAsync(schema, dataset, chunk, startUtc, endUtc, !checkFirst, cancellationToken).ConfigureAwait(false);
-                        }
-                        catch(DatabentoHttpException ex) when(!checkFirst && IsPastAvailableEnd(ex))
-                        {
-                            DateTime? availableEndUtc = await this.availableEnds.ReadAsync(schema.Name, dataset, cancellationToken).ConfigureAwait(false);
-                            if(availableEndUtc == null)
-                            {
-                                throw;
-                            }
-
-                            // cut at the end just read and sent once more: a second refusal propagates
-                            refusal = ex;
-                            endUtc = availableEndUtc < endUtc ? availableEndUtc.Value : endUtc;
-                            if(endUtc > startUtc)
-                            {
-                                answer = await this.DownloadChunkAsync(schema, dataset, chunk, startUtc, endUtc, false, cancellationToken).ConfigureAwait(false);
-                            }
-                        }
-                    }
-
-                    if(answer != null)
-                    {
-                        await this.ServeChunkAsync(schema, dataset, chunk, daysBySymbol, answer, new DayFinality(nowUtc, this.options.SettleDelay, endUtc, dayAvailability), cacheMode, served, cancellationToken).ConfigureAwait(false);
+                        DayFinality finality = new(nowUtc, this.options.SettleDelay, endUtc, dayAvailability);
+                        await this.ServeChunkAsync(schema, dataset, chunk, daysBySymbol, cutChunk.Answer, finality, cacheMode, served, cancellationToken).ConfigureAwait(false);
                     }
                     else
                     {
-                        // nothing of the span is available yet: served empty, saved never
-                        this.logger.NotAvailableYet(schema.Name, dataset, chunk, startUtc, endUtc);
-                        foreach(string symbol in chunk)
-                        {
-                            foreach(DateTime day in daysBySymbol[symbol])
-                            {
-                                Serve(served, new SymbolDay(symbol, day), Array.Empty<TSource>());
-                            }
-                        }
+                        this.ServeNotAvailableYet(schema, dataset, chunk, daysBySymbol, startUtc, endUtc, served);
                     }
 
                     onSymbolDaysDone?.Invoke(chunk.Sum(symbol => daysBySymbol[symbol].Count));
@@ -472,6 +442,71 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             pastEndRefusal?.Throw();
             return cutAtUtc;
+        }
+
+        /// <summary>
+        /// Downloads a chunk up to the end it was cut at, unless that leaves nothing. Without
+        /// <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/>, a refusal past the available end reads the end, remembers it, and sends the
+        /// request once more cut at it; a second refusal, or a read that fails, throws.
+        /// </summary>
+        /// <returns>The answer, or <c>null</c> when nothing of the span is available; the end the request was sent with; and the refusal that cut it, if any</returns>
+        private async Task<CutChunk<TRecord>> DownloadCutChunkAsync<TSource, TRecord>(
+            CachedSchema<TSource, TRecord> schema,
+            string dataset,
+            string[] chunk,
+            DateTime startUtc,
+            DateTime endUtc,
+            bool checkFirst,
+            CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            if(endUtc <= startUtc)
+            {
+                return new CutChunk<TRecord>(null, endUtc, null);
+            }
+
+            try
+            {
+                return new CutChunk<TRecord>(await this.DownloadChunkAsync(schema, dataset, chunk, startUtc, endUtc, !checkFirst, cancellationToken).ConfigureAwait(false), endUtc, null);
+            }
+            catch(DatabentoHttpException ex) when(!checkFirst && IsPastAvailableEnd(ex))
+            {
+                DateTime? availableEndUtc = await this.availableEnds.ReadAsync(schema.Name, dataset, cancellationToken).ConfigureAwait(false);
+                if(availableEndUtc == null)
+                {
+                    throw;
+                }
+
+                // cut at the end just read and sent once more: a second refusal propagates
+                DateTime retryEndUtc = availableEndUtc < endUtc ? availableEndUtc.Value : endUtc;
+                ChunkAnswer<TRecord> answer = retryEndUtc > startUtc
+                    ? await this.DownloadChunkAsync(schema, dataset, chunk, startUtc, retryEndUtc, false, cancellationToken).ConfigureAwait(false)
+                    : null;
+                return new CutChunk<TRecord>(answer, retryEndUtc, ex);
+            }
+        }
+
+        /// <summary>
+        /// Serves a chunk's days empty when nothing of its span is available yet; they are never saved
+        /// </summary>
+        private void ServeNotAvailableYet<TSource>(
+            ICachedSchema schema,
+            string dataset,
+            string[] chunk,
+            Dictionary<string, HashSet<DateTime>> daysBySymbol,
+            DateTime startUtc,
+            DateTime endUtc,
+            Dictionary<SymbolDay, TSource[]> served)
+        {
+            this.logger.NotAvailableYet(schema.Name, dataset, chunk, startUtc, endUtc);
+            foreach(string symbol in chunk)
+            {
+                foreach(DateTime day in daysBySymbol[symbol])
+                {
+                    Serve(served, new SymbolDay(symbol, day), Array.Empty<TSource>());
+                }
+            }
         }
 
         /// <summary>
@@ -820,6 +855,12 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// A chunk's records by symbol-day, and the symbols the lookup confirmed were not listed in the span
         /// </summary>
         private sealed record ChunkAnswer<TRecord>(Dictionary<SymbolDay, List<TRecord>> Records, HashSet<string> NotListed);
+
+        /// <summary>
+        /// A chunk's download cut at an available end: its answer, or <c>null</c> when nothing of the span was available, the end the request was sent with, and
+        /// the refusal past the available end that made it be sent once more, if one did
+        /// </summary>
+        private sealed record CutChunk<TRecord>(ChunkAnswer<TRecord> Answer, DateTime EndUtc, DatabentoHttpException Refusal);
 
         /// <summary>
         /// A save made only when Databento's condition for the day is <c>available</c>: an empty day, or a bypass replacing a cached day
