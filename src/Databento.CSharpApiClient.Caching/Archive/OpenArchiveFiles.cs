@@ -159,7 +159,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         public void Dispose()
         {
-            List<OpenArchiveFile> released;
+            List<OpenArchiveFile> openArchiveFilesToRelease;
             lock(this.filesLock)
             {
                 if(this.disposed)
@@ -168,13 +168,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 }
 
                 this.disposed = true;
-                released = this.filesByPath.Values.ToList();
+                openArchiveFilesToRelease = this.filesByPath.Values.ToList();
                 this.filesByPath.Clear();
                 this.heldMemoryBytes = 0;
             }
 
             this.idleCheckTimer.Dispose();
-            ReleaseAsync(released).AsTask().GetAwaiter().GetResult();
+            ReleaseAsync(openArchiveFilesToRelease).AsTask().GetAwaiter().GetResult();
         }
 
         private static async ValueTask ReleaseAsync(IEnumerable<OpenArchiveFile> files)
@@ -214,19 +214,19 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         private async ValueTask HoldAsync(OpenArchiveFile file)
         {
-            List<OpenArchiveFile> released = new();
+            List<OpenArchiveFile> openArchiveFilesToRelease = new();
             lock(this.filesLock)
             {
                 if(this.disposed)
                 {
-                    released.Add(file);
+                    openArchiveFilesToRelease.Add(file);
                 }
                 else
                 {
                     this.RemoveHeld(file.FilePath, out OpenArchiveFile replaced);
                     if(replaced != null)
                     {
-                        released.Add(replaced);
+                        openArchiveFilesToRelease.Add(replaced);
                     }
 
                     this.filesByPath[file.FilePath] = file;
@@ -237,12 +237,12 @@ namespace Databento.CSharpApiClient.Caching.Archive
                         // the file just held was used last, so it is never the oldest
                         OpenArchiveFile oldest = this.filesByPath.Values.MinBy(held => held.LastUse);
                         this.RemoveHeld(oldest.FilePath, out _);
-                        released.Add(oldest);
+                        openArchiveFilesToRelease.Add(oldest);
                     }
                 }
             }
 
-            await ReleaseAsync(released).ConfigureAwait(false);
+            await ReleaseAsync(openArchiveFilesToRelease).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -250,7 +250,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         private void CloseIdleFiles()
         {
-            List<OpenArchiveFile> released = new();
+            List<OpenArchiveFile> openArchiveFilesToRelease = new();
             lock(this.filesLock)
             {
                 foreach(OpenArchiveFile file in this.filesByPath.Values.ToList())
@@ -258,7 +258,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     if(!file.IsUsedSinceIdleCheck)
                     {
                         this.RemoveHeld(file.FilePath, out _);
-                        released.Add(file);
+                        openArchiveFilesToRelease.Add(file);
                     }
 
                     file.IsUsedSinceIdleCheck = false;
@@ -267,7 +267,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
             try
             {
-                ReleaseAsync(released).AsTask().GetAwaiter().GetResult();
+                ReleaseAsync(openArchiveFilesToRelease).AsTask().GetAwaiter().GetResult();
             }
             catch(Exception)
             {
