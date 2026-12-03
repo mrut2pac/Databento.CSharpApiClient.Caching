@@ -4,9 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
 using System.Runtime.ExceptionServices;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -30,8 +28,6 @@ namespace Databento.CSharpApiClient.Caching.Client
     /// </summary>
     internal sealed class CachedTimeseries
     {
-        private const string AllSymbols = "ALL_SYMBOLS";
-
         private readonly CachedDatabentoClientOptions options;
 
         private readonly DatabentoJsonClient jsonClient;
@@ -181,20 +177,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         {
             ArgumentException.ThrowIfNullOrEmpty(dataset);
             ArgumentNullException.ThrowIfNull(symbols);
-            if(symbols.Count == 0 || symbols.Any(string.IsNullOrEmpty))
-            {
-                throw new ArgumentException("At least one symbol is needed, and none may be empty.", nameof(symbols));
-            }
-
-            if(symbols.Contains(AllSymbols, StringComparer.Ordinal))
-            {
-                throw new ArgumentException("ALL_SYMBOLS cannot be cached: ask for the raw symbols.", nameof(symbols));
-            }
-
-            if(endUtc <= startUtc)
-            {
-                throw new ArgumentException(Invariant($"The range ends ({endUtc:O}) at or before it starts ({startUtc:O})."), nameof(endUtc));
-            }
+            RangeChecks.ThrowIfSymbolsCannotBeCached(symbols);
+            RangeChecks.ThrowIfEmpty(startUtc, endUtc);
 
             return symbols.Distinct(StringComparer.Ordinal).ToList();
         }
@@ -312,14 +296,6 @@ namespace Databento.CSharpApiClient.Caching.Client
                 .OrderBy(timed => timed.Time.Value)
                 .Select(timed => timed.Record)
                 .ToArray();
-        }
-
-        /// <summary>
-        /// Tells whether a symbology lookup failed in a way that only leaves the days unconfirmed: an answer that is no lookup's, or no answer
-        /// </summary>
-        private static bool IsLookupFailure(Exception ex, CancellationToken cancellationToken)
-        {
-            return ex is DatabentoHttpException || ex is HttpRequestException || ex is JsonException || ex is InvalidDataException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
         }
 
         private static bool IsSymbologyRefusal(DatabentoHttpException ex)
@@ -833,7 +809,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             {
                 listing = await SymbolListing.ResolveAsync(this.jsonClient, dataset, emptyDays.Select(symbolDay => symbolDay.Symbol).Distinct(StringComparer.Ordinal).ToList(), emptyDays.Min(symbolDay => symbolDay.Day), emptyDays.Max(symbolDay => symbolDay.Day), this.options.MaxSymbolsPerRequest, cancellationToken).ConfigureAwait(false);
             }
-            catch(Exception ex) when(IsLookupFailure(ex, cancellationToken))
+            catch(Exception ex) when(SymbolListing.IsLookupFailure(ex, cancellationToken))
             {
                 this.logger.EmptyDaysLookupFailed(emptyDays.Count, schema, dataset, ex.Message);
                 return confirmed;
@@ -865,16 +841,6 @@ namespace Databento.CSharpApiClient.Caching.Client
             RangeRequest request = new(dataset, symbols, startUtc, endUtc, cancellationToken);
             return this.options.Transport == DatabentoTransport.Dbn ? schema.DownloadDbn(this.dbnClient, request) : schema.DownloadJson(this.jsonClient, request);
         }
-
-        /// <summary>
-        /// A symbol and a UTC day
-        /// </summary>
-        private readonly record struct SymbolDay(string Symbol, DateTime Day);
-
-        /// <summary>
-        /// The first and last UTC day a symbol is missing
-        /// </summary>
-        private readonly record struct DaySpan(DateTime First, DateTime Last);
 
         /// <summary>
         /// A record and the time Databento filters it by
