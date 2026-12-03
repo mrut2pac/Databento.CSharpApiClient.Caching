@@ -62,7 +62,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// Gets the full paths of the folder's archive files as last listed, listing them when there is no listing, and which listing that is.
         /// Empty while the folder does not exist; a folder that cannot be listed throws, as any other I/O failure does.
         /// </summary>
-        public (IReadOnlyList<string> ArchiveFiles, long Generation) Get()
+        /// <param name="generation">Which listing the paths are, read with them</param>
+        public IReadOnlyList<string> Get(out long generation)
         {
             lock(this.sync)
             {
@@ -83,7 +84,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
                     Interlocked.Increment(ref this.generation);
                 }
 
-                return (this.archiveFiles, this.generation);
+                generation = this.generation;
+                return this.archiveFiles;
             }
         }
 
