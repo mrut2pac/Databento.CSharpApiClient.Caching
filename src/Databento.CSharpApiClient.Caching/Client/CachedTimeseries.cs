@@ -129,7 +129,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             List<DateTime> days = GetDays(startUtc, endUtc);
             List<SymbolDay> asked = distinctSymbols.SelectMany(symbol => days.Select(day => new SymbolDay(symbol, day))).ToList();
             HashSet<SymbolDay> pending = new(asked);
-            await this.ReadCachedAsync(schema, dataset, pending, null, cancellationToken).ConfigureAwait(false);
+            await this.FindCachedAsync(schema, dataset, pending, cancellationToken).ConfigureAwait(false);
             List<SymbolDay> missing = asked.Where(pending.Contains).ToList();
 
             // the downloads' pace is their own: the search of the cache before them costs no download
@@ -157,7 +157,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             // what the download left uncached is found as the cached days were: by name and index
             HashSet<SymbolDay> notCached = new(missing);
-            await this.ReadCachedAsync(schema, dataset, notCached, null, cancellationToken).ConfigureAwait(false);
+            await this.FindCachedAsync(schema, dataset, notCached, cancellationToken).ConfigureAwait(false);
             DateTimeOffset nowUtc = this.options.Clock.GetUtcNow();
             int pastEndCount = notCached.Count(symbolDay => GetDayEnd(symbolDay.Day) > cutAtUtc);
             int notSettledCount = notCached.Count(symbolDay => !(GetDayEnd(symbolDay.Day) > cutAtUtc) && !IsSettled(symbolDay.Day, nowUtc, this.options.SettleDelay));
@@ -234,7 +234,16 @@ namespace Databento.CSharpApiClient.Caching.Client
                     if(cacheMode == CacheMode.Use)
                     {
                         int waitedFor = pending.Count;
-                        await this.ReadCachedAsync(schema, dataset, pending, served, cancellationToken).ConfigureAwait(false);
+                        // with no served, the records are not kept, so the days are only found
+                        if(served == null)
+                        {
+                            await this.FindCachedAsync(schema, dataset, pending, cancellationToken).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await this.ReadCachedAsync(schema, dataset, pending, served, cancellationToken).ConfigureAwait(false);
+                        }
+
                         if(waitedFor > pending.Count)
                         {
                             onSymbolDaysDone?.Invoke(waitedFor - pending.Count);
@@ -300,12 +309,17 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Reads the pending symbol-days the cache holds, listing each month folder's archive files once (again only when one was retired or
-        /// the folder changed under a miss), and takes them out of the pending ones; with no <paramref name="served"/>, only finds them, by
-        /// their day files and the archive index, reading no record. With a range, an archive file kept in time slices reads only the slices
-        /// the range covers, so a day's records served may be only those of its slices.
+        /// Reads the pending symbol-days the cache holds into <paramref name="served"/>, listing each month folder's archive files once (again only when one was
+        /// retired or the folder changed under a miss), and takes them out of the pending ones. With a range, an archive file kept in time slices reads only the
+        /// slices the range covers, so a day's records served may be only those of its slices.
         /// </summary>
-        private async Task ReadCachedAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, HashSet<SymbolDay> pending, Dictionary<SymbolDay, TSource[]> served, CancellationToken cancellationToken, ArchiveTimeRange? range = null)
+        private async Task ReadCachedAsync<TSource, TRecord>(
+            CachedSchema<TSource, TRecord> schema,
+            string dataset,
+            HashSet<SymbolDay> pending,
+            Dictionary<SymbolDay, TSource[]> served,
+            CancellationToken cancellationToken,
+            ArchiveTimeRange? range = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -315,20 +329,32 @@ namespace Databento.CSharpApiClient.Caching.Client
                 foreach(SymbolDay symbolDay in monthSymbolDays)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if(served == null)
-                    {
-                        if(await this.store.ContainsAsync(schema, monthFolder, symbolDay.Symbol, symbolDay.Day).ConfigureAwait(false))
-                        {
-                            pending.Remove(symbolDay);
-                        }
-
-                        continue;
-                    }
-
                     TSource[] records = await this.store.ReadAsync(schema, monthFolder, symbolDay.Symbol, symbolDay.Day, cancellationToken, range: range).ConfigureAwait(false);
                     if(records != null)
                     {
                         served[symbolDay] = records;
+                        pending.Remove(symbolDay);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Finds the pending symbol-days the cache holds, by their day files and the archive index, reading no record, and takes them out of the pending ones; each
+        /// month folder's archive files are listed as <see cref="ReadCachedAsync"/> lists them
+        /// </summary>
+        private async Task FindCachedAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, HashSet<SymbolDay> pending, CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            foreach(IGrouping<DateTime, SymbolDay> monthSymbolDays in pending.GroupBy(symbolDay => new DateTime(symbolDay.Day.Year, symbolDay.Day.Month, 1)).ToList())
+            {
+                CacheMonthFolder monthFolder = this.store.GetMonthFolder(dataset, schema.Name, monthSymbolDays.Key);
+                foreach(SymbolDay symbolDay in monthSymbolDays)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if(await this.store.ContainsAsync(schema, monthFolder, symbolDay.Symbol, symbolDay.Day).ConfigureAwait(false))
+                    {
                         pending.Remove(symbolDay);
                     }
                 }
