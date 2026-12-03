@@ -18,10 +18,16 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
     {
         private readonly SafeFileHandle handle;
 
-        private DbnPackReader(SafeFileHandle handle, DbnPackIndex index)
+        /// <summary>
+        /// Whether disposing the reader closes the handle: not for a reader over a handle the archive catalog keeps
+        /// </summary>
+        private readonly bool ownsHandle;
+
+        private DbnPackReader(SafeFileHandle handle, DbnPackIndex index, bool ownsHandle)
         {
             this.handle = handle;
             this.Index = index;
+            this.ownsHandle = ownsHandle;
         }
 
         /// <summary>
@@ -35,59 +41,91 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <exception cref="InvalidDataException">The file is no DbnPack file of a version this build reads</exception>
         public static async Task<DbnPackReader> OpenAsync(string path, CancellationToken cancellationToken)
         {
-            SafeFileHandle handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.Asynchronous | FileOptions.RandomAccess);
+            SafeFileHandle handle = OpenHandle(path);
             try
             {
-                long fileLength = RandomAccess.GetLength(handle);
-                if(fileLength < DbnPackFile.MagicLength + DbnPackFile.TrailerLength)
-                {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} is {fileLength} bytes, too short for a DbnPack file."));
-                }
-
-                byte[] trailer = new byte[DbnPackFile.TrailerLength];
-                await ReadExactlyAsync(handle, trailer, fileLength - trailer.Length, cancellationToken).ConfigureAwait(false);
-                byte[] trailingMagic = trailer[(sizeof(long) + sizeof(int))..];
-                int formatVersion = GetFormatVersion(trailingMagic);
-                if(formatVersion == 0)
-                {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} does not end as a DbnPack file of a version this build reads."));
-                }
-
-                long indexOffset = BinaryPrimitives.ReadInt64LittleEndian(trailer);
-                int indexLength = BinaryPrimitives.ReadInt32LittleEndian(trailer.AsSpan(sizeof(long)));
-                if(indexOffset < DbnPackFile.MagicLength || indexLength < 0 || indexOffset + indexLength != fileLength - trailer.Length)
-                {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} puts its index at {indexOffset}, {indexLength} bytes, in a file of {fileLength}."));
-                }
-
-                byte[] magic = new byte[DbnPackFile.MagicLength];
-                await ReadExactlyAsync(handle, magic, 0, cancellationToken).ConfigureAwait(false);
-                if(!magic.AsSpan().SequenceEqual(trailingMagic))
-                {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} does not start as the DbnPack file its end says it is."));
-                }
-
-                byte[] indexBytes = new byte[indexLength];
-                await ReadExactlyAsync(handle, indexBytes, indexOffset, cancellationToken).ConfigureAwait(false);
-                DbnPackIndex index = DbnPackIndex.Decode(indexBytes, formatVersion, indexOffset);
-
-                // a block is read where the index says, so each must lie between the magic and the index; a DBNPK02 index places its
-                // blocks so already
-                foreach((string symbol, DbnPackEntry entry) in index.ListByOffset())
-                {
-                    if(entry.BlockOffset < DbnPackFile.MagicLength || entry.DayBlocksLength < 1 || entry.BlockOffset > indexOffset - entry.DayBlocksLength)
-                    {
-                        throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} puts {symbol} day {entry.Day} at {entry.BlockOffset}, {entry.DayBlocksLength} bytes, outside its blocks."));
-                    }
-                }
-
-                return new DbnPackReader(handle, index);
+                return new DbnPackReader(handle, await ReadIndexAsync(handle, path, cancellationToken).ConfigureAwait(false), ownsHandle: true);
             }
             catch
             {
                 handle.Dispose();
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Makes a reader over a handle and the index read from it, both kept by the caller: disposing the reader leaves the handle open
+        /// </summary>
+        public static DbnPackReader Over(SafeFileHandle handle, DbnPackIndex index)
+        {
+            ArgumentNullException.ThrowIfNull(handle);
+            ArgumentNullException.ThrowIfNull(index);
+            return new DbnPackReader(handle, index, ownsHandle: false);
+        }
+
+        /// <summary>
+        /// Opens a file for positional reads, letting other handles read, write and delete it, as a compaction retires a file it replaces
+        /// </summary>
+        /// <exception cref="FileNotFoundException">The file is gone</exception>
+        public static SafeFileHandle OpenHandle(string path)
+        {
+            return File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.Asynchronous | FileOptions.RandomAccess);
+        }
+
+        /// <summary>
+        /// Reads and checks the index of an open file
+        /// </summary>
+        /// <param name="handle">The file's handle, left open</param>
+        /// <param name="path">The file's path, which errors name</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <exception cref="InvalidDataException">The file is no DbnPack file of a version this build reads</exception>
+        public static async Task<DbnPackIndex> ReadIndexAsync(SafeFileHandle handle, string path, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(handle);
+            long fileLength = RandomAccess.GetLength(handle);
+            if(fileLength < DbnPackFile.MagicLength + DbnPackFile.TrailerLength)
+            {
+                throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} is {fileLength} bytes, too short for a DbnPack file."));
+            }
+
+            byte[] trailer = new byte[DbnPackFile.TrailerLength];
+            await ReadExactlyAsync(handle, trailer, fileLength - trailer.Length, cancellationToken).ConfigureAwait(false);
+            byte[] trailingMagic = trailer[(sizeof(long) + sizeof(int))..];
+            int formatVersion = GetFormatVersion(trailingMagic);
+            if(formatVersion == 0)
+            {
+                throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} does not end as a DbnPack file of a version this build reads."));
+            }
+
+            long indexOffset = BinaryPrimitives.ReadInt64LittleEndian(trailer);
+            int indexLength = BinaryPrimitives.ReadInt32LittleEndian(trailer.AsSpan(sizeof(long)));
+            if(indexOffset < DbnPackFile.MagicLength || indexLength < 0 || indexOffset + indexLength != fileLength - trailer.Length)
+            {
+                throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} puts its index at {indexOffset}, {indexLength} bytes, in a file of {fileLength}."));
+            }
+
+            byte[] magic = new byte[DbnPackFile.MagicLength];
+            await ReadExactlyAsync(handle, magic, 0, cancellationToken).ConfigureAwait(false);
+            if(!magic.AsSpan().SequenceEqual(trailingMagic))
+            {
+                throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} does not start as the DbnPack file its end says it is."));
+            }
+
+            byte[] indexBytes = new byte[indexLength];
+            await ReadExactlyAsync(handle, indexBytes, indexOffset, cancellationToken).ConfigureAwait(false);
+            DbnPackIndex index = DbnPackIndex.Decode(indexBytes, formatVersion, indexOffset);
+
+            // a block is read where the index says, so each must lie between the magic and the index; a DBNPK02 index places its
+            // blocks so already
+            foreach((string symbol, DbnPackEntry entry) in index.ListByOffset())
+            {
+                if(entry.BlockOffset < DbnPackFile.MagicLength || entry.DayBlocksLength < 1 || entry.BlockOffset > indexOffset - entry.DayBlocksLength)
+                {
+                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} puts {symbol} day {entry.Day} at {entry.BlockOffset}, {entry.DayBlocksLength} bytes, outside its blocks."));
+                }
+            }
+
+            return index;
         }
 
         /// <summary>
@@ -264,7 +302,10 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 
         public void Dispose()
         {
-            this.handle.Dispose();
+            if(this.ownsHandle)
+            {
+                this.handle.Dispose();
+            }
         }
 
         /// <summary>

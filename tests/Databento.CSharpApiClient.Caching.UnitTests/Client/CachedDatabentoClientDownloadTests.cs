@@ -1,13 +1,17 @@
 // Ignore Spelling: Cbbo
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.Versioning;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive;
+using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.Exceptions;
@@ -34,6 +38,22 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         {
             Assert.AreEqual(0, fixture.Databento.RequestsTo("metadata.get_dataset_range").Count, "no dataset range is read");
             Assert.AreEqual(0, fixture.Databento.RequestsTo("metadata.get_dataset_condition").Count, "no condition is read");
+        }
+
+        [TestMethod]
+        public void ArchiveMemoryBudget_IsObsoleteAndForwardsToArchiveIndexMemoryBudget()
+        {
+            CachedDatabentoClientOptions options = new()
+            {
+                ArchiveIndexMemoryBudget = 1024,
+            };
+
+#pragma warning disable CS0618
+            Assert.AreEqual(1024, options.ArchiveMemoryBudget);
+            options.ArchiveMemoryBudget = 2048;
+#pragma warning restore CS0618
+            Assert.AreEqual(2048, options.ArchiveIndexMemoryBudget);
+            Assert.IsTrue(Attribute.IsDefined(typeof(CachedDatabentoClientOptions).GetProperty("ArchiveMemoryBudget"), typeof(ObsoleteAttribute)));
         }
 
         [TestMethod]
@@ -535,7 +555,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task GetCbbo1mAsync_BypassOfAnArchivedDayWhoseFileAnotherProcessHolds_ServesAndSavesTheDownload()
+        public async Task GetCbbo1mAsync_BypassOfAnArchivedDayWhoseFileAnotherProcessHolds_ThrowsAndSavesNothing()
         {
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
@@ -543,14 +563,78 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 5), Cbbo(Call, Day, 6));
 
-                ICbboRecord[] served;
                 using(new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
-                    served = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.Bypass);
+                    await Assert.ThrowsExceptionAsync<IOException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.Bypass), "the cached copy it would replace cannot be read");
                 }
 
-                Assert.AreEqual(2, served.Length, "the download, paid for, is served though the cached copy could not be looked at");
-                Assert.AreEqual(2, fixture.ReadCbboDayFile(Call, Day).Length, "and saved, served ahead of the archive");
+                Assert.IsNull(fixture.ReadCbboDayFile(Call, Day), "nothing saved");
+                Assert.AreEqual(1, (await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd)).Length, "the archived day served once released");
+            }
+        }
+
+        [TestMethod]
+        [SupportedOSPlatform("windows")]
+        public async Task GetCbbo1mAsync_BypassOfAnArchivedDayTheDiskFailsToRead_ThrowsAndSavesNothing()
+        {
+            if(!OperatingSystem.IsWindows())
+            {
+                Assert.Inconclusive("Only Windows refuses a read of a range another handle locks.");
+            }
+
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 5), Cbbo(Call, Day, 6));
+
+                await Assert.ThrowsExceptionAsync<IOException>(() => BypassWithTheArchivedDayUnreadableAsync(fixture, client), "the cached copy it would replace cannot be read");
+
+                Assert.IsNull(fixture.ReadCbboDayFile(Call, Day), "nothing saved");
+                Assert.AreEqual(1, (await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd)).Length, "the archived day served once it reads");
+            }
+        }
+
+        /// <summary>
+        /// Archives one record of the day in a DbnPack file, then asks for the day with a bypass while another handle locks the day's blocks:
+        /// the file's index opens, and every read of the day fails on the disk
+        /// </summary>
+        [SupportedOSPlatform("windows")]
+        private static async Task<ICbboRecord[]> BypassWithTheArchivedDayUnreadableAsync(CachedClientFixture fixture, CachedDatabentoClient client)
+        {
+            ArchiveFileIdentity identity = new(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", Day.Year, Day.Month, "UTC", new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, ArchiveFormat.DbnPack);
+            string archive = Path.Combine(fixture.Cache.CbboDirectory, identity.FileName);
+            Directory.CreateDirectory(fixture.Cache.CbboDirectory);
+            await using(FileStream dbnPackStream = File.Create(archive))
+            {
+                await DbnPackArchive.WriteAsync(dbnPackStream, DayFileFormats.Cbbo1Min, identity, DbnBlockOrder.BySymbolThenDay, ToAsync(CacheFixture.CbboDay(Call, 1)), CancellationToken.None);
+            }
+
+            DbnPackEntry entry;
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(archive, CancellationToken.None))
+            {
+                Assert.IsTrue(reader.Index.TryLocate(Call, Day.Day, out entry));
+            }
+
+            using(FileStream locker = new(archive, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                locker.Lock(entry.BlockOffset, entry.DayBlocksLength);
+                try
+                {
+                    return await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.Bypass);
+                }
+                finally
+                {
+                    locker.Unlock(entry.BlockOffset, entry.DayBlocksLength);
+                }
+            }
+        }
+
+        private static async IAsyncEnumerable<T> ToAsync<T>(params T[] items)
+        {
+            foreach(T item in items)
+            {
+                await Task.Yield();
+                yield return item;
             }
         }
 
@@ -665,10 +749,18 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.Databento = null));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.EmptyDayPolicy = (EmptyDayPolicy)7));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.Clock = null));
-                ArgumentException noBudget = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.ArchiveMemoryBudget = 0));
-                StringAssert.Contains(noBudget.Message, "ArchiveMemoryBudget 0 must be above zero.");
-                fixture.CreateClient(options => options.ArchiveMemoryBudget = 1).Dispose();
-                Assert.AreEqual(2L * 1024 * 1024 * 1024, new CachedDatabentoClientOptions().ArchiveMemoryBudget, "The documented default, 2 GiB.");
+                ArgumentException noBudget = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.ArchiveIndexMemoryBudget = 0));
+                StringAssert.Contains(noBudget.Message, "ArchiveIndexMemoryBudget 0 must be above zero.");
+                fixture.CreateClient(options => options.ArchiveIndexMemoryBudget = 1).Dispose();
+                Assert.AreEqual(2L * 1024 * 1024 * 1024, new CachedDatabentoClientOptions().ArchiveIndexMemoryBudget, "The documented default, 2 GiB.");
+                ArgumentException noOpenFiles = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.MaxOpenArchiveFiles = 0));
+                StringAssert.Contains(noOpenFiles.Message, "MaxOpenArchiveFiles 0 must be 1 or more.");
+                fixture.CreateClient(options => options.MaxOpenArchiveFiles = 1).Dispose();
+                Assert.AreEqual(512, new CachedDatabentoClientOptions().MaxOpenArchiveFiles, "The documented default, 512.");
+                ArgumentException noParquetBudget = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.OpenParquetFileMemoryBudget = 0));
+                StringAssert.Contains(noParquetBudget.Message, "OpenParquetFileMemoryBudget 0 must be above zero.");
+                fixture.CreateClient(options => options.OpenParquetFileMemoryBudget = 1).Dispose();
+                Assert.AreEqual(2L * 1024 * 1024 * 1024, new CachedDatabentoClientOptions().OpenParquetFileMemoryBudget, "The documented default, 2 GiB.");
                 ArgumentException noDecodes = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.MaxSliceDecodesPerRead = 0));
                 StringAssert.Contains(noDecodes.Message, "MaxSliceDecodesPerRead 0 must be 1 or more.");
                 fixture.CreateClient(options => options.MaxSliceDecodesPerRead = 1).Dispose();
