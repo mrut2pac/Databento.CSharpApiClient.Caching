@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -41,11 +40,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         private readonly DatasetAvailability availability;
 
-        /// <summary>
-        /// The available ends read after Databento refused a download as past them, and when each is to be read again: until then later
-        /// requests are cut at it before they are sent. Used only without <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/>.
-        /// </summary>
-        private readonly ConcurrentDictionary<(string Dataset, string Schema), (DateTime End, DateTimeOffset RefreshUtc)> availableEnds = new();
+        private readonly AvailableEndMemory availableEnds;
 
         private readonly ILogger logger;
 
@@ -66,6 +61,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             this.dbnClient = dbnClient;
             this.store = store;
             this.availability = availability;
+            this.availableEnds = new AvailableEndMemory(options, jsonClient);
             this.logger = options.Logger;
             this.rootKey = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.CacheRoot));
         }
@@ -378,7 +374,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 DateTime spanEndUtc = span.Key.Last.AddDays(1);
                 foreach(string[] chunk in span.Chunk(this.options.MaxSymbolsPerRequest))
                 {
-                    DateTime endUtc = this.CutAtAvailableEnd(schema.Name, dataset, spanEndUtc, dayAvailability, nowUtc);
+                    DateTime endUtc = this.availableEnds.Cut(schema.Name, dataset, spanEndUtc, dayAvailability, nowUtc);
                     ChunkAnswer<TRecord> answer = null;
                     DatabentoHttpException refusal = null;
                     if(endUtc > startUtc)
@@ -389,7 +385,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                         }
                         catch(DatabentoHttpException ex) when(!checkFirst && IsPastAvailableEnd(ex))
                         {
-                            DateTime? availableEndUtc = await this.ReadAvailableEndAsync(schema.Name, dataset, cancellationToken).ConfigureAwait(false);
+                            DateTime? availableEndUtc = await this.availableEnds.ReadAsync(schema.Name, dataset, cancellationToken).ConfigureAwait(false);
                             if(availableEndUtc == null)
                             {
                                 throw;
@@ -435,7 +431,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
                     if(this.options.AvailableEndRefusal == AvailableEndRefusal.Throw)
                     {
-                        pastEndRefusal ??= ExceptionDispatchInfo.Capture(refusal ?? CreatePastEndRefusal(schema.Name, dataset, startUtc, spanEndUtc, endUtc));
+                        pastEndRefusal ??= ExceptionDispatchInfo.Capture(refusal ?? AvailableEndMemory.CreatePastEndRefusal(schema.Name, dataset, startUtc, spanEndUtc, endUtc));
                         continue;
                     }
 
@@ -450,21 +446,6 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             pastEndRefusal?.Throw();
             return cutAtUtc;
-        }
-
-        /// <summary>
-        /// Gets the end a request over whole days is sent with: cut at the available end the check found, or else at the one remembered for
-        /// the schema while it is not due on the <see cref="CachedDatabentoClientOptions.AvailableEndRefreshInterval"/> grid
-        /// </summary>
-        private DateTime CutAtAvailableEnd(string schema, string dataset, DateTime spanEndUtc, DayAvailability dayAvailability, DateTimeOffset nowUtc)
-        {
-            DateTime? availableEndUtc = dayAvailability?.AvailableEndUtc;
-            if(dayAvailability == null && this.availableEnds.TryGetValue((dataset, schema), out (DateTime End, DateTimeOffset RefreshUtc) remembered) && nowUtc < remembered.RefreshUtc)
-            {
-                availableEndUtc = remembered.End;
-            }
-
-            return availableEndUtc < spanEndUtc ? availableEndUtc.Value : spanEndUtc;
         }
 
         /// <summary>
@@ -490,44 +471,6 @@ namespace Databento.CSharpApiClient.Caching.Client
         private static bool IsPastAvailableEnd(DatabentoHttpException ex)
         {
             return ex.Code == DatabentoErrorCase.DataEndAfterAvailableEnd || ex.Code == DatabentoErrorCase.DataStartAfterAvailableEnd;
-        }
-
-        /// <summary>
-        /// Creates the refusal Databento would make of a request past a remembered available end, which the request was cut at instead of
-        /// sent: a 422 <c>data_start_after_available_end</c> when it starts at or past the end, else <c>data_end_after_available_end</c>
-        /// </summary>
-        private static DatabentoHttpException CreatePastEndRefusal(string schema, string dataset, DateTime startUtc, DateTime endUtc, DateTime availableEndUtc)
-        {
-            bool startsPastIt = startUtc >= availableEndUtc;
-            string message = Invariant($"The request for {schema} of {dataset} from {startUtc:O} to {endUtc:O} {(startsPastIt ? "starts at or past" : "ends past")} the available end {availableEndUtc:O} the cache remembers, so it was cut at it");
-            return new DatabentoHttpException(422, message, startsPastIt ? "data_start_after_available_end" : "data_end_after_available_end");
-        }
-
-        /// <summary>
-        /// Reads the available end of a dataset's schema and remembers it until the next multiple of
-        /// <see cref="CachedDatabentoClientOptions.AvailableEndRefreshInterval"/> on the UTC clock after the read, so one read exactly on a
-        /// line is used until the next. A failed read is logged; a read the caller cancels throws <see cref="OperationCanceledException"/>.
-        /// </summary>
-        /// <returns>The end read, or <c>null</c> when the read failed</returns>
-        private async Task<DateTime?> ReadAvailableEndAsync(string schema, string dataset, CancellationToken cancellationToken)
-        {
-            DateTimeOffset readUtc = this.options.Clock.GetUtcNow();
-            DateTime availableEndUtc;
-            try
-            {
-                availableEndUtc = await DatasetAvailability.GetAvailableEndAsync(this.jsonClient, dataset, schema, cancellationToken).ConfigureAwait(false);
-            }
-            catch(Exception ex) when(!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
-            {
-                this.logger.AvailableEndReadFailed(schema, dataset, ex);
-                return null;
-            }
-
-            long refreshIntervalTicks = this.options.AvailableEndRefreshInterval.Ticks;
-            DateTimeOffset refreshUtc = new(((readUtc.UtcTicks / refreshIntervalTicks) + 1) * refreshIntervalTicks, TimeSpan.Zero);
-            this.availableEnds[(dataset, schema)] = (availableEndUtc, refreshUtc);
-            this.logger.AvailableEndRemembered(schema, dataset, availableEndUtc, refreshUtc.UtcDateTime);
-            return availableEndUtc;
         }
 
         /// <summary>
