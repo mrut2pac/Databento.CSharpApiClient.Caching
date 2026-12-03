@@ -16,14 +16,6 @@ namespace Databento.CSharpApiClient.Caching.Progress
         }
 
         /// <summary>
-        /// Gets the time the rest should take at the pace so far; <c>null</c> until something is done, never negative
-        /// </summary>
-        public static TimeSpan? Remaining(TimeSpan elapsed, long done, long planned)
-        {
-            return done <= 0 ? null : TimeSpan.FromTicks((long)((double)elapsed.Ticks * Math.Max(0, planned - done) / done));
-        }
-
-        /// <summary>
         /// Tells the progress, if any is to be told; an exception it throws is ignored, since progress is only diagnostic and must not
         /// stop or change a run
         /// </summary>

@@ -78,23 +78,20 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Progress
         }
 
         [TestMethod]
-        public void Remaining_AQuarterDone_ProjectsThreeTimesTheTimeSoFar()
+        public void Percent_AQuarterDone_IsTwentyFive()
         {
-            Assert.AreEqual(TimeSpan.FromMinutes(30), ProgressMath.Remaining(TimeSpan.FromMinutes(10), 250, 1_000));
             Assert.AreEqual(25.0, ProgressMath.Percent(250, 1_000));
         }
 
         [TestMethod]
-        public void Remaining_NothingDone_IsNotKnown()
+        public void Percent_NothingPlanned_IsZero()
         {
-            Assert.IsNull(ProgressMath.Remaining(TimeSpan.FromMinutes(10), 0, 1_000));
             Assert.AreEqual(0.0, ProgressMath.Percent(0, 0));
         }
 
         [TestMethod]
-        public void Remaining_MoreDoneThanPlanned_NeverNegative()
+        public void Percent_MoreDoneThanPlanned_NeverAboveAHundred()
         {
-            Assert.AreEqual(TimeSpan.Zero, ProgressMath.Remaining(TimeSpan.FromMinutes(10), 1_500, 1_000));
             Assert.AreEqual(100.0, ProgressMath.Percent(1_500, 1_000));
         }
 

@@ -15,10 +15,10 @@ namespace Databento.CSharpApiClient.Caching
             this.Phase = phase;
             this.BytesDone = bytesDone;
             this.PlannedBytes = plannedBytes;
+            this.EstimatedRemaining = estimatedRemaining;
             if(plannedBytes.HasValue)
             {
                 this.PercentDone = Progress.ProgressMath.Percent(bytesDone, plannedBytes.Value);
-                this.EstimatedRemaining = estimatedRemaining;
             }
 
             this.Elapsed = elapsed;

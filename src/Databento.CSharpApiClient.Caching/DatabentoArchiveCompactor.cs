@@ -9,6 +9,7 @@ using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Compaction;
 using Databento.CSharpApiClient.Caching.Logging;
+using Databento.CSharpApiClient.Caching.Progress;
 
 using Microsoft.Extensions.Logging;
 
@@ -188,21 +189,6 @@ namespace Databento.CSharpApiClient.Caching
             return report;
         }
 
-        /// <summary>
-        /// Tells the progress, if any is to be told; an exception it throws is ignored, since progress is only diagnostic
-        /// </summary>
-        private void TellProgress(ArchiveCompactionProgress progress)
-        {
-            try
-            {
-                this.options.Progress?.Report(progress);
-            }
-            catch(Exception)
-            {
-                // a failing progress handler must not stop the run, nor fail a group
-            }
-        }
-
         private static async Task CompactGroupAsync(GroupToCompact group, CompactionRun run, CancellationToken cancellationToken)
         {
             try
@@ -243,10 +229,17 @@ namespace Databento.CSharpApiClient.Caching
             {
                 long estimatedGroupBytes = CompactionWork.EstimateBytes(group.Request, run);
                 ArchiveCompactionProgress started = progressTracker.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.Clock.GetElapsedTime(startTimestamp), estimatedGroupBytes);
-                this.TellProgress(started);
+                ProgressMath.ReportIgnoringErrors(this.options.Progress, started);
                 this.options.Logger.GroupStarted(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count);
                 await CompactGroupAsync(group, run, groupCancellationToken).ConfigureAwait(false);
-                this.TellProgress(progressTracker.EndGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, estimatedGroupBytes, started.GroupNumber, this.options.Clock.GetElapsedTime(startTimestamp)));
+                ArchiveCompactionProgress ended = progressTracker.EndGroup(
+                    group.Request.RelativeDirectory,
+                    group.Request.Group,
+                    group.Request.DayFiles.Count,
+                    estimatedGroupBytes,
+                    started.GroupNumber,
+                    this.options.Clock.GetElapsedTime(startTimestamp));
+                ProgressMath.ReportIgnoringErrors(this.options.Progress, ended);
             }).ConfigureAwait(false);
         }
 
