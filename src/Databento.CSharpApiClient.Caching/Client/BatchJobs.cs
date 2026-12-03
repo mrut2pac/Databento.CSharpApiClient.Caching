@@ -118,7 +118,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             teller.StartSaving(folder.DataFiles.Count);
             BatchCounts counts = await schema.IngestAsync(this.ingestion, folder, progress == null ? null : teller.CountFileRead, cancellationToken).ConfigureAwait(false);
             this.logger.BatchFolderIngested(path, counts.Saved, counts.SavedEmpty, counts.AlreadyCached, counts.DaysLeftOut.Count);
-            return ToReport(counts, Array.Empty<string>(), Array.Empty<string>(), 0m);
+            return EmptyReport(counts);
         }
 
         /// <summary>
@@ -158,7 +158,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             if(missing.Count == 0)
             {
                 this.logger.BatchNothingMissing(schema.Name, dataset);
-                return ToReport(counts, Array.Empty<string>(), Array.Empty<string>(), 0m);
+                return EmptyReport(counts);
             }
 
             // only final days are asked for: the others are left to the time-series calls once Databento finishes them
@@ -176,18 +176,11 @@ namespace Databento.CSharpApiClient.Caching.Client
                 this.logger.BatchDaysMissing(missing.Values.Sum(days => days.Count), schema.Name, dataset, counts.AlreadyCached, counts.DaysLeftOut.Count);
             }
 
-            // a run of consecutive days per query, so no cached or unfinished day between two missing ones is bought; symbols in ordinal
-            // order, so the same call chunks them the same way again
-            List<BatchJobRequest> queries = missing
-                .SelectMany(symbolDays => ToDaySpans(symbolDays.Value).Select(daySpan => new KeyValuePair<DaySpan, string>(daySpan, symbolDays.Key)))
-                .GroupBy(pair => pair.Key, pair => pair.Value)
-                .OrderBy(span => span.Key.First)
-                .SelectMany(span => span.OrderBy(symbol => symbol, StringComparer.Ordinal).Chunk(this.options.MaxSymbolsPerRequest).Select(chunk => CreateRequest(dataset, schema.Name, chunk, span.Key)))
-                .ToList();
+            List<BatchJobRequest> queries = this.BuildQueries(schema, dataset, missing);
             if(queries.Count == 0)
             {
                 this.logger.BatchNothingMissing(schema.Name, dataset);
-                return ToReport(counts, Array.Empty<string>(), Array.Empty<string>(), 0m);
+                return EmptyReport(counts);
             }
 
             List<BatchJob> reusable = await this.ListReusableJobsAsync(cancellationToken).ConfigureAwait(false);
@@ -210,7 +203,35 @@ namespace Databento.CSharpApiClient.Caching.Client
                 }
             }
 
-            // every new job is priced, and all refused together above the ceiling, before any is submitted
+            List<string> newJobIds = await this.PriceAndSubmitAsync(schema, dataset, newQueries, maxCostUsd, cancellationToken).ConfigureAwait(false);
+            decimal costUsd = await this.DownloadAllAsync(schema, reusedJobIds, newJobIds, counts, progress, cancellationToken).ConfigureAwait(false);
+            return ToReport(counts, newJobIds, reusedJobIds, costUsd);
+        }
+
+        /// <summary>
+        /// Builds the queries for the missing final days: a run of consecutive days per query, so no cached or unfinished day between two missing ones is bought;
+        /// symbols in ordinal order, so the same call chunks them the same way again
+        /// </summary>
+        private List<BatchJobRequest> BuildQueries(ICachedSchema schema, string dataset, Dictionary<string, List<DateTime>> missing)
+        {
+            return missing
+                .SelectMany(symbolDays => ToDaySpans(symbolDays.Value).Select(daySpan => new KeyValuePair<DaySpan, string>(daySpan, symbolDays.Key)))
+                .GroupBy(pair => pair.Key, pair => pair.Value)
+                .OrderBy(span => span.Key.First)
+                .SelectMany(span => span
+                    .OrderBy(symbol => symbol, StringComparer.Ordinal)
+                    .Chunk(this.options.MaxSymbolsPerRequest)
+                    .Select(chunk => CreateRequest(dataset, schema.Name, chunk, span.Key)))
+                .ToList();
+        }
+
+        /// <summary>
+        /// Prices every new job and refuses them all together above the ceiling, before any is submitted; then submits them
+        /// </summary>
+        /// <returns>The submitted jobs' ids, in the queries' order</returns>
+        /// <exception cref="BatchJobTooExpensiveException">The jobs together would cost more than the ceiling</exception>
+        private async Task<List<string>> PriceAndSubmitAsync(ICachedSchema schema, string dataset, List<BatchJobRequest> newQueries, decimal maxCostUsd, CancellationToken cancellationToken)
+        {
             decimal totalEstimateUsd = 0m;
             List<decimal> estimatesUsd = new();
             foreach(BatchJobRequest query in newQueries)
@@ -239,7 +260,22 @@ namespace Databento.CSharpApiClient.Caching.Client
                 this.logger.BatchJobSubmitted(submitted.JobId, schema.Name, dataset, query.Symbols, query.StartUtc, query.EndUtc, estimatesUsd[i]);
             }
 
-            // every job is downloaded even when one fails, so no paid job is left behind; the failures are thrown together after
+            return newJobIds;
+        }
+
+        /// <summary>
+        /// Downloads every job, the reused ones first, into the cache; every job is downloaded even when one fails, so no paid job is left behind, and then one failure
+        /// is thrown as it is, several together
+        /// </summary>
+        /// <returns>What the new jobs cost</returns>
+        private async Task<decimal> DownloadAllAsync(
+            ICachedSchema schema,
+            List<string> reusedJobIds,
+            List<string> newJobIds,
+            BatchCounts counts,
+            IProgress<BatchProgress> progress,
+            CancellationToken cancellationToken)
+        {
             decimal costUsd = 0m;
             List<Exception> failures = new();
             List<string> jobIds = reusedJobIds.Concat(newJobIds).ToList();
@@ -275,7 +311,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 throw new AggregateException(Invariant($"{failures.Count} batch jobs could not be saved; the others were. A next call downloads them again at no cost while they last."), failures);
             }
 
-            return ToReport(counts, newJobIds, reusedJobIds, costUsd);
+            return costUsd;
         }
 
         private static BatchJobRequest CreateRequest(string dataset, string schema, string[] symbols, DaySpan span)
@@ -308,6 +344,14 @@ namespace Databento.CSharpApiClient.Caching.Client
                 && job.Start <= query.StartUtc && job.End >= query.EndUtc
                 && (string.Equals(job.Encoding, "dbn", StringComparison.Ordinal) || string.Equals(job.Encoding, "json", StringComparison.Ordinal))
                 && job.Limit == null;
+        }
+
+        /// <summary>
+        /// The report of a call that bought nothing
+        /// </summary>
+        private static BatchReport EmptyReport(BatchCounts counts)
+        {
+            return ToReport(counts, Array.Empty<string>(), Array.Empty<string>(), 0m);
         }
 
         private static BatchReport ToReport(BatchCounts counts, IReadOnlyList<string> jobIds, IReadOnlyList<string> reusedJobIds, decimal costUsd)
