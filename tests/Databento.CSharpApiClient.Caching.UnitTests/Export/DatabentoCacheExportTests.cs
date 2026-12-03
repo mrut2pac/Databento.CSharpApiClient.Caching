@@ -177,7 +177,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             Assert.AreEqual(qqq + spxw, last.BytesDone);
             Assert.AreEqual(100.0 * (qqq + spxw) / (qqq + spxw + spy), last.PercentDone, 1e-9, "not two group-months of three");
             Assert.AreEqual(TimeSpan.FromMinutes(20), last.Elapsed);
-            Assert.AreEqual(TimeSpan.FromTicks((long)((double)TimeSpan.FromMinutes(20).Ticks * spy / (qqq + spxw))), last.EstimatedRemaining, "the bytes left at the pace so far");
+            Assert.AreEqual(TimeSpan.FromTicks((long)((double)TimeSpan.FromMinutes(10).Ticks * spy / spxw)), last.EstimatedRemaining, "the bytes left at the pace since the first group-month ended");
         }
 
         [TestMethod]

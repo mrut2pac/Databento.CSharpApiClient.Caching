@@ -12,7 +12,16 @@ namespace Databento.CSharpApiClient.Caching.Export
     /// </summary>
     internal sealed class ExportGroupMonth
     {
-        public ExportGroupMonth(IArchiveSchemaHandler handler, string dataset, string group, int year, int month, IReadOnlyList<FoundDayFile> dayFiles, IReadOnlyList<ListedFile> versionFiles, ArchiveFormat? versionFormat, DateOnly firstDay, DateOnly lastDay)
+        public ExportGroupMonth(
+            IArchiveSchemaHandler handler,
+            string dataset,
+            string group,
+            int year,
+            int month,
+            IReadOnlyList<FoundDayFile> dayFiles,
+            IReadOnlyList<ListedFile> versionFiles,
+            DateOnly firstDay,
+            DateOnly lastDay)
         {
             this.Handler = handler;
             this.Dataset = dataset;
@@ -21,7 +30,6 @@ namespace Databento.CSharpApiClient.Caching.Export
             this.Month = month;
             this.DayFiles = dayFiles;
             this.VersionFiles = versionFiles;
-            this.VersionFormat = versionFormat;
             this.FirstDay = firstDay;
             this.LastDay = lastDay;
         }
@@ -65,11 +73,6 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// Gets the current archive version's files, its full file then its delta, or none when the group-month has no version.
         /// </summary>
         public IReadOnlyList<ListedFile> VersionFiles { get; }
-
-        /// <summary>
-        /// Gets the current version's format, or <c>null</c> when there is none.
-        /// </summary>
-        public ArchiveFormat? VersionFormat { get; }
 
         /// <summary>
         /// Gets the first day of the month the export covers.

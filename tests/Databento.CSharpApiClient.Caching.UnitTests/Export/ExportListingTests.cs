@@ -65,7 +65,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             Assert.AreEqual(CacheFixture.Cbbo, groupMonth.Handler.Schema);
             CollectionAssert.AreEqual(new[] { dayFile }, groupMonth.DayFiles.Select(found => found.FilePath).ToArray());
             CollectionAssert.AreEqual(new[] { fullFile }, groupMonth.VersionFiles.Select(listed => listed.FilePath).ToArray());
-            Assert.AreEqual(ArchiveFormat.Parquet, groupMonth.VersionFormat);
             Assert.AreEqual(new DateOnly(2026, 10, 1), groupMonth.FirstDay);
             Assert.AreEqual(new DateOnly(2026, 10, 31), groupMonth.LastDay);
         }
@@ -78,7 +77,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             ExportGroupMonth groupMonth = this.List().Single();
 
             Assert.AreEqual(0, groupMonth.VersionFiles.Count);
-            Assert.IsNull(groupMonth.VersionFormat);
         }
 
         [TestMethod]

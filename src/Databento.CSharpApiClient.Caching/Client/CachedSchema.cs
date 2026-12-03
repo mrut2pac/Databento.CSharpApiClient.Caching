@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -41,21 +40,6 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// Gets the schema's day files.
         /// </summary>
         public DayFileFormat<TSource, TRecord> Format { get; }
-
-        /// <summary>
-        /// Gets the reader of a JSON batch file's records, an array or one a line, decompressed, converted to the DBN record type.
-        /// </summary>
-        public Func<Stream, CancellationToken, IAsyncEnumerable<TRecord>> ReadJson => this.Format.ReadJsonAsync;
-
-        /// <summary>
-        /// Gets the reader of a DBN stream's records, each carrying the symbol the stream's metadata maps it to.
-        /// </summary>
-        public Func<Stream, CancellationToken, IAsyncEnumerable<TRecord>> ReadDbn => this.Format.ReadDbn;
-
-        /// <summary>
-        /// Gets the timestamp Databento filters a range on for the schema: <c>ts_recv</c> where the schema has one, else <c>ts_event</c>.
-        /// </summary>
-        public Func<TSource, DateTime?> GetFilterTime => this.Format.GetFilterTime;
 
         /// <summary>
         /// Gets the setter of a record's symbol, for batch records that carry none and are mapped through the symbology lookup.

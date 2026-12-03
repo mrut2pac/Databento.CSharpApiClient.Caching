@@ -112,37 +112,23 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Tells where the export is as a group-month starts: by the bytes it reads while any are planned and not all are read, else by the group-months finished.
-        /// The group-month starting is not done, so the percent stays under 100.
+        /// Tells where the export is as a group-month starts, as the run's progress found it
         /// </summary>
-        private static CacheExportProgress StartingGroupMonth(
-            ExportGroupMonth groupMonth,
-            int groupMonthNumber,
-            int plannedGroupMonths,
-            long bytesDone,
-            long plannedBytes,
-            TimeSpan elapsed,
-            PaceWindow bytesPace,
-            PaceWindow groupMonthsPace)
+        private static CacheExportProgress StartingGroupMonth(ExportGroupMonth groupMonth, GroupProgressSnapshot snapshot, TimeSpan elapsed)
         {
-            bool byBytes = bytesDone < plannedBytes;
-            long done = byBytes ? bytesDone : groupMonthNumber - 1;
-            long total = byBytes ? plannedBytes : plannedGroupMonths;
-            double percentDone = total <= 0 ? 0 : 100.0 * done / total;
-            TimeSpan? estimatedRemaining = (byBytes ? bytesPace : groupMonthsPace).Remaining(done, total);
             return new CacheExportProgress(
                 groupMonth.Dataset,
                 groupMonth.Schema,
                 groupMonth.Group,
                 groupMonth.Year,
                 groupMonth.Month,
-                groupMonthNumber,
-                plannedGroupMonths,
-                bytesDone,
-                plannedBytes,
+                snapshot.GroupNumber,
+                snapshot.PlannedGroups,
+                snapshot.BytesDone,
+                snapshot.PlannedBytes,
                 elapsed,
-                percentDone,
-                estimatedRemaining);
+                snapshot.PercentDone,
+                snapshot.EstimatedRemaining);
         }
 
         /// <summary>
@@ -296,31 +282,18 @@ namespace Databento.CSharpApiClient.Caching
                 IReadOnlyList<ExportGroupMonth> groupMonths = ExportListing.ListGroupMonths(this.options, metadata?.DayCutoff ?? CacheMetadata.UtcCutoff);
                 this.options.Logger.ExportStarted(this.options.CacheRoot, journal.Folder, this.options.Partitioning, groupMonths.Count);
                 long groupMonthsStartTimestamp = clock.GetTimestamp();
-                long plannedBytes = groupMonths.Sum(ExportGroupMonth.EstimateBytes);
-                long bytesDone = 0;
-                int groupMonthNumber = 0;
-                PaceWindow bytesPace = new();
-                PaceWindow groupMonthsPace = new();
+                GroupByteProgress groupMonthsProgress = new(groupMonths.Count, groupMonths.Sum(ExportGroupMonth.EstimateBytes));
                 foreach(ExportGroupMonth groupMonth in groupMonths)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     this.ThrowIfRestoreStarted();
-                    CacheExportProgress starting = StartingGroupMonth(
-                        groupMonth,
-                        ++groupMonthNumber,
-                        groupMonths.Count,
-                        bytesDone,
-                        plannedBytes,
-                        clock.GetElapsedTime(groupMonthsStartTimestamp),
-                        bytesPace,
-                        groupMonthsPace);
-                    ProgressMath.ReportIgnoringErrors(this.options.Progress, starting);
+                    long groupMonthBytes = ExportGroupMonth.EstimateBytes(groupMonth);
+                    TimeSpan startElapsed = clock.GetElapsedTime(groupMonthsStartTimestamp);
+                    GroupProgressSnapshot started = groupMonthsProgress.StartGroup(startElapsed, groupMonthBytes);
+                    ProgressMath.ReportIgnoringErrors(this.options.Progress, StartingGroupMonth(groupMonth, started, startElapsed));
                     await groupMonth.Handler.ExportAsync(groupMonth, run, cancellationToken).ConfigureAwait(false);
-                    bytesDone += ExportGroupMonth.EstimateBytes(groupMonth);
                     this.OnGroupMonthExported?.Invoke();
-                    TimeSpan groupMonthEndElapsed = clock.GetElapsedTime(groupMonthsStartTimestamp);
-                    bytesPace.Add(groupMonthEndElapsed, bytesDone);
-                    groupMonthsPace.Add(groupMonthEndElapsed, groupMonthNumber);
+                    groupMonthsProgress.EndGroup(groupMonthBytes, started.GroupNumber, clock.GetElapsedTime(groupMonthsStartTimestamp));
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
