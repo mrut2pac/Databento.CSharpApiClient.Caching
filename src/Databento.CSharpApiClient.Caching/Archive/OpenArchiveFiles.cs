@@ -88,7 +88,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="openFile">Opens the file, giving what holds it open</param>
         /// <returns>The file, for one read, which gives it back with <see cref="OpenArchiveFile.ReturnAsync"/></returns>
         /// <exception cref="ObjectDisposedException">The pool is disposed</exception>
-        public async Task<OpenArchiveFile> RentAsync(string path, Func<Task<IArchiveFileHandle>> openFile)
+        public async Task<OpenArchiveFile> RentAsync(string path, Func<Task<IArchiveFileResource>> openFile)
         {
             ArgumentNullException.ThrowIfNull(openFile);
 
@@ -102,8 +102,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 }
             }
 
-            IArchiveFileHandle handle = await openFile().ConfigureAwait(false);
-            OpenArchiveFile file = this.Create(path, handle);
+            IArchiveFileResource resource = await openFile().ConfigureAwait(false);
+            OpenArchiveFile file = this.Create(path, resource);
             file.TryRent();
             await this.HoldAsync(file).ConfigureAwait(false);
             return file;
@@ -113,11 +113,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// Holds a file opened elsewhere, such as by the read of its index, in place of the one held for its path
         /// </summary>
         /// <param name="path">Full path of the file</param>
-        /// <param name="handle">What holds the file open, which the pool now closes</param>
-        public async ValueTask HoldAsync(string path, IArchiveFileHandle handle)
+        /// <param name="resource">What keeps the file open, which the pool now closes</param>
+        public async ValueTask HoldAsync(string path, IArchiveFileResource resource)
         {
-            ArgumentNullException.ThrowIfNull(handle);
-            await this.HoldAsync(this.Create(path, handle)).ConfigureAwait(false);
+            ArgumentNullException.ThrowIfNull(resource);
+            await this.HoldAsync(this.Create(path, resource)).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -185,10 +185,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
             }
         }
 
-        private OpenArchiveFile Create(string path, IArchiveFileHandle handle)
+        private OpenArchiveFile Create(string path, IArchiveFileResource resource)
         {
             Interlocked.Increment(ref this.openFileCount);
-            return new OpenArchiveFile(path, handle, () => Interlocked.Decrement(ref this.openFileCount));
+            return new OpenArchiveFile(path, resource, () => Interlocked.Decrement(ref this.openFileCount));
         }
 
         private void MarkUsed(OpenArchiveFile file)
@@ -203,7 +203,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         {
             if(this.filesByPath.Remove(path, out removed))
             {
-                this.heldMemoryBytes -= removed.Handle.EstimatedMemoryBytes;
+                this.heldMemoryBytes -= removed.Resource.EstimatedMemoryBytes;
             }
         }
 
@@ -229,7 +229,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     }
 
                     this.filesByPath[file.FilePath] = file;
-                    this.heldMemoryBytes += file.Handle.EstimatedMemoryBytes;
+                    this.heldMemoryBytes += file.Resource.EstimatedMemoryBytes;
                     this.MarkUsed(file);
                     while((this.filesByPath.Count > this.MaxOpenFiles || this.heldMemoryBytes > this.MaxHeldMemoryBytes) && this.filesByPath.Count > 1)
                     {

@@ -124,7 +124,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             await this.openFiles.HoldAsync(MonthPath, file);
             OpenArchiveFile rented = await this.RentAsync(MonthPath);
 
-            Assert.AreSame(file, rented.Handle);
+            Assert.AreSame(file, rented.Resource);
             Assert.AreEqual(0, this.opened.Count);
             await rented.ReturnAsync();
         }
@@ -246,7 +246,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                     for(int i = 0; i < 500; ++i)
                     {
                         OpenArchiveFile rented = await this.RentAsync(MonthPath);
-                        if(((FakeOpenFile)rented.Handle).IsClosed)
+                        if(((FakeOpenFile)rented.Resource).IsClosed)
                         {
                             Interlocked.Increment(ref closedWhileRented);
                         }
@@ -275,7 +275,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                     this.opened.Add(file);
                 }
 
-                return Task.FromResult<IArchiveFileHandle>(file);
+                return Task.FromResult<IArchiveFileResource>(file);
             });
         }
 
@@ -288,7 +288,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         /// <summary>
         /// An open file that keeps the memory it is given and notes when it is closed
         /// </summary>
-        private sealed class FakeOpenFile : IArchiveFileHandle
+        private sealed class FakeOpenFile : IArchiveFileResource
         {
             private int closed;
 

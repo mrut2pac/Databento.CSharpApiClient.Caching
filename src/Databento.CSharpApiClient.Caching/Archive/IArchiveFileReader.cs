@@ -10,7 +10,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
     /// the fastest, as unpacking and compaction read them.
     /// </summary>
     /// <typeparam name="TRecord">Record type a read returns</typeparam>
-    internal interface IArchiveFileReader<TRecord> : IArchiveFileHandle
+    internal interface IArchiveFileReader<TRecord> : IArchiveFileResource
         where TRecord : class
     {
         /// <summary>

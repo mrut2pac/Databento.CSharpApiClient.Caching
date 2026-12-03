@@ -349,9 +349,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 OpenArchiveFile openFile = await this.openFiles.RentAsync(file.FilePath, () => this.OpenAsync(dayFileFormat, file, cancellationToken)).ConfigureAwait(false);
                 try
                 {
-                    IArchiveFileReader<TRecord> reader = openFile.Handle is DbnPackFileHandle handle
-                        ? DbnPackArchiveReader<TSource, TRecord>.Over(handle, file.DbnPackIndex, file.Index, dayFileFormat, this.maxSliceDecodesPerRead)
-                        : (IArchiveFileReader<TRecord>)openFile.Handle;
+                    IArchiveFileReader<TRecord> reader = openFile.Resource is DbnPackFileHandle dbnPackFileHandle
+                        ? DbnPackArchiveReader<TSource, TRecord>.Over(dbnPackFileHandle, file.DbnPackIndex, file.Index, dayFileFormat, this.maxSliceDecodesPerRead)
+                        : (IArchiveFileReader<TRecord>)openFile.Resource;
                     return await reader.ReadSymbolDayAsync(symbol, date, range).ConfigureAwait(false);
                 }
                 catch(Exception ex) when(attempt == 1 && IsDiskFailure(ex))
@@ -369,7 +369,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// Opens a file whose index is kept, for reads: the handle alone for a DbnPack file, the Parquet reader for a Parquet file
         /// </summary>
         /// <exception cref="FileNotFoundException">The file is gone</exception>
-        private async Task<IArchiveFileHandle> OpenAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, IndexedArchiveFile file, CancellationToken cancellationToken)
+        private async Task<IArchiveFileResource> OpenAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, IndexedArchiveFile file, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {

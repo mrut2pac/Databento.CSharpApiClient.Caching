@@ -26,10 +26,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         private int poolReferenceReleased;
 
-        public OpenArchiveFile(string path, IArchiveFileHandle handle, Action onClosed)
+        public OpenArchiveFile(string path, IArchiveFileResource resource, Action onClosed)
         {
             this.FilePath = path;
-            this.Handle = handle;
+            this.Resource = resource;
             this.onClosed = onClosed;
         }
 
@@ -39,9 +39,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         public string FilePath { get; }
 
         /// <summary>
-        /// Gets what holds the file open: a <see cref="DbnPack.DbnPackFileHandle"/>, or the reader of a Parquet file, which holds its handle.
+        /// Gets what keeps the file open: a <see cref="DbnPack.DbnPackFileHandle"/>, or the reader of a Parquet file, which holds its handle.
         /// </summary>
-        public IArchiveFileHandle Handle { get; }
+        public IArchiveFileResource Resource { get; }
 
         /// <summary>
         /// Gets the pool's use sequence number at the file's last rent or hold, larger meaning more recent.
@@ -106,7 +106,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             {
                 try
                 {
-                    await this.Handle.DisposeAsync().ConfigureAwait(false);
+                    await this.Resource.DisposeAsync().ConfigureAwait(false);
                 }
                 finally
                 {
