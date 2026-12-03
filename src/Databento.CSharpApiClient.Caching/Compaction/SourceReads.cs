@@ -13,8 +13,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
     internal static class SourceReads
     {
         /// <summary>
-        /// Tells whether reading a day file or an archive file failed on the file rather than on a fault: its contents, the disk, or the
-        /// access to it
+        /// Tells whether reading a day file or an archive file failed on the file rather than on a fault: its contents, the disk, or the access to it
         /// </summary>
         public static bool IsUnreadable(Exception ex)
         {
