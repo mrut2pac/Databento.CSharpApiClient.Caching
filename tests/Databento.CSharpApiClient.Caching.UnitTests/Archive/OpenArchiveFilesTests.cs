@@ -55,6 +55,23 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
+        public void MarkUsed_SequenceNotAboveTheLast_Throws()
+        {
+            OpenArchiveFile file = new(MonthPath, new FakeOpenFile(), () => { });
+            file.StartIdleCheck();
+
+            file.MarkUsed(5);
+
+            Assert.AreEqual(5, file.LastUseSequence);
+            Assert.IsTrue(file.IsUsedSinceIdleCheck);
+            file.StartIdleCheck();
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => file.MarkUsed(5));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => file.MarkUsed(4));
+            Assert.AreEqual(5, file.LastUseSequence, "a refused sequence changes nothing");
+            Assert.IsFalse(file.IsUsedSinceIdleCheck);
+        }
+
+        [TestMethod]
         public async Task DropAsync_FileARentHolds_ClosesItOnceTheReadReturnsIt()
         {
             OpenArchiveFile rented = await this.RentAsync(MonthPath);

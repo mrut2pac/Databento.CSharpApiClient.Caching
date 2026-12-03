@@ -35,9 +35,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         private readonly ITimer idleCheckTimer;
 
         /// <summary>
-        /// Counts rents, so the least recently used file can be told apart
+        /// The sequence number of the last rent or hold, so the least recently used file can be told apart
         /// </summary>
-        private long useCounter;
+        private long useSequence;
 
         /// <summary>
         /// Bytes of heap the files held keep, by their estimate
@@ -193,8 +193,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
         private void MarkUsed(OpenArchiveFile file)
         {
-            file.LastUse = ++this.useCounter;
-            file.IsUsedSinceIdleCheck = true;
+            file.MarkUsed(++this.useSequence);
         }
 
         /// <summary>
@@ -235,7 +234,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     while((this.filesByPath.Count > this.MaxOpenFiles || this.heldMemoryBytes > this.MaxHeldMemoryBytes) && this.filesByPath.Count > 1)
                     {
                         // the file just held was used last, so it is never the oldest
-                        OpenArchiveFile oldest = this.filesByPath.Values.MinBy(held => held.LastUse);
+                        OpenArchiveFile oldest = this.filesByPath.Values.MinBy(held => held.LastUseSequence);
                         this.RemoveHeld(oldest.FilePath, out _);
                         openArchiveFilesToRelease.Add(oldest);
                     }
@@ -261,7 +260,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                         openArchiveFilesToRelease.Add(file);
                     }
 
-                    file.IsUsedSinceIdleCheck = false;
+                    file.StartIdleCheck();
                 }
             }
 

@@ -79,9 +79,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         private readonly OpenArchiveFiles openFiles;
 
         /// <summary>
-        /// Counts version uses, so the least recently used one can be told apart
+        /// The sequence number of the last version use, so the least recently used one can be told apart
         /// </summary>
-        private long useCounter;
+        private long useSequence;
 
         /// <summary>
         /// Set once the catalog is disposed: no file is opened for a version after it
@@ -426,7 +426,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
             // any other set of files replaces the cached one: a new delta generation or full file, an older version restored, or one copied over a file
             IndexedVersion indexedVersion = unchanged ? cached : new IndexedVersion(files);
-            indexedVersion.LastUse = Interlocked.Increment(ref this.useCounter);
+            indexedVersion.LastUseSequence = Interlocked.Increment(ref this.useSequence);
             if(!unchanged)
             {
                 foreach(string replacedPath in this.Store(key, indexedVersion))
@@ -514,7 +514,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 while(heldMemoryBytes > this.memoryBudgetBytes && this.versionsByPrefix.Count > 1)
                 {
                     // the version just stored is left out by its key: reads of other versions in the meantime may have used them since
-                    KeyValuePair<string, IndexedVersion> oldest = this.versionsByPrefix.Where(entry => !string.Equals(entry.Key, key, StringComparison.Ordinal)).MinBy(entry => entry.Value.LastUse);
+                    KeyValuePair<string, IndexedVersion> oldest = this.versionsByPrefix.Where(entry => !string.Equals(entry.Key, key, StringComparison.Ordinal)).MinBy(entry => entry.Value.LastUseSequence);
                     this.versionsByPrefix.TryRemove(oldest);
                     heldMemoryBytes -= oldest.Value.EstimatedMemoryBytes;
                 }
@@ -633,9 +633,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
             public long EstimatedMemoryBytes { get; }
 
             /// <summary>
-            /// Gets or sets the use count at the last use, larger meaning more recent.
+            /// Gets or sets the catalog's use sequence number at the version's last use, larger meaning more recent.
             /// </summary>
-            public long LastUse { get; set; }
+            public long LastUseSequence { get; set; }
 
             /// <summary>
             /// Finds the file a symbol-day is read from: the delta when it lists the day, else the full file
