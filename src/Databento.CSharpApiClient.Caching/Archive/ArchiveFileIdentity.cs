@@ -103,6 +103,18 @@ namespace Databento.CSharpApiClient.Caching.Archive
         public ArchiveFileKind Kind => this.Generation == 0 ? ArchiveFileKind.Full : ArchiveFileKind.Delta;
 
         /// <summary>
+        /// Refuses a day outside the file's month
+        /// </summary>
+        /// <exception cref="ArgumentException">The day is not in the file's month</exception>
+        public void ThrowIfNotInMonth(DateTime date)
+        {
+            if(date.Year != this.Year || date.Month != this.Month)
+            {
+                throw new ArgumentException(Invariant($"{date:yyyy-MM-dd} is not in {this.Year}-{this.Month:00}, the month of this file."), nameof(date));
+            }
+        }
+
+        /// <summary>
         /// Gets the file name, e.g. <c>OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet</c> for a full file and
         /// <c>...T021500.delta.3.parquet</c> for the third generation of its delta.
         /// </summary>

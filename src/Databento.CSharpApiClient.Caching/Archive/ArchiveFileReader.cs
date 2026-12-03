@@ -82,14 +82,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="date">UTC day, in the file's month</param>
         /// <param name="range">Ignored: a Parquet file reads a symbol-day whole</param>
         /// <returns>The day's records, each carrying <paramref name="symbol"/>; empty for a day cached as empty, or <c>null</c> when the file does not hold the day</returns>
+        /// <exception cref="ArgumentException">The day is not in the file's month</exception>
         /// <exception cref="InvalidDataException">The rows the index points at belong to another day</exception>
         public async Task<TRecord[]> ReadSymbolDayAsync(string symbol, DateTime date, ArchiveTimeRange? range = null)
         {
-            ArchiveFileIdentity identity = this.Index.Identity;
-            if(date.Year != identity.Year || date.Month != identity.Month)
-            {
-                throw new ArgumentException(Invariant($"{date:yyyy-MM-dd} is not in {identity.Year}-{identity.Month:00}, the month of this file."), nameof(date));
-            }
+            this.Index.Identity.ThrowIfNotInMonth(date);
 
             if(!this.Index.TryLocate(symbol, date.Day, out ArchiveDayLocation location))
             {

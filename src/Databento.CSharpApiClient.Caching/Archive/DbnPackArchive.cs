@@ -515,11 +515,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <inheritdoc/>
         public async Task<TRecord[]> ReadSymbolDayAsync(string symbol, DateTime date, ArchiveTimeRange? range = null)
         {
-            ArchiveFileIdentity identity = this.Index.Identity;
-            if(date.Year != identity.Year || date.Month != identity.Month)
-            {
-                throw new ArgumentException(Invariant($"{date:yyyy-MM-dd} is not in {identity.Year}-{identity.Month:00}, the month of this file."), nameof(date));
-            }
+            this.Index.Identity.ThrowIfNotInMonth(date);
 
             if(!this.Index.TryLocate(symbol, date.Day, out _))
             {
@@ -576,7 +572,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         {
             if(this.reader.Index.FormatVersion != 2 || this.reader.Index.SliceLength != DbnPackArchive.GetSliceLength(this.dayFileFormat.Schema))
             {
-                this.CheckMonth(date);
+                this.Index.Identity.ThrowIfNotInMonth(date);
                 return null;
             }
 
@@ -593,17 +589,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <exception cref="InvalidOperationException">The file is a <c>DBNPK01</c> file</exception>
         internal Task<DbnPackDay> ReadDayBlocksAsync(string symbol, DateTime date, CancellationToken cancellationToken)
         {
-            this.CheckMonth(date);
+            this.Index.Identity.ThrowIfNotInMonth(date);
             return this.reader.ReadDayAsync(symbol, date.Day, cancellationToken);
-        }
-
-        private void CheckMonth(DateTime date)
-        {
-            ArchiveFileIdentity identity = this.Index.Identity;
-            if(date.Year != identity.Year || date.Month != identity.Month)
-            {
-                throw new ArgumentException(Invariant($"{date:yyyy-MM-dd} is not in {identity.Year}-{identity.Month:00}, the month of this file."), nameof(date));
-            }
         }
 
         /// <inheritdoc/>

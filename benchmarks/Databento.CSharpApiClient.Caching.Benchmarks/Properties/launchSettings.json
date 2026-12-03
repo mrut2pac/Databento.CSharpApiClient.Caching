@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "Profile #42 archive query": {
+      "commandName": "Project",
+      "commandLineArgs": "query --settings D:\\DatabentoBench\\mini\\profile42.json --run profile42"
+    }
+  }
+}
