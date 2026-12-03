@@ -104,6 +104,14 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
+        /// Gets the text of the manifest's hash file: the manifest's SHA-256 in lower-case hex, two spaces and its name, as <c>sha256sum</c> writes it
+        /// </summary>
+        private static string HashFileText(byte[] manifestBytes)
+        {
+            return Convert.ToHexString(SHA256.HashData(manifestBytes)).ToLowerInvariant() + "  " + ExportPaths.ManifestFileName + "\n";
+        }
+
+        /// <summary>
         /// Tells where the export is as a group-month starts: by the bytes it reads while any are planned and not all are read, else by the group-months finished.
         /// The group-month starting is not done, so the percent stays under 100.
         /// </summary>
@@ -176,7 +184,7 @@ namespace Databento.CSharpApiClient.Caching
             {
                 byte[] manifestBytes = File.ReadAllBytes(manifestPath);
                 string hashPath = Path.Combine(folder, ExportPaths.ManifestHashFileName);
-                string expectedHashFileText = Convert.ToHexString(SHA256.HashData(manifestBytes)).ToLowerInvariant() + "  " + ExportPaths.ManifestFileName + "\n";
+                string expectedHashFileText = HashFileText(manifestBytes);
                 if(!File.Exists(hashPath) || File.ReadAllText(hashPath) != expectedHashFileText)
                 {
                     distrustReason = Invariant($"{manifestPath} does not match its SHA-256 in {ExportPaths.ManifestHashFileName}, so it is no manifest an export wrote as it is");
@@ -618,12 +626,12 @@ namespace Databento.CSharpApiClient.Caching
             File.Move(temporaryPath, manifestPath);
 
             // the manifest's hash beside it, so a manifest changed by hand is told from the one the export wrote
-            string manifestSha256Hex = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(manifestPath))).ToLowerInvariant();
+            string hashFileText = HashFileText(File.ReadAllBytes(manifestPath));
             string hashPath = Path.Combine(folder, ExportPaths.ManifestHashFileName);
             string temporaryHashPath = hashPath + ExportJournal.TemporarySuffix;
             using(FileStream hashFileStream = new(temporaryHashPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                hashFileStream.Write(Encoding.ASCII.GetBytes(manifestSha256Hex + "  " + ExportPaths.ManifestFileName + "\n"));
+                hashFileStream.Write(Encoding.ASCII.GetBytes(hashFileText));
                 hashFileStream.Flush(flushToDisk: true);
             }
 
