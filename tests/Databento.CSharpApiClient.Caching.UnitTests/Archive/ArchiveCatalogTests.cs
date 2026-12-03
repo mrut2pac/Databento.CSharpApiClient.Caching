@@ -4,10 +4,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive;
+using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Archive.Schemas;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
@@ -39,11 +41,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
         private ArchiveCatalog catalog;
 
+        /// <summary>
+        /// How many times a catalog of this test reported a file unreadable
+        /// </summary>
+        private int unreadableReports;
+
         [TestInitialize]
         public void Initialize()
         {
             this.cache = new CacheFixture();
-            this.catalog = CreateCatalog(CachedDatabentoClientOptions.DefaultArchiveMemoryBudget);
+            this.catalog = this.CreateCatalog(CachedDatabentoClientOptions.DefaultArchiveMemoryBudget);
         }
 
         [TestCleanup]
@@ -243,9 +250,63 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Assert.IsTrue((await Task.WhenAll(readers)).All(reads => reads > 0), "every reader read while versions were replaced");
         }
 
-        private static ArchiveCatalog CreateCatalog(long memoryBudget)
+        [TestMethod]
+        [SupportedOSPlatform("windows")]
+        public async Task ReadSymbolDayAsync_ReadFailingOnTheDisk_ThrowsAndLeavesTheFileReadable()
         {
-            return new ArchiveCatalog(new FakeTimeProvider(new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc)), (path, ex) => { }, NullLogger.Instance, memoryBudget);
+            if(!OperatingSystem.IsWindows())
+            {
+                Assert.Inconclusive("Only Windows refuses a read of a range another handle locks.");
+            }
+
+            string path = await this.WriteDbnPackFileAsync(Day(Call, 50), Day(Put, 2));
+            Assert.AreEqual(50, (await this.ReadAsync(Call)).Length);
+            DbnPackEntry block;
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None))
+            {
+                Assert.IsTrue(reader.Index.TryLocate(Call, October16.Day, out block));
+            }
+
+            using(FileStream locker = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                locker.Lock(block.Offset, block.Length);
+                await Assert.ThrowsExceptionAsync<IOException>(() => this.ReadAsync(Call), "the read fails, rather than reading as not cached");
+                locker.Unlock(block.Offset, block.Length);
+            }
+
+            Assert.AreEqual(0, this.unreadableReports);
+            Assert.AreEqual(50, (await this.ReadAsync(Call)).Length, "served once the disk reads again, not left out as unreadable");
+        }
+
+        private static async IAsyncEnumerable<T> ToAsync<T>(IEnumerable<T> items)
+        {
+            foreach(T item in items)
+            {
+                await Task.Yield();
+                yield return item;
+            }
+        }
+
+        private ArchiveCatalog CreateCatalog(long memoryBudget)
+        {
+            return new ArchiveCatalog(new FakeTimeProvider(new DateTime(2026, 11, 2, 12, 0, 0, DateTimeKind.Utc)), (path, ex) => Interlocked.Increment(ref this.unreadableReports), NullLogger.Instance, memoryBudget);
+        }
+
+        /// <summary>
+        /// Writes the full DbnPack file of the SPXW options' CBBO archive of October 2026
+        /// </summary>
+        /// <returns>The file's path</returns>
+        private async Task<string> WriteDbnPackFileAsync(params ArchiveSymbolDay<ICbboRecord>[] symbolDays)
+        {
+            ArchiveFileIdentity identity = new(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", 2026, 10, "UTC", FullBuiltUtc, 0, ArchiveFormat.DbnPack);
+            string path = Path.Combine(this.cache.CbboDirectory, identity.FileName);
+            Directory.CreateDirectory(this.cache.CbboDirectory);
+            await using(FileStream stream = File.Create(path))
+            {
+                await DbnPackArchive.WriteAsync(stream, DayFileFormats.Cbbo1Min, identity, DbnBlockOrder.BySymbolThenDay, ToAsync(symbolDays), CancellationToken.None);
+            }
+
+            return path;
         }
 
         private static ArchiveSymbolDay<ICbboRecord> Day(string symbol, int records)
@@ -309,7 +370,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         private void UseCatalog(long memoryBudget)
         {
             this.catalog.Dispose();
-            this.catalog = CreateCatalog(memoryBudget);
+            this.catalog = this.CreateCatalog(memoryBudget);
         }
 
         private CacheMonthFolder GetFolder(DateTime date)

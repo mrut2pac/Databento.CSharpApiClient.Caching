@@ -85,6 +85,8 @@ An implementation of either writes only the 11 async calls for several symbols, 
 
 An unreadable archive file raises `ArchiveFileUnreadable`, for the host to alarm on. Meanwhile the days only that file holds are downloaded again, and the file is left in place for you to restore or remove.
 
+A day's read from a file already open that the disk fails is not taken for an unreadable file: the file is opened again and the read tried once more, and a second failure throws the `IOException` to the caller rather than downloading the day again. A `CacheMode.Bypass` already paid for its download, so it serves it when the cached copy cannot be read, and leaves the cache as it is: with nothing known to replace, it saves nothing.
+
 ## Choosing the options
 
 The defaults suit a backtest or research host. Change one when its row describes you:

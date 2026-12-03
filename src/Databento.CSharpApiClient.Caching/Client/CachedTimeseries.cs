@@ -662,7 +662,28 @@ namespace Databento.CSharpApiClient.Caching.Client
                     answer.Records.TryGetValue(symbolDay, out List<TRecord> records);
 
                     // only looked at: what a bypass serves is the download's, so no cache hit is logged
-                    TSource[] cached = bypass && (final || records == null) ? await this.store.ReadAsync(schema, this.store.GetMonth(dataset, schema.Name, day), symbol, day, cancellationToken, logServed: false).ConfigureAwait(false) : null;
+                    TSource[] cached = null;
+                    bool cachedUnreadable = false;
+                    if(bypass && (final || records == null))
+                    {
+                        try
+                        {
+                            cached = await this.store.ReadAsync(schema, this.store.GetMonth(dataset, schema.Name, day), symbol, day, cancellationToken, logServed: false).ConfigureAwait(false);
+                        }
+                        catch(IOException)
+                        {
+                            // the disk failed: a cached day whose records are unknown
+                            cachedUnreadable = true;
+                        }
+                    }
+
+                    if(cachedUnreadable)
+                    {
+                        // the cached day could not be read, so nothing is known to replace: the download is served, the cache left as it is
+                        Serve(served, symbolDay, (IEnumerable<TSource>)records ?? Array.Empty<TSource>());
+                        continue;
+                    }
+
                     if(records != null)
                     {
                         Serve(served, symbolDay, records);

@@ -126,6 +126,40 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
+        public async Task Dispose_ReadHoldingAReference_ClosesTheHandleOnceTheReadReturnsIt()
+        {
+            byte[] dayFile = await this.WriteDayFileAsync(Call, 16, CacheFixture.CreateCbboRecords(3));
+            string path = await this.WriteFileAsync(new Dictionary<(string, int), byte[]> { [(Call, 16)] = dayFile });
+            DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None);
+
+            Assert.IsTrue(reader.TryRent());
+            reader.Dispose();
+
+            Assert.IsFalse(reader.IsClosed, "a read still holds the handle");
+            CollectionAssert.AreEqual(Decompress(dayFile), await reader.ReadDbnAsync(Call, 16, CancellationToken.None), "a read finishing after the dispose is served");
+            reader.Return();
+
+            Assert.IsTrue(reader.IsClosed);
+            Assert.IsFalse(reader.TryRent(), "a handle whose count reached 0 is never handed out again");
+            await Assert.ThrowsExceptionAsync<ObjectDisposedException>(() => reader.ReadDbnAsync(Call, 16, CancellationToken.None));
+        }
+
+        [TestMethod]
+        public async Task Dispose_Twice_GivesUpTheReadersOwnReferenceOnce()
+        {
+            string path = await this.WriteFileAsync(new Dictionary<(string, int), byte[]> { [(Call, 16)] = await this.WriteDayFileAsync(Call, 16, CacheFixture.CreateCbboRecords(1)) });
+            DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None);
+
+            Assert.IsTrue(reader.TryRent());
+            reader.Dispose();
+            reader.Dispose();
+
+            Assert.IsFalse(reader.IsClosed, "the second dispose took the read's reference");
+            reader.Return();
+            Assert.IsTrue(reader.IsClosed);
+        }
+
+        [TestMethod]
         [DataRow((byte)DbnPackOrder.ByDayThenSymbol, Call, 16, Put, 15)]
         [DataRow((byte)DbnPackOrder.BySymbolThenDay, Put, 15, Call, 16)]
         [DataRow((byte)DbnPackOrder.BySymbolThenDay, Call, 16, Call, 16)]
