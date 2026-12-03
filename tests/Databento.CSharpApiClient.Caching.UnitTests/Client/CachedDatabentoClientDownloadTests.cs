@@ -1,13 +1,17 @@
 // Ignore Spelling: Cbbo
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.Versioning;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive;
+using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.Exceptions;
@@ -325,6 +329,92 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(1, fixture.Databento.TimeseriesRequests.Count, "the settled day and today in one request");
                 Assert.AreEqual(0, fixture.Databento.RequestsTo("metadata.get_dataset_range").Count);
                 Assert.AreEqual(1, fixture.Databento.RequestsTo("metadata.get_dataset_condition").Count, "the replaced day's condition only");
+            }
+        }
+
+        private static async IAsyncEnumerable<T> ToAsync<T>(params T[] items)
+        {
+            foreach(T item in items)
+            {
+                await Task.Yield();
+                yield return item;
+            }
+        }
+
+        [TestMethod]
+        [SupportedOSPlatform("windows")]
+        public async Task GetCbbo1mAsync_BypassOfAnArchivedDayTheDiskFailsToRead_ServesAndSavesTheDownload()
+        {
+            if(!OperatingSystem.IsWindows())
+            {
+                Assert.Inconclusive("Only Windows refuses a read of a range another handle locks.");
+            }
+
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 5), Cbbo(Call, Day, 6));
+
+                ICbboRecord[] served = await BypassWithTheArchivedDayUnreadableAsync(fixture, client);
+
+                Assert.AreEqual(2, served.Length, "the download, paid for, is served though the cached copy could not be read");
+                Assert.AreEqual(2, fixture.ReadCbboDayFile(Call, Day).Length, "and saved, served ahead of the archive");
+                Assert.AreEqual(1, fixture.Databento.RequestsTo("metadata.get_dataset_condition").Count, "replacing a cached day, so only once the day is found available");
+            }
+        }
+
+        [TestMethod]
+        [SupportedOSPlatform("windows")]
+        public async Task GetCbbo1mAsync_BypassAnsweredEmptyForAnArchivedDayTheDiskFailsToRead_ServesEmptyAndSavesNothing()
+        {
+            if(!OperatingSystem.IsWindows())
+            {
+                Assert.Inconclusive("Only Windows refuses a read of a range another handle locks.");
+            }
+
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
+            {
+                ICbboRecord[] served = await BypassWithTheArchivedDayUnreadableAsync(fixture, client);
+
+                Assert.AreEqual(0, served.Length);
+                Assert.IsNull(fixture.ReadCbboDayFile(Call, Day), "no empty day saved, which would hide the archived records once the disk reads again");
+                Assert.AreEqual(1, (await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd)).Length, "the archived day served once it reads");
+            }
+        }
+
+        /// <summary>
+        /// Archives one record of the day in a DbnPack file, then asks for the day with a bypass while another handle locks the day's block:
+        /// the file's index opens, and every read of the day fails on the disk
+        /// </summary>
+        [SupportedOSPlatform("windows")]
+        private static async Task<ICbboRecord[]> BypassWithTheArchivedDayUnreadableAsync(CachedClientFixture fixture, CachedDatabentoClient client)
+        {
+            ArchiveFileIdentity identity = new(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", Day.Year, Day.Month, "UTC", new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, ArchiveFormat.DbnPack);
+            string archive = Path.Combine(fixture.Cache.CbboDirectory, identity.FileName);
+            Directory.CreateDirectory(fixture.Cache.CbboDirectory);
+            await using(FileStream stream = File.Create(archive))
+            {
+                await DbnPackArchive.WriteAsync(stream, DayFileFormats.Cbbo1Min, identity, DbnBlockOrder.BySymbolThenDay, ToAsync(CacheFixture.CbboDay(Call, 1)), CancellationToken.None);
+            }
+
+            DbnPackEntry block;
+            using(DbnPackReader reader = await DbnPackReader.OpenAsync(archive, CancellationToken.None))
+            {
+                Assert.IsTrue(reader.Index.TryLocate(Call, Day.Day, out block));
+            }
+
+            using(FileStream locker = new(archive, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                locker.Lock(block.Offset, block.Length);
+                try
+                {
+                    return await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.Bypass);
+                }
+                finally
+                {
+                    locker.Unlock(block.Offset, block.Length);
+                }
             }
         }
 

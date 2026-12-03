@@ -128,6 +128,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="date">UTC day, in the folder's month</param>
         /// <param name="logServed">Whether the file the day was served from is logged</param>
         /// <returns>The day's records, empty for a day archived as empty, or <c>null</c> when no readable archive file lists the day</returns>
+        /// <exception cref="IOException">Reading the day's file failed on the disk twice, the file opened again for the second try</exception>
         public async Task<TRecord[]> ReadSymbolDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, CacheMonthFolder folder, string symbol, DateTime date, bool logServed = true)
             where TSource : class, IRecord
             where TRecord : class, TSource
@@ -137,7 +138,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
             string prefix = ArchiveFileName.GetSearchPrefix(folder.Dataset, folder.Schema, ArchiveGroup.Of(folder.Dataset, symbol), folder.Year, folder.Month, folder.Cutoff);
 
-            for(int attempt = 0; attempt < ListingAttempts; ++attempt)
+            // a file found retired lists the folder again, up to ListingAttempts in all; a read the disk failed opens its file again, once
+            int listings = 0;
+            bool reopened = false;
+            while(listings < ListingAttempts)
             {
                 LoadedIndex file = null;
                 TRecord[] records;
@@ -167,8 +171,23 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 catch(Exception ex) when(IsRetired(ex))
                 {
                     // listed here, in the catch, so a folder that cannot be listed fails the read rather than reading as not cached
+                    ++listings;
                     folder.Refresh();
                     _ = folder.ArchiveFiles;
+                    continue;
+                }
+                catch(IOException ex) when(file != null && ex is not EndOfStreamException)
+                {
+                    // the disk's or the handle's, not the file's, whose contents fail as InvalidDataException or EndOfStreamException: its version
+                    // is dropped, so the next try opens the file again, and the file is not marked unreadable; a second failure fails the read
+                    // rather than reading as not cached, which would download the day again
+                    await this.DropVersionAsync(folder.Directory, prefix, file.Path).ConfigureAwait(false);
+                    if(reopened)
+                    {
+                        throw;
+                    }
+
+                    reopened = true;
                     continue;
                 }
                 catch(Exception ex) when(file != null && IsUnreadable(ex))

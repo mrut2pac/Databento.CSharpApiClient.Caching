@@ -11,11 +11,23 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 {
     /// <summary>
     /// Reads symbol-days from an open DbnPack file (see <see cref="DbnPackFile"/>). Its index is read when it opens and kept, and each
-    /// read is a positional read of one block, so concurrent reads share the handle and take no lock. Dispose it once no read is under way.
+    /// read is a positional read of one block, so concurrent reads share the handle and take no lock. Each read holds a reference to the
+    /// handle, so disposing the reader closes it once the reads under way finish; a read started after that throws <see cref="ObjectDisposedException"/>.
     /// </summary>
     internal sealed class DbnPackReader : IDisposable
     {
         private readonly SafeFileHandle handle;
+
+        /// <summary>
+        /// References to the handle: the reader's own, given up by <see cref="Dispose"/>, and one for each read under way. The handle is
+        /// closed when it reaches 0.
+        /// </summary>
+        private int references = 1;
+
+        /// <summary>
+        /// 1 once <see cref="Dispose"/> gave up the reader's own reference
+        /// </summary>
+        private int disposed;
 
         private DbnPackReader(SafeFileHandle handle, DbnPackIndex index)
         {
@@ -98,27 +110,76 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <exception cref="ObjectDisposedException">The reader is disposed</exception>
         public async Task<byte[]> ReadDbnAsync(string symbol, int day, CancellationToken cancellationToken)
         {
-            ObjectDisposedException.ThrowIf(this.handle.IsClosed, this);
-            if(!this.Index.TryLocate(symbol, day, out DbnPackEntry entry))
-            {
-                return null;
-            }
-
-            byte[] buffer = ArrayPool<byte>.Shared.Rent(entry.Length);
+            ObjectDisposedException.ThrowIf(!this.TryRent(), this);
+            byte[] buffer = null;
             try
             {
+                if(!this.Index.TryLocate(symbol, day, out DbnPackEntry entry))
+                {
+                    return null;
+                }
+
+                buffer = ArrayPool<byte>.Shared.Rent(entry.Length);
                 await ReadExactlyAsync(this.handle, buffer.AsMemory(0, entry.Length), entry.Offset, cancellationToken).ConfigureAwait(false);
                 return DbnBlock.ToDbn(buffer.AsSpan(0, entry.Length));
             }
             finally
             {
-                ArrayPool<byte>.Shared.Return(buffer);
+                if(buffer != null)
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
+
+                this.Return();
             }
         }
 
+        /// <summary>
+        /// Gets whether the handle is closed, for tests.
+        /// </summary>
+        internal bool IsClosed => this.handle.IsClosed;
+
+        /// <summary>
+        /// Takes a reference to the handle for a read, unless the count has reached 0: a handle closed, or being closed, is never handed out again
+        /// </summary>
+        /// <returns>Whether the reference was taken, for the read to give back with <see cref="Return"/></returns>
+        internal bool TryRent()
+        {
+            int count = Volatile.Read(ref this.references);
+            while(count > 0)
+            {
+                int seen = Interlocked.CompareExchange(ref this.references, count + 1, count);
+                if(seen == count)
+                {
+                    return true;
+                }
+
+                count = seen;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Gives back a reference <see cref="TryRent"/> took, or the reader's own; the last one closes the handle
+        /// </summary>
+        internal void Return()
+        {
+            if(Interlocked.Decrement(ref this.references) == 0)
+            {
+                this.handle.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Gives up the reader's own reference, once: the handle is closed now, or when the last read under way gives its reference back
+        /// </summary>
         public void Dispose()
         {
-            this.handle.Dispose();
+            if(Interlocked.Exchange(ref this.disposed, 1) == 0)
+            {
+                this.Return();
+            }
         }
 
         private static async Task ReadExactlyAsync(SafeFileHandle handle, Memory<byte> buffer, long offset, CancellationToken cancellationToken)

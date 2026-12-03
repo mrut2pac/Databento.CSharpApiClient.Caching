@@ -76,6 +76,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <param name="logServed">Whether where the day was served from, or that it is not cached, is logged; not for a look at what a
         /// bypass would replace</param>
         /// <returns>The records, empty for a day cached as empty, or <c>null</c> when the day is not cached</returns>
+        /// <exception cref="IOException">Reading the day's archive file failed on the disk, and again once the file was opened again</exception>
         public async Task<TSource[]> ReadAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, CacheMonthFolder folder, string symbol, DateTime day, CancellationToken cancellationToken, bool logServed = true)
             where TSource : class, IRecord
             where TRecord : class, TSource

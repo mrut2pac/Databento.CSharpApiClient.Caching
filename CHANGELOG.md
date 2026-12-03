@@ -6,6 +6,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+**Upgrading:** a read of an archived day that fails on the disk, twice, now throws the `IOException` rather than answering the day as not cached, which in `CacheMode.Use` downloaded it again. A `CacheMode.Bypass` still serves its download when the cached copy cannot be read, and saves it as it replaces any cached day, once the day is found available; an empty answer then saves nothing.
+
+### Fixed
+- A DbnPack read no longer loses its file to another read, which then marked a good file unreadable ([#105](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/105)). Two reads opening the same group-month at once each stored the version they opened, and the second closed the first one's file while it was being read; a version closed for the memory budget did the same to a read still using it. The read failed with `IOException: The handle is invalid`, the file was marked unreadable for 10 minutes, and every read of its group-month in that time was answered as not cached: downloaded again in `CacheMode.Use`, a `NotCachedException` in `CacheOnly`. Each read now holds a reference to the file's handle, which is closed once the last read gives its reference back. Affects 1.8.0 and later with `ArchiveFormat.DbnPack`, read from more than one thread.
+- A day's read from an open archive file that fails on the disk no longer marks the file unreadable: the file is opened again and the read tried once more, and a second failure throws ([#105](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/105)). A file that does not decode, or that cannot be opened when a read first looks for its group-month, is still left out as unreadable.
+
 ## [1.9.0] - 2026-11-30
 
 **Upgrading:** nothing to do. Every long-running job now reports progress through an optional `IProgress<T>`; without one, each runs as before. `ICachedDatabentoClient` gains three calls with a default implementation, so an implementation from outside the package keeps compiling.
