@@ -25,36 +25,18 @@ namespace Databento.CSharpApiClient.Caching.Export
             List<ExportGroupMonth> groupMonths = new();
             DateOnly firstDay = options.FirstDay ?? DateOnly.MinValue;
             DateOnly lastDay = options.LastDay ?? DateOnly.MaxValue;
-            foreach(string datasetDirectory in Directory.EnumerateDirectories(options.CacheRoot).Order(StringComparer.Ordinal))
+            foreach(MonthFolder monthFolder in MonthFolders.Enumerate(options.CacheRoot, dataset => IsSelected(options.Datasets, dataset), schema => IsSelected(options.Schemas, schema)))
             {
-                string dataset = Path.GetFileName(datasetDirectory);
-                if(!DatabentoArchiveCompactor.IsDatasetName(dataset) || !IsSelected(options.Datasets, dataset))
+                DateOnly monthFirstDay = DateOnly.FromDateTime(monthFolder.Month);
+                DateOnly monthLastDay = monthFirstDay.AddMonths(1).AddDays(-1);
+                if(monthLastDay < firstDay || monthFirstDay > lastDay)
                 {
                     continue;
                 }
 
-                foreach(string schemaDirectory in Directory.EnumerateDirectories(datasetDirectory).Order(StringComparer.Ordinal))
-                {
-                    string schema = Path.GetFileName(schemaDirectory);
-                    if(!IsSelected(options.Schemas, schema) || !ArchiveSchemaHandlers.TryGet(schema, out IArchiveSchemaHandler handler))
-                    {
-                        continue;
-                    }
-
-                    foreach((string monthDirectory, DateTime month) in DatabentoArchiveCompactor.EnumerateMonthDirectories(schemaDirectory))
-                    {
-                        DateOnly monthFirstDay = DateOnly.FromDateTime(month);
-                        DateOnly monthLastDay = monthFirstDay.AddMonths(1).AddDays(-1);
-                        if(monthLastDay < firstDay || monthFirstDay > lastDay)
-                        {
-                            continue;
-                        }
-
-                        DateOnly coveredFirstDay = monthFirstDay > firstDay ? monthFirstDay : firstDay;
-                        DateOnly coveredLastDay = monthLastDay < lastDay ? monthLastDay : lastDay;
-                        groupMonths.AddRange(ListMonth(options, handler, dataset, monthDirectory, month, cutoff, coveredFirstDay, coveredLastDay));
-                    }
-                }
+                DateOnly coveredFirstDay = monthFirstDay > firstDay ? monthFirstDay : firstDay;
+                DateOnly coveredLastDay = monthLastDay < lastDay ? monthLastDay : lastDay;
+                groupMonths.AddRange(ListMonth(options, monthFolder.Handler, monthFolder.Dataset, monthFolder.DirectoryPath, monthFolder.Month, cutoff, coveredFirstDay, coveredLastDay));
             }
 
             return groupMonths;

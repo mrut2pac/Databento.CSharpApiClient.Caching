@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -190,39 +189,6 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// The <c>yyyy\MM</c> folders under a schema folder, oldest first
-        /// </summary>
-        internal static IEnumerable<(string MonthDirectory, DateTime Month)> EnumerateMonthDirectories(string schemaDirectory)
-        {
-            foreach(string yearDirectory in Directory.EnumerateDirectories(schemaDirectory).Order(StringComparer.Ordinal))
-            {
-                string yearName = Path.GetFileName(yearDirectory);
-                if(yearName.Length != 4 || !int.TryParse(yearName, NumberStyles.None, CultureInfo.InvariantCulture, out int year) || year < 1900)
-                {
-                    continue;
-                }
-
-                foreach(string monthDirectory in Directory.EnumerateDirectories(yearDirectory).Order(StringComparer.Ordinal))
-                {
-                    string monthName = Path.GetFileName(monthDirectory);
-                    if(monthName.Length == 2 && int.TryParse(monthName, NumberStyles.None, CultureInfo.InvariantCulture, out int month) && month >= 1 && month <= 12)
-                    {
-                        yield return (monthDirectory, new DateTime(year, month, 1));
-                    }
-                }
-            }
-        }
-
-        /// <summary>
-        /// Whether a folder name can be a Databento dataset's, e.g. <c>OPRA.PILLAR</c>: ASCII capitals, digits, <c>.</c> and <c>-</c>, as
-        /// Databento names its datasets
-        /// </summary>
-        internal static bool IsDatasetName(string name)
-        {
-            return name.Length > 0 && name.All(character => char.IsAsciiLetterUpper(character) || char.IsAsciiDigit(character) || character == '.' || character == '-');
-        }
-
-        /// <summary>
         /// Tells the progress, if any is to be told; an exception it throws is ignored, since progress is only diagnostic
         /// </summary>
         private void TellProgress(ArchiveCompactionProgress progress)
@@ -261,7 +227,9 @@ namespace Databento.CSharpApiClient.Caching
         {
             CompactionRun run = new(this.options, cutoff, archiveFormat, report, this.OnTemporaryFileWritten, this.DeleteFile);
             this.options.Logger.CompactionPlanning(this.options.CacheRoot);
-            List<MonthFolder> monthFolders = this.EnumerateMonthFolders(report).ToList();
+
+            // a folder of no dataset or no archived schema is reported as skipped
+            List<MonthFolder> monthFolders = MonthFolders.Enumerate(this.options.CacheRoot, _ => true, _ => true, report.FolderSkipped).ToList();
             CompactionProgress progressTracker = this.PlanRun(monthFolders, run);
             long startTimestamp = this.options.Clock.GetTimestamp();
             ParallelOptions parallelOptions = new()
@@ -280,38 +248,6 @@ namespace Databento.CSharpApiClient.Caching
                 await CompactGroupAsync(group, run, groupCancellationToken).ConfigureAwait(false);
                 this.TellProgress(progressTracker.EndGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, estimatedGroupBytes, started.GroupNumber, this.options.Clock.GetElapsedTime(startTimestamp)));
             }).ConfigureAwait(false);
-        }
-
-        /// <summary>
-        /// The month folders of every dataset's schemas, in the order they are compacted; a folder of no dataset or no archived schema is
-        /// reported as skipped
-        /// </summary>
-        private IEnumerable<MonthFolder> EnumerateMonthFolders(ArchiveCompactionReport report)
-        {
-            foreach(string datasetDirectory in Directory.EnumerateDirectories(this.options.CacheRoot).Order(StringComparer.Ordinal))
-            {
-                string dataset = Path.GetFileName(datasetDirectory);
-                if(!IsDatasetName(dataset))
-                {
-                    report.FolderSkipped(dataset);
-                    continue;
-                }
-
-                foreach(string schemaDirectory in Directory.EnumerateDirectories(datasetDirectory).Order(StringComparer.Ordinal))
-                {
-                    string schema = Path.GetFileName(schemaDirectory);
-                    if(!ArchiveSchemaHandlers.TryGet(schema, out IArchiveSchemaHandler handler))
-                    {
-                        report.FolderSkipped(Path.Combine(dataset, schema));
-                        continue;
-                    }
-
-                    foreach((string monthDirectory, DateTime month) in EnumerateMonthDirectories(schemaDirectory))
-                    {
-                        yield return new MonthFolder(handler, dataset, monthDirectory, month);
-                    }
-                }
-            }
         }
 
         /// <summary>
@@ -443,11 +379,6 @@ namespace Databento.CSharpApiClient.Caching
                 return new List<ArchiveGroupRequest>();
             }
         }
-
-        /// <summary>
-        /// A <c>yyyy\MM</c> folder of a dataset's schema, and its month
-        /// </summary>
-        private readonly record struct MonthFolder(IArchiveSchemaHandler Handler, string Dataset, string DirectoryPath, DateTime Month);
 
         /// <summary>
         /// A group of day files and the schema it is compacted by
