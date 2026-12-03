@@ -2,15 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Logging;
 using Databento.CSharpApiClient.DataModel;
-using Databento.CSharpApiClient.Exceptions;
 
 using ZstdSharp;
 
@@ -75,14 +72,6 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             await this.SaveEmptyDaysAsync(schema, run, counts, cancellationToken).ConfigureAwait(false);
             return counts;
-        }
-
-        /// <summary>
-        /// Tells whether a symbology lookup failed in a way that only leaves days unconfirmed
-        /// </summary>
-        private static bool IsLookupFailure(Exception ex, CancellationToken cancellationToken)
-        {
-            return ex is DatabentoHttpException || ex is HttpRequestException || ex is JsonException || ex is InvalidDataException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
         }
 
         /// <summary>
@@ -231,7 +220,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                             {
                                 listing = await this.GetListingAsync(run, cancellationToken).ConfigureAwait(false);
                             }
-                            catch(Exception ex) when(IsLookupFailure(ex, cancellationToken))
+                            catch(Exception ex) when(SymbolListing.IsLookupFailure(ex, cancellationToken))
                             {
                                 this.options.Logger.BatchEmptyDaysLookupFailed(run.Folder.Symbols.Count, ex.Message);
                                 lookupFailed = true;
@@ -265,11 +254,6 @@ namespace Databento.CSharpApiClient.Caching.Client
             run.Listing ??= await SymbolListing.ResolveAsync(this.jsonClient, run.Folder.Dataset, run.Folder.Symbols.ToList(), run.FinalDays.Min(), run.FinalDays.Max(), this.options.MaxSymbolsPerRequest, cancellationToken).ConfigureAwait(false);
             return run.Listing;
         }
-
-        /// <summary>
-        /// A symbol and a UTC day
-        /// </summary>
-        private readonly record struct SymbolDay(string Symbol, DateTime Day);
 
         /// <summary>
         /// What one folder's ingestion keeps as it goes: its final days and symbols, the symbol-days it has handled, the month folders it

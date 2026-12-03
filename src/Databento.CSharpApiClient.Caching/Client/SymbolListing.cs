@@ -1,12 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.DataModel.Symbology;
+using Databento.CSharpApiClient.Exceptions;
 
 namespace Databento.CSharpApiClient.Caching.Client
 {
@@ -26,6 +30,14 @@ namespace Databento.CSharpApiClient.Caching.Client
         private SymbolListing(Dictionary<string, List<DateSpan>> listedSpans)
         {
             this.listedSpans = listedSpans;
+        }
+
+        /// <summary>
+        /// Tells whether a symbology lookup failed in a way that only leaves the days unconfirmed: an answer that is no lookup's, or no answer
+        /// </summary>
+        public static bool IsLookupFailure(Exception ex, CancellationToken cancellationToken)
+        {
+            return ex is DatabentoHttpException || ex is HttpRequestException || ex is JsonException || ex is InvalidDataException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
         }
 
         /// <summary>

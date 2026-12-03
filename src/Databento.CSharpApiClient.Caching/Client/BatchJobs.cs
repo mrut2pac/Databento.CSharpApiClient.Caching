@@ -25,8 +25,6 @@ namespace Databento.CSharpApiClient.Caching.Client
     /// </summary>
     internal sealed class BatchJobs
     {
-        private const string AllSymbols = "ALL_SYMBOLS";
-
         private const string Sha256HashPrefix = "sha256:";
 
         /// <summary>
@@ -83,20 +81,8 @@ namespace Databento.CSharpApiClient.Caching.Client
                 throw new ArgumentException(Invariant($"The cache holds no {schemaName}; it holds {string.Join(", ", CachedSchemas.Names)}."), nameof(schemaName));
             }
 
-            if(symbols.Count == 0 || symbols.Any(string.IsNullOrEmpty))
-            {
-                throw new ArgumentException("At least one symbol is needed, and none may be empty.", nameof(symbols));
-            }
-
-            if(symbols.Contains(AllSymbols, StringComparer.Ordinal))
-            {
-                throw new ArgumentException("ALL_SYMBOLS cannot be cached: ask for the raw symbols.", nameof(symbols));
-            }
-
-            if(endUtc <= startUtc)
-            {
-                throw new ArgumentException(Invariant($"The range ends ({endUtc:O}) at or before it starts ({startUtc:O})."), nameof(endUtc));
-            }
+            RangeChecks.ThrowIfSymbolsCannotBeCached(symbols);
+            RangeChecks.ThrowIfEmpty(startUtc, endUtc);
 
             if(maxCostUsd <= 0)
             {
@@ -489,10 +475,5 @@ namespace Databento.CSharpApiClient.Caching.Client
                 }
             }
         }
-
-        /// <summary>
-        /// A run of consecutive UTC days a symbol lacks, first and last
-        /// </summary>
-        private readonly record struct DaySpan(DateTime First, DateTime Last);
     }
 }
