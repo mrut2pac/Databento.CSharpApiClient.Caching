@@ -66,6 +66,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         internal static readonly DbnWordTransform[] StatisticsWordTransforms = { None, None, None, None, None, None, None, None, None, None };
 
         /// <summary>
+        /// Where a DBN header keeps its version: after "DBN"
+        /// </summary>
+        private const int DbnVersionOffset = 3;
+
+        /// <summary>
         /// Each cached schema's transforms, by Databento's name of the schema
         /// </summary>
         private static readonly Dictionary<string, DbnWordTransform[]> WordTransformsBySchema = new(StringComparer.Ordinal)
@@ -98,7 +103,31 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <returns>The index of the file written</returns>
         /// <exception cref="ArgumentException">The identity is of another format, or a symbol-day comes out of order or twice</exception>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
-        public static async Task<ArchiveIndex> WriteAsync<TSource, TRecord>(Stream dbnPackStream, DayFileFormat<TSource, TRecord> dayFileFormat, ArchiveFileIdentity identity, DbnBlockOrder order, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, CancellationToken cancellationToken)
+        public static Task<ArchiveIndex> WriteAsync<TSource, TRecord>(Stream dbnPackStream, DayFileFormat<TSource, TRecord> dayFileFormat, ArchiveFileIdentity identity, DbnBlockOrder order, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            ArgumentNullException.ThrowIfNull(symbolDays);
+            return WriteAsync(dbnPackStream, dayFileFormat, identity, order, ToEncodedDaysAsync(symbolDays, cancellationToken), cancellationToken);
+        }
+
+        /// <summary>
+        /// Writes a file of the symbol-days, each encoded from its records or copied as the blocks of another file; they must come in
+        /// <paramref name="order"/>, the order their blocks are written in
+        /// </summary>
+        /// <typeparam name="TSource">Record interface</typeparam>
+        /// <typeparam name="TRecord">Record type of the schema's day files</typeparam>
+        /// <param name="dbnPackStream">Writable stream, positioned where the file starts; left open</param>
+        /// <param name="dayFileFormat">The schema's day files</param>
+        /// <param name="identity">What the file is; its format must be DbnPack</param>
+        /// <param name="order">The order the symbol-days come in</param>
+        /// <param name="symbolDays">The symbol-days, each in the file's month, in <paramref name="order"/>, none twice; a copied day's blocks
+        /// as <see cref="IsAsWrittenNow"/> accepts them, of the slice length the schema gets</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The index of the file written</returns>
+        /// <exception cref="ArgumentException">The identity is of another format, or a symbol-day comes out of order or twice</exception>
+        /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
+        public static async Task<ArchiveIndex> WriteAsync<TSource, TRecord>(Stream dbnPackStream, DayFileFormat<TSource, TRecord> dayFileFormat, ArchiveFileIdentity identity, DbnBlockOrder order, IAsyncEnumerable<DbnPackArchiveDay<TSource>> symbolDays, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -219,15 +248,55 @@ namespace Databento.CSharpApiClient.Caching.Archive
             return new DbnPackDay(symbol, date.Day, headerBlock, slices);
         }
 
-        private static async IAsyncEnumerable<DbnPackDay> EncodeDbnPackDaysAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, ArchiveFileIdentity identity, DbnPackSliceLength sliceLength, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, List<ArchiveIndexEntry> entries, [EnumeratorCancellation] CancellationToken cancellationToken)
+        /// <summary>
+        /// Gets whether a symbol-day's blocks are as compaction writes them today, so a new file can copy them as they are rather than
+        /// encode the day again: its header block a DBN header alone, in plain zstd and of the DBN version day files are written in, and
+        /// each slice in encoding 2 or plain zstd. The slice length and the transforms are the file's and each block's own; neither is
+        /// looked at here. Only the header block is decoded.
+        /// </summary>
+        /// <exception cref="InvalidDataException">The header block does not decode</exception>
+        internal static bool IsAsWrittenNow(DbnPackDay day)
+        {
+            ArgumentNullException.ThrowIfNull(day);
+            if(day.HeaderBlock.IsEmpty || day.HeaderBlock.Span[0] != (byte)DbnBlockEncoding.Zstd)
+            {
+                return false;
+            }
+
+            foreach(DbnPackSlice slice in day.Slices)
+            {
+                if(slice.Block.IsEmpty || (slice.Block.Span[0] != (byte)DbnBlockEncoding.Zstd && slice.Block.Span[0] != (byte)DbnBlockEncoding.WordTransformShuffleZstd))
+                {
+                    return false;
+                }
+            }
+
+            // "DBN" and the version, then the metadata; a header block holds no record
+            byte[] header = DbnBlock.Decode(day.HeaderBlock.Span);
+            return header.Length > DbnVersionOffset && header[DbnVersionOffset] == DayFile.DbnVersion && DbnBlock.FindRecordsOffset(header) == header.Length;
+        }
+
+        private static async IAsyncEnumerable<DbnPackDay> EncodeDbnPackDaysAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, ArchiveFileIdentity identity, DbnPackSliceLength sliceLength, IAsyncEnumerable<DbnPackArchiveDay<TSource>> symbolDays, List<ArchiveIndexEntry> entries, [EnumeratorCancellation] CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            await foreach(ArchiveSymbolDay<TSource> symbolDay in symbolDays.WithCancellation(cancellationToken).ConfigureAwait(false))
+            await foreach(DbnPackArchiveDay<TSource> symbolDay in symbolDays.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 if(symbolDay.Date.Year != identity.Year || symbolDay.Date.Month != identity.Month)
                 {
                     throw new ArgumentException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} is not in {identity.Year}-{identity.Month:00}, the month of the file."), nameof(symbolDays));
+                }
+
+                if(symbolDay.CopiedBlocks != null)
+                {
+                    if(symbolDay.CopiedSliceLength != sliceLength)
+                    {
+                        throw new ArgumentException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd}'s blocks are of {symbolDay.CopiedSliceLength} slices, the file's {sliceLength}."), nameof(symbolDays));
+                    }
+
+                    entries.Add(new ArchiveIndexEntry(symbolDay.Symbol, symbolDay.Date.Day, symbolDay.RecordCount));
+                    yield return symbolDay.CopiedBlocks;
+                    continue;
                 }
 
                 // the day files' records are the DBN record type, read from day files or from an archive file
@@ -236,6 +305,94 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 entries.Add(new ArchiveIndexEntry(symbolDay.Symbol, symbolDay.Date.Day, records.Length));
                 yield return SliceDay(dayFileFormat, symbolDay.Symbol, symbolDay.Date, records, dbnBytes, sliceLength);
             }
+        }
+
+        private static async IAsyncEnumerable<DbnPackArchiveDay<TSource>> ToEncodedDaysAsync<TSource>(IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, [EnumeratorCancellation] CancellationToken cancellationToken)
+            where TSource : class, IRecord
+        {
+            await foreach(ArchiveSymbolDay<TSource> symbolDay in symbolDays.WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
+                yield return DbnPackArchiveDay<TSource>.Encoded(symbolDay);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A symbol-day for <see cref="DbnPackArchive"/> to write: its records, to encode, or the blocks of an archive file that holds it, to
+    /// copy as they are
+    /// </summary>
+    /// <typeparam name="TSource">Record interface</typeparam>
+    internal sealed class DbnPackArchiveDay<TSource>
+        where TSource : class, IRecord
+    {
+        private DbnPackArchiveDay(string symbol, DateTime date, ArchiveSymbolDay<TSource> encodedDay, DbnPackDay copiedBlocks, DbnPackSliceLength copiedSliceLength, int recordCount)
+        {
+            this.CopiedSliceLength = copiedSliceLength;
+            this.Symbol = symbol;
+            this.Date = date.Date;
+            this.EncodedDay = encodedDay;
+            this.CopiedBlocks = copiedBlocks;
+            this.RecordCount = recordCount;
+        }
+
+        /// <summary>
+        /// Gets the Databento raw symbol.
+        /// </summary>
+        public string Symbol { get; }
+
+        /// <summary>
+        /// Gets the UTC day.
+        /// </summary>
+        public DateTime Date { get; }
+
+        /// <summary>
+        /// Gets the day to encode, with its records; <c>null</c> for a copied day.
+        /// </summary>
+        public ArchiveSymbolDay<TSource> EncodedDay { get; }
+
+        /// <summary>
+        /// Gets the records to encode; <c>null</c> for a copied day.
+        /// </summary>
+        public TSource[] Records => this.EncodedDay?.Records;
+
+        /// <summary>
+        /// Gets the blocks to copy; <c>null</c> for a day to encode.
+        /// </summary>
+        public DbnPackDay CopiedBlocks { get; }
+
+        /// <summary>
+        /// Gets the slice length of the file the blocks were copied from; 0 for a day to encode.
+        /// </summary>
+        public DbnPackSliceLength CopiedSliceLength { get; }
+
+        /// <summary>
+        /// Gets how many records the day holds: its records, or its slices' counts.
+        /// </summary>
+        public int RecordCount { get; }
+
+        /// <summary>
+        /// Gets a day to encode from its records
+        /// </summary>
+        public static DbnPackArchiveDay<TSource> Encoded(ArchiveSymbolDay<TSource> symbolDay)
+        {
+            ArgumentNullException.ThrowIfNull(symbolDay);
+            return new DbnPackArchiveDay<TSource>(symbolDay.Symbol, symbolDay.Date, symbolDay, null, 0, symbolDay.Records.Length);
+        }
+
+        /// <summary>
+        /// Gets a day to copy as its blocks, read from another file of the same schema, whose slices are of the length given
+        /// </summary>
+        /// <exception cref="ArgumentException">The blocks are of another symbol-day</exception>
+        public static DbnPackArchiveDay<TSource> Copied(string symbol, DateTime date, DbnPackDay blocks, DbnPackSliceLength sliceLength)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(symbol);
+            ArgumentNullException.ThrowIfNull(blocks);
+            if(!string.Equals(blocks.Symbol, symbol, StringComparison.Ordinal) || blocks.Day != date.Day)
+            {
+                throw new ArgumentException(Invariant($"The blocks of {blocks.Symbol} day {blocks.Day} are not {symbol} {date:yyyy-MM-dd}'s."), nameof(blocks));
+            }
+
+            return new DbnPackArchiveDay<TSource>(symbol, date, null, blocks, sliceLength, blocks.Slices.Sum(slice => slice.RecordCount));
         }
     }
 
@@ -366,6 +523,51 @@ namespace Databento.CSharpApiClient.Caching.Archive
             }
 
             return sliceRecords.Length == 1 ? sliceRecords[0] : sliceRecords.SelectMany(records => records).ToArray();
+        }
+
+        /// <summary>
+        /// Reads a symbol-day's blocks, undecoded, for compaction to copy into a new file as they are: only when the file is a
+        /// <c>DBNPK02</c> file of the slice length the schema gets today, and the day's blocks are as compaction writes them today
+        /// (<see cref="DbnPackArchive.IsAsWrittenNow"/>)
+        /// </summary>
+        /// <param name="symbol">Raw symbol</param>
+        /// <param name="date">The UTC day, in the file's month</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The day to copy, or <c>null</c> when the file does not hold the day or the day must be encoded again</returns>
+        /// <exception cref="ArgumentException">The day is not in the file's month</exception>
+        /// <exception cref="InvalidDataException">The day's blocks cannot be read, or its header block does not decode</exception>
+        internal async Task<DbnPackArchiveDay<TSource>> ReadBlocksToCopyAsync(string symbol, DateTime date, CancellationToken cancellationToken)
+        {
+            if(this.reader.Index.FormatVersion != 2 || this.reader.Index.SliceLength != DbnPackArchive.GetSliceLength(this.dayFileFormat.Schema))
+            {
+                this.CheckMonth(date);
+                return null;
+            }
+
+            DbnPackDay day = await this.ReadDayBlocksAsync(symbol, date, cancellationToken).ConfigureAwait(false);
+            return day != null && DbnPackArchive.IsAsWrittenNow(day) ? DbnPackArchiveDay<TSource>.Copied(symbol, date, day, this.reader.Index.SliceLength) : null;
+        }
+
+        /// <summary>
+        /// Reads a symbol-day's blocks of a <c>DBNPK02</c> file, undecoded, as <see cref="DbnPackReader.ReadDayAsync"/> does
+        /// </summary>
+        /// <returns>The blocks, or <c>null</c> when the file does not hold the day</returns>
+        /// <exception cref="ArgumentException">The day is not in the file's month</exception>
+        /// <exception cref="InvalidDataException">The day's blocks cannot be read</exception>
+        /// <exception cref="InvalidOperationException">The file is a <c>DBNPK01</c> file</exception>
+        internal Task<DbnPackDay> ReadDayBlocksAsync(string symbol, DateTime date, CancellationToken cancellationToken)
+        {
+            this.CheckMonth(date);
+            return this.reader.ReadDayAsync(symbol, date.Day, cancellationToken);
+        }
+
+        private void CheckMonth(DateTime date)
+        {
+            ArchiveFileIdentity identity = this.Index.Identity;
+            if(date.Year != identity.Year || date.Month != identity.Month)
+            {
+                throw new ArgumentException(Invariant($"{date:yyyy-MM-dd} is not in {identity.Year}-{identity.Month:00}, the month of this file."), nameof(date));
+            }
         }
 
         /// <inheritdoc/>

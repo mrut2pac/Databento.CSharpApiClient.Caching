@@ -4,7 +4,7 @@ How `DatabentoArchiveCompactor` builds the archive and `DatabentoArchiveUnpacker
 
 ## How a file is published
 
-Each new file is written under a temporary name, checked against its sources (record by record, by default) and published by a rename. Only then are the files it replaces and its day files deleted, so a reader always finds the previous version or the new one. A run holds `cache.lock` in the cache root, so two runs never overlap.
+Each new file is written under a temporary name, checked against its sources (by default RecordsOrBlocks: record by record, and a DbnPack day copied as its blocks byte by byte) and published by a rename. Only then are the files it replaces and its day files deleted, so a reader always finds the previous version or the new one. A run holds `cache.lock` in the cache root, so two runs never overlap.
 
 The options also choose how empty days are kept, how new files are verified, and how old a day must be before it is archived. Optional `IArchiveDayCheck`s flag suspect days in the run's report.
 
@@ -17,7 +17,7 @@ The options also choose how empty days are kept, how new files are verified, and
 - **`Full`**: always a rebuild, of each month with new day files or a delta.
 - **`Rebuild`**: a rebuild of every month, also one with only a full file, with the run's settings. Run it once after an upgrade that changes how files are written, such as 1.7.0's 8,192-row groups, which months compacted by 1.6 do not have. It rewrites the whole archive every time, and a stopped run starts over.
 
-A DbnPack month has no delta: it is rebuilt whole, with its new days in their place, by each compaction that adds days, so the delta modes and limits apply to Parquet only. `Rebuild` rewrites every DbnPack month too.
+A DbnPack month has no delta: it is rebuilt whole, with its new days in their place, by each compaction that adds days, so the delta modes and limits apply to Parquet only. The rebuild encodes only the new days. Each day it keeps is copied as its blocks, byte for byte, unless its blocks are not in the layout and encodings compaction writes today: a `DBNPK01` file's, a file of another slice length, or a day whose header is of another DBN version. Those days are encoded again, once. A copy keeps the blocks as they are, with the transforms and zstd level they were written with. Under the default `Verification`, `RecordsOrBlocks`, each copied day's blocks in the new file are compared byte by byte with its source's, and the day is decoded once and its records counted, instead of being compared record by record with records decoded from the same bytes. `EveryRecord` compares the blocks too, and then every record as well. Under `CountsOnly` or `None` a copied day is never decoded, so a source block that has gone bad on disk is copied as it is, where encoding the day again would have failed the group. With `DayChecks` for the schema, a copied day is decoded so the checks can summarize it. `Rebuild` rewrites every DbnPack month too, and encodes every day again, so a month picks up the run's settings.
 
 ## Archive formats
 

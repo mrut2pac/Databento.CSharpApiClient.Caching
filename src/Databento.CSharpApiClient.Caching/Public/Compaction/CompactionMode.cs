@@ -22,7 +22,8 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// As <see cref="Full"/>, and also a group-month with only a full file, so every version is rewritten with the run's settings (row
-        /// group size, archive format); for after an upgrade that changed them. Every run rewrites everything again.
+        /// group size, archive format); for after an upgrade that changed them. Every run rewrites everything again, and encodes every
+        /// day of a DbnPack file again rather than copying its blocks.
         /// </summary>
         Rebuild,
     }
