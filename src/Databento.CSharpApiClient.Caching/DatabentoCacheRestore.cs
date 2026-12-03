@@ -91,7 +91,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="IOException">The store cannot be read, or a file cannot be moved into the cache; during the swap the marker stays</exception>
         public async Task<CacheRestoreReport> RestoreAsync(string backupName, CancellationToken cancellationToken = default)
         {
-            LoggedRefusal refusal = new();
+            LoggedRefusal refusal = new(this.options.CacheRoot, "the restore", reason => this.options.Logger.RestoreRefused(this.options.CacheRoot, backupName, reason));
             try
             {
                 this.options.Logger.RestoreStarted(this.options.CacheRoot, backupName, this.options.Store, this.options.ExistingFiles, this.options.DryRun);
@@ -128,20 +128,20 @@ namespace Databento.CSharpApiClient.Caching
         /// Restores the cache root from a backup, as <see cref="RestoreAsync"/> says
         /// </summary>
         /// <param name="backupName">The backup's name</param>
-        /// <param name="refusal">Notes the refusal thrown, logged where it is thrown</param>
+        /// <param name="refusal">Logs each refusal where it is thrown and notes it</param>
         /// <param name="cancellationToken">Cancellation token</param>
         private async Task<CacheRestoreReport> RunRestoreAsync(string backupName, LoggedRefusal refusal, CancellationToken cancellationToken)
         {
             // the name becomes a folder name in the staging and dry run folders
             if(!BackupName.IsValid(backupName))
             {
-                throw this.Refuse(refusal, backupName, new ArgumentException(Invariant($"{backupName} is not a backup's name (yyyyMMddTHHmmss, UTC)."), nameof(backupName)));
+                throw refusal.Refuse(new ArgumentException(Invariant($"{backupName} is not a backup's name (yyyyMMddTHHmmss, UTC)."), nameof(backupName)));
             }
 
             IReadOnlyList<string> backups = await this.options.Store.ListAsync(cancellationToken).ConfigureAwait(false);
             if(!backups.Contains(backupName, StringComparer.Ordinal))
             {
-                throw this.Refuse(refusal, backupName, new ArgumentException(Invariant($"{this.options.Store.Location} holds no backup named {backupName}; it holds {(backups.Count == 0 ? "none" : string.Join(", ", backups))}."), nameof(backupName)));
+                throw refusal.Refuse(new ArgumentException(Invariant($"{this.options.Store.Location} holds no backup named {backupName}; it holds {(backups.Count == 0 ? "none" : string.Join(", ", backups))}."), nameof(backupName)));
             }
 
             if(this.options.DryRun)
@@ -149,10 +149,10 @@ namespace Databento.CSharpApiClient.Caching
                 return await this.DryRunAsync(backupName, cancellationToken).ConfigureAwait(false);
             }
 
-            this.ThrowIfInUse(refusal, backupName);
+            this.ThrowIfInUse(refusal);
             Directory.CreateDirectory(this.options.CacheRoot);
-            using(this.TakeLock(refusal, backupName))
-            using(this.TakeOwnerLock(refusal, backupName))
+            using(refusal.TakeLock())
+            using(this.TakeOwnerLock(refusal))
             {
                 // a marker left by a stopped restore stays until a restore finishes, since the cache it guards may be half swapped
                 bool markerWasLeft = CacheRestoreMarker.Exists(this.options.CacheRoot);
@@ -166,17 +166,17 @@ namespace Databento.CSharpApiClient.Caching
                     CacheRestoreMarker.Write(this.options.CacheRoot, backupName, startUtc);
 
                     // a client started before the marker was written would not have seen it
-                    this.ThrowIfInUse(refusal, backupName);
+                    this.ThrowIfInUse(refusal);
                     this.DeleteLeftRestoreDirectories();
                     Directory.CreateDirectory(restoreDirectory);
                     manifest = await this.UnpackCheckedAsync(backupName, restoreDirectory, progress, cancellationToken).ConfigureAwait(false);
                     if(movedAsideFolder != null && Path.Exists(movedAsideFolder))
                     {
-                        throw this.Refuse(refusal, backupName, new IOException(Invariant($"{movedAsideFolder} already exists, so the cache's files cannot be moved aside into it; restore again a second later.")));
+                        throw refusal.Refuse(new IOException(Invariant($"{movedAsideFolder} already exists, so the cache's files cannot be moved aside into it; restore again a second later.")));
                     }
 
                     // asked again last, for a client that started before the marker and opened archive files while the backup was unpacked
-                    this.ThrowIfInUse(refusal, backupName);
+                    this.ThrowIfInUse(refusal);
                 }
                 catch
                 {
@@ -284,17 +284,17 @@ namespace Databento.CSharpApiClient.Caching
             }
         }
 
-        private void ThrowIfInUse(LoggedRefusal refusal, string backupName)
+        private void ThrowIfInUse(LoggedRefusal refusal)
         {
             if(this.options.InUseChecker?.IsInUse() == true)
             {
-                throw this.Refuse(refusal, backupName, new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use, as its in-use checker reports, so it was not restored; stop what uses it and restore again.")));
+                throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use, as its in-use checker reports, so it was not restored; stop what uses it and restore again.")));
             }
 
             List<string> heldArchiveFiles = this.ListHeldArchiveFiles();
             if(heldArchiveFiles.Count > 0)
             {
-                throw this.Refuse(refusal, backupName, new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: {heldArchiveFiles.Count} archive file(s) are open, as a running cached client keeps them, so it was not restored; stop what uses it and restore again. Open: {string.Join(", ", heldArchiveFiles.Take(5))}{(heldArchiveFiles.Count > 5 ? ", ..." : string.Empty)}")));
+                throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: {heldArchiveFiles.Count} archive file(s) are open, as a running cached client keeps them, so it was not restored; stop what uses it and restore again. Open: {string.Join(", ", heldArchiveFiles.Take(5))}{(heldArchiveFiles.Count > 5 ? ", ..." : string.Empty)}")));
             }
         }
 
@@ -328,20 +328,10 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Logs a refusal about to be thrown and notes it, so it is not logged again as a failure
-        /// </summary>
-        /// <returns>The refusal, to throw</returns>
-        private Exception Refuse(LoggedRefusal refusal, string backupName, Exception exception)
-        {
-            this.options.Logger.RestoreRefused(this.options.CacheRoot, backupName, exception.Message);
-            return refusal.Note(exception);
-        }
-
-        /// <summary>
         /// Takes the cache's owner lock for the run, so no cached client opens as its owner while the cache is replaced, refusing when its
         /// owner holds it
         /// </summary>
-        private CacheOwnerLock TakeOwnerLock(LoggedRefusal refusal, string backupName)
+        private CacheOwnerLock TakeOwnerLock(LoggedRefusal refusal)
         {
             try
             {
@@ -349,23 +339,7 @@ namespace Databento.CSharpApiClient.Caching
             }
             catch(IOException ex)
             {
-                throw this.Refuse(refusal, backupName, new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: its owner, a cached client, holds {CacheOwnerLock.FileName}, so it was not restored; stop what uses it and restore again."), ex));
-            }
-        }
-
-        /// <summary>
-        /// Takes the cache root's lock, refusing when another run holds it
-        /// </summary>
-        private CacheRootLock TakeLock(LoggedRefusal refusal, string backupName)
-        {
-            try
-            {
-                return CacheRootLock.Take(this.options.CacheRoot, "the restore");
-            }
-            catch(InvalidOperationException ex)
-            {
-                this.Refuse(refusal, backupName, ex);
-                throw;
+                throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: its owner, a cached client, holds {CacheOwnerLock.FileName}, so it was not restored; stop what uses it and restore again."), ex));
             }
         }
 

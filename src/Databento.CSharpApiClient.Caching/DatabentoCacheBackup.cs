@@ -82,7 +82,7 @@ namespace Databento.CSharpApiClient.Caching
         /// </remarks>
         public async Task<CacheBackupReport> BackUpAsync(bool force = false, CancellationToken cancellationToken = default)
         {
-            LoggedRefusal refusal = new();
+            LoggedRefusal refusal = new(this.options.CacheRoot, "the backup", reason => this.options.Logger.BackupRefused(this.options.CacheRoot, reason));
             try
             {
                 this.options.Logger.BackupStarted(this.options.CacheRoot, this.options.Store);
@@ -137,36 +137,36 @@ namespace Databento.CSharpApiClient.Caching
         /// Backs the cache root up, as <see cref="BackUpAsync"/> says, holding the root's lock
         /// </summary>
         /// <param name="force">Backs the cache up however many day files it holds</param>
-        /// <param name="refusal">Notes the refusal thrown, logged where it is thrown</param>
+        /// <param name="refusal">Logs each refusal where it is thrown and notes it</param>
         /// <param name="cancellationToken">Cancellation token</param>
         private async Task<CacheBackupReport> RunBackupAsync(bool force, LoggedRefusal refusal, CancellationToken cancellationToken)
         {
             // a half-restored cache must not become the newest backup and push a good one out
-            this.ThrowIfRestoring(refusal);
+            refusal.ThrowIfRestoring();
             if(!Directory.Exists(this.options.CacheRoot))
             {
-                throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
+                throw refusal.Refuse(new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
             }
 
             if(CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: false) == null)
             {
                 // an empty or wrongly mapped cache root would otherwise push the good backups out one run at a time
                 bool holdsFiles = Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry));
-                throw this.Refuse(refusal, holdsFiles
+                throw refusal.Refuse(holdsFiles
                     ? new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds files but no {CacheMetadata.FileName}, so it is no cache this package wrote."))
                     : new IOException(Invariant($"{this.options.CacheRoot} holds no files to back up.")));
             }
 
-            using(this.TakeLock(refusal))
+            using(refusal.TakeLock())
             {
                 // a restore that started before the lock was taken
-                this.ThrowIfRestoring(refusal);
+                refusal.ThrowIfRestoring();
 
                 // unforced, the count stops past the limit, so a refusal does not walk a cache of millions of day files
                 int dayFileCount = this.CountDayFiles(force ? int.MaxValue : (int)Math.Min((long)this.options.MaxBackupDayFiles + 1, int.MaxValue), cancellationToken);
                 if(dayFileCount > this.options.MaxBackupDayFiles && !force)
                 {
-                    throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds more than MaxBackupDayFiles ({this.options.MaxBackupDayFiles:N0}) day files, so it was not backed up: compact it first, or back it up as it is with force.")));
+                    throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds more than MaxBackupDayFiles ({this.options.MaxBackupDayFiles:N0}) day files, so it was not backed up: compact it first, or back it up as it is with force.")));
                 }
 
                 this.options.Logger.DayFilesCounted(dayFileCount, this.options.CacheRoot);
@@ -236,48 +236,6 @@ namespace Databento.CSharpApiClient.Caching
                 int oldBackupsDeleted = await this.DeleteOldBackupsAsync(backupName).ConfigureAwait(false);
                 this.options.Logger.BackupStored(backupName, this.options.Store, manifest.FileCount, manifest.TotalBytes, dayFileCount, oldBackupsDeleted);
                 return new CacheBackupReport(backupName, manifest.FileCount, manifest.TotalBytes, dayFileCount, oldBackupsDeleted);
-            }
-        }
-
-        /// <summary>
-        /// Logs a refusal about to be thrown and notes it, so it is not logged again as a failure
-        /// </summary>
-        /// <returns>The refusal, to throw</returns>
-        private Exception Refuse(LoggedRefusal refusal, Exception exception)
-        {
-            this.options.Logger.BackupRefused(this.options.CacheRoot, exception.Message);
-            return refusal.Note(exception);
-        }
-
-        /// <summary>
-        /// Refuses a cache being restored, or one a restore stopped before it finished
-        /// </summary>
-        private void ThrowIfRestoring(LoggedRefusal refusal)
-        {
-            try
-            {
-                CacheRestoreMarker.ThrowIfPresent(this.options.CacheRoot, "the backup");
-            }
-            catch(InvalidOperationException ex)
-            {
-                this.Refuse(refusal, ex);
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Takes the cache root's lock, refusing when another run holds it
-        /// </summary>
-        private CacheRootLock TakeLock(LoggedRefusal refusal)
-        {
-            try
-            {
-                return CacheRootLock.Take(this.options.CacheRoot, "the backup");
-            }
-            catch(InvalidOperationException ex)
-            {
-                this.Refuse(refusal, ex);
-                throw;
             }
         }
 

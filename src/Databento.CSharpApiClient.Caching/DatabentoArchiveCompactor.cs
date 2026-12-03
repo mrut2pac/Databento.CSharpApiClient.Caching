@@ -85,7 +85,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="InvalidDataException">The root's <c>metadata.json</c> is not one this package accepts</exception>
         public async Task<ArchiveCompactionReport> CompactAsync(CancellationToken cancellationToken = default)
         {
-            LoggedRefusal refusal = new();
+            LoggedRefusal refusal = new(this.options.CacheRoot, "the compaction", reason => this.options.Logger.CompactionRefused(this.options.CacheRoot, reason));
             try
             {
                 return await this.RunCompactionAsync(refusal, cancellationToken).ConfigureAwait(false);
@@ -126,14 +126,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Runs the compaction, as <see cref="CompactAsync"/> says, logging each refusal where it is thrown
         /// </summary>
-        /// <param name="refusal">Notes the refusal thrown</param>
+        /// <param name="refusal">Logs each refusal where it is thrown and notes it</param>
         /// <param name="cancellationToken">Cancellation token</param>
         private async Task<ArchiveCompactionReport> RunCompactionAsync(LoggedRefusal refusal, CancellationToken cancellationToken)
         {
-            this.ThrowIfRestoring(refusal);
+            refusal.ThrowIfRestoring();
             if(!Directory.Exists(this.options.CacheRoot))
             {
-                throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
+                throw refusal.Refuse(new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
             }
 
             ArchiveCompactionReport report = new(this.options.DryRun);
@@ -143,16 +143,16 @@ namespace Databento.CSharpApiClient.Caching
                 // a lock file a killed run left, which only Linux leaves behind, is no file of a cache
                 if(Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry)))
                 {
-                    throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds files but no {CacheMetadata.FileName}, so it is no cache this package wrote.")));
+                    throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds files but no {CacheMetadata.FileName}, so it is no cache this package wrote.")));
                 }
 
                 return report;
             }
 
-            using(this.TakeLock(refusal))
+            using(refusal.TakeLock())
             {
                 // a restore that started before the lock was taken
-                this.ThrowIfRestoring(refusal);
+                refusal.ThrowIfRestoring();
 
                 // recorded before any group is written, so a run stopped halfway is finished in the same format by the next, set or not, and an
                 // older build refuses a cache once it may hold DBNPK02 files
@@ -247,48 +247,6 @@ namespace Databento.CSharpApiClient.Caching
             {
                 run.Options.Logger.GroupFailed(group.Request.DisplayName, ex.Message, ex);
                 run.Report.GroupFailed(group.Request.DisplayName, ex);
-            }
-        }
-
-        /// <summary>
-        /// Logs a refusal about to be thrown and notes it, so it is not logged again as a failure
-        /// </summary>
-        /// <returns>The refusal, to throw</returns>
-        private Exception Refuse(LoggedRefusal refusal, Exception exception)
-        {
-            this.options.Logger.CompactionRefused(this.options.CacheRoot, exception.Message);
-            return refusal.Note(exception);
-        }
-
-        /// <summary>
-        /// Refuses a cache being restored, or one a restore stopped before it finished
-        /// </summary>
-        private void ThrowIfRestoring(LoggedRefusal refusal)
-        {
-            try
-            {
-                CacheRestoreMarker.ThrowIfPresent(this.options.CacheRoot, "the compaction");
-            }
-            catch(InvalidOperationException ex)
-            {
-                this.Refuse(refusal, ex);
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Takes the cache root's lock, refusing when another run holds it
-        /// </summary>
-        private CacheRootLock TakeLock(LoggedRefusal refusal)
-        {
-            try
-            {
-                return CacheRootLock.Take(this.options.CacheRoot, "the compaction");
-            }
-            catch(InvalidOperationException ex)
-            {
-                this.Refuse(refusal, ex);
-                throw;
             }
         }
 
