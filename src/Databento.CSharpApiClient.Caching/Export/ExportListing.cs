@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 
 using Databento.CSharpApiClient.Caching.Archive;
-using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Compaction;
 
 namespace Databento.CSharpApiClient.Caching.Export
@@ -76,52 +74,17 @@ namespace Databento.CSharpApiClient.Caching.Export
         {
             int year = month.Year;
             int monthNumber = month.Month;
-            Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> dayFilesByGroup = new(StringComparer.Ordinal);
-            Dictionary<string, List<string>> archiveFilesByGroup = new(StringComparer.Ordinal);
-            DirectoryInfo directory = new(monthDirectory);
-            foreach(FileInfo file in directory.EnumerateFiles("*", SearchOption.TopDirectoryOnly).OrderBy(file => file.Name, StringComparer.Ordinal))
+            MonthFolderFiles files = MonthFolderFiles.List(monthDirectory, dataset, handler.Schema, year, monthNumber, cutoff, date =>
             {
-                if(ArchiveFileName.TryParseGroup(file.Name, dataset, handler.Schema, year, monthNumber, cutoff, out string archiveGroup))
-                {
-                    if(!archiveFilesByGroup.TryGetValue(archiveGroup, out List<string> paths))
-                    {
-                        paths = new List<string>();
-                        archiveFilesByGroup.Add(archiveGroup, paths);
-                    }
+                DateOnly day = DateOnly.FromDateTime(date);
+                return day >= firstDay && day <= lastDay;
+            });
 
-                    paths.Add(file.FullName);
-                    continue;
-                }
-
-                if(DayFileName.TryParseLegacy(file.Name, cutoff, out string rawSymbol, out DateTime date) && date.Year == year && date.Month == monthNumber)
-                {
-                    AddDayFile(dayFilesByGroup, dataset, file, rawSymbol, date, firstDay, lastDay);
-                }
-            }
-
-            int daysInMonth = DateTime.DaysInMonth(year, monthNumber);
-            foreach(DirectoryInfo dayDirectory in directory.EnumerateDirectories().OrderBy(folder => folder.Name, StringComparer.Ordinal))
-            {
-                // the two digits the cache names a day folder with, and a day of the month
-                if(dayDirectory.Name.Length != 2 || !int.TryParse(dayDirectory.Name, NumberStyles.None, CultureInfo.InvariantCulture, out int day) || day < 1 || day > daysInMonth)
-                {
-                    continue;
-                }
-
-                foreach(FileInfo file in dayDirectory.EnumerateFiles("*", SearchOption.TopDirectoryOnly).OrderBy(file => file.Name, StringComparer.Ordinal))
-                {
-                    if(DayFileName.TryParse(file.Name, cutoff, out string rawSymbol, out DateTime date) && date == new DateTime(year, monthNumber, day))
-                    {
-                        AddDayFile(dayFilesByGroup, dataset, file, rawSymbol, date, firstDay, lastDay);
-                    }
-                }
-            }
-
-            foreach(string group in dayFilesByGroup.Keys.Union(archiveFilesByGroup.Keys).Where(group => IsSelected(options.Groups, group)).Order(StringComparer.Ordinal))
+            foreach(string group in files.DayFilesByGroup.Keys.Union(files.ArchiveFilesByGroup.Keys).Where(group => IsSelected(options.Groups, group)).Order(StringComparer.Ordinal))
             {
                 string prefix = ArchiveFileName.GetSearchPrefix(dataset, handler.Schema, group, year, monthNumber, cutoff);
-                ArchiveVersion version = archiveFilesByGroup.TryGetValue(group, out List<string> archiveFiles) ? ArchiveFileName.FindCurrentVersion(archiveFiles, prefix) : null;
-                IReadOnlyList<FoundDayFile> dayFiles = dayFilesByGroup.TryGetValue(group, out Dictionary<(string RawSymbol, int Day), FoundDayFile> found) ? found.Values.ToList() : Array.Empty<FoundDayFile>();
+                ArchiveVersion version = files.ArchiveFilesByGroup.TryGetValue(group, out IReadOnlyList<string> archiveFiles) ? ArchiveFileName.FindCurrentVersion(archiveFiles, prefix) : null;
+                IReadOnlyList<FoundDayFile> dayFiles = files.DayFilesByGroup.GetValueOrDefault(group) ?? Array.Empty<FoundDayFile>();
                 if(version == null && dayFiles.Count == 0)
                 {
                     continue;
@@ -130,26 +93,6 @@ namespace Databento.CSharpApiClient.Caching.Export
                 IReadOnlyList<ListedFile> versionFiles = version == null ? Array.Empty<ListedFile>() : version.Paths.Select(path => ListedFile.Of(new FileInfo(path))).ToList();
                 yield return new ExportGroupMonth(handler, dataset, group, year, monthNumber, dayFiles, versionFiles, version?.Format, firstDay, lastDay);
             }
-        }
-
-        private static void AddDayFile(Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> dayFilesByGroup, string dataset, FileInfo file, string rawSymbol, DateTime date, DateOnly firstDay, DateOnly lastDay)
-        {
-            DateOnly day = DateOnly.FromDateTime(date);
-            if(day < firstDay || day > lastDay)
-            {
-                return;
-            }
-
-            string group = ArchiveGroup.Of(dataset, rawSymbol);
-            if(!dayFilesByGroup.TryGetValue(group, out Dictionary<(string RawSymbol, int Day), FoundDayFile> dayFiles))
-            {
-                dayFiles = new Dictionary<(string RawSymbol, int Day), FoundDayFile>();
-                dayFilesByGroup.Add(group, dayFiles);
-            }
-
-            // the legacy day files are listed first, so a day file found for the same symbol-day supersedes one
-            FoundDayFile found = new(file.FullName, rawSymbol, date, file.Length, file.LastWriteTimeUtc);
-            dayFiles[(rawSymbol, date.Day)] = dayFiles.TryGetValue((rawSymbol, date.Day), out FoundDayFile legacy) ? found.Superseding(legacy) : found;
         }
     }
 }
