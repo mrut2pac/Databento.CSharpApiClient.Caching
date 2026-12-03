@@ -11,7 +11,19 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class CacheExportProgress
     {
-        internal CacheExportProgress(string dataset, string schema, string group, int year, int month, int groupMonthNumber, int plannedGroupMonths, long bytesDone, long plannedBytes, TimeSpan elapsed, Progress.PaceWindow bytesPace, Progress.PaceWindow groupMonthsPace)
+        internal CacheExportProgress(
+            string dataset,
+            string schema,
+            string group,
+            int year,
+            int month,
+            int groupMonthNumber,
+            int plannedGroupMonths,
+            long bytesDone,
+            long plannedBytes,
+            TimeSpan elapsed,
+            double percentDone,
+            TimeSpan? estimatedRemaining)
         {
             this.Dataset = dataset;
             this.Schema = schema;
@@ -24,13 +36,8 @@ namespace Databento.CSharpApiClient.Caching
             this.BytesDone = bytesDone;
             this.PlannedBytes = plannedBytes;
             this.Elapsed = elapsed;
-
-            // the group-month starting is not done, so the percent stays under 100
-            bool byBytes = bytesDone < plannedBytes;
-            long done = byBytes ? bytesDone : this.GroupMonthsFinished;
-            long total = byBytes ? plannedBytes : plannedGroupMonths;
-            this.PercentDone = total <= 0 ? 0 : 100.0 * done / total;
-            this.EstimatedRemaining = (byBytes ? bytesPace : groupMonthsPace).Remaining(done, total);
+            this.PercentDone = percentDone;
+            this.EstimatedRemaining = estimatedRemaining;
         }
 
         /// <summary>

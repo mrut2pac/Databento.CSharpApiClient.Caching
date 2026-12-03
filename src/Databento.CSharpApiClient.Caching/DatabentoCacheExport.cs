@@ -104,6 +104,40 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
+        /// Tells where the export is as a group-month starts: by the bytes it reads while any are planned and not all are read, else by the group-months finished.
+        /// The group-month starting is not done, so the percent stays under 100.
+        /// </summary>
+        private static CacheExportProgress StartingGroupMonth(
+            ExportGroupMonth groupMonth,
+            int groupMonthNumber,
+            int plannedGroupMonths,
+            long bytesDone,
+            long plannedBytes,
+            TimeSpan elapsed,
+            PaceWindow bytesPace,
+            PaceWindow groupMonthsPace)
+        {
+            bool byBytes = bytesDone < plannedBytes;
+            long done = byBytes ? bytesDone : groupMonthNumber - 1;
+            long total = byBytes ? plannedBytes : plannedGroupMonths;
+            double percentDone = total <= 0 ? 0 : 100.0 * done / total;
+            TimeSpan? estimatedRemaining = (byBytes ? bytesPace : groupMonthsPace).Remaining(done, total);
+            return new CacheExportProgress(
+                groupMonth.Dataset,
+                groupMonth.Schema,
+                groupMonth.Group,
+                groupMonth.Year,
+                groupMonth.Month,
+                groupMonthNumber,
+                plannedGroupMonths,
+                bytesDone,
+                plannedBytes,
+                elapsed,
+                percentDone,
+                estimatedRemaining);
+        }
+
+        /// <summary>
         /// Deletes a stopped run's own files, never failing: what a failure leaves, the next run's cleanup finds by the journal
         /// </summary>
         private static void TryDeleteOwnFiles(ExportJournal journal, bool deleteFolder)
@@ -263,7 +297,16 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     this.ThrowIfRestoreStarted();
-                    ProgressMath.ReportIgnoringErrors(this.options.Progress, new CacheExportProgress(groupMonth.Dataset, groupMonth.Schema, groupMonth.Group, groupMonth.Year, groupMonth.Month, ++groupMonthNumber, groupMonths.Count, bytesDone, plannedBytes, clock.GetElapsedTime(groupMonthsStartTimestamp), bytesPace, groupMonthsPace));
+                    CacheExportProgress starting = StartingGroupMonth(
+                        groupMonth,
+                        ++groupMonthNumber,
+                        groupMonths.Count,
+                        bytesDone,
+                        plannedBytes,
+                        clock.GetElapsedTime(groupMonthsStartTimestamp),
+                        bytesPace,
+                        groupMonthsPace);
+                    ProgressMath.ReportIgnoringErrors(this.options.Progress, starting);
                     await groupMonth.Handler.ExportAsync(groupMonth, run, cancellationToken).ConfigureAwait(false);
                     bytesDone += ExportGroupMonth.EstimateBytes(groupMonth);
                     this.OnGroupMonthExported?.Invoke();
