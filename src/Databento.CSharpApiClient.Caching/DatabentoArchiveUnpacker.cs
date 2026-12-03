@@ -272,34 +272,20 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         private IEnumerable<(IArchiveSchemaHandler Handler, ArchiveUnpackRequest Request)> EnumerateGroups(string cutoff, ArchiveUnpackReport report)
         {
-            foreach(string datasetDirectory in Directory.EnumerateDirectories(this.options.CacheRoot).Order(StringComparer.Ordinal))
+            IEnumerable<MonthFolder> monthFolders = MonthFolders.Enumerate(
+                this.options.CacheRoot,
+                dataset => this.options.Dataset == null || string.Equals(dataset, this.options.Dataset, StringComparison.Ordinal),
+                schema => this.options.Schema == null || string.Equals(schema, this.options.Schema, StringComparison.Ordinal));
+            foreach(MonthFolder monthFolder in monthFolders)
             {
-                string dataset = Path.GetFileName(datasetDirectory);
-                if(!DatabentoArchiveCompactor.IsDatasetName(dataset) || (this.options.Dataset != null && !string.Equals(dataset, this.options.Dataset, StringComparison.Ordinal)))
+                if((this.options.FirstMonth.HasValue && monthFolder.Month < MonthOf(this.options.FirstMonth.Value)) || (this.options.LastMonth.HasValue && monthFolder.Month > MonthOf(this.options.LastMonth.Value)))
                 {
                     continue;
                 }
 
-                foreach(string schemaDirectory in Directory.EnumerateDirectories(datasetDirectory).Order(StringComparer.Ordinal))
+                foreach(ArchiveUnpackRequest request in this.TryFindVersions(monthFolder.Dataset, monthFolder.Handler.Schema, monthFolder.DirectoryPath, monthFolder.Month, cutoff, report))
                 {
-                    string schema = Path.GetFileName(schemaDirectory);
-                    if((this.options.Schema != null && !string.Equals(schema, this.options.Schema, StringComparison.Ordinal)) || !ArchiveSchemaHandlers.TryGet(schema, out IArchiveSchemaHandler handler))
-                    {
-                        continue;
-                    }
-
-                    foreach((string monthDirectory, DateTime month) in DatabentoArchiveCompactor.EnumerateMonthDirectories(schemaDirectory))
-                    {
-                        if((this.options.FirstMonth.HasValue && month < MonthOf(this.options.FirstMonth.Value)) || (this.options.LastMonth.HasValue && month > MonthOf(this.options.LastMonth.Value)))
-                        {
-                            continue;
-                        }
-
-                        foreach(ArchiveUnpackRequest request in this.TryFindVersions(dataset, schema, monthDirectory, month, cutoff, report))
-                        {
-                            yield return (handler, request);
-                        }
-                    }
+                    yield return (monthFolder.Handler, request);
                 }
             }
         }

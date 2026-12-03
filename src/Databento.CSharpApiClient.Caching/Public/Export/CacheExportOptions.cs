@@ -153,7 +153,7 @@ namespace Databento.CSharpApiClient.Caching
             ThrowIfBadNames(this.Datasets, nameof(this.Datasets));
             ThrowIfBadNames(this.Schemas, nameof(this.Schemas));
             ThrowIfBadNames(this.Groups, nameof(this.Groups));
-            foreach(string dataset in this.Datasets.Where(dataset => !DatabentoArchiveCompactor.IsDatasetName(dataset)))
+            foreach(string dataset in this.Datasets.Where(dataset => !MonthFolders.IsDatasetName(dataset)))
             {
                 throw Refuse(nameof(this.Datasets), Invariant($"holds {dataset}, which is no dataset name: Databento's are capitals, digits, dots and dashes, e.g. OPRA.PILLAR"));
             }
