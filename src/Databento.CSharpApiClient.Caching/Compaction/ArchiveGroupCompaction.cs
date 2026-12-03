@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -398,27 +397,10 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         {
             if(this.writesRebuild)
             {
-                return this.FindServedCopy(symbolDay);
+                return SourceReads.FindServedCopy(this.currentFiles, symbolDay.Symbol, symbolDay.Day);
             }
 
             return this.currentFiles.Count > 1 && this.currentFiles[1].Index.TryLocate(symbolDay.Symbol, symbolDay.Day, out _) ? this.currentFiles[1] : null;
-        }
-
-        /// <summary>
-        /// Finds the current version's file the archive serves a symbol-day from: the delta when it lists the day, else the full file
-        /// </summary>
-        /// <returns>The file, or <c>null</c> when none lists the day</returns>
-        private IArchiveFileReader<TRecord> FindServedCopy((string Symbol, int Day) symbolDay)
-        {
-            for(int i = this.currentFiles.Count - 1; i >= 0; --i)
-            {
-                if(this.currentFiles[i].Index.TryLocate(symbolDay.Symbol, symbolDay.Day, out _))
-                {
-                    return this.currentFiles[i];
-                }
-            }
-
-            return null;
         }
 
         /// <summary>
@@ -433,7 +415,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                IArchiveFileReader<TRecord> served = this.FindServedCopy(source.Key);
+                IArchiveFileReader<TRecord> served = SourceReads.FindServedCopy(this.currentFiles, source.Key.Symbol, source.Key.Day);
                 if(served == null)
                 {
                     continue;
@@ -444,7 +426,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 {
                     dayFileRecords = await DayFile.ReadAsync(source.Value.FilePath, this.handler.DayFileFormat, cancellationToken, this.options.Clock).ConfigureAwait(false);
                 }
-                catch(Exception ex) when(IsUnreadable(ex))
+                catch(Exception ex) when(SourceReads.IsUnreadable(ex))
                 {
                     continue;
                 }
@@ -496,11 +478,6 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                     this.sources.Remove(source.Key);
                 }
             }
-        }
-
-        private static bool IsUnreadable(Exception ex)
-        {
-            return ex is InvalidDataException || ex is JsonException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException;
         }
 
         private bool HoldSameRecords(TRecord[] dayFileRecords, TRecord[] servedRecords)
@@ -680,7 +657,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 this.options.Logger.DayFileLeftOut(dayFile.FilePath, ex.Message);
                 return null;
             }
-            catch(Exception ex) when(IsUnreadable(ex))
+            catch(Exception ex) when(SourceReads.IsUnreadable(ex))
             {
                 this.options.Logger.DayFileLeftOut(dayFile.FilePath, ex.Message);
                 this.run.Report.DayFileUnreadable(this.ToRelativePath(dayFile), ex.Message);
