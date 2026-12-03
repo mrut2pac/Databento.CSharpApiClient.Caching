@@ -241,6 +241,13 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
     internal readonly record struct DbnPackEntry(byte Day, long BlockOffset, long DayBlocksLength, int RecordCount, int FirstBlockIndex, int BlockCount);
 
     /// <summary>
+    /// A symbol-day of a DbnPack file, as its index lists it: the symbol, and where the day's blocks sit
+    /// </summary>
+    /// <param name="Symbol">The symbol</param>
+    /// <param name="Entry">The day and where its blocks sit</param>
+    internal readonly record struct DbnPackSymbolEntry(string Symbol, DbnPackEntry Entry);
+
+    /// <summary>
     /// One symbol-day's blocks, from which an index is built
     /// </summary>
     /// <param name="Symbol">Raw symbol</param>
@@ -395,11 +402,11 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <summary>
         /// Lists every symbol-day with where it sits, in the order the blocks are in the file
         /// </summary>
-        public IEnumerable<(string Symbol, DbnPackEntry Entry)> ListByOffset()
+        public IEnumerable<DbnPackSymbolEntry> ListByOffset()
         {
             return Enumerable.Range(0, this.symbols.Length)
-                .SelectMany(s => Enumerable.Range(this.firstEntries[s], this.firstEntries[s + 1] - this.firstEntries[s]).Select(i => (this.symbols[s], this.entries[i])))
-                .OrderBy(entry => entry.Item2.BlockOffset);
+                .SelectMany(s => Enumerable.Range(this.firstEntries[s], this.firstEntries[s + 1] - this.firstEntries[s]).Select(i => new DbnPackSymbolEntry(this.symbols[s], this.entries[i])))
+                .OrderBy(entry => entry.Entry.BlockOffset);
         }
 
         /// <summary>

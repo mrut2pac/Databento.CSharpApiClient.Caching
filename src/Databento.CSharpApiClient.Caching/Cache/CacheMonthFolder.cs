@@ -100,7 +100,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                             this.looked = true;
                         }
 
-                        (this.archiveFiles, this.generation) = this.listing.Get();
+                        this.archiveFiles = this.listing.Get(out this.generation);
                     }
 
                     return this.archiveFiles;
