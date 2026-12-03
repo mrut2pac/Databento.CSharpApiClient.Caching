@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 
+using Databento.CSharpApiClient.Caching.Archive;
+
 namespace Databento.CSharpApiClient.Caching.Compaction
 {
     /// <summary>
@@ -7,7 +9,17 @@ namespace Databento.CSharpApiClient.Caching.Compaction
     /// </summary>
     internal sealed class ArchiveGroupRequest
     {
-        public ArchiveGroupRequest(string directory, string relativeDirectory, string dataset, string schema, string group, int year, int month, IReadOnlyList<FoundDayFile> dayFiles, IReadOnlyList<string> archiveFiles)
+        public ArchiveGroupRequest(
+            string directory,
+            string relativeDirectory,
+            string dataset,
+            string schema,
+            string group,
+            int year,
+            int month,
+            IReadOnlyList<FoundDayFile> dayFiles,
+            IReadOnlyList<string> archiveFiles,
+            string cutoff)
         {
             this.DirectoryPath = directory;
             this.RelativeDirectory = relativeDirectory;
@@ -18,6 +30,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             this.Month = month;
             this.DayFiles = dayFiles;
             this.ArchiveFiles = archiveFiles;
+            this.SearchPrefix = ArchiveFileName.GetSearchPrefix(dataset, schema, group, year, month, cutoff);
+            this.CurrentVersion = ArchiveFileName.FindCurrentVersion(archiveFiles, this.SearchPrefix);
         }
 
         /// <summary>
@@ -65,6 +79,16 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// a run holding the cache root's lock writes archive files, so they are still what the folder holds.
         /// </summary>
         public IReadOnlyList<string> ArchiveFiles { get; }
+
+        /// <summary>
+        /// Gets the name every archive file of the group-month starts with, up to its build time.
+        /// </summary>
+        public string SearchPrefix { get; }
+
+        /// <summary>
+        /// Gets the group-month's current version among <see cref="ArchiveFiles"/>, or <c>null</c> when it has none.
+        /// </summary>
+        public ArchiveVersion CurrentVersion { get; }
 
         /// <summary>
         /// Gets how the report names the file, e.g. <c>OPRA.PILLAR\cbbo-1m\2026\10 SPXW.OPT</c>.

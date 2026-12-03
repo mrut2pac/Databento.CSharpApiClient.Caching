@@ -103,8 +103,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         public async Task RunAsync(CancellationToken cancellationToken)
         {
             // the files the month folder's listing found: only a run holding the cache root's lock writes archive files
-            string prefix = ArchiveFileName.GetSearchPrefix(this.request.Dataset, this.request.Schema, this.request.Group, this.request.Year, this.request.Month, this.run.Cutoff);
-            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(this.request.ArchiveFiles, prefix);
+            string prefix = this.request.SearchPrefix;
+            ArchiveVersion version = this.request.CurrentVersion;
             IReadOnlyList<string> archiveFilePaths = ArchiveFileName.FindFiles(this.request.ArchiveFiles, prefix);
             if(!this.options.DryRun)
             {

@@ -76,8 +76,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             long dayFileBytes = request.DayFiles.Sum(dayFile => dayFile.Length);
             try
             {
-                string prefix = ArchiveFileName.GetSearchPrefix(request.Dataset, request.Schema, request.Group, request.Year, request.Month, run.Cutoff);
-                ArchiveVersion version = ArchiveFileName.FindCurrentVersion(request.ArchiveFiles, prefix);
+                ArchiveVersion version = request.CurrentVersion;
                 if(version == null)
                 {
                     return dayFileBytes;

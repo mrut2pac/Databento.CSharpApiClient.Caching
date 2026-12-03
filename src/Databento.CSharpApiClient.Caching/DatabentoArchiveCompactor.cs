@@ -330,7 +330,17 @@ namespace Databento.CSharpApiClient.Caching
             return files.DayFilesByGroup.Keys
                 .Concat(groupsWithoutDayFiles)
                 .OrderBy(group => group, StringComparer.Ordinal)
-                .Select(group => new ArchiveGroupRequest(monthFolder.DirectoryPath, relativeDirectory, monthFolder.Dataset, schema, group, year, month, files.DayFilesByGroup.GetValueOrDefault(group) ?? Array.Empty<FoundDayFile>(), files.ArchiveFilesByGroup.GetValueOrDefault(group) ?? Array.Empty<string>()))
+                .Select(group => new ArchiveGroupRequest(
+                    monthFolder.DirectoryPath,
+                    relativeDirectory,
+                    monthFolder.Dataset,
+                    schema,
+                    group,
+                    year,
+                    month,
+                    files.DayFilesByGroup.GetValueOrDefault(group) ?? Array.Empty<FoundDayFile>(),
+                    files.ArchiveFilesByGroup.GetValueOrDefault(group) ?? Array.Empty<string>(),
+                    cutoff))
                 .ToList();
         }
 
