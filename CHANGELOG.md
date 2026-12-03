@@ -63,6 +63,14 @@ A time-series call that meets a cache file another process still holds after 750
   - `ArchiveFileUnreadableEventArgs.Path` -> `FilePath`
 - `TimeProvider` on `CachedDatabentoClientOptions`, `ArchiveCompactorOptions`, `CacheExportOptions`, `CacheBackupOptions` and `CacheRestoreOptions` is obsolete and hidden from IntelliSense, and is removed from the public API in 2.0.0 ([#97](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/97)). It was the package's own test hook for the clock, which decides when a day has settled, paces retries and polls, and names backups and exports; set from outside, it only moves the package's idea of now away from the machine's, and a clock whose timers fire only when a test moves it holds those waits. Until 2.0.0 it still sets that clock. Leave it unset.
 
+## [1.9.1] - 2026-12-03
+
+**Upgrading:** a read of an archived day that fails on the disk, twice, now throws the `IOException` rather than answering the day as not cached, which in `CacheMode.Use` downloaded it again. A `CacheMode.Bypass` still serves its download when the cached copy cannot be read, and leaves the cache as it is.
+
+### Fixed
+- A DbnPack read no longer loses its file to another read, which then marked a good file unreadable ([#105](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/105)). Two reads opening the same group-month at once each stored the version they opened, and the second closed the first one's file while it was being read; a version closed for the memory budget did the same to a read still using it. The read failed with `IOException: The handle is invalid`, the file was marked unreadable for 10 minutes, and every read of its group-month in that time was answered as not cached: downloaded again in `CacheMode.Use`, a `NotCachedException` in `CacheOnly`. Each read now holds a reference to the file's handle, which is closed once the last read gives its reference back. Affects 1.8.0 and later with `ArchiveFormat.DbnPack`, read from more than one thread.
+- A day's read from an open archive file that fails on the disk no longer marks the file unreadable: the file is opened again and the read tried once more, and a second failure throws ([#105](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/105)). A file that does not decode, or that cannot be opened when a read first looks for its group-month, is still left out as unreadable.
+
 ## [1.9.0] - 2026-11-30
 
 **Upgrading:** nothing to do. Every long-running job now reports progress through an optional `IProgress<T>`; without one, each runs as before. `ICachedDatabentoClient` gains three calls with a default implementation, so an implementation from outside the package keeps compiling.
@@ -247,7 +255,8 @@ The first release, built on `Databento.CSharpApiClient` 2.6.0.
 - `DatabentoArchiveCompactor`: folds day files into Parquet, one archive per dataset, schema, group and month, as a full file and at most one delta. OPRA options are grouped by their parent (`SPXW.OPT`) and CME futures by theirs (`MNQ.FUT`). Each new file is checked against its sources, record by record by default (`ArchiveVerification`), before it is published and the files it replaces are deleted. Optional `IArchiveDayCheck`s flag suspect days in the report.
 - `DatabentoCacheBackup` and `DatabentoCacheRestore`: the whole cache as one tar with a SHA-256 manifest, kept in an `IBackupStore` (`LocalDirectoryBackupStore` for a local or synced folder) under a `BackupRetention`. A restore checks every file before it touches the cache, says what happens to the cache's own files (`ExistingCacheFiles`), and refuses while an `ICacheInUseChecker` reports the cache in use. A dry run of a restore unpacks and checks a backup without touching the cache.
 
-[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.7.0...v1.8.0
