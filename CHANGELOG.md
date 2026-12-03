@@ -6,6 +6,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-03
+
 **Upgrading:** a read of an archived day that fails on the disk, twice, now throws the `IOException` rather than answering the day as not cached, which in `CacheMode.Use` downloaded it again. A `CacheMode.Bypass` still serves its download when the cached copy cannot be read, and leaves the cache as it is.
 
 ### Fixed
@@ -196,7 +198,8 @@ The first release, built on `Databento.CSharpApiClient` 2.6.0.
 - `DatabentoArchiveCompactor`: folds day files into Parquet, one archive per dataset, schema, group and month, as a full file and at most one delta. OPRA options are grouped by their parent (`SPXW.OPT`) and CME futures by theirs (`MNQ.FUT`). Each new file is checked against its sources, record by record by default (`ArchiveVerification`), before it is published and the files it replaces are deleted. Optional `IArchiveDayCheck`s flag suspect days in the report.
 - `DatabentoCacheBackup` and `DatabentoCacheRestore`: the whole cache as one tar with a SHA-256 manifest, kept in an `IBackupStore` (`LocalDirectoryBackupStore` for a local or synced folder) under a `BackupRetention`. A restore checks every file before it touches the cache, says what happens to the cache's own files (`ExistingCacheFiles`), and refuses while an `ICacheInUseChecker` reports the cache in use. A dry run of a restore unpacks and checks a backup without touching the cache.
 
-[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.7.0...v1.8.0
