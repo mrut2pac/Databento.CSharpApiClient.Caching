@@ -641,26 +641,6 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Reads the cached copy of a day a bypass downloaded, to tell whether saving the download replaces it. A copy the disk fails to read
-        /// is still a cached day, of records unknown, so the paid download is served rather than failing the request, and replaces it only
-        /// as a bypass replaces any cached day.
-        /// </summary>
-        /// <returns>The cached records, <c>null</c> when none are cached; and whether the disk failed to read them</returns>
-        private async Task<(TSource[] Records, bool Unreadable)> LookAtCachedAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, string symbol, DateTime day, CancellationToken cancellationToken)
-            where TSource : class, IRecord
-            where TRecord : class, TSource
-        {
-            try
-            {
-                return (await this.store.ReadAsync(schema, this.store.GetMonth(dataset, schema.Name, day), symbol, day, cancellationToken, logServed: false).ConfigureAwait(false), false);
-            }
-            catch(IOException)
-            {
-                return (null, true);
-            }
-        }
-
-        /// <summary>
         /// Serves a chunk's claimed symbol-days and saves the final ones: a day with records always, an empty day as the policies say. The
         /// two suspect saves, an empty day and a bypass replacing a cached day, are made only for a day whose Databento condition is
         /// <c>available</c>: the conditions are read once for the chunk, and only when there is such a save to make. With
@@ -682,7 +662,28 @@ namespace Databento.CSharpApiClient.Caching.Client
                     answer.Records.TryGetValue(symbolDay, out List<TRecord> records);
 
                     // only looked at: what a bypass serves is the download's, so no cache hit is logged
-                    (TSource[] cached, bool cachedUnreadable) = bypass && (final || records == null) ? await this.LookAtCachedAsync(schema, dataset, symbol, day, cancellationToken).ConfigureAwait(false) : (null, false);
+                    TSource[] cached = null;
+                    bool cachedUnreadable = false;
+                    if(bypass && (final || records == null))
+                    {
+                        try
+                        {
+                            cached = await this.store.ReadAsync(schema, this.store.GetMonth(dataset, schema.Name, day), symbol, day, cancellationToken, logServed: false).ConfigureAwait(false);
+                        }
+                        catch(IOException)
+                        {
+                            // the disk failed: a cached day whose records are unknown
+                            cachedUnreadable = true;
+                        }
+                    }
+
+                    if(cachedUnreadable)
+                    {
+                        // the cached day could not be read, so nothing is known to replace: the download is served, the cache left as it is
+                        Serve(served, symbolDay, (IEnumerable<TSource>)records ?? Array.Empty<TSource>());
+                        continue;
+                    }
+
                     if(records != null)
                     {
                         Serve(served, symbolDay, records);
@@ -690,9 +691,9 @@ namespace Databento.CSharpApiClient.Caching.Client
                         {
                             this.LogNotFinal(symbol, day, schema.Name, finality);
                         }
-                        else if(cached != null || cachedUnreadable)
+                        else if(cached != null)
                         {
-                            guarded.Add(new GuardedSave<TRecord>(symbolDay, records, null, cached?.Length));
+                            guarded.Add(new GuardedSave<TRecord>(symbolDay, records, null, cached.Length));
                         }
                         else
                         {
@@ -719,12 +720,6 @@ namespace Databento.CSharpApiClient.Caching.Client
                     }
 
                     Serve(served, symbolDay, Array.Empty<TSource>());
-                    if(cachedUnreadable)
-                    {
-                        // a cached day the disk failed to read is kept: an empty day saved over it would hide its records once the disk reads again
-                        continue;
-                    }
-
                     if(!final)
                     {
                         this.LogNotFinal(symbol, day, schema.Name, finality);

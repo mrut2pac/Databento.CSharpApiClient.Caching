@@ -343,42 +343,25 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
         [TestMethod]
         [SupportedOSPlatform("windows")]
-        public async Task GetCbbo1mAsync_BypassOfAnArchivedDayTheDiskFailsToRead_ServesAndSavesTheDownload()
+        [DataRow(2)]
+        [DataRow(0)]
+        public async Task GetCbbo1mAsync_BypassOfAnArchivedDayTheDiskFailsToRead_ServesTheDownloadAndLeavesTheCache(int downloaded)
         {
             if(!OperatingSystem.IsWindows())
             {
                 Assert.Inconclusive("Only Windows refuses a read of a range another handle locks.");
             }
 
-            using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient())
-            {
-                fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 5), Cbbo(Call, Day, 6));
-
-                ICbboRecord[] served = await BypassWithTheArchivedDayUnreadableAsync(fixture, client);
-
-                Assert.AreEqual(2, served.Length, "the download, paid for, is served though the cached copy could not be read");
-                Assert.AreEqual(2, fixture.ReadCbboDayFile(Call, Day).Length, "and saved, served ahead of the archive");
-                Assert.AreEqual(1, fixture.Databento.RequestsTo("metadata.get_dataset_condition").Count, "replacing a cached day, so only once the day is found available");
-            }
-        }
-
-        [TestMethod]
-        [SupportedOSPlatform("windows")]
-        public async Task GetCbbo1mAsync_BypassAnsweredEmptyForAnArchivedDayTheDiskFailsToRead_ServesEmptyAndSavesNothing()
-        {
-            if(!OperatingSystem.IsWindows())
-            {
-                Assert.Inconclusive("Only Windows refuses a read of a range another handle locks.");
-            }
-
+            // CacheAlways, so an empty answer would be saved as an empty day were the cache not left as it is
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDays = EmptyDayPolicy.CacheAlways))
             {
+                fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Enumerable.Range(5, downloaded).Select(minute => Cbbo(Call, Day, minute)).ToArray());
+
                 ICbboRecord[] served = await BypassWithTheArchivedDayUnreadableAsync(fixture, client);
 
-                Assert.AreEqual(0, served.Length);
-                Assert.IsNull(fixture.ReadCbboDayFile(Call, Day), "no empty day saved, which would hide the archived records once the disk reads again");
+                Assert.AreEqual(downloaded, served.Length, "the download, paid for, is served though the cached copy could not be read");
+                Assert.IsNull(fixture.ReadCbboDayFile(Call, Day), "nothing saved over a cached day that could not be read");
                 Assert.AreEqual(1, (await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd)).Length, "the archived day served once it reads");
             }
         }
