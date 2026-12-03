@@ -88,7 +88,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="IOException">A version 1 cache's <c>metadata.json</c> cannot be marked version 2, so no day file is written into it</exception>
         public async Task<ArchiveUnpackReport> UnpackAsync(CancellationToken cancellationToken = default)
         {
-            LoggedRefusal refusal = new();
+            LoggedRefusal refusal = new(this.options.CacheRoot, "the unpack", reason => this.options.Logger.UnpackRefused(this.options.CacheRoot, reason));
             try
             {
                 return await this.RunUnpackAsync(refusal, cancellationToken).ConfigureAwait(false);
@@ -170,10 +170,10 @@ namespace Databento.CSharpApiClient.Caching
 
         private async Task<ArchiveUnpackReport> RunUnpackAsync(LoggedRefusal refusal, CancellationToken cancellationToken)
         {
-            this.ThrowIfRestoring(refusal);
+            refusal.ThrowIfRestoring();
             if(!Directory.Exists(this.options.CacheRoot))
             {
-                throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
+                throw refusal.Refuse(new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
             }
 
             ArchiveUnpackReport report = new(this.options.DryRun, ReadFreeBytes(this.options.CacheRoot));
@@ -182,15 +182,15 @@ namespace Databento.CSharpApiClient.Caching
             {
                 if(Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry)))
                 {
-                    throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds files but no {CacheMetadata.FileName}, so it is no cache this package wrote.")));
+                    throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds files but no {CacheMetadata.FileName}, so it is no cache this package wrote.")));
                 }
 
                 return report;
             }
 
-            using(this.TakeLock(refusal))
+            using(refusal.TakeLock())
             {
-                this.ThrowIfRestoring(refusal);
+                refusal.ThrowIfRestoring();
 
                 // DBN day files go only into a cache marked version 2, which an older build refuses
                 if(!this.options.DryRun)
@@ -346,38 +346,6 @@ namespace Databento.CSharpApiClient.Caching
                     List<string> temporaryFiles = temporaryCandidates.Where(path => ArchiveFileName.IsTemporaryFileOf(Path.GetFileName(path), prefix)).ToList();
                     yield return new ArchiveUnpackRequest(monthDirectory, relativeDirectory, dataset, schema, group, month.Year, month.Month, version, otherFiles, temporaryFiles);
                 }
-            }
-        }
-
-        private Exception Refuse(LoggedRefusal refusal, Exception exception)
-        {
-            this.options.Logger.UnpackRefused(this.options.CacheRoot, exception.Message);
-            return refusal.Note(exception);
-        }
-
-        private void ThrowIfRestoring(LoggedRefusal refusal)
-        {
-            try
-            {
-                CacheRestoreMarker.ThrowIfPresent(this.options.CacheRoot, "the unpack");
-            }
-            catch(InvalidOperationException ex)
-            {
-                this.Refuse(refusal, ex);
-                throw;
-            }
-        }
-
-        private CacheRootLock TakeLock(LoggedRefusal refusal)
-        {
-            try
-            {
-                return CacheRootLock.Take(this.options.CacheRoot, "the unpack");
-            }
-            catch(InvalidOperationException ex)
-            {
-                this.Refuse(refusal, ex);
-                throw;
             }
         }
     }

@@ -86,7 +86,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="InvalidDataException">The root's <c>metadata.json</c> is not one this package accepts</exception>
         public async Task<CacheExportReport> ExportAsync(CancellationToken cancellationToken = default)
         {
-            LoggedRefusal refusal = new();
+            LoggedRefusal refusal = new(this.options.CacheRoot, "the export", reason => this.options.Logger.ExportRefused(this.options.CacheRoot, reason));
             try
             {
                 return await this.RunExportAsync(refusal, cancellationToken).ConfigureAwait(false);
@@ -216,15 +216,15 @@ namespace Databento.CSharpApiClient.Caching
             TimeProvider clock = this.options.Clock;
             long startTimestamp = clock.GetTimestamp();
             DateTime startUtc = clock.GetUtcNow().UtcDateTime;
-            this.ThrowIfRestoring(refusal);
+            refusal.ThrowIfRestoring();
             if(!Directory.Exists(this.options.CacheRoot))
             {
-                throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
+                throw refusal.Refuse(new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
             }
 
             if(!Directory.Exists(this.options.ParentDirectory))
             {
-                throw this.Refuse(refusal, new DirectoryNotFoundException(Invariant($"The parent directory {this.options.ParentDirectory} does not exist.")));
+                throw refusal.Refuse(new DirectoryNotFoundException(Invariant($"The parent directory {this.options.ParentDirectory} does not exist.")));
             }
 
             string parentDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(this.options.ParentDirectory));
@@ -232,7 +232,7 @@ namespace Databento.CSharpApiClient.Caching
             CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: false);
             if(metadata == null && Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry)))
             {
-                throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds files but no {CacheMetadata.FileName}, so it is no cache this package wrote.")));
+                throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds files but no {CacheMetadata.FileName}, so it is no cache this package wrote.")));
             }
 
             CacheExportReport report = new();
@@ -352,7 +352,7 @@ namespace Databento.CSharpApiClient.Caching
                         string mismatch = !onDiskFile.Exists ? "is gone" : onDiskFile.Length != file.Length ? Invariant($"is {onDiskFile.Length:N0} bytes, not {file.Length:N0}") : onDiskFile.LastWriteTimeUtc != file.LastWriteUtc ? Invariant($"was written {onDiskFile.LastWriteTimeUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}, not {file.LastWriteUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}") : null;
                         if(mismatch != null)
                         {
-                            throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{onDiskFile.FullName}, of the previous export in {folder}, {mismatch} as its manifest says, so the export stopped with nothing deleted. Clean the folder by hand, or give another Label.")));
+                            throw refusal.Refuse(new InvalidOperationException(Invariant($"{onDiskFile.FullName}, of the previous export in {folder}, {mismatch} as its manifest says, so the export stopped with nothing deleted. Clean the folder by hand, or give another Label.")));
                         }
                     }
 
@@ -365,7 +365,7 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     string others = foreign.Count > 1 ? Invariant($", and {foreign.Count - 1} other item(s) no export wrote") : string.Empty;
                     string why = distrustReason != null ? " " + distrustReason + "." : string.Empty;
-                    throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{folder} holds {ExportJournal.PathOf(folder, foreign[0])}, which no export of this version wrote{others}.{why} An export deletes only what an export wrote, so clean the folder by hand, or give another Label.")));
+                    throw refusal.Refuse(new InvalidOperationException(Invariant($"{folder} holds {ExportJournal.PathOf(folder, foreign[0])}, which no export of this version wrote{others}.{why} An export deletes only what an export wrote, so clean the folder by hand, or give another Label.")));
                 }
 
                 if(!Directory.EnumerateFileSystemEntries(folder).Any(entry => !string.Equals(Path.GetFileName(entry), ExportJournal.FileName, StringComparison.Ordinal)))
@@ -437,7 +437,7 @@ namespace Databento.CSharpApiClient.Caching
 
             if(foreign.Count > 0)
             {
-                throw this.Refuse(refusal, new InvalidOperationException(Invariant($"{deletingFolder}, a previous export set aside to be deleted, also holds {ExportJournal.PathOf(deletingFolder, foreign[0])}, which no export wrote; its export's files are deleted, so clean the rest by hand.")));
+                throw refusal.Refuse(new InvalidOperationException(Invariant($"{deletingFolder}, a previous export set aside to be deleted, also holds {ExportJournal.PathOf(deletingFolder, foreign[0])}, which no export wrote; its export's files are deleted, so clean the rest by hand.")));
             }
 
             journal.CloseAndDelete();
@@ -516,7 +516,7 @@ namespace Databento.CSharpApiClient.Caching
             string folder = this.options.OutputDirectoryMode == OutputDirectoryMode.Fixed ? Path.Combine(directory, this.options.Label) : null;
             if(CacheFolders.IsInside(directory, root) || (folder != null && CacheFolders.IsInside(root, folder)))
             {
-                throw this.Refuse(refusal, new ArgumentException(Invariant($"The export folder in {directory} must neither be, hold nor sit inside the cache root {root}; set {nameof(CacheExportOptions)}.{nameof(CacheExportOptions.ParentDirectory)} elsewhere.")));
+                throw refusal.Refuse(new ArgumentException(Invariant($"The export folder in {directory} must neither be, hold nor sit inside the cache root {root}; set {nameof(CacheExportOptions)}.{nameof(CacheExportOptions.ParentDirectory)} elsewhere.")));
             }
         }
 
@@ -586,32 +586,6 @@ namespace Databento.CSharpApiClient.Caching
 
             File.Move(temporaryHashPath, hashPath);
             return new FileInfo(manifestPath).Length + new FileInfo(hashPath).Length;
-        }
-
-        /// <summary>
-        /// Logs a refusal about to be thrown and notes it, so it is not logged again as a failure
-        /// </summary>
-        /// <returns>The refusal, to throw</returns>
-        private Exception Refuse(LoggedRefusal refusal, Exception exception)
-        {
-            this.options.Logger.ExportRefused(this.options.CacheRoot, exception.Message);
-            return refusal.Note(exception);
-        }
-
-        /// <summary>
-        /// Refuses a cache being restored, or one a restore stopped before it finished
-        /// </summary>
-        private void ThrowIfRestoring(LoggedRefusal refusal)
-        {
-            try
-            {
-                CacheRestoreMarker.ThrowIfPresent(this.options.CacheRoot, "the export");
-            }
-            catch(InvalidOperationException ex)
-            {
-                this.Refuse(refusal, ex);
-                throw;
-            }
         }
 
         /// <summary>
