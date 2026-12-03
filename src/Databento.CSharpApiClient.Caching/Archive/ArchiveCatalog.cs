@@ -456,36 +456,55 @@ namespace Databento.CSharpApiClient.Caching.Archive
             {
                 Interlocked.Increment(ref this.totalFilesOpened);
                 Interlocked.Increment(ref this.totalIndexesRead);
-                if(ArchiveFileName.TryGetFormat(path, out ArchiveFormat archiveFormat) && archiveFormat == ArchiveFormat.DbnPack)
-                {
-                    SafeFileHandle handle = await HeldFileRetry.RunAsync(() => Task.FromResult(DbnPackReader.OpenHandle(path)), this.clock, cancellationToken).ConfigureAwait(false);
-                    DbnPackIndex dbnPackIndex;
-                    ArchiveIndex index;
-                    try
-                    {
-                        dbnPackIndex = await DbnPackReader.ReadIndexAsync(handle, path, cancellationToken).ConfigureAwait(false);
-                        index = DbnPackArchiveReader<TSource, TRecord>.CreateArchiveIndex(path, dbnPackIndex, dayFileFormat);
-                    }
-                    catch
-                    {
-                        handle.Dispose();
-                        throw;
-                    }
-
-                    await this.openFiles.HoldAsync(path, DbnPackFileHandle.Hold(handle)).ConfigureAwait(false);
-                    return new IndexedArchiveFile(path, stamp, index, dbnPackIndex, DbnPackArchiveReader<TSource, TRecord>.EstimateMemoryBytes(dbnPackIndex, index));
-                }
-
-                // a Parquet file's footer stays with its open reader, as Parquet.Net reads one only as it opens the file
-                IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(path, dayFileFormat, this.maxSliceDecodesPerRead, this.clock, cancellationToken).ConfigureAwait(false);
-                await this.openFiles.HoldAsync(path, reader).ConfigureAwait(false);
-                return new IndexedArchiveFile(path, stamp, reader.Index, null, (long)reader.Index.Entries.Count * ArchiveFile.BytesPerIndexedDay);
+                return ArchiveFileName.TryGetFormat(path, out ArchiveFormat archiveFormat) && archiveFormat == ArchiveFormat.DbnPack
+                    ? await this.ReadDbnPackIndexAsync(dayFileFormat, path, stamp, cancellationToken).ConfigureAwait(false)
+                    : await this.ReadParquetIndexAsync(dayFileFormat, path, stamp, cancellationToken).ConfigureAwait(false);
             }
             catch(Exception ex) when(IsUnreadable(ex))
             {
                 await this.MarkUnreadableAsync(directory, prefix, path, stamp, ex).ConfigureAwait(false);
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Opens a DbnPack file and reads its index, keeping the index apart and the handle open for the reads to come
+        /// </summary>
+        /// <exception cref="FileNotFoundException">The file was retired before it was opened</exception>
+        private async Task<IndexedArchiveFile> ReadDbnPackIndexAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, string path, FileStamp stamp, CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            SafeFileHandle handle = await HeldFileRetry.RunAsync(() => Task.FromResult(DbnPackReader.OpenHandle(path)), this.clock, cancellationToken).ConfigureAwait(false);
+            DbnPackIndex dbnPackIndex;
+            ArchiveIndex index;
+            try
+            {
+                dbnPackIndex = await DbnPackReader.ReadIndexAsync(handle, path, cancellationToken).ConfigureAwait(false);
+                index = DbnPackArchiveReader<TSource, TRecord>.CreateArchiveIndex(path, dbnPackIndex, dayFileFormat);
+            }
+            catch
+            {
+                handle.Dispose();
+                throw;
+            }
+
+            await this.openFiles.HoldAsync(path, DbnPackFileHandle.Hold(handle)).ConfigureAwait(false);
+            return new IndexedArchiveFile(path, stamp, index, dbnPackIndex, DbnPackArchiveReader<TSource, TRecord>.EstimateMemoryBytes(dbnPackIndex, index));
+        }
+
+        /// <summary>
+        /// Opens a Parquet file, whose index is read with it, keeping the reader open for the reads to come: Parquet.Net reads a file's footer only as it opens it,
+        /// so the footer stays with the open reader
+        /// </summary>
+        /// <exception cref="FileNotFoundException">The file was retired before it was opened</exception>
+        private async Task<IndexedArchiveFile> ReadParquetIndexAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, string path, FileStamp stamp, CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(path, dayFileFormat, this.maxSliceDecodesPerRead, this.clock, cancellationToken).ConfigureAwait(false);
+            await this.openFiles.HoldAsync(path, reader).ConfigureAwait(false);
+            return new IndexedArchiveFile(path, stamp, reader.Index, null, (long)reader.Index.Entries.Count * ArchiveFile.BytesPerIndexedDay);
         }
 
         /// <summary>
