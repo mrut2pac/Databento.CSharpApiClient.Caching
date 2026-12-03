@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>1.9.0</Version>
+    <Version>1.9.1</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query or into DbnPack, built for reading a contract's day, an export of the cache as Hive-partitioned Parquet, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;dbn;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,19 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v1.9.1 - 2026-12-03
+
+Upgrading: a read of an archived day that fails on the disk, twice, now throws the IOException rather than answering the
+day as not cached, which in CacheMode.Use downloaded it again. A CacheMode.Bypass still serves its download when the
+cached copy cannot be read, and leaves the cache as it is.
+
+Fixed
+- A DbnPack read no longer loses its file to another read, which then marked a good file unreadable (#105): each read
+  holds a reference to the file's handle, closed once the last read gives it back. Affects 1.8.0 and later with
+  ArchiveFormat.DbnPack, read from more than one thread.
+- A day's read from an open archive file that fails on the disk no longer marks the file unreadable: the file is opened
+  again and the read tried once more, and a second failure throws.
+
 v1.9.0 - 2026-11-30
 
 Upgrading: nothing to do. Every long-running job now reports progress through an optional IProgress&lt;T&gt;; without one,
