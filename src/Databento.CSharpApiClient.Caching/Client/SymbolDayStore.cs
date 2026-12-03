@@ -122,28 +122,20 @@ namespace Databento.CSharpApiClient.Caching.Client
             }
 
             this.DayFileMissed?.Invoke();
-
-            // listed here, not inside the archive read, so a folder that cannot be listed fails the request rather than reading as not cached
-            _ = folder.ArchiveFiles;
-            TRecord[] archiveRecords = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed, range, cancellationToken).ConfigureAwait(false);
-            if(archiveRecords == null && folder.DropListingIfChanged())
+            TRecord[] records = await this.ReadArchiveAsync(schema.Format, folder, symbol, day, logServed, range, cancellationToken).ConfigureAwait(false);
+            if(records == null && folder.DropListingIfChanged())
             {
                 // a compaction since the listing may have absorbed the day file and deleted it, or an unpack written it and retired the archive
-                dayFileRecords = await this.TryReadDayFilesAsync(schema.Format, folder, symbol, day, logServed, cancellationToken).ConfigureAwait(false);
-                if(dayFileRecords != null)
-                {
-                    return dayFileRecords;
-                }
-
-                _ = folder.ArchiveFiles;
-                archiveRecords = await this.catalog.ReadSymbolDayAsync(schema.Format, folder, symbol, day, logServed, range, cancellationToken).ConfigureAwait(false);
+                records = await this.TryReadDayFilesAsync(schema.Format, folder, symbol, day, logServed, cancellationToken).ConfigureAwait(false)
+                    ?? await this.ReadArchiveAsync(schema.Format, folder, symbol, day, logServed, range, cancellationToken).ConfigureAwait(false);
             }
-            if(archiveRecords == null && logServed)
+
+            if(records == null && logServed)
             {
                 this.logger.NotCached(symbol, day, folder.Schema, folder.Dataset);
             }
 
-            return archiveRecords;
+            return records;
         }
 
         /// <summary>
@@ -161,30 +153,52 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            if(DayFileExists(DayFileName.GetPath(folder.DirectoryPath, symbol, day, this.Cutoff)) || DayFileExists(DayFileName.GetLegacyPath(folder.DirectoryPath, symbol, day, this.Cutoff)))
-            {
-                return true;
-            }
-
-            _ = folder.ArchiveFiles;
-            if(await this.catalog.ContainsSymbolDayAsync(schema.Format, folder, symbol, day, strict).ConfigureAwait(false))
+            if(this.DayFilesExist(folder, symbol, day) || await this.ArchiveContainsAsync(schema.Format, folder, symbol, day, strict).ConfigureAwait(false))
             {
                 return true;
             }
 
             // a compaction since the listing may have absorbed the day file and deleted it, or an unpack written it and retired the archive
-            if(folder.DropListingIfChanged())
-            {
-                if(DayFileExists(DayFileName.GetPath(folder.DirectoryPath, symbol, day, this.Cutoff)) || DayFileExists(DayFileName.GetLegacyPath(folder.DirectoryPath, symbol, day, this.Cutoff)))
-                {
-                    return true;
-                }
+            return folder.DropListingIfChanged()
+                && (this.DayFilesExist(folder, symbol, day) || await this.ArchiveContainsAsync(schema.Format, folder, symbol, day, strict).ConfigureAwait(false));
+        }
 
-                _ = folder.ArchiveFiles;
-                return await this.catalog.ContainsSymbolDayAsync(schema.Format, folder, symbol, day, strict).ConfigureAwait(false);
-            }
+        /// <summary>
+        /// Lists the folder, then reads a symbol-day from its archive: listed here, not inside the archive read, so a folder that cannot be listed fails the request
+        /// rather than reading as not cached
+        /// </summary>
+        private async Task<TRecord[]> ReadArchiveAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            CacheMonthFolder folder,
+            string symbol,
+            DateTime day,
+            bool logServed,
+            ArchiveTimeRange? range,
+            CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            _ = folder.ArchiveFiles;
+            return await this.catalog.ReadSymbolDayAsync(format, folder, symbol, day, logServed, range, cancellationToken).ConfigureAwait(false);
+        }
 
-            return false;
+        /// <summary>
+        /// Lists the folder, then tells whether its archive holds a symbol-day
+        /// </summary>
+        private async Task<bool> ArchiveContainsAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, CacheMonthFolder folder, string symbol, DateTime day, bool strict)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            _ = folder.ArchiveFiles;
+            return await this.catalog.ContainsSymbolDayAsync(format, folder, symbol, day, strict).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Tells whether a day file of a symbol-day exists under either of its names
+        /// </summary>
+        private bool DayFilesExist(CacheMonthFolder folder, string symbol, DateTime day)
+        {
+            return DayFileExists(DayFileName.GetPath(folder.DirectoryPath, symbol, day, this.Cutoff)) || DayFileExists(DayFileName.GetLegacyPath(folder.DirectoryPath, symbol, day, this.Cutoff));
         }
 
         /// <summary>
