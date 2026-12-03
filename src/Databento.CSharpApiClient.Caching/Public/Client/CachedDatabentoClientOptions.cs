@@ -32,9 +32,19 @@ namespace Databento.CSharpApiClient.Caching
         internal static readonly TimeSpan DefaultAvailableEndRefreshInterval = TimeSpan.FromMinutes(15);
 
         /// <summary>
-        /// The default <see cref="ArchiveMemoryBudget"/>, 2 GiB, which kept every month of the full benchmark archive open
+        /// The default <see cref="ArchiveIndexMemoryBudget"/>, 2 GiB, which keeps the indexes of every month of the full benchmark archive
         /// </summary>
-        internal const long DefaultArchiveMemoryBudget = 2L << 30;
+        internal const long DefaultArchiveIndexMemoryBudget = 2L << 30;
+
+        /// <summary>
+        /// The default <see cref="MaxOpenArchiveFiles"/>, 512: half the open files a process may have by default on Linux, 1,024
+        /// </summary>
+        internal const int DefaultMaxOpenArchiveFiles = 512;
+
+        /// <summary>
+        /// The default <see cref="OpenParquetFileMemoryBudget"/>, 2 GiB, what the open Parquet files were bounded by before 1.10, under <see cref="ArchiveMemoryBudget"/>
+        /// </summary>
+        internal const long DefaultOpenParquetFileMemoryBudget = 2L << 30;
 
         /// <summary>
         /// The default <see cref="MaxSliceDecodesPerRead"/>: 4, or the processor count when there are fewer
@@ -132,13 +142,35 @@ namespace Databento.CSharpApiClient.Caching
         public string BatchDownloadFolder { get; set; }
 
         /// <summary>
-        /// Gets or sets about how many bytes of heap the archive files kept open between reads may take, estimated from each file's row
-        /// groups and index: the group-months read longest ago are closed beyond it, and opened again when next read. The group-month read
-        /// last stays open even when it alone takes more, and at most 256 stay open whatever their size, as each holds a file handle or two.
-        /// A month of SPXW options takes about 50 MB with the 8,192-row row groups compactions now write, and about 75 MB with the 4,096 of
-        /// files compacted before. Above zero; default 2 GiB.
+        /// Gets or sets about how many bytes of heap the indexes of the archive files kept between reads may take: the symbol-days each file
+        /// holds, and a DbnPack file's map of its blocks. The group-months read longest ago are dropped beyond it, and their indexes read
+        /// again when next read; the group-month read last is kept even when it alone takes more. The budget closes no file: the files are
+        /// kept open apart, up to <see cref="MaxOpenArchiveFiles"/>, and each is closed once no read used it for one to two minutes; the
+        /// Parquet files' own memory comes under <see cref="OpenParquetFileMemoryBudget"/>. Above zero; default 2 GiB.
         /// </summary>
-        public long ArchiveMemoryBudget { get; set; } = DefaultArchiveMemoryBudget;
+        public long ArchiveIndexMemoryBudget { get; set; } = DefaultArchiveIndexMemoryBudget;
+
+        /// <summary>
+        /// Gets or sets the same as <see cref="ArchiveIndexMemoryBudget"/>, its name before 1.10.0, when it bounded the open files too.
+        /// </summary>
+        [Obsolete("Use ArchiveIndexMemoryBudget. ArchiveMemoryBudget is removed in 2.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public long ArchiveMemoryBudget { get => this.ArchiveIndexMemoryBudget; set => this.ArchiveIndexMemoryBudget = value; }
+
+        /// <summary>
+        /// Gets or sets the most archive files kept open between reads, of either format: the least recently used are closed beyond it, and
+        /// opened again when next read. It keeps a host under the open files a process may have; a file a read is using stays open until the
+        /// read is done. 1 or more; default 512.
+        /// </summary>
+        public int MaxOpenArchiveFiles { get; set; } = DefaultMaxOpenArchiveFiles;
+
+        /// <summary>
+        /// Gets or sets about how many bytes of heap the Parquet archive files kept open between reads may take: each one's footer and the
+        /// row group it last decoded, about 50 MB for a month of SPXW options. The files read longest ago are closed beyond it, and opened
+        /// again when next read; the file read last stays open even when it alone takes more. A DbnPack file kept open takes none, its
+        /// indexes coming under <see cref="ArchiveIndexMemoryBudget"/>. Above zero; default 2 GiB.
+        /// </summary>
+        public long OpenParquetFileMemoryBudget { get; set; } = DefaultOpenParquetFileMemoryBudget;
 
         /// <summary>
         /// Gets or sets how many of a symbol-day's slices one read decodes and parses at once, from a DbnPack archive file that keeps the day

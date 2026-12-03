@@ -419,7 +419,6 @@ namespace Databento.CSharpApiClient.Caching.Archive
             this.dayFileFormat = dayFileFormat;
             this.Index = index;
             this.maxSliceDecodesPerRead = maxSliceDecodesPerRead;
-            this.EstimatedMemoryBytes = reader.Index.EstimatedMemoryBytes + ((long)index.Entries.Count * ArchiveFile.BytesPerIndexedDay);
         }
 
         /// <inheritdoc/>
@@ -429,7 +428,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// Gets about how many bytes of heap the open file keeps: the DbnPack index of where each block sits, and the cache's
         /// <see cref="ArchiveIndex"/> of the same symbol-days.
         /// </summary>
-        public long EstimatedMemoryBytes { get; }
+        public long EstimatedMemoryBytes => EstimateMemoryBytes(this.reader.Index, this.Index);
 
         /// <summary>
         /// Gets the file's DbnPack version, 1 or 2.
@@ -451,29 +450,66 @@ namespace Databento.CSharpApiClient.Caching.Archive
             DbnPackReader reader = await DbnPackReader.OpenAsync(path, CancellationToken.None).ConfigureAwait(false);
             try
             {
-                ArchiveFileIdentity identity = ArchiveIndex.FromJson(reader.Index.Metadata).Identity;
-                if(identity.Format != ArchiveFormat.DbnPack || !string.Equals(identity.Schema, dayFileFormat.Schema, StringComparison.Ordinal))
-                {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} says it is a {identity.Format} file of {identity.Schema}, not a DbnPack file of {dayFileFormat.Schema}."));
-                }
-
-                ArchiveIndex index;
-                try
-                {
-                    index = new ArchiveIndex(identity, reader.Index.ListByOffset().Select(entry => new ArchiveIndexEntry(entry.Symbol, entry.Entry.Day, entry.Entry.RecordCount)));
-                }
-                catch(ArgumentException ex)
-                {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} lists a symbol-day {identity.Year}-{identity.Month:00} cannot hold: {ex.Message}"), ex);
-                }
-
-                return new DbnPackArchiveReader<TSource, TRecord>(reader, dayFileFormat, index, maxSliceDecodesPerRead);
+                return new DbnPackArchiveReader<TSource, TRecord>(reader, dayFileFormat, CreateArchiveIndex(path, reader.Index, dayFileFormat), maxSliceDecodesPerRead);
             }
             catch
             {
                 reader.Dispose();
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Makes a reader over a handle the archive catalog keeps and the indexes it read from it: disposing the reader leaves the handle open
+        /// </summary>
+        /// <param name="handle">The file's handle</param>
+        /// <param name="dbnPackIndex">The file's DbnPack index</param>
+        /// <param name="index">The cache's index of the file, from <see cref="CreateArchiveIndex"/></param>
+        /// <param name="dayFileFormat">The schema's day files</param>
+        /// <param name="maxSliceDecodesPerRead">How many of a day's slices one read decodes and parses at once, 1 or more</param>
+        public static DbnPackArchiveReader<TSource, TRecord> Over(DbnPackFileHandle handle, DbnPackIndex dbnPackIndex, ArchiveIndex index, DayFileFormat<TSource, TRecord> dayFileFormat, int maxSliceDecodesPerRead)
+        {
+            ArgumentNullException.ThrowIfNull(handle);
+            ArgumentNullException.ThrowIfNull(dayFileFormat);
+            return new DbnPackArchiveReader<TSource, TRecord>(DbnPackReader.Over(handle.Handle, dbnPackIndex), dayFileFormat, index, maxSliceDecodesPerRead);
+        }
+
+        /// <summary>
+        /// Makes the cache's index of a DbnPack file from its DbnPack index, checking the file is one of the schema
+        /// </summary>
+        /// <param name="path">The file's path, which errors name</param>
+        /// <param name="dbnPackIndex">The file's DbnPack index</param>
+        /// <param name="dayFileFormat">The schema's day files</param>
+        /// <exception cref="InvalidDataException">The file is no DbnPack file of the schema, or lists a day its month cannot hold</exception>
+        public static ArchiveIndex CreateArchiveIndex(string path, DbnPackIndex dbnPackIndex, DayFileFormat<TSource, TRecord> dayFileFormat)
+        {
+            ArgumentNullException.ThrowIfNull(dbnPackIndex);
+            ArgumentNullException.ThrowIfNull(dayFileFormat);
+            ArchiveFileIdentity identity = ArchiveIndex.FromJson(dbnPackIndex.Metadata).Identity;
+            if(identity.Format != ArchiveFormat.DbnPack || !string.Equals(identity.Schema, dayFileFormat.Schema, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} says it is a {identity.Format} file of {identity.Schema}, not a DbnPack file of {dayFileFormat.Schema}."));
+            }
+
+            try
+            {
+                return new ArchiveIndex(identity, dbnPackIndex.ListByOffset().Select(entry => new ArchiveIndexEntry(entry.Symbol, entry.Entry.Day, entry.Entry.RecordCount)));
+            }
+            catch(ArgumentException ex)
+            {
+                throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} lists a symbol-day {identity.Year}-{identity.Month:00} cannot hold: {ex.Message}"), ex);
+            }
+        }
+
+        /// <summary>
+        /// Gets about how many bytes of heap a DbnPack file's indexes keep: its DbnPack index of where each block sits, and the cache's
+        /// <see cref="ArchiveIndex"/> of the same symbol-days
+        /// </summary>
+        public static long EstimateMemoryBytes(DbnPackIndex dbnPackIndex, ArchiveIndex index)
+        {
+            ArgumentNullException.ThrowIfNull(dbnPackIndex);
+            ArgumentNullException.ThrowIfNull(index);
+            return dbnPackIndex.EstimatedMemoryBytes + ((long)index.Entries.Count * ArchiveFile.BytesPerIndexedDay);
         }
 
         /// <inheritdoc/>

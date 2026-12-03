@@ -7,14 +7,17 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// A clock that stands still until a test moves it. A timer it creates fires at once, on the thread pool, after moving the clock by
-    /// its due time and noting it in <see cref="Waits"/>, so a retry wait takes no real time and a test sees how long it was.
+    /// A clock that stands still until a test moves it. A one-shot timer it creates fires at once, on the thread pool, after moving the
+    /// clock by its due time and noting it in <see cref="Waits"/>, so a retry wait takes no real time and a test sees how long it was. A
+    /// periodic timer fires only when a test calls <see cref="FirePeriodicTimers"/>.
     /// </summary>
     internal sealed class FakeTimeProvider : TimeProvider
     {
         private readonly object timeLock = new();
 
         private readonly List<TimeSpan> waits = new();
+
+        private readonly List<FakeTimer> periodicTimers = new();
 
         private DateTimeOffset utcNow;
 
@@ -96,6 +99,34 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             return timer;
         }
 
+        /// <summary>
+        /// Runs the callback of every periodic timer not disposed, on the calling thread, without moving the clock
+        /// </summary>
+        public void FirePeriodicTimers()
+        {
+            List<FakeTimer> timers;
+            lock(this.timeLock)
+            {
+                timers = this.periodicTimers.ToList();
+            }
+
+            foreach(FakeTimer timer in timers)
+            {
+                timer.FireNow();
+            }
+        }
+
+        private void AddPeriodic(FakeTimer timer)
+        {
+            lock(this.timeLock)
+            {
+                if(!this.periodicTimers.Contains(timer))
+                {
+                    this.periodicTimers.Add(timer);
+                }
+            }
+        }
+
         private void Fire(TimeSpan dueTime, TimerCallback callback, object state)
         {
             int waitCount;
@@ -111,7 +142,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// A timer that fires once, at once, whatever its period
+        /// A timer that fires once, at once, when it has no period; a periodic one waits for <see cref="FirePeriodicTimers"/>
         /// </summary>
         private sealed class FakeTimer : ITimer
         {
@@ -134,10 +165,25 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             {
                 if(!this.disposed && dueTime != Timeout.InfiniteTimeSpan)
                 {
-                    this.clock.Fire(dueTime, this.callback, this.state);
+                    if(period == Timeout.InfiniteTimeSpan || period == TimeSpan.Zero)
+                    {
+                        this.clock.Fire(dueTime, this.callback, this.state);
+                    }
+                    else
+                    {
+                        this.clock.AddPeriodic(this);
+                    }
                 }
 
                 return !this.disposed;
+            }
+
+            public void FireNow()
+            {
+                if(!this.disposed)
+                {
+                    this.callback(this.state);
+                }
             }
 
             public void Dispose()

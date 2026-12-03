@@ -10,18 +10,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
     /// the fastest, as unpacking and compaction read them.
     /// </summary>
     /// <typeparam name="TRecord">Record type a read returns</typeparam>
-    internal interface IArchiveFileReader<TRecord> : IAsyncDisposable
+    internal interface IArchiveFileReader<TRecord> : IArchiveFileResource
         where TRecord : class
     {
         /// <summary>
         /// Gets the index of the file: what it is, and every symbol-day it holds with its record count.
         /// </summary>
         ArchiveIndex Index { get; }
-
-        /// <summary>
-        /// Gets about how many bytes of heap the open file keeps.
-        /// </summary>
-        long EstimatedMemoryBytes { get; }
 
         /// <summary>
         /// Reads one symbol-day, or the part of it a range covers
@@ -34,8 +29,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <returns>The day's records, each carrying <paramref name="symbol"/>; empty for a day cached as empty (saved, holding no records),
         /// or <c>null</c> when the file does not hold the day</returns>
         /// <exception cref="InvalidDataException">What the index points at does not hold the day's records</exception>
-        /// <exception cref="ObjectDisposedException">The reader is disposed, such as by another request that closed the files of the archive
-        /// version this one was read from; the archive catalog opens the file again on this exception alone</exception>
+        /// <exception cref="ObjectDisposedException">The reader is disposed</exception>
         Task<TRecord[]> ReadSymbolDayAsync(string symbol, DateTime date, ArchiveTimeRange? range = null);
     }
 

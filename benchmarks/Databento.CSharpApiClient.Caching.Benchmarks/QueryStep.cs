@@ -49,7 +49,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             };
 
             // recorded as the step ran, so a report written later names the budget its reads had
-            result.Values["ArchiveMemoryBudgetMiB"] = settings.ArchiveMemoryBudgetMiB ?? (CachedDatabentoClientOptions.DefaultArchiveMemoryBudget / (1024 * 1024));
+            result.Values["ArchiveMemoryBudgetMiB"] = settings.ArchiveMemoryBudgetMiB ?? (CachedDatabentoClientOptions.DefaultArchiveIndexMemoryBudget / (1024 * 1024));
             if(real != null)
             {
                 // the reference listing stays in memory through every pass, so the heap each pass keeps counts it too
@@ -145,7 +145,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             {
                 CacheRoot = cacheRoot,
                 Role = CacheRole.Offline,
-                ArchiveMemoryBudget = archiveMemoryBudgetMiB.HasValue ? archiveMemoryBudgetMiB.Value * 1024L * 1024L : CachedDatabentoClientOptions.DefaultArchiveMemoryBudget,
+                ArchiveIndexMemoryBudget = archiveMemoryBudgetMiB.HasValue ? archiveMemoryBudgetMiB.Value * 1024L * 1024L : CachedDatabentoClientOptions.DefaultArchiveIndexMemoryBudget,
             });
         }
 

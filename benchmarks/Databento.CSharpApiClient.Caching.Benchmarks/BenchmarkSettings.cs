@@ -54,7 +54,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public int[] QueryParallelism { get; set; } = { 1, 8 };
 
         /// <summary>
-        /// Gets or sets the cached client's <see cref="CachedDatabentoClientOptions.ArchiveMemoryBudget"/> for the query passes, MiB; optional,
+        /// Gets or sets the cached client's <see cref="CachedDatabentoClientOptions.ArchiveIndexMemoryBudget"/> for the query passes, MiB; optional,
         /// the client's default when not set.
         /// </summary>
         public int? ArchiveMemoryBudgetMiB { get; set; }

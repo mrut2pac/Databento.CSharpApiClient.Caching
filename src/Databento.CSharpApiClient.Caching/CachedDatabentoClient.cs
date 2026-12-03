@@ -121,7 +121,7 @@ namespace Databento.CSharpApiClient.Caching
                     this.logger.JsonTransportObsolete();
                 }
 
-                this.catalog = new ArchiveCatalog(settings.Clock, this.OnArchiveFileUnreadable, settings.Logger, settings.ArchiveMemoryBudget, settings.MaxSliceDecodesPerRead);
+                this.catalog = new ArchiveCatalog(settings.Clock, this.OnArchiveFileUnreadable, settings.Logger, settings.ArchiveIndexMemoryBudget, settings.MaxSliceDecodesPerRead, settings.OpenParquetFileMemoryBudget, settings.MaxOpenArchiveFiles);
                 this.store = new SymbolDayStore(settings.CacheRoot, CacheMetadata.UtcCutoff, this.catalog, settings.Logger, keepUnparseable: readOnly, clock: settings.Clock);
                 DatasetAvailability availability = new();
                 this.timeseries = new CachedTimeseries(settings, this.jsonClient, this.dbnClient, this.store, availability);
@@ -206,9 +206,19 @@ namespace Databento.CSharpApiClient.Caching
                 throw new ArgumentException(Invariant($"BatchPollInterval {options.BatchPollInterval} must be above zero."), nameof(options));
             }
 
-            if(options.ArchiveMemoryBudget <= 0)
+            if(options.ArchiveIndexMemoryBudget <= 0)
             {
-                throw new ArgumentException(Invariant($"ArchiveMemoryBudget {options.ArchiveMemoryBudget} must be above zero."), nameof(options));
+                throw new ArgumentException(Invariant($"ArchiveIndexMemoryBudget {options.ArchiveIndexMemoryBudget} must be above zero."), nameof(options));
+            }
+
+            if(options.MaxOpenArchiveFiles < 1)
+            {
+                throw new ArgumentException(Invariant($"MaxOpenArchiveFiles {options.MaxOpenArchiveFiles} must be 1 or more."), nameof(options));
+            }
+
+            if(options.OpenParquetFileMemoryBudget <= 0)
+            {
+                throw new ArgumentException(Invariant($"OpenParquetFileMemoryBudget {options.OpenParquetFileMemoryBudget} must be above zero."), nameof(options));
             }
 
             if(options.MaxSliceDecodesPerRead < 1)
@@ -252,7 +262,9 @@ namespace Databento.CSharpApiClient.Caching
                 AvailableEndRefusal = options.AvailableEndRefusal,
                 BatchPollInterval = options.BatchPollInterval,
                 BatchDownloadFolder = options.BatchDownloadFolder,
-                ArchiveMemoryBudget = options.ArchiveMemoryBudget,
+                ArchiveIndexMemoryBudget = options.ArchiveIndexMemoryBudget,
+                MaxOpenArchiveFiles = options.MaxOpenArchiveFiles,
+                OpenParquetFileMemoryBudget = options.OpenParquetFileMemoryBudget,
                 MaxSliceDecodesPerRead = options.MaxSliceDecodesPerRead,
                 Clock = options.Clock,
                 Logger = NonThrowingLogger.Wrap(options.Logger),

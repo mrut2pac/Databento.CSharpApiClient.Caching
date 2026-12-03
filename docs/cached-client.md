@@ -110,6 +110,8 @@ An implementation of either writes only the 11 async calls for several symbols, 
 
 An unreadable archive file raises `ArchiveFileUnreadable`, for the host to alarm on. Meanwhile the days only that file holds are downloaded again, and the file is left in place for you to restore or remove.
 
+A day's read from a file already open that the disk fails is not taken for an unreadable file: the file is opened again and the read tried once more, and a second failure throws the `IOException` to the caller rather than downloading the day again. A `CacheMode.Bypass` whose cached copy cannot be read, the disk failing or another process holding the file, throws the same way and saves nothing: try it again once the file reads.
+
 ## Choosing the options
 
 The defaults suit a backtest or research host. Change one when its row describes you:
@@ -121,7 +123,9 @@ The defaults suit a backtest or research host. Change one when its row describes
 | `AvailableEndRefreshInterval` | 15 minutes | You need a newly published day sooner after Databento publishes it (shorter), or want fewer range reads (longer). It must divide a day evenly. |
 | `CheckAvailabilityFirst` | `false` | You prefer a metadata read before every download over an occasional refused request, or want only `available` days saved. It costs up to two metadata calls per download, which a burst of downloads can find rate-limited. |
 | `EmptyDayPolicy` | `CacheWhenNotListed` | `CacheAlways` saves every settled empty day whose condition is `available`, so weekends and quiet contracts are never asked for again; `Never` saves no empty day. |
-| `ArchiveMemoryBudget` | 2 GiB | Your reads range over more group-months than it holds and the host has memory to spare (larger), or the host is short of memory (smaller). An open month of real SPXW options is estimated at about 50 MB, a month of one stock under 1 MB; at most 256 group-months stay open whatever the budget. |
+| `ArchiveIndexMemoryBudget` | 2 GiB | The host is short of memory (smaller), or your reads range over more group-months than its indexes hold (larger). It bounds the archive files' indexes, not the open files: the benchmark's real cache of 77 DbnPack files takes 7.5 MB of indexes in all. Files are kept open apart, up to `MaxOpenArchiveFiles`, each closed after one to two minutes without a read. |
+| `MaxOpenArchiveFiles` | 512 | The host may hold fewer open files than the operating system's limit allows (smaller), or reads range over more than 512 archive files at once and the limit is higher (larger). |
+| `OpenParquetFileMemoryBudget` | 2 GiB | A Parquet archive: the host is short of memory (smaller), or your reads go back and forth over more group-months than it keeps open (larger). Each open Parquet file keeps its footer and the row group it last decoded, about 50 MB for a month of SPXW options. A DbnPack archive takes nothing from it. |
 | `MaxSliceDecodesPerRead` | 4, or the processor count when there are fewer | A DbnPack archive keeps a 1-second schema's day in 15-minute slices, and one read decodes and parses up to this many of them at once. Many reads run at once already (smaller, down to 1), or a host reads few whole 1-second days at a time on many cores (larger). A read of part of a day decodes only the slices it covers. |
 | `Role` | `Owner` | The process only reads a cache another process downloads into: `Reader` never downloads or writes, and its API key serves only the metadata and symbology calls. `Offline` reads the same way with no key and no call to Databento. |
 | `MaxSymbolsPerRequest` | 2,000 | You want smaller requests, for example to spread a large download over more, shorter calls. |

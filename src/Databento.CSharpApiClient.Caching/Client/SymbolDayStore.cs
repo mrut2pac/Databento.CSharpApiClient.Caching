@@ -109,7 +109,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// records of the slices the range covers, every record of the range among them; a day file returns its whole day</param>
         /// <returns>The records, empty for a day cached as empty, or <c>null</c> when the day is not cached</returns>
         /// <exception cref="IOException">Its day file or an archive file is still held by another handle after the tries of
-        /// <see cref="HeldFileRetry"/>: whether the day is cached is unknown, so it is not read as not cached</exception>
+        /// <see cref="HeldFileRetry"/>, or reading the day's archive file failed on the disk twice: whether the day is cached is unknown, so
+        /// it is not read as not cached</exception>
         public async Task<TSource[]> ReadAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, CacheMonthFolder folder, string symbol, DateTime day, CancellationToken cancellationToken, bool logServed = true, ArchiveTimeRange? range = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
