@@ -374,80 +374,28 @@ namespace Databento.CSharpApiClient.Caching
             int month = monthFolder.Month.Month;
             string schema = monthFolder.Handler.Schema;
             DateTime newestEligibleDay = this.options.Clock.GetUtcNow().UtcDateTime.Date.AddDays(-this.options.MinDayAgeDays);
-            Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> dayFilesByGroup = new(StringComparer.Ordinal);
-            Dictionary<string, List<string>> archiveFiles = new(StringComparer.Ordinal);
-            DirectoryInfo directory = new(monthFolder.DirectoryPath);
-            foreach(FileInfo file in directory.EnumerateFiles("*", SearchOption.TopDirectoryOnly).OrderBy(file => file.Name, StringComparer.Ordinal))
+            MonthFolderFiles files = MonthFolderFiles.List(monthFolder.DirectoryPath, monthFolder.Dataset, schema, year, month, cutoff, date =>
             {
-                if(ArchiveFileName.TryParseGroup(file.Name, monthFolder.Dataset, schema, year, month, cutoff, out string archiveGroup))
+                if(this.options.MinDayAgeDays > 0 && date > newestEligibleDay)
                 {
-                    if(!archiveFiles.TryGetValue(archiveGroup, out List<string> paths))
-                    {
-                        paths = new List<string>();
-                        archiveFiles.Add(archiveGroup, paths);
-                    }
-
-                    paths.Add(file.FullName);
-                    continue;
+                    report.DayFileTooRecent();
+                    return false;
                 }
 
-                if(DayFileName.TryParseLegacy(file.Name, cutoff, out string rawSymbol, out DateTime date) && date.Year == year && date.Month == month)
-                {
-                    this.AddDayFile(dayFilesByGroup, monthFolder.Dataset, file, rawSymbol, date, newestEligibleDay, report);
-                }
-            }
+                return true;
+            });
 
-            int daysInMonth = DateTime.DaysInMonth(year, month);
-            foreach(DirectoryInfo dayDirectory in directory.EnumerateDirectories().OrderBy(folder => folder.Name, StringComparer.Ordinal))
-            {
-                // the two digits the cache names a day folder with, and a day of the month
-                if(dayDirectory.Name.Length != 2 || !int.TryParse(dayDirectory.Name, NumberStyles.None, CultureInfo.InvariantCulture, out int day) || day < 1 || day > daysInMonth)
-                {
-                    continue;
-                }
-
-                foreach(FileInfo file in dayDirectory.EnumerateFiles("*", SearchOption.TopDirectoryOnly).OrderBy(file => file.Name, StringComparer.Ordinal))
-                {
-                    if(DayFileName.TryParse(file.Name, cutoff, out string rawSymbol, out DateTime date) && date == new DateTime(year, month, day))
-                    {
-                        this.AddDayFile(dayFilesByGroup, monthFolder.Dataset, file, rawSymbol, date, newestEligibleDay, report);
-                    }
-                }
-            }
-
-            foreach(KeyValuePair<string, List<string>> group in archiveFiles.Where(group => !dayFilesByGroup.ContainsKey(group.Key) && this.HasWorkWithoutDayFiles(monthFolder, group.Key, group.Value, cutoff, run.ArchiveFormat)))
-            {
-                dayFilesByGroup.Add(group.Key, new Dictionary<(string RawSymbol, int Day), FoundDayFile>());
-            }
-
-            string relativeDirectory = Path.GetRelativePath(this.options.CacheRoot, monthFolder.DirectoryPath);
-            return dayFilesByGroup
-                .OrderBy(group => group.Key, StringComparer.Ordinal)
-                .Select(group => new ArchiveGroupRequest(monthFolder.DirectoryPath, relativeDirectory, monthFolder.Dataset, schema, group.Key, year, month, group.Value.Values.ToList(), archiveFiles.GetValueOrDefault(group.Key) ?? new List<string>()))
+            // looking for work reads the archive files, so each group is looked at once
+            List<string> groupsWithoutDayFiles = files.ArchiveFilesByGroup
+                .Where(group => !files.DayFilesByGroup.ContainsKey(group.Key) && this.HasWorkWithoutDayFiles(monthFolder, group.Key, group.Value, cutoff, run.ArchiveFormat))
+                .Select(group => group.Key)
                 .ToList();
-        }
-
-        /// <summary>
-        /// Adds a day file to its group, unless it is too recent; a day file found for a symbol-day that has a legacy one supersedes it
-        /// </summary>
-        private void AddDayFile(Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> dayFilesByGroup, string dataset, FileInfo file, string rawSymbol, DateTime date, DateTime newestEligibleDay, ArchiveCompactionReport report)
-        {
-            if(this.options.MinDayAgeDays > 0 && date > newestEligibleDay)
-            {
-                report.DayFileTooRecent();
-                return;
-            }
-
-            string group = ArchiveGroup.Of(dataset, rawSymbol);
-            if(!dayFilesByGroup.TryGetValue(group, out Dictionary<(string RawSymbol, int Day), FoundDayFile> dayFiles))
-            {
-                dayFiles = new Dictionary<(string RawSymbol, int Day), FoundDayFile>();
-                dayFilesByGroup.Add(group, dayFiles);
-            }
-
-            // a name stands for one symbol-day only, so each folder holds at most one day file of each; the legacy ones are listed first
-            FoundDayFile found = new(file.FullName, rawSymbol, date, file.Length, file.LastWriteTimeUtc);
-            dayFiles[(rawSymbol, date.Day)] = dayFiles.TryGetValue((rawSymbol, date.Day), out FoundDayFile legacy) ? found.Superseding(legacy) : found;
+            string relativeDirectory = Path.GetRelativePath(this.options.CacheRoot, monthFolder.DirectoryPath);
+            return files.DayFilesByGroup.Keys
+                .Concat(groupsWithoutDayFiles)
+                .OrderBy(group => group, StringComparer.Ordinal)
+                .Select(group => new ArchiveGroupRequest(monthFolder.DirectoryPath, relativeDirectory, monthFolder.Dataset, schema, group, year, month, files.DayFilesByGroup.GetValueOrDefault(group) ?? Array.Empty<FoundDayFile>(), files.ArchiveFilesByGroup.GetValueOrDefault(group) ?? Array.Empty<string>()))
+                .ToList();
         }
 
         /// <summary>
