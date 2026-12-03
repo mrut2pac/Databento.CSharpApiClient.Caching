@@ -53,17 +53,17 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 {
                     // the delta's days, then the full file's it does not list, each file in its index's order, so each row group is decoded once
                     List<(IArchiveFileReader<TRecord> Reader, ArchiveIndexEntry Entry)> served = new();
-                    HashSet<(string Symbol, int Day)> inDelta = new();
+                    HashSet<SymbolDayKey> inDelta = new();
                     if(deltaFileReader != null)
                     {
                         foreach(ArchiveIndexEntry entry in deltaFileReader.Index.Entries)
                         {
                             served.Add((deltaFileReader, entry));
-                            inDelta.Add((entry.Symbol, entry.Day));
+                            inDelta.Add(new SymbolDayKey(entry.Symbol, entry.Day));
                         }
                     }
 
-                    served.AddRange(fullFileReader.Index.Entries.Where(entry => !inDelta.Contains((entry.Symbol, entry.Day))).Select(entry => (fullFileReader, entry)));
+                    served.AddRange(fullFileReader.Index.Entries.Where(entry => !inDelta.Contains(new SymbolDayKey(entry.Symbol, entry.Day))).Select(entry => (fullFileReader, entry)));
                     foreach((IArchiveFileReader<TRecord> reader, ArchiveIndexEntry entry) in served)
                     {
                         cancellationToken.ThrowIfCancellationRequested();

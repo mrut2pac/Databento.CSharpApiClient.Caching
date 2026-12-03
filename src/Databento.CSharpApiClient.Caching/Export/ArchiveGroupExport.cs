@@ -51,7 +51,7 @@ namespace Databento.CSharpApiClient.Caching.Export
                 }
 
                 this.run.OnVersionOpened?.Invoke();
-                SortedDictionary<(string Symbol, int Day), FoundDayFile> sources = this.PlanSources();
+                SortedDictionary<SymbolDayKey, FoundDayFile> sources = this.PlanSources();
                 if(this.run.Partitioning == ExportPartitioning.Month)
                 {
                     if(sources.Count > 0)
@@ -62,7 +62,7 @@ namespace Databento.CSharpApiClient.Caching.Export
                     return;
                 }
 
-                foreach(IGrouping<int, KeyValuePair<(string Symbol, int Day), FoundDayFile>> day in sources.GroupBy(source => source.Key.Day).OrderBy(day => day.Key))
+                foreach(IGrouping<int, KeyValuePair<SymbolDayKey, FoundDayFile>> day in sources.GroupBy(source => source.Key.Day).OrderBy(day => day.Key))
                 {
                     await this.WriteFileAsync(this.FileOf(new DateOnly(this.groupMonth.Year, this.groupMonth.Month, day.Key)), day.ToList(), cancellationToken).ConfigureAwait(false);
                 }
@@ -74,12 +74,6 @@ namespace Databento.CSharpApiClient.Caching.Export
                     await versionFile.DisposeAsync().ConfigureAwait(false);
                 }
             }
-        }
-
-        private static int CompareInFileOrder((string Symbol, int Day) first, (string Symbol, int Day) second)
-        {
-            int bySymbol = string.CompareOrdinal(first.Symbol, second.Symbol);
-            return bySymbol != 0 ? bySymbol : first.Day.CompareTo(second.Day);
         }
 
         /// <summary>
@@ -113,20 +107,20 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// Plans the symbol-days of the covered days, in file order: the version's, each overlaid by its day file
         /// </summary>
         /// <returns>Each symbol-day's day file, or <c>null</c> for the version's copy</returns>
-        private SortedDictionary<(string Symbol, int Day), FoundDayFile> PlanSources()
+        private SortedDictionary<SymbolDayKey, FoundDayFile> PlanSources()
         {
-            SortedDictionary<(string Symbol, int Day), FoundDayFile> sources = new(Comparer<(string Symbol, int Day)>.Create(CompareInFileOrder));
+            SortedDictionary<SymbolDayKey, FoundDayFile> sources = new();
             foreach(IArchiveFileReader<TRecord> versionFile in this.versionFiles)
             {
                 foreach(ArchiveIndexEntry entry in versionFile.Index.Entries.Where(entry => this.IsCovered(entry.Day)))
                 {
-                    sources[(entry.Symbol, entry.Day)] = null;
+                    sources[new SymbolDayKey(entry.Symbol, entry.Day)] = null;
                 }
             }
 
             foreach(FoundDayFile dayFile in this.groupMonth.DayFiles)
             {
-                sources[(dayFile.RawSymbol, dayFile.Date.Day)] = dayFile;
+                sources[new SymbolDayKey(dayFile.RawSymbol, dayFile.Date.Day)] = dayFile;
             }
 
             return sources;
@@ -142,7 +136,7 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// Writes a file of symbol-days under a temporary name, then renames it into place; a source not as listed leaves the file out,
         /// and removes the partition folders made for it that nothing else is in
         /// </summary>
-        private async Task WriteFileAsync(string relativePath, List<KeyValuePair<(string Symbol, int Day), FoundDayFile>> sources, CancellationToken cancellationToken)
+        private async Task WriteFileAsync(string relativePath, List<KeyValuePair<SymbolDayKey, FoundDayFile>> sources, CancellationToken cancellationToken)
         {
             string path = Path.Combine(this.run.ExportDirectory, relativePath);
             string temporaryPath = path + ExportJournal.TemporarySuffix;
@@ -182,9 +176,12 @@ namespace Databento.CSharpApiClient.Caching.Export
             this.run.AddWrittenFile(new ExportedFile(relativePath, firstDay, lastDay, symbolDayCount, rowCount, writtenFile.Length, writtenFile.LastWriteTimeUtc));
         }
 
-        private async IAsyncEnumerable<ArchiveSymbolDay<TSource>> LoadSymbolDaysAsync(List<KeyValuePair<(string Symbol, int Day), FoundDayFile>> sources, Action onSymbolDayCounted, [EnumeratorCancellation] CancellationToken cancellationToken)
+        private async IAsyncEnumerable<ArchiveSymbolDay<TSource>> LoadSymbolDaysAsync(
+            List<KeyValuePair<SymbolDayKey, FoundDayFile>> sources,
+            Action onSymbolDayCounted,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            foreach(KeyValuePair<(string Symbol, int Day), FoundDayFile> source in sources)
+            foreach(KeyValuePair<SymbolDayKey, FoundDayFile> source in sources)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 DateTime date = new(this.groupMonth.Year, this.groupMonth.Month, source.Key.Day);

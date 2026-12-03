@@ -45,7 +45,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// <returns>The files listed</returns>
         public static MonthFolderFiles List(string directory, string dataset, string schema, int year, int month, string cutoff, Func<DateTime, bool> includeDay)
         {
-            Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> dayFilesByGroup = new(StringComparer.Ordinal);
+            Dictionary<string, Dictionary<SymbolDayKey, FoundDayFile>> dayFilesByGroup = new(StringComparer.Ordinal);
             Dictionary<string, List<string>> archiveFilesByGroup = new(StringComparer.Ordinal);
             DirectoryInfo monthDirectory = new(directory);
             foreach(FileInfo file in monthDirectory.EnumerateFiles("*", SearchOption.TopDirectoryOnly).OrderBy(file => file.Name, StringComparer.Ordinal))
@@ -91,7 +91,13 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 archiveFilesByGroup.ToDictionary(group => group.Key, group => (IReadOnlyList<string>)group.Value, StringComparer.Ordinal));
         }
 
-        private static void AddDayFile(Dictionary<string, Dictionary<(string RawSymbol, int Day), FoundDayFile>> dayFilesByGroup, string dataset, FileInfo file, string rawSymbol, DateTime date, Func<DateTime, bool> includeDay)
+        private static void AddDayFile(
+            Dictionary<string, Dictionary<SymbolDayKey, FoundDayFile>> dayFilesByGroup,
+            string dataset,
+            FileInfo file,
+            string rawSymbol,
+            DateTime date,
+            Func<DateTime, bool> includeDay)
         {
             if(!includeDay(date))
             {
@@ -99,15 +105,16 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             }
 
             string group = ArchiveGroup.Of(dataset, rawSymbol);
-            if(!dayFilesByGroup.TryGetValue(group, out Dictionary<(string RawSymbol, int Day), FoundDayFile> dayFiles))
+            if(!dayFilesByGroup.TryGetValue(group, out Dictionary<SymbolDayKey, FoundDayFile> dayFiles))
             {
-                dayFiles = new Dictionary<(string RawSymbol, int Day), FoundDayFile>();
+                dayFiles = new Dictionary<SymbolDayKey, FoundDayFile>();
                 dayFilesByGroup.Add(group, dayFiles);
             }
 
             // a name stands for one symbol-day only, so each folder holds at most one day file of each; the legacy ones are listed first
             FoundDayFile found = new(file.FullName, rawSymbol, date, file.Length, file.LastWriteTimeUtc);
-            dayFiles[(rawSymbol, date.Day)] = dayFiles.TryGetValue((rawSymbol, date.Day), out FoundDayFile legacy) ? found.Superseding(legacy) : found;
+            SymbolDayKey key = new(rawSymbol, date.Day);
+            dayFiles[key] = dayFiles.TryGetValue(key, out FoundDayFile legacy) ? found.Superseding(legacy) : found;
         }
     }
 }
