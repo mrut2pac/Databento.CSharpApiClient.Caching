@@ -110,6 +110,7 @@ Measure a change that should make the cache faster or slower with the express A/
 - **Invariant formatting:** `Invariant($"...")`, from the global `using static System.FormattableString`.
 - **Async:** `ConfigureAwait(false)` on every await, as in the client.
 - **C# style:** Allman braces, 4-space indent, `this.` on instance members, no `var`, target-typed `new()` where the type is written on the same line (`.editorconfig` makes the full form a build warning wherever the type is apparent), the full `new Type(...)` in a `return` or a method argument. Test names read `Method_Scenario_Expectation`, and test doubles are named `Fake...`.
+- **Line length:** a line of code or comment is at most 200 characters, and no shorter limit applies: a doc comment runs to 200 before it wraps. A longer call or signature breaks after its `(` with one argument per line, and a longer LINQ chain puts each call on its own line starting with `.`, each indented one level (`.editorconfig` sets `max_line_length = 200` for editors' guides; the build does not check it).
 - **Folders, not namespaces:** every public type is in the `Databento.CSharpApiClient.Caching` namespace wherever its file is; a new public type goes into the `Public/` folder of its feature, an entry point at the root.
 - **LF line endings** (`.gitattributes`); CI runs on Linux.
 
