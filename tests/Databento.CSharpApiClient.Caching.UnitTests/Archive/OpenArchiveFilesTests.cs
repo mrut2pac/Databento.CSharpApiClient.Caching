@@ -117,6 +117,21 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
+        public async Task DropAsync_RentOfAFileAlreadyEvicted_KeepsItOpenUntilTheReadReturnsIt()
+        {
+            this.UsePool(maxOpenFiles: 1);
+            OpenArchiveFile evicted = await this.RentAsync(MonthPath);
+            await (await this.RentAsync(OtherMonthPath)).ReturnAsync();
+
+            await this.openFiles.DropAsync(evicted);
+
+            Assert.IsFalse(this.opened[0].IsClosed, "the eviction gave back the pool's reference; the drop has none left to give");
+            await evicted.ReturnAsync();
+            Assert.IsTrue(this.opened[0].IsClosed);
+            Assert.IsFalse(this.opened[1].IsClosed);
+        }
+
+        [TestMethod]
         public async Task HoldAsync_FileOpenedElsewhere_IsRentedWithoutOpeningAgain()
         {
             FakeOpenFile file = new();

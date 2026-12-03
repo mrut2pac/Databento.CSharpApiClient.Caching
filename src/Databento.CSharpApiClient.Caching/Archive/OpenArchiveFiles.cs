@@ -133,25 +133,30 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
             if(dropped != null)
             {
-                await dropped.ReleaseAsync().ConfigureAwait(false);
+                await dropped.ReturnAsync().ConfigureAwait(false);
             }
         }
 
         /// <summary>
-        /// Lets go of a file a read rented, unless another file is held for its path by now
+        /// Lets go of a file a read rented, if the pool still holds it; one it let go of already, or replaced, has no pool reference left
         /// </summary>
         public async ValueTask DropAsync(OpenArchiveFile file)
         {
             ArgumentNullException.ThrowIfNull(file);
+            bool removed = false;
             lock(this.filesLock)
             {
                 if(this.filesByPath.TryGetValue(file.FilePath, out OpenArchiveFile held) && held == file)
                 {
                     this.RemoveHeld(file.FilePath, out _);
+                    removed = true;
                 }
             }
 
-            await file.ReleaseAsync().ConfigureAwait(false);
+            if(removed)
+            {
+                await file.ReturnAsync().ConfigureAwait(false);
+            }
         }
 
         /// <summary>
@@ -181,7 +186,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         {
             foreach(OpenArchiveFile file in files)
             {
-                await file.ReleaseAsync().ConfigureAwait(false);
+                await file.ReturnAsync().ConfigureAwait(false);
             }
         }
 

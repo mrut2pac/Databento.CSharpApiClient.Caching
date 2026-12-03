@@ -21,11 +21,6 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         private int referenceCount = 1;
 
-        /// <summary>
-        /// 1 once the pool gave up its reference
-        /// </summary>
-        private int poolReferenceReleased;
-
         public OpenArchiveFile(string path, IArchiveFileResource resource, Action onClosed)
         {
             this.FilePath = path;
@@ -75,7 +70,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Gives back a read's reference, closing the file when it was the last
+        /// Gives back a reference, a read's or the pool's, closing the file when it was the last; each is given back once
         /// </summary>
         public async ValueTask ReturnAsync()
         {
@@ -90,14 +85,6 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     this.onClosed();
                 }
             }
-        }
-
-        /// <summary>
-        /// Gives back the pool's reference, once whatever the calls: the file closes now, or when the last read under way returns its own
-        /// </summary>
-        public ValueTask ReleaseAsync()
-        {
-            return Interlocked.Exchange(ref this.poolReferenceReleased, 1) == 0 ? this.ReturnAsync() : ValueTask.CompletedTask;
         }
 
         /// <summary>
