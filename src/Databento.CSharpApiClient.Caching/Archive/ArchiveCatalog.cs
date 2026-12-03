@@ -178,9 +178,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 }
                 catch(IOException ex) when(file != null && ex is not EndOfStreamException)
                 {
-                    // the disk's or the handle's, not the file's, whose contents fail as InvalidDataException or EndOfStreamException: its version
-                    // is dropped, so the next try opens the file again, and the file is not marked unreadable; a second failure fails the read
-                    // rather than reading as not cached, which would download the day again
+                    // A failure of the disk or the handle, not of the file: bad contents throw InvalidDataException or EndOfStreamException, and
+                    // the next catch marks those unreadable. So the file is not marked: its version is dropped, and the loop opens it again.
+                    // A second failure throws, since returning null would read the day as not cached and download it again.
                     await this.DropVersionAsync(folder.Directory, prefix, file.Path).ConfigureAwait(false);
                     if(reopened)
                     {
