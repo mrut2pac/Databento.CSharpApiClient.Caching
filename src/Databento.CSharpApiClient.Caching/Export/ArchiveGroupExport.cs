@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -77,11 +76,6 @@ namespace Databento.CSharpApiClient.Caching.Export
             }
         }
 
-        private static bool IsUnreadable(Exception ex)
-        {
-            return ex is InvalidDataException || ex is JsonException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException;
-        }
-
         private static int CompareInFileOrder((string Symbol, int Day) first, (string Symbol, int Day) second)
         {
             int bySymbol = string.CompareOrdinal(first.Symbol, second.Symbol);
@@ -101,7 +95,7 @@ namespace Databento.CSharpApiClient.Caching.Export
                 {
                     this.versionFiles.Add(await ArchiveFileOpener.OpenAsync(listed.FilePath, this.handler.DayFileFormat).ConfigureAwait(false));
                 }
-                catch(Exception ex) when(IsUnreadable(ex))
+                catch(Exception ex) when(SourceReads.IsUnreadable(ex))
                 {
                     return Invariant($"{Path.GetFileName(listed.FilePath)} could not be read: {ex.Message}");
                 }
@@ -214,7 +208,7 @@ namespace Databento.CSharpApiClient.Caching.Export
             {
                 records = await DayFile.ReadAsync(dayFile.FilePath, this.handler.DayFileFormat, cancellationToken).ConfigureAwait(false);
             }
-            catch(Exception ex) when(IsUnreadable(ex))
+            catch(Exception ex) when(SourceReads.IsUnreadable(ex))
             {
                 throw new SourceNotAsListedException(Invariant($"{dayFileName} could not be read: {ex.Message}"));
             }
@@ -241,12 +235,12 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// </summary>
         private async Task<TRecord[]> ReadVersionAsync(string symbol, DateTime date)
         {
-            IArchiveFileReader<TRecord> versionFile = Enumerable.Range(0, this.versionFiles.Count).Reverse().Select(i => this.versionFiles[i]).First(candidate => candidate.Index.TryLocate(symbol, date.Day, out _));
+            IArchiveFileReader<TRecord> versionFile = SourceReads.FindServedCopy(this.versionFiles, symbol, date.Day);
             try
             {
                 return await versionFile.ReadSymbolDayAsync(symbol, date).ConfigureAwait(false);
             }
-            catch(Exception ex) when(IsUnreadable(ex))
+            catch(Exception ex) when(SourceReads.IsUnreadable(ex))
             {
                 throw new SourceNotAsListedException(Invariant($"{symbol} {date:yyyy-MM-dd} could not be read from the archive: {ex.Message}"));
             }
