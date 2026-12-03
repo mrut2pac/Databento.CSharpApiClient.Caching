@@ -54,29 +54,6 @@ namespace Databento.CSharpApiClient.Caching.Archive
         public bool IsUsedSinceIdleCheck { get; private set; } = true;
 
         /// <summary>
-        /// Records a rent or hold as the pool's use with the given sequence number, which must be above the file's last one
-        /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException">The sequence number is not above <see cref="LastUseSequence"/></exception>
-        public void MarkUsed(long useSequence)
-        {
-            if(useSequence <= this.LastUseSequence)
-            {
-                throw new ArgumentOutOfRangeException(nameof(useSequence), Invariant($"Use sequence {useSequence} must be above the last, {this.LastUseSequence}."));
-            }
-
-            this.LastUseSequence = useSequence;
-            this.IsUsedSinceIdleCheck = true;
-        }
-
-        /// <summary>
-        /// Starts a new look for idle files: the file counts as idle until it is used again
-        /// </summary>
-        public void StartIdleCheck()
-        {
-            this.IsUsedSinceIdleCheck = false;
-        }
-
-        /// <summary>
         /// Takes a reference for a read, unless the count already reached 0 and the file is closed or closing
         /// </summary>
         /// <returns>Whether the read holds a reference, to give back with <see cref="ReturnAsync"/></returns>
@@ -121,6 +98,29 @@ namespace Databento.CSharpApiClient.Caching.Archive
         public ValueTask ReleaseAsync()
         {
             return Interlocked.Exchange(ref this.poolReferenceReleased, 1) == 0 ? this.ReturnAsync() : ValueTask.CompletedTask;
+        }
+
+        /// <summary>
+        /// Records a rent or hold as the pool's use with the given sequence number, which must be above the file's last one
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">The sequence number is not above <see cref="LastUseSequence"/></exception>
+        public void MarkUsed(long useSequence)
+        {
+            if(useSequence <= this.LastUseSequence)
+            {
+                throw new ArgumentOutOfRangeException(nameof(useSequence), Invariant($"Use sequence {useSequence} must be above the last, {this.LastUseSequence}."));
+            }
+
+            this.LastUseSequence = useSequence;
+            this.IsUsedSinceIdleCheck = true;
+        }
+
+        /// <summary>
+        /// Starts a new look for idle files: the file counts as idle until it is used again
+        /// </summary>
+        public void StartIdleCheck()
+        {
+            this.IsUsedSinceIdleCheck = false;
         }
     }
 }
