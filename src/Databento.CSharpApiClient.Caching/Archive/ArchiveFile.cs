@@ -79,11 +79,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
             ThrowIfBadRowGroupSize(rowGroupSize);
 
             // every symbol-day is checked before a byte is written
-            Dictionary<(string Symbol, int Day), ArchiveSymbolDay<TSource>> symbolDaysByDay = new();
+            Dictionary<SymbolDayKey, ArchiveSymbolDay<TSource>> symbolDaysByDay = new();
             foreach(ArchiveSymbolDay<TSource> symbolDay in symbolDays)
             {
                 ValidateSymbolDay(schema, identity, symbolDay, nameof(symbolDays));
-                if(!symbolDaysByDay.TryAdd((symbolDay.Symbol, symbolDay.Date.Day), symbolDay))
+                if(!symbolDaysByDay.TryAdd(new SymbolDayKey(symbolDay.Symbol, symbolDay.Date.Day), symbolDay))
                 {
                     throw new ArgumentException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} is given twice."), nameof(symbolDays));
                 }
