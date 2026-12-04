@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive;
+using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Common;
 using Databento.CSharpApiClient.Caching.Compaction;
@@ -44,6 +45,14 @@ namespace Databento.CSharpApiClient.Caching
             ArgumentOutOfRangeException.ThrowIfNegative(this.options.MinDayAgeDays, nameof(options));
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(this.options.RetireAttempts, nameof(options));
             ArgumentOutOfRangeException.ThrowIfLessThan(this.options.RetireRetryDelay, TimeSpan.Zero, nameof(options));
+            if(this.options.DbnBlockCompressionLevel < DbnBlock.MinCompressionLevel || this.options.DbnBlockCompressionLevel > DbnBlock.MaxCompressionLevel)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(options),
+                    this.options.DbnBlockCompressionLevel,
+                    Invariant($"DbnBlockCompressionLevel is a zstd level from {DbnBlock.MinCompressionLevel} to {DbnBlock.MaxCompressionLevel}."));
+            }
+
             if(this.options.Clock == null || this.options.DayChecks == null || this.options.DayChecks.Any(check => check == null))
             {
                 throw new ArgumentException("TimeProvider and DayChecks are required, and DayChecks holds no null check.", nameof(options));
@@ -103,6 +112,7 @@ namespace Databento.CSharpApiClient.Caching
                 CompactionMode = options.CompactionMode,
                 ArchiveFormat = options.ArchiveFormat,
                 DbnBlockOrder = options.DbnBlockOrder,
+                DbnBlockCompressionLevel = options.DbnBlockCompressionLevel,
                 MaxDeltaGeneration = options.MaxDeltaGeneration,
                 MaxDeltaSizePercent = options.MaxDeltaSizePercent,
                 MinDayAgeDays = options.MinDayAgeDays,

@@ -410,7 +410,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                     DbnPackArchiveDay<ICbboRecord>.Copied(Call, October16, copied, DbnPackSliceLength.FifteenMinutes),
                     DbnPackArchiveDay<ICbboRecord>.Encoded(new ArchiveSymbolDay<ICbboRecord>(Put, October16, Cbbo1SecReceivedAt(60))),
                 };
-                index = await DbnPackArchive.WriteAsync(stream, DayFileFormats.Cbbo1Sec, identity, DbnBlockOrder.BySymbolThenDay, ToAsync(days), CancellationToken.None);
+                index = await DbnPackArchive.WriteAsync(stream, DayFileFormats.Cbbo1Sec, identity, DbnBlockOrder.BySymbolThenDay, DbnBlock.CompressionLevel, ToAsync(days), CancellationToken.None);
             }
 
             CollectionAssert.AreEqual(new[] { (Call, 16, call.Length), (Put, 16, 1) }, index.Entries.Select(entry => (entry.Symbol, entry.Day, entry.RecordCount)).ToArray());
@@ -444,6 +444,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                         DayFileFormats.Cbbo1Sec,
                         Identity(schema: Schema.ConsolidatedBBO1Sec),
                         DbnBlockOrder.BySymbolThenDay,
+                        DbnBlock.CompressionLevel,
                         ToAsync(days),
                         CancellationToken.None));
             }

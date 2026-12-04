@@ -111,7 +111,7 @@ Writing a block:
    - **delta:** the word minus the same word of the record before (0 for the first record);
    - **zigzag delta:** that difference read as signed and zigzagged, `(d << 1) ^ (d >> 63)`, so -1 is 1, 1 is 2 and -2 is 3.
 2. **Shuffle the records byte by byte:** byte *j* of record *i* goes to position `j × count + i`.
-3. **Compress the result with zstd** (the cache uses level 3).
+3. **Compress the result with zstd**, at level 3 unless the compactor's `DbnBlockCompressionLevel` names another (see [compaction.md](compaction.md)); a frame decodes the same whatever level wrote it.
 
 Reading runs the steps backwards: decompress; take the count from the bytes and the record size; unshuffle; undo each word's transform, adding each delta to the word before, from the first record on; the result is the exact records.
 

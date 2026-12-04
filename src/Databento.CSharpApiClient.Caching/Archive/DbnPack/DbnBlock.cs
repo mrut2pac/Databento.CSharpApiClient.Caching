@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -66,9 +67,20 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
     internal static class DbnBlock
     {
         /// <summary>
-        /// The zstd level blocks are written at, the level the cache writes day files at
+        /// The zstd level blocks are written at unless a compaction names another, the level the cache writes day files at
         /// </summary>
         public const int CompressionLevel = 3;
+
+        /// <summary>
+        /// The lowest zstd level a block may be written at
+        /// </summary>
+        public const int MinCompressionLevel = 1;
+
+        /// <summary>
+        /// The highest zstd level a block may be written at: zstd's levels above it, which its own tool takes only with <c>--ultra</c>, take hundreds of MB a compressor on a whole-day block of
+        /// a large schema, and a level's compressors stay pooled while the process runs
+        /// </summary>
+        public const int MaxCompressionLevel = 19;
 
         /// <summary>
         /// Bytes of a DBN file before its metadata: "DBN", the version, and the metadata's length
@@ -93,12 +105,13 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         private const int MaxPooledBufferSize = 16 << 20;
 
         /// <summary>
-        /// Compressors, each taken by an encode and given back after it, since one serves one call at a time; the pool keeps at most one per processor, however many calls ran at once
+        /// Compressors by zstd level, each taken by an encode and given back after it, since one serves one call at a time; a level's pool is made when a block is first written at it,
+        /// and keeps at most one per processor, however many calls ran at once
         /// </summary>
-        private static readonly ZstdContextPool<Compressor> Compressors = new(() => new Compressor(CompressionLevel), Environment.ProcessorCount);
+        private static readonly ConcurrentDictionary<int, ZstdContextPool<Compressor>> CompressorsByLevel = new();
 
         /// <summary>
-        /// Decompressors, pooled as <see cref="Compressors"/> are
+        /// Decompressors, pooled as <see cref="CompressorsByLevel"/>'s are; a frame decodes the same whatever level it was written at
         /// </summary>
         private static readonly ZstdContextPool<Decompressor> Decompressors = new(() => new Decompressor(), Environment.ProcessorCount);
 
@@ -115,7 +128,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             bool isShuffled = TryFindRecords(dbnBytes, out int recordsOffset, out int recordSize, out int recordCount);
             if(!isShuffled)
             {
-                return CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, dbnBytes);
+                return CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, dbnBytes, CompressionLevel);
             }
 
             byte[] rentedArrangedBuffer = ArrayPool<byte>.Shared.Rent(dbnBytes.Length);
@@ -123,7 +136,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             {
                 dbnBytes.AsSpan(0, recordsOffset).CopyTo(rentedArrangedBuffer);
                 DeltaEncodeAndShuffle(dbnBytes.AsSpan(recordsOffset), rentedArrangedBuffer.AsSpan(recordsOffset, dbnBytes.Length - recordsOffset), recordSize, recordCount);
-                return CompressBlock(DbnBlockEncoding.DeltaShuffleZstd, ReadOnlySpan<byte>.Empty, rentedArrangedBuffer.AsSpan(0, dbnBytes.Length));
+                return CompressBlock(DbnBlockEncoding.DeltaShuffleZstd, ReadOnlySpan<byte>.Empty, rentedArrangedBuffer.AsSpan(0, dbnBytes.Length), CompressionLevel);
             }
             finally
             {
@@ -134,10 +147,13 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <summary>
         /// Encodes bytes into an encoding-0 block, zstd-compressed as they are: a day's DBN header, as a <c>DBNPK02</c> file keeps it
         /// </summary>
+        /// <param name="dbnBytes">The bytes</param>
+        /// <param name="compressionLevel">The zstd level, from <see cref="MinCompressionLevel"/> to <see cref="MaxCompressionLevel"/></param>
         /// <returns>The block, its first byte naming its encoding</returns>
-        public static byte[] FromBytesAsTheyAre(ReadOnlySpan<byte> dbnBytes)
+        /// <exception cref="ArgumentOutOfRangeException">The level is out of that range</exception>
+        public static byte[] FromBytesAsTheyAre(ReadOnlySpan<byte> dbnBytes, int compressionLevel = CompressionLevel)
         {
-            return CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, dbnBytes);
+            return CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, dbnBytes, compressionLevel);
         }
 
         /// <summary>
@@ -147,17 +163,19 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// </summary>
         /// <param name="recordBytes">The records, as DBN holds them after its header, each starting with its length in 4-byte units</param>
         /// <param name="wordTransforms">The transform of each 8-byte word of a record, the schema's</param>
+        /// <param name="compressionLevel">The zstd level, from <see cref="MinCompressionLevel"/> to <see cref="MaxCompressionLevel"/></param>
         /// <returns>The block, its first byte naming its encoding</returns>
         /// <exception cref="InvalidDataException">A record's length runs past the bytes</exception>
-        public static byte[] FromRecords(ReadOnlySpan<byte> recordBytes, ReadOnlySpan<DbnWordTransform> wordTransforms)
+        /// <exception cref="ArgumentOutOfRangeException">The level is out of that range</exception>
+        public static byte[] FromRecords(ReadOnlySpan<byte> recordBytes, ReadOnlySpan<DbnWordTransform> wordTransforms, int compressionLevel = CompressionLevel)
         {
-            byte[] plainBlock = CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, recordBytes);
+            byte[] plainBlock = CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, recordBytes, compressionLevel);
             if(!TryFindRecordSize(recordBytes, out int recordSize))
             {
                 return plainBlock;
             }
 
-            byte[] transformedBlock = EncodeWordTransformed(recordBytes, recordSize, wordTransforms);
+            byte[] transformedBlock = EncodeWordTransformed(recordBytes, recordSize, wordTransforms, compressionLevel);
             return plainBlock.Length < transformedBlock.Length ? plainBlock : transformedBlock;
         }
 
@@ -175,10 +193,10 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                 throw new ArgumentException(Invariant($"{recordBytes.Length} bytes are no records of one size of 8-byte words."), nameof(recordBytes));
             }
 
-            return EncodeWordTransformed(recordBytes, recordSize, wordTransforms);
+            return EncodeWordTransformed(recordBytes, recordSize, wordTransforms, CompressionLevel);
         }
 
-        private static byte[] EncodeWordTransformed(ReadOnlySpan<byte> recordBytes, int recordSize, ReadOnlySpan<DbnWordTransform> wordTransforms)
+        private static byte[] EncodeWordTransformed(ReadOnlySpan<byte> recordBytes, int recordSize, ReadOnlySpan<DbnWordTransform> wordTransforms, int compressionLevel)
         {
             int wordsPerRecord = recordSize / sizeof(ulong);
             int recordCount = recordBytes.Length / recordSize;
@@ -210,7 +228,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             {
                 Span<byte> planes = rentedPlanesBuffer.AsSpan(0, recordBytes.Length);
                 TransformAndShuffle(recordBytes, planes, recordSize, recordCount, transforms);
-                return CompressBlock(DbnBlockEncoding.WordTransformShuffleZstd, prefix, planes);
+                return CompressBlock(DbnBlockEncoding.WordTransformShuffleZstd, prefix, planes, compressionLevel);
             }
             finally
             {
@@ -574,9 +592,11 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <summary>
         /// Compresses bytes into one zstd frame after the block's encoding byte and the rest of its head: encoding 2's record size and transform codes, or nothing
         /// </summary>
-        private static byte[] CompressBlock(DbnBlockEncoding encoding, ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> bytesToCompress)
+        /// <exception cref="ArgumentOutOfRangeException">The level is out of the range a block may be written at</exception>
+        private static byte[] CompressBlock(DbnBlockEncoding encoding, ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> bytesToCompress, int compressionLevel)
         {
-            Compressor compressor = Compressors.Rent();
+            ZstdContextPool<Compressor> compressors = GetCompressors(compressionLevel);
+            Compressor compressor = compressors.Rent();
             try
             {
                 int headLength = 1 + prefix.Length;
@@ -585,7 +605,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                 prefix.CopyTo(blockBuffer.AsSpan(1));
                 int compressedLength = compressor.Wrap(bytesToCompress, blockBuffer.AsSpan(headLength));
                 byte[] block = blockBuffer.AsSpan(0, compressedLength + headLength).ToArray();
-                Compressors.Return(compressor);
+                compressors.Return(compressor);
                 return block;
             }
             catch
@@ -593,6 +613,17 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                 compressor.Dispose();
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Gets the pool of compressors at a zstd level, made when a block is first written at it
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">The level is out of the range a block may be written at</exception>
+        private static ZstdContextPool<Compressor> GetCompressors(int compressionLevel)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(compressionLevel, MinCompressionLevel);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(compressionLevel, MaxCompressionLevel);
+            return CompressorsByLevel.GetOrAdd(compressionLevel, level => new ZstdContextPool<Compressor>(() => new Compressor(level), Environment.ProcessorCount));
         }
 
         /// <summary>

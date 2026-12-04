@@ -195,6 +195,43 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Compact_RebuildAtAnotherLevel_EncodesEveryDayAtItAndReadsItBackExactly()
+        {
+            double[] prices = VaryingPrices();
+            this.cache.SaveCbbo(Call, October16, prices);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            string[] atDefaultLevel = await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), Call, 16);
+            this.clock.Advance(TimeSpan.FromHours(1));
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Rebuild, options => options.DbnBlockCompressionLevel = 19);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            CollectionAssert.AreEqual(new[] { LaterFile }, this.cache.CbboArchiveFileNames());
+            string[] atLevel19 = await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, LaterFile), Call, 16);
+            CollectionAssert.AreNotEqual(atDefaultLevel, atLevel19, "a rebuild encodes the day again, at the level the options name");
+            CollectionAssert.AreEqual(prices, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Compact_MonthGainsADayAtAnotherLevel_KeepsTheBlocksOfTheDaysItHad()
+        {
+            double[] prices = VaryingPrices();
+            this.cache.SaveCbbo(Call, October16, prices);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            string[] callBefore = await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), Call, 16);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            this.cache.SaveCbbo(Put, October16, 12.5);
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Auto, options => options.DbnBlockCompressionLevel = 19);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            string laterPath = Path.Combine(this.cache.CbboDirectory, LaterFile);
+            CollectionAssert.AreEqual(callBefore, await BlocksOfAsync(laterPath, Call, 16), "a kept day is copied as its blocks, at the level it was written at");
+            CollectionAssert.AreEqual(prices, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
+            Assert.AreEqual(12.5, (await this.cache.ReadServedCbboAsync(Put, October16)).Single().Price);
+        }
+
+        [TestMethod]
         public async Task Compact_Cbbo1SecMonthGainsADay_CopiesEverySliceAndARangeStillFindsTheRecordKeptBehind()
         {
             DateTime day = DateTime.SpecifyKind(October16, DateTimeKind.Utc);
@@ -835,6 +872,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                     return slice with { Block = block };
                 }).ToList(),
             };
+        }
+
+        /// <summary>
+        /// Prices for a day of a record a minute that move enough for zstd's level to change the blocks it writes
+        /// </summary>
+        private static double[] VaryingPrices()
+        {
+            return Enumerable.Range(0, 600).Select(minute => 6600 + (((minute * 37) % 101) * 0.25)).ToArray();
         }
 
         /// <summary>

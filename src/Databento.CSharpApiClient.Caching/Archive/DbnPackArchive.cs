@@ -109,7 +109,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             where TRecord : class, TSource
         {
             ArgumentNullException.ThrowIfNull(symbolDays);
-            return WriteAsync(dbnPackStream, dayFileFormat, identity, order, ToEncodedDaysAsync(symbolDays, cancellationToken), cancellationToken);
+            return WriteAsync(dbnPackStream, dayFileFormat, identity, order, DbnBlock.CompressionLevel, ToEncodedDaysAsync(symbolDays, cancellationToken), cancellationToken);
         }
 
         /// <summary>
@@ -121,17 +121,20 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="dayFileFormat">The schema's day files</param>
         /// <param name="identity">What the file is; its format must be DbnPack</param>
         /// <param name="order">The order the symbol-days come in</param>
+        /// <param name="compressionLevel">The zstd level the encoded days' blocks are written at; a copied day keeps its blocks as they are</param>
         /// <param name="symbolDays">The symbol-days, each in the file's month, in <paramref name="order"/>, none twice; a copied day's blocks as <see cref="IsAsWrittenNow"/> accepts them,
         /// of the slice length the schema gets</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The index of the file written</returns>
         /// <exception cref="ArgumentException">The identity is of another format, or a symbol-day comes out of order or twice</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The level is out of the range <see cref="DbnBlock"/> writes</exception>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
         public static async Task<ArchiveIndex> WriteAsync<TSource, TRecord>(
             Stream dbnPackStream,
             DayFileFormat<TSource, TRecord> dayFileFormat,
             ArchiveFileIdentity identity,
             DbnBlockOrder order,
+            int compressionLevel,
             IAsyncEnumerable<DbnPackArchiveDay<TSource>> symbolDays,
             CancellationToken cancellationToken)
             where TSource : class, IRecord
@@ -139,6 +142,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         {
             ArgumentNullException.ThrowIfNull(dayFileFormat);
             ArgumentNullException.ThrowIfNull(identity);
+            ArgumentOutOfRangeException.ThrowIfLessThan(compressionLevel, DbnBlock.MinCompressionLevel);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(compressionLevel, DbnBlock.MaxCompressionLevel);
             if(identity.Format != ArchiveFormat.DbnPack)
             {
                 throw new ArgumentException(Invariant($"A DbnPack file cannot be of format {identity.Format}."), nameof(identity));
@@ -151,7 +156,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 ToIdentityJson(identity),
                 ToDbnPackOrder(order),
                 sliceLength,
-                EncodeDbnPackDaysAsync(dayFileFormat, identity, sliceLength, symbolDays, entries, cancellationToken),
+                EncodeDbnPackDaysAsync(dayFileFormat, identity, sliceLength, compressionLevel, symbolDays, entries, cancellationToken),
                 cancellationToken).ConfigureAwait(false);
             return new ArchiveIndex(identity, entries);
         }
@@ -208,12 +213,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
             DateTime date,
             IReadOnlyList<TRecord> records,
             byte[] dbnBytes,
-            DbnPackSliceLength sliceLength)
+            DbnPackSliceLength sliceLength,
+            int compressionLevel = DbnBlock.CompressionLevel)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
             int recordsOffset = DbnBlock.FindRecordsOffset(dbnBytes);
-            byte[] headerBlock = DbnBlock.FromBytesAsTheyAre(dbnBytes.AsSpan(0, recordsOffset));
+            byte[] headerBlock = DbnBlock.FromBytesAsTheyAre(dbnBytes.AsSpan(0, recordsOffset), compressionLevel);
             DbnWordTransform[] wordTransforms = GetWordTransforms(dayFileFormat.Schema);
             long sliceTicks = DbnPackSliceLengths.GetDuration(sliceLength).Ticks;
             int lastSlice = DbnPackSliceLengths.GetSliceCount(sliceLength) - 1;
@@ -239,7 +245,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 int slice = Math.Max(Math.Max(currentSlice, 0), naturalSlice);
                 if(slice != currentSlice && sliceRecordCount > 0)
                 {
-                    slices.Add(new DbnPackSlice(currentSlice, sliceRecordCount, holdsEarlierRecords, DbnBlock.FromRecords(dbnBytes.AsSpan(sliceStart, at - sliceStart), wordTransforms)));
+                    byte[] sliceBlock = DbnBlock.FromRecords(dbnBytes.AsSpan(sliceStart, at - sliceStart), wordTransforms, compressionLevel);
+                    slices.Add(new DbnPackSlice(currentSlice, sliceRecordCount, holdsEarlierRecords, sliceBlock));
                     sliceStart = at;
                     sliceRecordCount = 0;
                     holdsEarlierRecords = false;
@@ -258,7 +265,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
             if(sliceRecordCount > 0)
             {
-                slices.Add(new DbnPackSlice(currentSlice, sliceRecordCount, holdsEarlierRecords, DbnBlock.FromRecords(dbnBytes.AsSpan(sliceStart, at - sliceStart), wordTransforms)));
+                byte[] sliceBlock = DbnBlock.FromRecords(dbnBytes.AsSpan(sliceStart, at - sliceStart), wordTransforms, compressionLevel);
+                slices.Add(new DbnPackSlice(currentSlice, sliceRecordCount, holdsEarlierRecords, sliceBlock));
             }
 
             return new DbnPackDay(symbol, date.Day, headerBlock, slices);
@@ -295,6 +303,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             DayFileFormat<TSource, TRecord> dayFileFormat,
             ArchiveFileIdentity identity,
             DbnPackSliceLength sliceLength,
+            int compressionLevel,
             IAsyncEnumerable<DbnPackArchiveDay<TSource>> symbolDays,
             List<ArchiveIndexEntry> entries,
             [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -326,7 +335,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 TRecord[] records = symbolDay.Records.Cast<TRecord>().ToArray();
                 byte[] dbnBytes = await DayFile.EncodeDbnAsync(dayFileFormat, identity.Dataset, symbolDay.Symbol, symbolDay.Date, records, cancellationToken).ConfigureAwait(false);
                 entries.Add(new ArchiveIndexEntry(symbolDay.Symbol, symbolDay.Date.Day, records.Length));
-                yield return SliceDay(dayFileFormat, symbolDay.Symbol, symbolDay.Date, records, dbnBytes, sliceLength);
+                yield return SliceDay(dayFileFormat, symbolDay.Symbol, symbolDay.Date, records, dbnBytes, sliceLength, compressionLevel);
             }
         }
 
