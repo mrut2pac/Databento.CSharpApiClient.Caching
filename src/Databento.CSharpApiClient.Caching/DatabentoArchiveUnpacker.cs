@@ -113,7 +113,10 @@ namespace Databento.CSharpApiClient.Caching
                 // the drive or mount the root is on: the longest root that holds it, as a Linux mount under / is
                 string fullPath = WithEndingSeparator(Path.GetFullPath(cacheRoot));
                 DriveInfo drive = DriveInfo.GetDrives()
-                    .Where(candidate => fullPath.StartsWith(WithEndingSeparator(candidate.RootDirectory.FullName), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    .Where(
+                        candidate => fullPath.StartsWith(
+                            WithEndingSeparator(candidate.RootDirectory.FullName),
+                            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                     .OrderByDescending(candidate => candidate.RootDirectory.FullName.Length)
                     .FirstOrDefault();
                 return drive?.AvailableFreeSpace;
@@ -153,7 +156,20 @@ namespace Databento.CSharpApiClient.Caching
 
         private void TellProgress(ArchiveUnpackRequest request, GroupProgressSnapshot snapshot, TimeSpan elapsed, bool groupEnded)
         {
-            ProgressMath.ReportIgnoringErrors(this.options.Progress, new ArchiveUnpackProgress(request.RelativeDirectory, request.Group, snapshot.GroupNumber, snapshot.PlannedGroups, snapshot.GroupsFinished, snapshot.BytesDone, snapshot.PlannedBytes, snapshot.PercentDone, elapsed, snapshot.EstimatedRemaining, groupEnded));
+            ProgressMath.ReportIgnoringErrors(
+                this.options.Progress,
+                new ArchiveUnpackProgress(
+                    request.RelativeDirectory,
+                    request.Group,
+                    snapshot.GroupNumber,
+                    snapshot.PlannedGroups,
+                    snapshot.GroupsFinished,
+                    snapshot.BytesDone,
+                    snapshot.PlannedBytes,
+                    snapshot.PercentDone,
+                    elapsed,
+                    snapshot.EstimatedRemaining,
+                    groupEnded));
         }
 
         private static async Task UnpackGroupAsync(IArchiveSchemaHandler handler, ArchiveUnpackRequest request, UnpackRun run, CancellationToken cancellationToken)
@@ -202,7 +218,9 @@ namespace Databento.CSharpApiClient.Caching
                 this.options.Logger.UnpackStarted(this.options.CacheRoot, this.options.DryRun ? " (dry run)" : string.Empty);
                 try
                 {
-                    await this.UnpackAllGroupsAsync(new UnpackRun(this.options, metadata.DayCutoff, report, this.OnDayFileWritten, this.DeleteFile, this.TimeProvider), cancellationToken).ConfigureAwait(false);
+                    await this.UnpackAllGroupsAsync(
+                        new UnpackRun(this.options, metadata.DayCutoff, report, this.OnDayFileWritten, this.DeleteFile, this.TimeProvider),
+                        cancellationToken).ConfigureAwait(false);
                 }
                 catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested)
                 {
@@ -279,7 +297,8 @@ namespace Databento.CSharpApiClient.Caching
                 schema => this.options.Schema == null || string.Equals(schema, this.options.Schema, StringComparison.Ordinal));
             foreach(MonthFolder monthFolder in monthFolders)
             {
-                if((this.options.FirstMonth.HasValue && monthFolder.Month < MonthOf(this.options.FirstMonth.Value)) || (this.options.LastMonth.HasValue && monthFolder.Month > MonthOf(this.options.LastMonth.Value)))
+                if((this.options.FirstMonth.HasValue && monthFolder.Month < MonthOf(this.options.FirstMonth.Value))
+                    || (this.options.LastMonth.HasValue && monthFolder.Month > MonthOf(this.options.LastMonth.Value)))
                 {
                     continue;
                 }
@@ -316,7 +335,8 @@ namespace Databento.CSharpApiClient.Caching
             HashSet<string> groups = new(StringComparer.Ordinal);
             foreach(string archiveFilePath in archiveFilePaths)
             {
-                if(ArchiveFileName.TryParseGroup(Path.GetFileName(archiveFilePath), dataset, schema, month.Year, month.Month, cutoff, out string group) && (this.options.Group == null || string.Equals(group, this.options.Group, StringComparison.Ordinal)))
+                if(ArchiveFileName.TryParseGroup(Path.GetFileName(archiveFilePath), dataset, schema, month.Year, month.Month, cutoff, out string group)
+                    && (this.options.Group == null || string.Equals(group, this.options.Group, StringComparison.Ordinal)))
                 {
                     groups.Add(group);
                 }

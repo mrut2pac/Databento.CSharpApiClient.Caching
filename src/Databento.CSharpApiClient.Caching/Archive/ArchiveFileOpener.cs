@@ -29,7 +29,12 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <exception cref="FileNotFoundException">The file is gone</exception>
         /// <exception cref="InvalidDataException">The file's extension is no format's, or the file is not of that format and schema</exception>
         /// <exception cref="IOException">Another handle still holds the file after the last try, or it cannot be read</exception>
-        public static async Task<IArchiveFileReader<TRecord>> OpenAsync<TSource, TRecord>(string path, DayFileFormat<TSource, TRecord> dayFileFormat, int? maxSliceDecodesPerRead = null, TimeProvider clock = null, CancellationToken cancellationToken = default)
+        public static async Task<IArchiveFileReader<TRecord>> OpenAsync<TSource, TRecord>(
+            string path,
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            int? maxSliceDecodesPerRead = null,
+            TimeProvider clock = null,
+            CancellationToken cancellationToken = default)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -42,7 +47,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 async () => archiveFormat switch
                 {
                     ArchiveFormat.Parquet => await ArchiveFile.OpenAsync(path, dayFileFormat.RecordSchema).ConfigureAwait(false),
-                    ArchiveFormat.DbnPack => await DbnPackArchiveReader<TSource, TRecord>.OpenAsync(path, dayFileFormat, maxSliceDecodesPerRead ?? CachedDatabentoClientOptions.DefaultMaxSliceDecodesPerRead).ConfigureAwait(false),
+                    ArchiveFormat.DbnPack => await DbnPackArchiveReader<TSource, TRecord>.OpenAsync(
+                        path,
+                        dayFileFormat,
+                        maxSliceDecodesPerRead ?? CachedDatabentoClientOptions.DefaultMaxSliceDecodesPerRead).ConfigureAwait(false),
                     _ => throw new InvalidDataException(Invariant($"{Path.GetFileName(path)} is of archive format {archiveFormat}, which this build does not read.")),
                 },
                 clock,

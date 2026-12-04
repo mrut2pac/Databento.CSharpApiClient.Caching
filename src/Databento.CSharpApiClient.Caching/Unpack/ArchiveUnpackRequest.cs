@@ -9,7 +9,17 @@ namespace Databento.CSharpApiClient.Caching.Unpack
     /// </summary>
     internal sealed class ArchiveUnpackRequest
     {
-        public ArchiveUnpackRequest(string directory, string relativeDirectory, string dataset, string schema, string group, int year, int month, ArchiveVersion version, IReadOnlyList<string> otherFiles, IReadOnlyList<string> temporaryFiles)
+        public ArchiveUnpackRequest(
+            string directory,
+            string relativeDirectory,
+            string dataset,
+            string schema,
+            string group,
+            int year,
+            int month,
+            ArchiveVersion version,
+            IReadOnlyList<string> otherFiles,
+            IReadOnlyList<string> temporaryFiles)
         {
             this.DirectoryPath = directory;
             this.RelativeDirectory = relativeDirectory;

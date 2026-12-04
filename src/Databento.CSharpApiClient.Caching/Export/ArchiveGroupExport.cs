@@ -150,7 +150,11 @@ namespace Databento.CSharpApiClient.Caching.Export
                 FileStream parquetFileStream = new(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
                 await using(parquetFileStream.ConfigureAwait(false))
                 {
-                    rowCount = await ArchiveFile.WritePlainAsync(parquetFileStream, this.handler.RecordSchema, this.LoadSymbolDaysAsync(sources, () => ++symbolDayCount, cancellationToken), this.run.Settings).ConfigureAwait(false);
+                    rowCount = await ArchiveFile.WritePlainAsync(
+                        parquetFileStream,
+                        this.handler.RecordSchema,
+                        this.LoadSymbolDaysAsync(sources, () => ++symbolDayCount, cancellationToken),
+                        this.run.Settings).ConfigureAwait(false);
 
                     // on disk before it is published under its name
                     parquetFileStream.Flush(flushToDisk: true);

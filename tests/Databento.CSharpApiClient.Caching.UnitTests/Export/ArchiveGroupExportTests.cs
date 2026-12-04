@@ -110,7 +110,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CollectionAssert.AreEqual(
                 new[] { Relative("dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-15/SPXW.OPT.parquet"), Relative("dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-16/SPXW.OPT.parquet") },
                 run.Files.Select(file => file.RelativePath).Order(StringComparer.Ordinal).ToArray());
-            List<(string Symbol, DateOnly Date, CbboRecordDbn Record)> october16 = await ExportedFiles.ReadAsync(Path.Combine(this.staging, Relative("dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-16/SPXW.OPT.parquet")), Schema());
+            List<(string Symbol, DateOnly Date, CbboRecordDbn Record)> october16 = await ExportedFiles.ReadAsync(
+                Path.Combine(this.staging, Relative("dataset=OPRA.PILLAR/schema=cbbo-1m/day=2026-10-16/SPXW.OPT.parquet")),
+                Schema());
             CollectionAssert.AreEqual(new[] { Call, Put }, october16.Select(row => row.Symbol).ToArray());
             Assert.IsTrue(october16.All(row => row.Date == new DateOnly(2026, 10, 16)));
         }
@@ -125,7 +127,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             ExportedFile written = run.Files.Single();
             Assert.AreEqual(1L, written.SymbolDayCount);
             Assert.AreEqual(new DateOnly(2026, 10, 16), written.FirstDay);
-            CollectionAssert.AreEqual(new[] { new DateOnly(2026, 10, 16), new DateOnly(2026, 10, 16) }, (await ExportedFiles.ReadAsync(Path.Combine(this.staging, written.RelativePath), Schema())).Select(row => row.Date).ToArray());
+            CollectionAssert.AreEqual(
+                new[] { new DateOnly(2026, 10, 16), new DateOnly(2026, 10, 16) },
+                (await ExportedFiles.ReadAsync(Path.Combine(this.staging, written.RelativePath), Schema())).Select(row => row.Date).ToArray());
         }
 
         [TestMethod]
@@ -233,7 +237,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             return ExportListing.ListGroupMonths(options, CacheMetadata.UtcCutoff);
         }
 
-        private async Task<ExportRun> ExportAsync(ExportPartitioning partitioning, Action<CacheExportOptions> configure = null, IReadOnlyList<ExportGroupMonth> listing = null, Action onVersionOpened = null)
+        private async Task<ExportRun> ExportAsync(
+            ExportPartitioning partitioning,
+            Action<CacheExportOptions> configure = null,
+            IReadOnlyList<ExportGroupMonth> listing = null,
+            Action onVersionOpened = null)
         {
             listing ??= this.List(partitioning, configure);
             ExportRun run = new(this.staging, partitioning, new ExportParquetSettings(ArchiveFile.DefaultRowGroupSize, ExportCompression.Zstd, CompressionLevel.Optimal), NullLogger.Instance)
@@ -279,7 +287,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 
         private Dictionary<string, string> HashCacheFiles()
         {
-            return Directory.EnumerateFiles(this.cache.Root, "*", SearchOption.AllDirectories).ToDictionary(path => path, path => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))) + File.GetLastWriteTimeUtc(path).Ticks);
+            return Directory.EnumerateFiles(this.cache.Root, "*", SearchOption.AllDirectories)
+                .ToDictionary(path => path, path => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))) + File.GetLastWriteTimeUtc(path).Ticks);
         }
     }
 }

@@ -5,7 +5,16 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class CacheRestoreReport
     {
-        internal CacheRestoreReport(string backupName, int fileCount, long totalBytes, bool dryRun, string restoredFolder, int filesDeleted, int dayFilesKept, int filesMovedAside, string movedAsideFolder)
+        internal CacheRestoreReport(
+            string backupName,
+            int fileCount,
+            long totalBytes,
+            bool dryRun,
+            string restoredFolder,
+            int filesDeleted,
+            int dayFilesKept,
+            int filesMovedAside,
+            string movedAsideFolder)
         {
             this.BackupName = backupName;
             this.FileCount = fileCount;

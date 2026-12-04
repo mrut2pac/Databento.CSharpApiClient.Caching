@@ -78,7 +78,12 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// Reads a data file's records into the buckets of the final days, each under its symbol: the record's own, else the one the
         /// symbology lookup gives its instrument id that day
         /// </summary>
-        private async Task ReadFileAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, SymbolDayRun run, string path, Dictionary<SymbolDay, List<TRecord>> buckets, CancellationToken cancellationToken)
+        private async Task ReadFileAsync<TSource, TRecord>(
+            CachedSchema<TSource, TRecord> schema,
+            SymbolDayRun run,
+            string path,
+            Dictionary<SymbolDay, List<TRecord>> buckets,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -146,7 +151,12 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// as not holding it: the day file saved is served ahead of the archive.
         /// </summary>
         /// <returns><c>true</c> when it was saved</returns>
-        private async Task<bool> SaveNewAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, SymbolDayRun run, SymbolDay symbolDay, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
+        private async Task<bool> SaveNewAsync<TSource, TRecord>(
+            CachedSchema<TSource, TRecord> schema,
+            SymbolDayRun run,
+            SymbolDay symbolDay,
+            IReadOnlyList<TRecord> records,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -234,7 +244,15 @@ namespace Databento.CSharpApiClient.Caching.Client
                         }
                     }
 
-                    if(await this.store.SaveAsync(schema.Format, run.Folder.Dataset, symbol, day, Array.Empty<TRecord>(), false, cancellationToken, this.options.EmptyDayPolicy == EmptyDayPolicy.CacheAlways ? "EmptyDayPolicy is CacheAlways" : "it was not listed").ConfigureAwait(false))
+                    if(await this.store.SaveAsync(
+                        schema.Format,
+                        run.Folder.Dataset,
+                        symbol,
+                        day,
+                        Array.Empty<TRecord>(),
+                        false,
+                        cancellationToken,
+                        this.options.EmptyDayPolicy == EmptyDayPolicy.CacheAlways ? "EmptyDayPolicy is CacheAlways" : "it was not listed").ConfigureAwait(false))
                     {
                         ++counts.SavedEmpty;
                     }
@@ -251,7 +269,14 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         private async Task<SymbolListing> GetListingAsync(SymbolDayRun run, CancellationToken cancellationToken)
         {
-            run.Listing ??= await SymbolListing.ResolveAsync(this.jsonClient, run.Folder.Dataset, run.Folder.Symbols.ToList(), run.FinalDays.Min(), run.FinalDays.Max(), this.options.MaxSymbolsPerRequest, cancellationToken).ConfigureAwait(false);
+            run.Listing ??= await SymbolListing.ResolveAsync(
+                this.jsonClient,
+                run.Folder.Dataset,
+                run.Folder.Symbols.ToList(),
+                run.FinalDays.Min(),
+                run.FinalDays.Max(),
+                this.options.MaxSymbolsPerRequest,
+                cancellationToken).ConfigureAwait(false);
             return run.Listing;
         }
 

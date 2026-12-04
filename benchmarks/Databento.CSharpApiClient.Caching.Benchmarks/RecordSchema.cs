@@ -39,7 +39,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         private readonly Func<string, CancellationToken, Task<IRecord[]>> readDayFile;
 
-        private RecordSchema(string name, Type recordInterface, Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task> startCached, Func<Task, IRecord[]> recordsOf, Func<string, CancellationToken, Task<IRecord[]>> readDayFile)
+        private RecordSchema(
+            string name,
+            Type recordInterface,
+            Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task> startCached,
+            Func<Task, IRecord[]> recordsOf,
+            Func<string, CancellationToken, Task<IRecord[]>> readDayFile)
         {
             this.Name = name;
             this.RecordInterface = recordInterface;
@@ -124,7 +129,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             return this.readDayFile(path, cancellationToken);
         }
 
-        private static RecordSchema Create<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task<TSource[]>> read)
+        private static RecordSchema Create<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task<TSource[]>> read)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {

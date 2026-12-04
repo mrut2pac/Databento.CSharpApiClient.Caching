@@ -44,7 +44,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             where TRecord : class, TSource
         {
             string[] symbols = request.Symbols;
-            Dictionary<string, uint> instrumentIds = symbols.Select((symbol, i) => new KeyValuePair<string, uint>(symbol, (uint)(1001 + i))).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            Dictionary<string, uint> instrumentIds = symbols.Select((symbol, i) => new KeyValuePair<string, uint>(symbol, (uint)(1001 + i)))
+                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
             DateTime firstDay = request.StartUtc.UtcDateTime.Date;
             DateTime endDay = request.EndUtc.UtcDateTime.AddTicks(-1).Date.AddDays(1);
             DbnMetadata metadata = new()

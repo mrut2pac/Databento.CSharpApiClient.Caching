@@ -54,7 +54,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Backup
             BackupManifest written = await BackupTar.WriteAsync(this.CacheRoot, this.TarPath, BackupTarTestFiles.StartUtc, CancellationToken.None);
             BackupManifest read = await Read(File.ReadAllBytes(this.TarPath), this.ExtractFolder);
 
-            string[] expected = { "DBIX.CORE/trades/2026/10/empty.json.gz", "OPRA.PILLAR/cbbo-1m/2026/10/ESZ6_2026-10-16.UTC.json.gz", "OPRA.PILLAR/cbbo-1m/2026/10/SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet" };
+            string[] expected =
+            {
+                "DBIX.CORE/trades/2026/10/empty.json.gz",
+                "OPRA.PILLAR/cbbo-1m/2026/10/ESZ6_2026-10-16.UTC.json.gz",
+                "OPRA.PILLAR/cbbo-1m/2026/10/SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet",
+            };
             CollectionAssert.AreEqual(expected, written.Files.Select(file => file.RelativePath).ToArray(), "the temporary file is left out");
             CollectionAssert.AreEqual(expected, read.Files.Select(file => file.RelativePath).ToArray());
             Assert.AreEqual(3, read.FileCount);
@@ -195,7 +200,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Backup
         {
             KeyValuePair<string, byte[]> file = BackupTarTestFiles.Entry("OPRA.PILLAR/a.json.gz", 1);
 
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => Read(BackupTarTestFiles.CreateTar(new[] { file, BackupTarTestFiles.Entry("opra.pillar/A.json.gz", 1) }, BackupTarTestFiles.CreateManifest(new[] { file })), null));
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(
+                () => Read(BackupTarTestFiles.CreateTar(new[] { file, BackupTarTestFiles.Entry("opra.pillar/A.json.gz", 1) }, BackupTarTestFiles.CreateManifest(new[] { file })), null));
         }
 
         [TestMethod]

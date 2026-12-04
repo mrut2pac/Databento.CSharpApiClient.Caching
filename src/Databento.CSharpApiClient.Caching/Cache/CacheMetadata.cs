@@ -128,7 +128,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
             CacheMetadata onDisk = ReadOnDisk(cacheRoot, out string path);
             if(onDisk?.FormatVersion == LegacyFormatVersion)
             {
-                throw new InvalidOperationException(Invariant($"{path} says format version {LegacyFormatVersion}, which the cache's owner marks version {CurrentFormatVersion} when it opens it, and a reader writes nothing; open the cache once as its owner, then read it."));
+                throw new InvalidOperationException(Invariant($"{path} says format version {LegacyFormatVersion}, which the cache's owner marks version {CurrentFormatVersion} when it opens it, and ")
+                    + Invariant($"a reader writes nothing; open the cache once as its owner, then read it."));
             }
 
             return onDisk;
@@ -155,7 +156,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 }
                 catch(UnauthorizedAccessException ex)
                 {
-                    throw new IOException(Invariant($"{existingPath} says format version {LegacyFormatVersion} and cannot be marked version {CurrentFormatVersion}, so nothing is saved into the cache: {ex.Message}"), ex);
+                    throw new IOException(
+                        Invariant($"{existingPath} says format version {LegacyFormatVersion} and cannot be marked version {CurrentFormatVersion}, so nothing is saved into the cache: {ex.Message}"),
+                        ex);
                 }
 
                 return new CacheMetadata(CurrentFormatVersion, existing.DayCutoff, ArchiveFormat.Parquet);
@@ -273,24 +276,28 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
             if(formatVersion > DbnPack02FormatVersion)
             {
-                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, so a newer version of {PackageName} wrote this cache; this build reads versions {LegacyFormatVersion} to {DbnPack02FormatVersion}. {UpgradeAdvice}"));
+                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, so a newer version of {PackageName} wrote this cache; this build reads ")
+                    + Invariant($"versions {LegacyFormatVersion} to {DbnPack02FormatVersion}. {UpgradeAdvice}"));
             }
 
             if(formatVersion < LegacyFormatVersion)
             {
-                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, which no version of {PackageName} writes, so it is not the metadata of a cache this package wrote."));
+                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, which no version of {PackageName} writes, ")
+                    + "so it is not the metadata of a cache this package wrote.");
             }
 
             ArchiveFormat archiveFormat = archiveFormatName switch
             {
                 null or ParquetName => ArchiveFormat.Parquet,
                 DbnPackName => ArchiveFormat.DbnPack,
-                _ => throw new InvalidDataException(Invariant($"{path} says archive format '{archiveFormatName}', which this build does not know, so a newer version of {PackageName} may have written this cache; this build reads '{ParquetName}' and '{DbnPackName}'. {UpgradeAdvice}")),
+                _ => throw new InvalidDataException(Invariant($"{path} says archive format '{archiveFormatName}', which this build does not know, so a newer version of {PackageName} may have ")
+                    + Invariant($"written this cache; this build reads '{ParquetName}' and '{DbnPackName}'. {UpgradeAdvice}")),
             };
 
             if(!string.Equals(dayCutoff, UtcCutoff, StringComparison.Ordinal))
             {
-                throw new InvalidDataException(Invariant($"{path} says day cutoff '{dayCutoff}', which this build does not know, so a newer version of {PackageName} may have written this cache; this build reads '{UtcCutoff}'. {UpgradeAdvice}"));
+                throw new InvalidDataException(Invariant($"{path} says day cutoff '{dayCutoff}', which this build does not know, so a newer version of {PackageName} may have written this cache; ")
+                    + Invariant($"this build reads '{UtcCutoff}'. {UpgradeAdvice}"));
             }
 
             return new CacheMetadata(formatVersion, dayCutoff, archiveFormat);

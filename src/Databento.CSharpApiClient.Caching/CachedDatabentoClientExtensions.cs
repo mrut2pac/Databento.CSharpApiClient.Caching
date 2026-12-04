@@ -29,7 +29,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cacheMode">Which caches are read</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order: a new array the caller owns</returns>
-        public static Task<ICbboRecord[]> GetCbbo1sAsync(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode, CancellationToken cancellationToken = default)
+        public static Task<ICbboRecord[]> GetCbbo1sAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetCbbo1sAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
@@ -77,7 +84,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cacheMode">Which caches are read</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order: a new array the caller owns</returns>
-        public static Task<ICbboRecord[]> GetCbbo1mAsync(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode, CancellationToken cancellationToken = default)
+        public static Task<ICbboRecord[]> GetCbbo1mAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetCbbo1mAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
@@ -125,7 +139,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cacheMode">Which caches are read</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order: a new array the caller owns</returns>
-        public static Task<IBboRecord[]> GetBbo1sAsync(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode, CancellationToken cancellationToken = default)
+        public static Task<IBboRecord[]> GetBbo1sAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetBbo1sAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
@@ -173,7 +194,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cacheMode">Which caches are read</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order: a new array the caller owns</returns>
-        public static Task<IBboRecord[]> GetBbo1mAsync(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode, CancellationToken cancellationToken = default)
+        public static Task<IBboRecord[]> GetBbo1mAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetBbo1mAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
@@ -221,7 +249,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cacheMode">Which caches are read</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order: a new array the caller owns</returns>
-        public static Task<ITcbboRecord[]> GetTcbboAsync(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode, CancellationToken cancellationToken = default)
+        public static Task<ITcbboRecord[]> GetTcbboAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetTcbboAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
@@ -269,7 +304,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cacheMode">Which caches are read</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order: a new array the caller owns</returns>
-        public static Task<ITradeRecord[]> GetTradesAsync(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode, CancellationToken cancellationToken = default)
+        public static Task<ITradeRecord[]> GetTradesAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetTradesAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
@@ -317,7 +359,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cacheMode">Which caches are read</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order: a new array the caller owns</returns>
-        public static Task<IOhlcvRecord[]> GetOhlcv1sAsync(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode, CancellationToken cancellationToken = default)
+        public static Task<IOhlcvRecord[]> GetOhlcv1sAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetOhlcv1sAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
@@ -365,7 +414,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cacheMode">Which caches are read</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order: a new array the caller owns</returns>
-        public static Task<IOhlcvRecord[]> GetOhlcv1mAsync(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode, CancellationToken cancellationToken = default)
+        public static Task<IOhlcvRecord[]> GetOhlcv1mAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetOhlcv1mAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
@@ -413,7 +469,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cacheMode">Which caches are read</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order: a new array the caller owns</returns>
-        public static Task<IOhlcvRecord[]> GetOhlcv1hAsync(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode, CancellationToken cancellationToken = default)
+        public static Task<IOhlcvRecord[]> GetOhlcv1hAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetOhlcv1hAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
@@ -461,7 +524,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cacheMode">Which caches are read</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order: a new array the caller owns</returns>
-        public static Task<IOhlcvRecord[]> GetOhlcv1dAsync(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode, CancellationToken cancellationToken = default)
+        public static Task<IOhlcvRecord[]> GetOhlcv1dAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetOhlcv1dAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
@@ -509,7 +579,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cacheMode">Which caches are read</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order: a new array the caller owns</returns>
-        public static Task<IStatisticsRecord[]> GetStatisticsAsync(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode, CancellationToken cancellationToken = default)
+        public static Task<IStatisticsRecord[]> GetStatisticsAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetStatisticsAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
@@ -540,7 +617,13 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
         /// <returns>The range's records, in time order: a new array the caller owns</returns>
-        public static IStatisticsRecord[] GetStatistics(this ICachedDatabentoClient client, string dataset, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode)
+        public static IStatisticsRecord[] GetStatistics(
+            this ICachedDatabentoClient client,
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetStatisticsAsync(dataset, symbols, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
@@ -558,7 +641,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="endUtc">End of the range, exclusive; its whole UTC day is asked for</param>
         /// <param name="maxCostUsd">The most the new jobs may cost together, USD</param>
         /// <returns>What was saved, the jobs and what they cost</returns>
-        public static BatchReport RunBatchJob(this ICachedDatabentoClient client, string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd)
+        public static BatchReport RunBatchJob(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string schema,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            decimal maxCostUsd)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.RunBatchJobAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd).GetAwaiter().GetResult();
@@ -577,7 +667,15 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="maxCostUsd">The most the new jobs may cost together, USD</param>
         /// <param name="progress">What is told where the call is; <c>null</c> for nothing</param>
         /// <returns>What was saved, the jobs and what they cost</returns>
-        public static BatchReport RunBatchJob(this ICachedDatabentoClient client, string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, IProgress<BatchProgress> progress)
+        public static BatchReport RunBatchJob(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string schema,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            decimal maxCostUsd,
+            IProgress<BatchProgress> progress)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.RunBatchJobAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, progress).GetAwaiter().GetResult();
@@ -612,7 +710,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="endUtc">End of the range, exclusive; its whole UTC day is made sure of</param>
         /// <param name="progress">What is told where the call is; <c>null</c> for nothing</param>
         /// <returns>The symbol-days found cached, saved, and still not cached</returns>
-        public static EnsureCachedReport EnsureCached(this ICachedDatabentoClient client, string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, IProgress<EnsureCachedProgress> progress)
+        public static EnsureCachedReport EnsureCached(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string schema,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            IProgress<EnsureCachedProgress> progress)
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.EnsureCachedAsync(dataset, schema, symbols, startUtc, endUtc, progress).GetAwaiter().GetResult();
@@ -704,7 +809,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Gets a dataset's data-quality condition on one day, or <c>null</c> when the dataset has no entry for it. Without a date it is the latest day's, which downloads the dataset's whole daily history: Databento's own answer, not cached, synchronously
+        /// Gets a dataset's data-quality condition on one day, or <c>null</c> when the dataset has no entry for it. Without a date it is the latest day's, which downloads the dataset's whole daily
+        /// history: Databento's own answer, not cached, synchronously
         /// </summary>
         /// <param name="client">The cached client</param>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>

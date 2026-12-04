@@ -37,14 +37,25 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         public static bool IsLookupFailure(Exception ex, CancellationToken cancellationToken)
         {
-            return ex is DatabentoHttpException || ex is HttpRequestException || ex is JsonException || ex is InvalidDataException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
+            return ex is DatabentoHttpException
+                || ex is HttpRequestException
+                || ex is JsonException
+                || ex is InvalidDataException
+                || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
         }
 
         /// <summary>
         /// Looks the symbols up over a span of days, in chunks of at most <paramref name="maxSymbolsPerRequest"/>
         /// </summary>
         /// <exception cref="Exceptions.DatabentoHttpException">The lookup failed</exception>
-        public static async Task<SymbolListing> ResolveAsync(DatabentoJsonClient client, string dataset, IReadOnlyCollection<string> symbols, DateTime firstDay, DateTime lastDay, int maxSymbolsPerRequest, CancellationToken cancellationToken)
+        public static async Task<SymbolListing> ResolveAsync(
+            DatabentoJsonClient client,
+            string dataset,
+            IReadOnlyCollection<string> symbols,
+            DateTime firstDay,
+            DateTime lastDay,
+            int maxSymbolsPerRequest,
+            CancellationToken cancellationToken)
         {
             Dictionary<string, List<DateSpan>> listedSpans = new(StringComparer.Ordinal);
             foreach(string[] chunk in symbols.Chunk(maxSymbolsPerRequest))
@@ -61,7 +72,10 @@ namespace Databento.CSharpApiClient.Caching.Client
                 SymbologyResolution resolution = await client.ResolveSymbolsAsync(request, cancellationToken).ConfigureAwait(false);
                 foreach(string symbol in chunk)
                 {
-                    if(resolution?.Result != null && resolution.Result.TryGetValue(symbol, out MappedSymbol[] mappings) && mappings != null && mappings.Any(mapping => !string.IsNullOrEmpty(mapping?.Symbol)))
+                    if(resolution?.Result != null
+                        && resolution.Result.TryGetValue(symbol, out MappedSymbol[] mappings)
+                        && mappings != null
+                        && mappings.Any(mapping => !string.IsNullOrEmpty(mapping?.Symbol)))
                     {
                         // a mapping whose dates cannot be read leaves the symbol unanswered, rather than not listed
                         List<DateSpan> spans = mappings.Where(mapping => !string.IsNullOrEmpty(mapping?.Symbol)).Select(ToSpan).ToList();

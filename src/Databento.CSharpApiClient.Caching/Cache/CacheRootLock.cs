@@ -38,7 +38,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
             }
             catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
             {
-                throw new InvalidOperationException(Invariant($"{path} cannot be taken, so {refused} does not start: another compaction, backup or restore of the cache may hold it. {ex.Message}"), ex);
+                throw new InvalidOperationException(
+                    Invariant($"{path} cannot be taken, so {refused} does not start: another compaction, backup or restore of the cache may hold it. {ex.Message}"),
+                    ex);
             }
         }
 

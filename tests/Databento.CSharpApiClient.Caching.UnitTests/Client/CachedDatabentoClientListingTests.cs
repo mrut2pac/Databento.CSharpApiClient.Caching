@@ -47,7 +47,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                fixture.Cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }), new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
+                fixture.Cache.WriteCbboFile(
+                    NovemberBuild,
+                    0,
+                    new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }),
+                    new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
 
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayEnd, CacheMode.CacheOnly);
 
@@ -79,7 +83,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                fixture.Cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }), new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
+                fixture.Cache.WriteCbboFile(
+                    NovemberBuild,
+                    0,
+                    new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }),
+                    new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
                 Directory.SetLastWriteTimeUtc(fixture.Cache.CbboDirectory, DateTime.UtcNow.AddHours(-1));
 
                 ICbboRecord[] call = await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call }, DayStart, DayEnd, CacheMode.CacheOnly);
@@ -99,7 +107,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                fixture.Cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }), new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
+                fixture.Cache.WriteCbboFile(
+                    NovemberBuild,
+                    0,
+                    new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }),
+                    new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
                 Directory.SetLastWriteTimeUtc(fixture.Cache.CbboDirectory, DateTime.UtcNow.AddHours(-1));
 
                 EnsureCachedReport first = await client.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call }, DayStart, DayEnd);

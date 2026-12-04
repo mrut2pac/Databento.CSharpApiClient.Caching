@@ -179,7 +179,9 @@ namespace Databento.CSharpApiClient.Caching
                 }
 
                 ExportManifest manifest = JsonSerializer.Deserialize<ExportManifest>(manifestBytes);
-                if(manifest?.FormatVersion != ExportManifest.CurrentFormatVersion || manifest.Files == null || manifest.Files.Any(file => file?.RelativePath == null || !ExportJournal.IsInside(folder, file.RelativePath)))
+                if(manifest?.FormatVersion != ExportManifest.CurrentFormatVersion
+                    || manifest.Files == null
+                    || manifest.Files.Any(file => file?.RelativePath == null || !ExportJournal.IsInside(folder, file.RelativePath)))
                 {
                     distrustReason = Invariant($"{manifestPath} is no manifest of this version");
                     return null;
@@ -273,7 +275,11 @@ namespace Databento.CSharpApiClient.Caching
 
             using ExportJournal journal = timestamped ? ClaimTimestampedFolder(parentDirectory, this.options.Label, startUtc) : this.ClaimFixedFolder(refusal, parentDirectory);
             report.SetExportDirectory(journal.Folder);
-            ExportRun run = new(journal.Folder, this.options.Partitioning, new ExportParquetSettings(this.options.RowGroupSize, this.options.Compression, this.options.CompressionLevel), this.options.Logger)
+            ExportRun run = new(
+                journal.Folder,
+                this.options.Partitioning,
+                new ExportParquetSettings(this.options.RowGroupSize, this.options.Compression, this.options.CompressionLevel),
+                this.options.Logger)
             {
                 OnFileStarting = journal.Add,
             };
@@ -374,10 +380,18 @@ namespace Databento.CSharpApiClient.Caching
                     foreach(ExportManifestFile file in manifestFiles.Where(file => !stoppedRunPaths.Contains(file.RelativePath)))
                     {
                         FileInfo onDiskFile = new(ExportJournal.PathOf(folder, file.RelativePath));
-                        string mismatch = !onDiskFile.Exists ? "is gone" : onDiskFile.Length != file.Length ? Invariant($"is {onDiskFile.Length:N0} bytes, not {file.Length:N0}") : onDiskFile.LastWriteTimeUtc != file.LastWriteUtc ? Invariant($"was written {onDiskFile.LastWriteTimeUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}, not {file.LastWriteUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}") : null;
+                        string mismatch = !onDiskFile.Exists
+                            ? "is gone"
+                            : onDiskFile.Length != file.Length
+                                ? Invariant($"is {onDiskFile.Length:N0} bytes, not {file.Length:N0}")
+                                : onDiskFile.LastWriteTimeUtc != file.LastWriteUtc
+                                    ? Invariant($"was written {onDiskFile.LastWriteTimeUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}, not {file.LastWriteUtc:yyyy-MM-ddTHH:mm:ss.fffffffZ}")
+                                    : null;
                         if(mismatch != null)
                         {
-                            throw refusal.Refuse(new InvalidOperationException(Invariant($"{onDiskFile.FullName}, of the previous export in {folder}, {mismatch} as its manifest says, so the export stopped with nothing deleted. Clean the folder by hand, or give another Label.")));
+                            throw refusal.Refuse(
+                                new InvalidOperationException(Invariant($"{onDiskFile.FullName}, of the previous export in {folder}, {mismatch} as its manifest says, so the export stopped with ")
+                                    + Invariant($"nothing deleted. Clean the folder by hand, or give another Label.")));
                         }
                     }
 
@@ -390,7 +404,9 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     string others = foreign.Count > 1 ? Invariant($", and {foreign.Count - 1} other item(s) no export wrote") : string.Empty;
                     string why = distrustReason != null ? " " + distrustReason + "." : string.Empty;
-                    throw refusal.Refuse(new InvalidOperationException(Invariant($"{folder} holds {ExportJournal.PathOf(folder, foreign[0])}, which no export of this version wrote{others}.{why} An export deletes only what an export wrote, so clean the folder by hand, or give another Label.")));
+                    throw refusal.Refuse(
+                        new InvalidOperationException(Invariant($"{folder} holds {ExportJournal.PathOf(folder, foreign[0])}, which no export of this version wrote{others}.{why} An export deletes ")
+                            + Invariant($"only what an export wrote, so clean the folder by hand, or give another Label.")));
                 }
 
                 if(!Directory.EnumerateFileSystemEntries(folder).Any(entry => !string.Equals(Path.GetFileName(entry), ExportJournal.FileName, StringComparison.Ordinal)))
@@ -409,7 +425,10 @@ namespace Databento.CSharpApiClient.Caching
                 }
                 catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    throw new IOException(Invariant($"The previous export in {folder} could not be set aside to be deleted, so nothing is deleted: {ex.Message} A file in it may be held open, by DuckDB say; close it and run again."), ex);
+                    throw new IOException(
+                        Invariant($"The previous export in {folder} could not be set aside to be deleted, so nothing is deleted: {ex.Message} A file in it may be held open, by DuckDB say; close it ")
+                            + Invariant($"and run again."),
+                        ex);
                 }
 
                 previousExportMovedAside = true;
@@ -462,7 +481,9 @@ namespace Databento.CSharpApiClient.Caching
 
             if(foreign.Count > 0)
             {
-                throw refusal.Refuse(new InvalidOperationException(Invariant($"{deletingFolder}, a previous export set aside to be deleted, also holds {ExportJournal.PathOf(deletingFolder, foreign[0])}, which no export wrote; its export's files are deleted, so clean the rest by hand.")));
+                throw refusal.Refuse(
+                    new InvalidOperationException(Invariant($"{deletingFolder}, a previous export set aside to be deleted, also holds {ExportJournal.PathOf(deletingFolder, foreign[0])}, which no ")
+                        + Invariant($"export wrote; its export's files are deleted, so clean the rest by hand.")));
             }
 
             journal.CloseAndDelete();
@@ -541,7 +562,9 @@ namespace Databento.CSharpApiClient.Caching
             string folder = this.options.OutputDirectoryMode == OutputDirectoryMode.Fixed ? Path.Combine(directory, this.options.Label) : null;
             if(CacheFolders.IsInside(directory, root) || (folder != null && CacheFolders.IsInside(root, folder)))
             {
-                throw refusal.Refuse(new ArgumentException(Invariant($"The export folder in {directory} must neither be, hold nor sit inside the cache root {root}; set {nameof(CacheExportOptions)}.{nameof(CacheExportOptions.ParentDirectory)} elsewhere.")));
+                throw refusal.Refuse(
+                    new ArgumentException(Invariant($"The export folder in {directory} must neither be, hold nor sit inside the cache root {root}; ")
+                        + Invariant($"set {nameof(CacheExportOptions)}.{nameof(CacheExportOptions.ParentDirectory)} elsewhere.")));
             }
         }
 

@@ -128,7 +128,16 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold, as <see cref="DbnWriter"/> refuses it; no file is written</exception>
         /// <exception cref="ArgumentException">The dataset or symbol cannot be written in DBN metadata</exception>
         /// <exception cref="DirectoryNotFoundException">The folder was gone again on the retry: no compaction's doing</exception>
-        public static async Task<bool> WriteAsync<TSource, TRecord>(string path, DayFileFormat<TSource, TRecord> format, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records, bool overwrite, CancellationToken cancellationToken, Action<string> onDirectoryCreated = null)
+        public static async Task<bool> WriteAsync<TSource, TRecord>(
+            string path,
+            DayFileFormat<TSource, TRecord> format,
+            string dataset,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            bool overwrite,
+            CancellationToken cancellationToken,
+            Action<string> onDirectoryCreated = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -168,7 +177,13 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// </summary>
         /// <returns>The file's size in bytes</returns>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
-        public static async Task<long> MeasureAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
+        public static async Task<long> MeasureAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            string dataset,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -182,7 +197,13 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <returns>The DBN bytes, header and records</returns>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
         /// <exception cref="ArgumentException">The dataset or symbol cannot be written in DBN metadata</exception>
-        public static async Task<byte[]> EncodeDbnAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
+        public static async Task<byte[]> EncodeDbnAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            string dataset,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -276,7 +297,13 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// Encodes the records, under checked metadata, as uncompressed DBN into a stream in memory, for the caller to dispose
         /// </summary>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
-        private static async Task<MemoryStream> EncodeDbnStreamAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, DbnMetadata metadata, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
+        private static async Task<MemoryStream> EncodeDbnStreamAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            DbnMetadata metadata,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -303,7 +330,13 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// </summary>
         /// <returns>The frame</returns>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
-        private static async Task<ArraySegment<byte>> EncodeZstdFrameAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, DbnMetadata metadata, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
+        private static async Task<ArraySegment<byte>> EncodeZstdFrameAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            DbnMetadata metadata,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -346,12 +379,17 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <exception cref="ZstdException">The bytes are no zstd</exception>
         /// <exception cref="EndOfStreamException">The bytes end within a frame</exception>
         /// <exception cref="InvalidDataException">The DBN is not of the schema</exception>
-        private static async Task<TRecord[]> ReadZstdDbnAsync<TSource, TRecord>(byte[] compressedBuffer, int compressedLength, DayFileFormat<TSource, TRecord> format, CancellationToken cancellationToken)
+        private static async Task<TRecord[]> ReadZstdDbnAsync<TSource, TRecord>(
+            byte[] compressedBuffer,
+            int compressedLength,
+            DayFileFormat<TSource, TRecord> format,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
             ulong? statedDayDataSize = ZstdFrame.GetStatedContentSize(compressedBuffer.AsSpan(0, compressedLength));
-            if(statedDayDataSize <= MaxStatedDayDataSize && TryDecompressToStatedSize(compressedBuffer.AsSpan(0, compressedLength), (int)statedDayDataSize.Value, out byte[] dbnBuffer, out int dbnLength, out bool dbnBufferRented))
+            if(statedDayDataSize <= MaxStatedDayDataSize
+                && TryDecompressToStatedSize(compressedBuffer.AsSpan(0, compressedLength), (int)statedDayDataSize.Value, out byte[] dbnBuffer, out int dbnLength, out bool dbnBufferRented))
             {
                 try
                 {

@@ -46,7 +46,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
                 RefuseEveryRequest(fixture);
 
-                NotCachedException ex = await Assert.ThrowsExceptionAsync<NotCachedException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayStart.AddDays(2), CacheMode.CacheOnly));
+                NotCachedException ex = await Assert.ThrowsExceptionAsync<NotCachedException>(
+                    () => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayStart.AddDays(2), CacheMode.CacheOnly));
 
                 Assert.AreEqual("OPRA.PILLAR", ex.Dataset);
                 Assert.AreEqual("cbbo-1m", ex.Schema);

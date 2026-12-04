@@ -103,7 +103,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <returns>The index of the file written</returns>
         /// <exception cref="ArgumentException">The identity is of another format, or a symbol-day comes out of order or twice</exception>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
-        public static Task<ArchiveIndex> WriteAsync<TSource, TRecord>(Stream dbnPackStream, DayFileFormat<TSource, TRecord> dayFileFormat, ArchiveFileIdentity identity, DbnBlockOrder order, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, CancellationToken cancellationToken)
+        public static Task<ArchiveIndex> WriteAsync<TSource, TRecord>(
+            Stream dbnPackStream,
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            ArchiveFileIdentity identity,
+            DbnBlockOrder order,
+            IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -127,7 +133,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <returns>The index of the file written</returns>
         /// <exception cref="ArgumentException">The identity is of another format, or a symbol-day comes out of order or twice</exception>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
-        public static async Task<ArchiveIndex> WriteAsync<TSource, TRecord>(Stream dbnPackStream, DayFileFormat<TSource, TRecord> dayFileFormat, ArchiveFileIdentity identity, DbnBlockOrder order, IAsyncEnumerable<DbnPackArchiveDay<TSource>> symbolDays, CancellationToken cancellationToken)
+        public static async Task<ArchiveIndex> WriteAsync<TSource, TRecord>(
+            Stream dbnPackStream,
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            ArchiveFileIdentity identity,
+            DbnBlockOrder order,
+            IAsyncEnumerable<DbnPackArchiveDay<TSource>> symbolDays,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -140,7 +152,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
             List<ArchiveIndexEntry> entries = new();
             DbnPackSliceLength sliceLength = GetSliceLength(dayFileFormat.Schema);
-            await DbnPackFile.WriteAsync(dbnPackStream, ToIdentityJson(identity), ToDbnPackOrder(order), sliceLength, EncodeDbnPackDaysAsync(dayFileFormat, identity, sliceLength, symbolDays, entries, cancellationToken), cancellationToken).ConfigureAwait(false);
+            await DbnPackFile.WriteAsync(
+                dbnPackStream,
+                ToIdentityJson(identity),
+                ToDbnPackOrder(order),
+                sliceLength,
+                EncodeDbnPackDaysAsync(dayFileFormat, identity, sliceLength, symbolDays, entries, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
             return new ArchiveIndex(identity, entries);
         }
 
@@ -192,7 +210,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// another give back the exact DBN; a slice holding such a record says so. A record of no filter time stays with the record before.
         /// </summary>
         /// <exception cref="InvalidDataException">The DBN holds other records than those given</exception>
-        internal static DbnPackDay SliceDay<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, string symbol, DateTime date, IReadOnlyList<TRecord> records, byte[] dbnBytes, DbnPackSliceLength sliceLength)
+        internal static DbnPackDay SliceDay<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            string symbol,
+            DateTime date,
+            IReadOnlyList<TRecord> records,
+            byte[] dbnBytes,
+            DbnPackSliceLength sliceLength)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -276,7 +300,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
             return header.Length > DbnVersionOffset && header[DbnVersionOffset] == DayFile.DbnVersion && DbnBlock.FindRecordsOffset(header) == header.Length;
         }
 
-        private static async IAsyncEnumerable<DbnPackDay> EncodeDbnPackDaysAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, ArchiveFileIdentity identity, DbnPackSliceLength sliceLength, IAsyncEnumerable<DbnPackArchiveDay<TSource>> symbolDays, List<ArchiveIndexEntry> entries, [EnumeratorCancellation] CancellationToken cancellationToken)
+        private static async IAsyncEnumerable<DbnPackDay> EncodeDbnPackDaysAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            ArchiveFileIdentity identity,
+            DbnPackSliceLength sliceLength,
+            IAsyncEnumerable<DbnPackArchiveDay<TSource>> symbolDays,
+            List<ArchiveIndexEntry> entries,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -291,7 +321,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 {
                     if(symbolDay.CopiedSliceLength != sliceLength)
                     {
-                        throw new ArgumentException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd}'s blocks are of {symbolDay.CopiedSliceLength} slices, the file's {sliceLength}."), nameof(symbolDays));
+                        throw new ArgumentException(
+                            Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd}'s blocks are of {symbolDay.CopiedSliceLength} slices, the file's {sliceLength}."),
+                            nameof(symbolDays));
                     }
 
                     entries.Add(new ArchiveIndexEntry(symbolDay.Symbol, symbolDay.Date.Day, symbolDay.RecordCount));
@@ -307,7 +339,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
             }
         }
 
-        private static async IAsyncEnumerable<DbnPackArchiveDay<TSource>> ToEncodedDaysAsync<TSource>(IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, [EnumeratorCancellation] CancellationToken cancellationToken)
+        private static async IAsyncEnumerable<DbnPackArchiveDay<TSource>> ToEncodedDaysAsync<TSource>(
+            IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
             where TSource : class, IRecord
         {
             await foreach(ArchiveSymbolDay<TSource> symbolDay in symbolDays.WithCancellation(cancellationToken).ConfigureAwait(false))

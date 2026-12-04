@@ -41,7 +41,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Logging
         [TestMethod]
         public void LoggerMessages_TemplateArguments_AreAtMostSixSoTheGeneratorUsesDefine()
         {
-            foreach(MethodInfo method in typeof(CacheLog).GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Where(method => method.GetCustomAttribute<LoggerMessageAttribute>() != null))
+            foreach(MethodInfo method in typeof(CacheLog)
+                .GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                .Where(method => method.GetCustomAttribute<LoggerMessageAttribute>() != null))
             {
                 int arguments = method.GetParameters().Count(parameter => parameter.ParameterType != typeof(ILogger) && !typeof(Exception).IsAssignableFrom(parameter.ParameterType));
                 Assert.IsTrue(arguments <= 6, Invariant($"{method.Name} takes {arguments} template arguments"));
@@ -52,7 +54,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Logging
         public void LoggerMessages_Templates_EndWithoutAPeriod()
         {
             // a period after a path or a name reads as part of it; a step under way ends with " ..." instead
-            foreach(MethodInfo method in typeof(CacheLog).GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Where(method => method.GetCustomAttribute<LoggerMessageAttribute>() != null))
+            foreach(MethodInfo method in typeof(CacheLog)
+                .GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                .Where(method => method.GetCustomAttribute<LoggerMessageAttribute>() != null))
             {
                 string message = method.GetCustomAttribute<LoggerMessageAttribute>().Message;
                 Assert.IsTrue(!message.EndsWith('.') || message.EndsWith(" ...", StringComparison.Ordinal), Invariant($"{method.Name} ends with a period: {message}"));

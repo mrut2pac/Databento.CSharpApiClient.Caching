@@ -183,7 +183,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             }
 
             this.catalog.Dispose();
-            this.catalog = new ArchiveCatalog(this.clock, (path, ex) => Interlocked.Increment(ref this.unreadableReports), NullLogger.Instance, CachedDatabentoClientOptions.DefaultArchiveIndexMemoryBudget, openParquetFileMemoryBudgetBytes: (readerMemory * 5) / 2);
+            this.catalog = new ArchiveCatalog(
+                this.clock,
+                (path, ex) => Interlocked.Increment(ref this.unreadableReports),
+                NullLogger.Instance,
+                CachedDatabentoClientOptions.DefaultArchiveIndexMemoryBudget,
+                openParquetFileMemoryBudgetBytes: (readerMemory * 5) / 2);
 
             await this.ReadMonthAsync(0);
             await this.ReadMonthAsync(1);
@@ -317,7 +322,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             // each delta generation replaces the version the reads hold, closing the delta before it; published whole, as a compaction does
             for(int generation = 1; generation <= Generations; ++generation)
             {
-                string written = ArchiveTestRecords.WriteFile(Schema, this.cache.Folder, new ArchiveFileIdentity(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", 2026, 10, "UTC", FullBuiltUtc, generation), Day(Call, 3));
+                string written = ArchiveTestRecords.WriteFile(
+                    Schema,
+                    this.cache.Folder,
+                    new ArchiveFileIdentity(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", 2026, 10, "UTC", FullBuiltUtc, generation),
+                    Day(Call, 3));
                 File.Move(written, Path.Combine(this.cache.CbboDirectory, Path.GetFileName(written)));
                 Interlocked.Increment(ref published);
                 await Task.Delay(1);
@@ -523,7 +532,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         {
             DateTime date = MonthDate(month);
             ArchiveFileIdentity identity = new(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", date.Year, date.Month, "UTC", date.AddMonths(1));
-            return ArchiveTestRecords.WriteFile(Schema, this.cache.MonthDirectory(CacheFixture.Opra, CacheFixture.Cbbo, date.Year, date.Month), identity, new ArchiveSymbolDay<ICbboRecord>(Call, date, CacheFixture.CreateCbboRecords(1)));
+            return ArchiveTestRecords.WriteFile(
+                Schema,
+                this.cache.MonthDirectory(CacheFixture.Opra, CacheFixture.Cbbo, date.Year, date.Month),
+                identity,
+                new ArchiveSymbolDay<ICbboRecord>(Call, date, CacheFixture.CreateCbboRecords(1)));
         }
 
         /// <summary>
@@ -537,7 +550,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             Directory.CreateDirectory(directory);
             await using(FileStream dbnPackStream = File.Create(Path.Combine(directory, identity.FileName)))
             {
-                await DbnPackArchive.WriteAsync(dbnPackStream, DayFileFormats.Cbbo1Min, identity, DbnBlockOrder.BySymbolThenDay, ToAsync(new[] { new ArchiveSymbolDay<ICbboRecord>(Call, date, CacheFixture.CreateCbboRecords(20)) }), CancellationToken.None);
+                await DbnPackArchive.WriteAsync(
+                    dbnPackStream,
+                    DayFileFormats.Cbbo1Min,
+                    identity,
+                    DbnBlockOrder.BySymbolThenDay,
+                    ToAsync(new[] { new ArchiveSymbolDay<ICbboRecord>(Call, date, CacheFixture.CreateCbboRecords(20)) }),
+                    CancellationToken.None);
             }
         }
 

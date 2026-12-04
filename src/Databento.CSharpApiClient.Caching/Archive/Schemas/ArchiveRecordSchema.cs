@@ -162,7 +162,11 @@ namespace Databento.CSharpApiClient.Caching.Archive.Schemas
         /// <summary>
         /// The columns of the record header every Databento record starts with, read from <see cref="IRecord"/>
         /// </summary>
-        protected static IEnumerable<ArchiveColumn<TSource, TRecord>> HeaderColumns(Action<TRecord, DateTime?> setTsEvent, Action<TRecord, RType> setRecordType, Action<TRecord, ushort> setPublisherId, Action<TRecord, uint> setInstrumentId)
+        protected static IEnumerable<ArchiveColumn<TSource, TRecord>> HeaderColumns(
+            Action<TRecord, DateTime?> setTsEvent,
+            Action<TRecord, RType> setRecordType,
+            Action<TRecord, ushort> setPublisherId,
+            Action<TRecord, uint> setInstrumentId)
         {
             yield return Timestamp("ts_event", record => record.TsEventUtc, setTsEvent);
             yield return Value<byte>("rtype", record => (byte)record.RecordType, (record, value) => setRecordType(record, (RType)value));

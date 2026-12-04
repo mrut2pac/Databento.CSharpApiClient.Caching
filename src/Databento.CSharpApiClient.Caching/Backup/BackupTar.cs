@@ -309,7 +309,10 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 throw new InvalidDataException(Invariant($"The backup's entry {entryName} is not a path inside the cache root."));
             }
 
-            if(names.Length == 1 && (string.Equals(names[0], CacheRootLock.FileName, StringComparison.OrdinalIgnoreCase) || string.Equals(names[0], CacheOwnerLock.FileName, StringComparison.OrdinalIgnoreCase) || string.Equals(names[0], CacheRestoreMarker.FileName, StringComparison.OrdinalIgnoreCase)))
+            if(names.Length == 1
+                && (string.Equals(names[0], CacheRootLock.FileName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(names[0], CacheOwnerLock.FileName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(names[0], CacheRestoreMarker.FileName, StringComparison.OrdinalIgnoreCase)))
             {
                 throw new InvalidDataException(Invariant($"The backup holds {entryName}, a file only a running cached client, compaction, backup or restore writes."));
             }
@@ -353,7 +356,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
 
                 if(held.Size != file.Size || !string.Equals(held.Sha256, file.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidDataException(Invariant($"The backup's {file.RelativePath} differs from its manifest: {held.Size:N0} bytes, SHA-256 {held.Sha256}, listed as {file.Size:N0} bytes, {file.Sha256}."));
+                    throw new InvalidDataException(Invariant($"The backup's {file.RelativePath} differs from its manifest: {held.Size:N0} bytes, SHA-256 {held.Sha256}, listed ")
+                        + Invariant($"as {file.Size:N0} bytes, {file.Sha256}."));
                 }
             }
 

@@ -356,7 +356,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public async Task Unpack_NoCacheRoot_Throws()
         {
-            await Assert.ThrowsExceptionAsync<DirectoryNotFoundException>(() => new DatabentoArchiveUnpacker(new ArchiveUnpackerOptions { CacheRoot = Path.Combine(this.cache.Folder, "missing") }).UnpackAsync());
+            await Assert.ThrowsExceptionAsync<DirectoryNotFoundException>(
+                () => new DatabentoArchiveUnpacker(new ArchiveUnpackerOptions { CacheRoot = Path.Combine(this.cache.Folder, "missing") }).UnpackAsync());
         }
 
         [TestMethod]
@@ -375,7 +376,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private static ArchiveSymbolDay<ICbboRecord> CbboDay(string symbol, int records)
         {
-            return new ArchiveSymbolDay<ICbboRecord>(symbol, October16, Enumerable.Range(1, records).Select(minute => (ICbboRecord)DayFileFormats.Cbbo1Min.RecordSchema.ToRecord(CacheFixture.CbboRecord(October16, 6600.5, minute))).ToArray());
+            return new ArchiveSymbolDay<ICbboRecord>(
+                symbol,
+                October16,
+                Enumerable.Range(1, records).Select(minute => (ICbboRecord)DayFileFormats.Cbbo1Min.RecordSchema.ToRecord(CacheFixture.CbboRecord(October16, 6600.5, minute))).ToArray());
         }
 
         private string DayFilePath(string symbol, DateTime date)

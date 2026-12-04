@@ -9,7 +9,18 @@ namespace Databento.CSharpApiClient.Caching
     /// </summary>
     public sealed class ArchiveUnpackProgress
     {
-        internal ArchiveUnpackProgress(string relativeDirectory, string group, int groupNumber, int plannedGroups, int groupsFinished, long bytesDone, long plannedBytes, double percentDone, TimeSpan elapsed, TimeSpan? estimatedRemaining, bool groupEnded)
+        internal ArchiveUnpackProgress(
+            string relativeDirectory,
+            string group,
+            int groupNumber,
+            int plannedGroups,
+            int groupsFinished,
+            long bytesDone,
+            long plannedBytes,
+            double percentDone,
+            TimeSpan elapsed,
+            TimeSpan? estimatedRemaining,
+            bool groupEnded)
         {
             this.RelativeDirectory = relativeDirectory;
             this.Group = group;

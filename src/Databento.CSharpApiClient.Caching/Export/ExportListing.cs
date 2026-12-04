@@ -52,7 +52,15 @@ namespace Databento.CSharpApiClient.Caching.Export
         /// each group's current archive version. A legacy day file of a symbol-day that also has a day file is superseded by it, as the
         /// cached client reads the day file first.
         /// </summary>
-        private static IEnumerable<ExportGroupMonth> ListMonth(CacheExportOptions options, IArchiveSchemaHandler handler, string dataset, string monthDirectory, DateTime month, string cutoff, DateOnly firstDay, DateOnly lastDay)
+        private static IEnumerable<ExportGroupMonth> ListMonth(
+            CacheExportOptions options,
+            IArchiveSchemaHandler handler,
+            string dataset,
+            string monthDirectory,
+            DateTime month,
+            string cutoff,
+            DateOnly firstDay,
+            DateOnly lastDay)
         {
             int year = month.Year;
             int monthNumber = month.Month;

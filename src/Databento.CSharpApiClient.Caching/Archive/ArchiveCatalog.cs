@@ -108,7 +108,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="openParquetFileMemoryBudgetBytes">Bytes of heap the open Parquet files may keep, their footers and last decoded row groups;
         /// the least recently used are closed beyond it</param>
         /// <param name="maxOpenFiles">The most archive files kept open</param>
-        public ArchiveCatalog(TimeProvider clock, Action<string, Exception> reportUnreadable, ILogger logger, long memoryBudgetBytes, int? maxSliceDecodesPerRead = null, long openParquetFileMemoryBudgetBytes = CachedDatabentoClientOptions.DefaultOpenParquetFileMemoryBudget, int maxOpenFiles = OpenArchiveFiles.DefaultMaxOpenFiles)
+        public ArchiveCatalog(
+            TimeProvider clock,
+            Action<string, Exception> reportUnreadable,
+            ILogger logger,
+            long memoryBudgetBytes,
+            int? maxSliceDecodesPerRead = null,
+            long openParquetFileMemoryBudgetBytes = CachedDatabentoClientOptions.DefaultOpenParquetFileMemoryBudget,
+            int maxOpenFiles = OpenArchiveFiles.DefaultMaxOpenFiles)
         {
             ArgumentNullException.ThrowIfNull(clock);
             ArgumentNullException.ThrowIfNull(reportUnreadable);
@@ -159,7 +166,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <returns>The day's records, empty for a day archived as empty, or <c>null</c> when no readable archive file lists the day</returns>
         /// <exception cref="IOException">A file of the version is still held by another handle after the tries of <see cref="HeldFileRetry"/>,
         /// or reading the day failed on the disk twice, the file opened again for the second try</exception>
-        public async Task<TRecord[]> ReadSymbolDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, CacheMonthFolder folder, string symbol, DateTime date, bool logServed = true, ArchiveTimeRange? range = null, CancellationToken cancellationToken = default)
+        public async Task<TRecord[]> ReadSymbolDayAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            CacheMonthFolder folder,
+            string symbol,
+            DateTime date,
+            bool logServed = true,
+            ArchiveTimeRange? range = null,
+            CancellationToken cancellationToken = default)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -260,7 +274,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     ArchiveVersion current = ArchiveFileName.FindCurrentVersion(folder.ArchiveFiles, prefix);
                     if(strict && current != null && (version == null || version.Files.Count != current.Paths.Count))
                     {
-                        throw new InvalidDataException(Invariant($"An archive file of {Path.Combine(folder.DirectoryPath, prefix)}* cannot be read, so whether it holds {symbol} {date:yyyy-MM-dd} is unknown."));
+                        throw new InvalidDataException(Invariant($"An archive file of {Path.Combine(folder.DirectoryPath, prefix)}* cannot be read, so whether it ")
+                            + Invariant($"holds {symbol} {date:yyyy-MM-dd} is unknown."));
                     }
 
                     return false;
@@ -340,7 +355,13 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// Reads a symbol-day from the file kept open for its path, opening it when none is. A read the disk fails lets go of the file and is
         /// tried once more on the file opened again; a second failure is thrown, since answering the day as not cached would download it again.
         /// </summary>
-        private async Task<TRecord[]> ReadAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, IndexedArchiveFile file, string symbol, DateTime date, ArchiveTimeRange? range, CancellationToken cancellationToken)
+        private async Task<TRecord[]> ReadAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            IndexedArchiveFile file,
+            string symbol,
+            DateTime date,
+            ArchiveTimeRange? range,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -388,7 +409,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         /// <returns>The version, or <c>null</c> when there is none or its full file cannot be read</returns>
         /// <exception cref="FileNotFoundException">A file of the version was retired while it was being read</exception>
-        private async Task<IndexedVersion> FindVersionAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, CacheMonthFolder folder, string prefix, CancellationToken cancellationToken)
+        private async Task<IndexedVersion> FindVersionAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            CacheMonthFolder folder,
+            string prefix,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -443,11 +468,19 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         /// <returns>The file's indexes, or <c>null</c> for a file that cannot be read, or was found so a moment ago and is unchanged since</returns>
         /// <exception cref="FileNotFoundException">The file was retired while it was being read</exception>
-        private async Task<IndexedArchiveFile> TryReadIndexAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, string directory, string prefix, string path, FileStamp stamp, CancellationToken cancellationToken)
+        private async Task<IndexedArchiveFile> TryReadIndexAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            string directory,
+            string prefix,
+            string path,
+            FileStamp stamp,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            if(this.unreadableFiles.TryGetValue(path, out UnreadableFile unreadable) && unreadable.Stamp == stamp && this.clock.GetUtcNow().UtcDateTime - unreadable.FoundUtc < UnreadableRecheckInterval)
+            if(this.unreadableFiles.TryGetValue(path, out UnreadableFile unreadable)
+                && unreadable.Stamp == stamp
+                && this.clock.GetUtcNow().UtcDateTime - unreadable.FoundUtc < UnreadableRecheckInterval)
             {
                 return null;
             }
@@ -533,7 +566,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 while(heldMemoryBytes > this.memoryBudgetBytes && this.versionsByPrefix.Count > 1)
                 {
                     // the version just stored is left out by its key: reads of other versions in the meantime may have used them since
-                    KeyValuePair<string, IndexedVersion> oldest = this.versionsByPrefix.Where(entry => !string.Equals(entry.Key, key, StringComparison.Ordinal)).MinBy(entry => entry.Value.LastUseSequence);
+                    KeyValuePair<string, IndexedVersion> oldest = this.versionsByPrefix.Where(entry => !string.Equals(entry.Key, key, StringComparison.Ordinal))
+                        .MinBy(entry => entry.Value.LastUseSequence);
                     this.versionsByPrefix.TryRemove(oldest);
                     heldMemoryBytes -= oldest.Value.EstimatedMemoryBytes;
                 }

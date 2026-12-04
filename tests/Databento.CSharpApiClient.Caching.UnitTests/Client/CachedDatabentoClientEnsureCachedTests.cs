@@ -272,7 +272,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 fixture.Databento.AvailableEndUtc = today.AddHours(6);
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Call, Day.AddDays(1), 1));
 
-                await Assert.ThrowsExceptionAsync<DatabentoHttpException>(() => client.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call }, DayStart, new DateTimeOffset(today.AddDays(1))));
+                await Assert.ThrowsExceptionAsync<DatabentoHttpException>(
+                    () => client.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call }, DayStart, new DateTimeOffset(today.AddDays(1))));
 
                 Assert.IsTrue(File.Exists(fixture.DayFilePath(CacheFixture.Cbbo, Call, Day)));
                 Assert.IsTrue(File.Exists(fixture.DayFilePath(CacheFixture.Cbbo, Call, Day.AddDays(1))));

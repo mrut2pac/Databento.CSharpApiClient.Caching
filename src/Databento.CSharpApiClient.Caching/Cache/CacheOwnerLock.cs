@@ -39,15 +39,23 @@ namespace Databento.CSharpApiClient.Caching.Cache
             }
             catch(IOException ex) when(CacheRestoreMarker.Exists(cacheRoot))
             {
-                throw new InvalidOperationException(Invariant($"{path} is held by a restore of the cache, so the cached client does not open: a restore is in progress. Open it once the restore has finished. {ex.Message}"), ex);
+                throw new InvalidOperationException(
+                    Invariant($"{path} is held by a restore of the cache, so the cached client does not open: a restore is in progress. Open it once the restore has finished. {ex.Message}"),
+                    ex);
             }
             catch(UnauthorizedAccessException ex)
             {
-                throw new InvalidOperationException(Invariant($"{path} cannot be created, so the cached client does not open as the cache's owner: the cache root cannot be written, as on a read-only copy. Open it as {nameof(CacheRole.Reader)} to read it. {ex.Message}"), ex);
+                throw new InvalidOperationException(
+                    Invariant($"{path} cannot be created, so the cached client does not open as the cache's owner: the cache root cannot be written, as on a read-only copy. Open it ")
+                        + Invariant($"as {nameof(CacheRole.Reader)} to read it. {ex.Message}"),
+                    ex);
             }
             catch(IOException ex)
             {
-                throw new InvalidOperationException(Invariant($"{path} cannot be taken, so the cached client does not open as the cache's owner: another owner of the cache may be running, in this process or another. Open it as {nameof(CacheRole.Reader)} to read beside it. {ex.Message}"), ex);
+                throw new InvalidOperationException(
+                    Invariant($"{path} cannot be taken, so the cached client does not open as the cache's owner: another owner of the cache may be running, in this process or another. Open it ")
+                        + Invariant($"as {nameof(CacheRole.Reader)} to read beside it. {ex.Message}"),
+                    ex);
             }
         }
 

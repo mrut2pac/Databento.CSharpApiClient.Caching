@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Threading;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -130,7 +132,8 @@ namespace Databento.CSharpApiClient.Caching
         public AvailableEndRefusal AvailableEndRefusal { get; set; } = AvailableEndRefusal.ServeEmpty;
 
         /// <summary>
-        /// Gets or sets how often a batch job's state is asked for while <see cref="CachedDatabentoClient.RunBatchJobAsync(string, string, System.Collections.Generic.IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, System.Threading.CancellationToken)"/> waits for it.
+        /// Gets or sets how often a batch job's state is asked for while
+        /// <see cref="CachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/> waits for it.
         /// Default 30 seconds.
         /// </summary>
         public TimeSpan BatchPollInterval { get; set; } = TimeSpan.FromSeconds(30);

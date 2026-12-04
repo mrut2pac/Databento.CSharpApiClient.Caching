@@ -200,7 +200,8 @@ namespace Databento.CSharpApiClient.Caching.Client
                     long listedSize = fileEntry.GetProperty("size").GetInt64();
                     if(!info.Exists || info.Length != listedSize)
                     {
-                        throw new InvalidDataException(Invariant($"{name}, which manifest.json lists at {listedSize} bytes, is {(info.Exists ? Invariant($"{info.Length} bytes") : "missing")}: the folder is not whole."));
+                        throw new InvalidDataException(Invariant($"{name}, which manifest.json lists at {listedSize} bytes, is {(info.Exists ? Invariant($"{info.Length} bytes") : "missing")}: the ")
+                            + Invariant($"folder is not whole."));
                     }
                 }
             }

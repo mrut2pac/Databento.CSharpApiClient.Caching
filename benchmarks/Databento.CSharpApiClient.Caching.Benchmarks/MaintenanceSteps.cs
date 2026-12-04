@@ -24,7 +24,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             using ResourceSampler sampler = new();
             // the compactor paces by the bytes it reads, so a conversion or a rebuild with no day files shows its progress too
             using ProgressWatch<ArchiveCompactionProgress> progress = new(seen => ProgressLine.Report(step, seen.PercentDone, seen.EstimatedRemaining,
-                Invariant($"group {seen.GroupNumber:N0} of {seen.PlannedGroups:N0}, {seen.DayFilesDone:N0} of {seen.PlannedDayFiles:N0} day files, {seen.BytesDone / 1e9:N2} of {seen.PlannedBytes / 1e9:N2} GB"), sampler));
+                Invariant($"group {seen.GroupNumber:N0} of {seen.PlannedGroups:N0}, {seen.DayFilesDone:N0} of {seen.PlannedDayFiles:N0} day files,")
+                    + Invariant($" {seen.BytesDone / 1e9:N2} of {seen.PlannedBytes / 1e9:N2} GB"), sampler));
             DatabentoArchiveCompactor compactor = new(new ArchiveCompactorOptions
             {
                 CacheRoot = settings.CacheRoot,
@@ -52,7 +53,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Values["DayFilesPerSecond"] = report.DayFilesAbsorbed / Math.Max(0.001, use.ElapsedSeconds);
             result.Values["RowsPerSecond"] = report.RowsWritten / Math.Max(0.001, use.ElapsedSeconds);
             result.Save(settings.ResultsFolder);
-            Console.WriteLine(Invariant($"Compaction done: {report.GroupsCompacted:N0} group-months, {report.DayFilesAbsorbed:N0} day files into {report.FullFilesWritten:N0} archive files, {report.RowsWritten:N0} rows, {bytesBefore / 1e9:N2} GB to {result.Values["BytesAfter"] / 1e9:N2} GB in {use.ElapsedSeconds:N0} s, peak {use.PeakWorkingSetMB:N0} MB working set, {use.PeakPrivateMemoryMB:N0} MB committed, {use.AverageCoresBusy:N1} cores, GC paused {use.GcPausePercent:N1}%"));
+            Console.WriteLine(Invariant($"Compaction done: {report.GroupsCompacted:N0} group-months, {report.DayFilesAbsorbed:N0} day files into {report.FullFilesWritten:N0} archive files,")
+                + Invariant($" {report.RowsWritten:N0} rows, {bytesBefore / 1e9:N2} GB to {result.Values["BytesAfter"] / 1e9:N2} GB in {use.ElapsedSeconds:N0} s, peak {use.PeakWorkingSetMB:N0} MB ")
+                + Invariant($"working set, {use.PeakPrivateMemoryMB:N0} MB committed, {use.AverageCoresBusy:N1} cores, GC paused {use.GcPausePercent:N1}%"));
             if(report.FailedGroups.Count > 0)
             {
                 throw new InvalidDataException(Invariant($"{report.FailedGroups.Count} groups failed to compact; the first: {report.FailedGroups[0]}"));
@@ -83,7 +86,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Values["MBPerSecond"] = report.TotalBytes / 1024.0 / 1024.0 / Math.Max(0.001, use.ElapsedSeconds);
             result.Save(settings.ResultsFolder);
             File.WriteAllText(Path.Combine(settings.ResultsFolder, "backup-name.txt"), report.Name);
-            Console.WriteLine(Invariant($"Backup {report.Name} done: {report.FileCount:N0} files, {report.TotalBytes / 1e9:N2} GB in {use.ElapsedSeconds:N0} s ({result.Values["MBPerSecond"]:N0} MB/s), peak {use.PeakWorkingSetMB:N0} MB working set, {use.PeakPrivateMemoryMB:N0} MB committed"));
+            Console.WriteLine(Invariant($"Backup {report.Name} done: {report.FileCount:N0} files, {report.TotalBytes / 1e9:N2} GB in {use.ElapsedSeconds:N0} s ")
+                + Invariant($"({result.Values["MBPerSecond"]:N0} MB/s), peak {use.PeakWorkingSetMB:N0} MB working set, {use.PeakPrivateMemoryMB:N0} MB committed"));
         }
 
         public static async Task RestoreAsync(BenchmarkSettings settings, CancellationToken cancellationToken)
@@ -114,7 +118,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Values["Bytes"] = report.TotalBytes;
             result.Values["MBPerSecond"] = report.TotalBytes / 1024.0 / 1024.0 / Math.Max(0.001, use.ElapsedSeconds);
             result.Save(settings.ResultsFolder);
-            Console.WriteLine(Invariant($"Restore done: {report.FileCount:N0} files, {report.TotalBytes / 1e9:N2} GB in {use.ElapsedSeconds:N0} s ({result.Values["MBPerSecond"]:N0} MB/s), peak {use.PeakWorkingSetMB:N0} MB working set, {use.PeakPrivateMemoryMB:N0} MB committed"));
+            Console.WriteLine(Invariant($"Restore done: {report.FileCount:N0} files, {report.TotalBytes / 1e9:N2} GB in {use.ElapsedSeconds:N0} s ({result.Values["MBPerSecond"]:N0} MB/s), ")
+                + Invariant($"peak {use.PeakWorkingSetMB:N0} MB working set, {use.PeakPrivateMemoryMB:N0} MB committed"));
         }
 
         /// <summary>
@@ -134,7 +139,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         private static async Task ExportOnceAsync(BenchmarkSettings settings, string name, ExportPartitioning partitioning, DateOnly? firstDay, DateOnly? lastDay, CancellationToken cancellationToken)
         {
             Directory.CreateDirectory(settings.ExportFolder);
-            Console.WriteLine(Invariant($"Exporting {settings.CacheRoot} to {Path.Combine(settings.ExportFolder, name)} by {partitioning}{(firstDay.HasValue ? Invariant($", {firstDay:yyyy-MM-dd} to {lastDay:yyyy-MM-dd}") : string.Empty)}"));
+            string range = firstDay.HasValue ? Invariant($", {firstDay:yyyy-MM-dd} to {lastDay:yyyy-MM-dd}") : string.Empty;
+            Console.WriteLine(Invariant($"Exporting {settings.CacheRoot} to {Path.Combine(settings.ExportFolder, name)} by {partitioning}{range}"));
             long cacheBytes = FolderBytes(settings.CacheRoot);
             using ResourceSampler sampler = new();
             using ProgressWatch<CacheExportProgress> progress = new(seen => ProgressLine.Report(name, seen.PercentDone, seen.EstimatedRemaining,
@@ -162,7 +168,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Values["CacheBytes"] = cacheBytes;
             result.Values["RowsPerSecond"] = report.RowsWritten / Math.Max(0.001, use.ElapsedSeconds);
             result.Save(settings.ResultsFolder);
-            Console.WriteLine(Invariant($"Export {name} done: {report.FilesWritten.Count:N0} files, {report.RowsWritten:N0} rows, {report.BytesWritten / 1e9:N2} GB from a {cacheBytes / 1e9:N2} GB cache in {use.ElapsedSeconds:N0} s, {report.LeftOutFiles.Count:N0} left out, peak {use.PeakWorkingSetMB:N0} MB working set, {use.AverageCoresBusy:N1} cores"));
+            Console.WriteLine(Invariant($"Export {name} done: {report.FilesWritten.Count:N0} files, {report.RowsWritten:N0} rows, {report.BytesWritten / 1e9:N2} GB from a {cacheBytes / 1e9:N2} GB ")
+                + Invariant($"cache in {use.ElapsedSeconds:N0} s, {report.LeftOutFiles.Count:N0} left out, peak {use.PeakWorkingSetMB:N0} MB working set, {use.AverageCoresBusy:N1} cores"));
             if(report.LeftOutFiles.Count > 0)
             {
                 throw new InvalidDataException(Invariant($"{report.LeftOutFiles.Count} files left out of {name}; the first: {report.LeftOutFiles[0].RelativePath}: {report.LeftOutFiles[0].Reason}"));
@@ -197,10 +204,13 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Values["FailedGroups"] = report.FailedGroups.Count;
             result.Values["DayFilesPerSecond"] = report.DayFilesWritten / Math.Max(0.001, use.ElapsedSeconds);
             result.Save(settings.ResultsFolder);
-            Console.WriteLine(Invariant($"Unpack done: {report.ArchiveFilesDeleted:N0} archive files into {report.DayFilesWritten:N0} day files, {bytesBefore / 1e9:N2} GB to {result.Values["BytesAfter"] / 1e9:N2} GB in {use.ElapsedSeconds:N0} s, peak {use.PeakWorkingSetMB:N0} MB working set, {use.PeakPrivateMemoryMB:N0} MB committed, {use.AverageCoresBusy:N1} cores"));
+            Console.WriteLine(Invariant($"Unpack done: {report.ArchiveFilesDeleted:N0} archive files into {report.DayFilesWritten:N0} day files, {bytesBefore / 1e9:N2} GB ")
+                + Invariant($"to {result.Values["BytesAfter"] / 1e9:N2} GB in {use.ElapsedSeconds:N0} s, peak {use.PeakWorkingSetMB:N0} MB working set, {use.PeakPrivateMemoryMB:N0} MB committed,")
+                + Invariant($" {use.AverageCoresBusy:N1} cores"));
             if(report.FailedGroups.Count > 0)
             {
-                throw new InvalidDataException(Invariant($"{report.FailedGroups.Count} groups failed to unpack; the first: {report.FailedGroups[0].GroupDisplayName}: {report.FailedGroups[0].Exception.Message}"));
+                throw new InvalidDataException(Invariant($"{report.FailedGroups.Count} groups failed to unpack; the ")
+                    + Invariant($"first: {report.FailedGroups[0].GroupDisplayName}: {report.FailedGroups[0].Exception.Message}"));
             }
         }
 

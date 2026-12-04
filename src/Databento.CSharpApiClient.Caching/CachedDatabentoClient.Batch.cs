@@ -28,14 +28,22 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="BatchJobTooExpensiveException">The new jobs would cost more than <paramref name="maxCostUsd"/>; nothing was submitted</exception>
         /// <exception cref="InvalidOperationException">A job expired before it was downloaded, or the client is not the cache's <see cref="CacheRole.Owner"/></exception>
         /// <exception cref="InvalidDataException">A downloaded file does not match its SHA-256</exception>
-        public Task<BatchReport> RunBatchJobAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, CancellationToken ct = default)
+        public Task<BatchReport> RunBatchJobAsync(
+            string dataset,
+            string schema,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            decimal maxCostUsd,
+            CancellationToken ct = default)
         {
             return this.batchJobs.RunBatchJobsAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, null, ct);
         }
 
         /// <summary>
         /// Saves the symbol-days a range lacks through Databento batch jobs, as
-        /// <see cref="RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/> does, telling where it is: at each poll of a job Databento runs, with Databento's own percent; as the
+        /// <see cref="RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/> does, telling where it is: at each poll of a job Databento
+        /// runs, with Databento's own percent; as the
         /// job's files download, by their bytes; and as its day files are saved, by the files read
         /// </summary>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
@@ -51,7 +59,15 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="BatchJobTooExpensiveException">The new jobs would cost more than <paramref name="maxCostUsd"/>; nothing was submitted</exception>
         /// <exception cref="InvalidOperationException">A job expired before it was downloaded, or the client is not the cache's <see cref="CacheRole.Owner"/></exception>
         /// <exception cref="InvalidDataException">A downloaded file does not match its SHA-256</exception>
-        public Task<BatchReport> RunBatchJobAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, IProgress<BatchProgress> progress, CancellationToken ct = default)
+        public Task<BatchReport> RunBatchJobAsync(
+            string dataset,
+            string schema,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            decimal maxCostUsd,
+            IProgress<BatchProgress> progress,
+            CancellationToken ct = default)
         {
             return this.batchJobs.RunBatchJobsAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, progress, ct);
         }

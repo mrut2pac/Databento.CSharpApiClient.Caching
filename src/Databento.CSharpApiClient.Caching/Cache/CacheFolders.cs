@@ -21,7 +21,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
             ArgumentException.ThrowIfNullOrEmpty(dryRunFolder);
             if(folders.Any(folder => !string.IsNullOrEmpty(folder) && (IsInside(dryRunFolder, folder) || IsInside(folder, dryRunFolder))))
             {
-                throw new ArgumentException(Invariant($"DryRunFolder {dryRunFolder} must neither hold nor be inside {string.Join(", ", folders.Where(folder => !string.IsNullOrEmpty(folder)))}."), nameof(dryRunFolder));
+                throw new ArgumentException(
+                    Invariant($"DryRunFolder {dryRunFolder} must neither hold nor be inside {string.Join(", ", folders.Where(folder => !string.IsNullOrEmpty(folder)))}."),
+                    nameof(dryRunFolder));
             }
         }
 

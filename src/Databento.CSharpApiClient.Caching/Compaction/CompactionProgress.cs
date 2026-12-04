@@ -76,7 +76,21 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         private ArchiveCompactionProgress ToProgress(string relativeDirectory, string group, int dayFileCount, GroupProgressSnapshot snapshot, TimeSpan elapsed, bool groupEnded)
         {
-            return new ArchiveCompactionProgress(relativeDirectory, group, dayFileCount, snapshot.GroupNumber, snapshot.PlannedGroups, snapshot.GroupsFinished, this.dayFilesDone, this.plannedDayFiles, snapshot.BytesDone, snapshot.PlannedBytes, snapshot.PercentDone, elapsed, snapshot.EstimatedRemaining, groupEnded);
+            return new ArchiveCompactionProgress(
+                relativeDirectory,
+                group,
+                dayFileCount,
+                snapshot.GroupNumber,
+                snapshot.PlannedGroups,
+                snapshot.GroupsFinished,
+                this.dayFilesDone,
+                this.plannedDayFiles,
+                snapshot.BytesDone,
+                snapshot.PlannedBytes,
+                snapshot.PercentDone,
+                elapsed,
+                snapshot.EstimatedRemaining,
+                groupEnded);
         }
     }
 }

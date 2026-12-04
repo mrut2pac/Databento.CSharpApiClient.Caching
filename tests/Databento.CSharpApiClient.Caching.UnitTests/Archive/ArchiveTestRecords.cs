@@ -100,7 +100,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         /// <summary>
         /// Writes an archive file of the symbol-days into a folder under its version's name, with row groups of the size given
         /// </summary>
-        public static string WriteFile<TSource, TRecord>(ArchiveRecordSchema<TSource, TRecord> schema, string directory, ArchiveFileIdentity identity, int rowGroupSize, params ArchiveSymbolDay<TSource>[] symbolDays)
+        public static string WriteFile<TSource, TRecord>(
+            ArchiveRecordSchema<TSource, TRecord> schema,
+            string directory,
+            ArchiveFileIdentity identity,
+            int rowGroupSize,
+            params ArchiveSymbolDay<TSource>[] symbolDays)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {

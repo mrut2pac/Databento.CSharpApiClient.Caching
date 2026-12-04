@@ -16,9 +16,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
         private const string Put = "SPXW  261016P06600000";
 
-        private const string Header = "{\"format_version\":1,\"dataset\":\"OPRA.PILLAR\",\"schema\":\"cbbo-1m\",\"group\":\"SPXW.OPT\",\"month\":\"2026-10\",\"cutoff\":\"UTC\",\"built_utc\":\"2026-11-18T02:15:00Z\"";
+        private const string Header = "{\"format_version\":1,\"dataset\":\"OPRA.PILLAR\",\"schema\":\"cbbo-1m\",\"group\":\"SPXW.OPT\",\"month\":\"2026-10\",\"cutoff\":\"UTC\","
+            + "\"built_utc\":\"2026-11-18T02:15:00Z\"";
 
-        private static readonly ArchiveFileIdentity Identity = new(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", new DateTime(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc));
+        private static readonly ArchiveFileIdentity Identity = new(
+            Datasets.OpraPillar,
+            Schema.ConsolidatedBBO1Min,
+            "SPXW.OPT",
+            2026,
+            10,
+            "UTC",
+            new DateTime(2026, 11, 18, 2, 15, 0, DateTimeKind.Utc));
 
         [TestMethod]
         public void TryLocate_RowsFollowSymbolThenDayOrder_WhateverTheInputOrder()
@@ -232,9 +240,18 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [DataRow(Header + ",\"kind\":\"delta\",\"generation\":-1,\"symbols\":{\"SPXW  261016C06600000\":[[15,0,3]]}}", DisplayName = "a negative generation")]
         [DataRow(Header + ",\"kind\":\"full\",\"generation\":0,\"symbols\":{\"SPXW  261016C06600000\":[[15,0,3],[15,3,3]]}}", DisplayName = "a day twice")]
         [DataRow(Header + ",\"kind\":\"full\",\"generation\":0,\"symbols\":{\"SPXW  261016C06600000\":[[32,0,3]]}}", DisplayName = "a day past the month")]
-        [DataRow("{\"format_version\":1,\"schema\":\"cbbo-1m\",\"group\":\"SPXW.OPT\",\"month\":\"2026-10\",\"cutoff\":\"UTC\",\"built_utc\":\"2026-11-18T02:15:00Z\",\"kind\":\"full\",\"generation\":0,\"symbols\":{}}", DisplayName = "no dataset")]
-        [DataRow("{\"format_version\":1,\"dataset\":\"OPRA.PILLAR\",\"schema\":\"cbbo-1m\",\"group\":\"SPXW.OPT\",\"month\":\"2026-13\",\"cutoff\":\"UTC\",\"built_utc\":\"2026-11-18T02:15:00Z\",\"kind\":\"full\",\"generation\":0,\"symbols\":{}}", DisplayName = "a month that is none")]
-        [DataRow("{\"format_version\":1,\"dataset\":\"OPRA.PILLAR\",\"schema\":\"cbbo-1m\",\"group\":\"SPXW.OPT\",\"month\":\"2026-10\",\"cutoff\":\"U_TC\",\"built_utc\":\"2026-11-18T02:15:00Z\",\"kind\":\"full\",\"generation\":0,\"symbols\":{}}", DisplayName = "a cutoff that cannot sit in a name")]
+        [DataRow(
+            "{\"format_version\":1,\"schema\":\"cbbo-1m\",\"group\":\"SPXW.OPT\",\"month\":\"2026-10\",\"cutoff\":\"UTC\",\"built_utc\":\"2026-11-18T02:15:00Z\",\"kind\":\"full\",\"generation\":0,"
+                + "\"symbols\":{}}",
+            DisplayName = "no dataset")]
+        [DataRow(
+            "{\"format_version\":1,\"dataset\":\"OPRA.PILLAR\",\"schema\":\"cbbo-1m\",\"group\":\"SPXW.OPT\",\"month\":\"2026-13\",\"cutoff\":\"UTC\",\"built_utc\":\"2026-11-18T02:15:00Z\","
+                + "\"kind\":\"full\",\"generation\":0,\"symbols\":{}}",
+            DisplayName = "a month that is none")]
+        [DataRow(
+            "{\"format_version\":1,\"dataset\":\"OPRA.PILLAR\",\"schema\":\"cbbo-1m\",\"group\":\"SPXW.OPT\",\"month\":\"2026-10\",\"cutoff\":\"U_TC\",\"built_utc\":\"2026-11-18T02:15:00Z\","
+                + "\"kind\":\"full\",\"generation\":0,\"symbols\":{}}",
+            DisplayName = "a cutoff that cannot sit in a name")]
         public void FromJson_MalformedIndex_IsRefused(string json)
         {
             Assert.ThrowsException<InvalidDataException>(() => ArchiveIndex.FromJson(json));

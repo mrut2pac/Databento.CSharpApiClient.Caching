@@ -75,7 +75,10 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                             pass.Order = order;
                             pass.Repeat = repeat;
                             result.Queries.Add(pass);
-                            Console.WriteLine(Invariant($"  {(set.Schema == null ? string.Empty : set.Schema + " ")}{order,-10} readers {readers,2} {(repeat ? "repeat" : "first "),-6}: mean {pass.MeanMs,7:N2} ms, p50 {pass.P50Ms,7:N2}, p95 {pass.P95Ms,7:N2}, p99 {pass.P99Ms,7:N2}, {pass.QueriesPerSecond,8:N0} reads/s, {pass.RecordsPerSecond / 1e6,6:N2} M records/s, {pass.AllocatedBytesPerRead / 1024,6:N0} KB allocated a read, {pass.RetainedHeapMB,5:N0} MB heap kept, peak {pass.PeakWorkingSetMB,5:N0} MB working set, {pass.PeakPrivateMemoryMB,5:N0} MB committed"));
+                            Console.WriteLine(Invariant($"  {(set.Schema == null ? string.Empty : set.Schema + " ")}{order,-10} readers {readers,2} {(repeat ? "repeat" : "first "),-6}: ")
+                                + Invariant($"mean {pass.MeanMs,7:N2} ms, p50 {pass.P50Ms,7:N2}, p95 {pass.P95Ms,7:N2}, p99 {pass.P99Ms,7:N2}, {pass.QueriesPerSecond,8:N0} reads/s,")
+                                + Invariant($" {pass.RecordsPerSecond / 1e6,6:N2} M records/s, {pass.AllocatedBytesPerRead / 1024,6:N0} KB allocated a read, {pass.RetainedHeapMB,5:N0} MB heap kept,")
+                                + Invariant($" peak {pass.PeakWorkingSetMB,5:N0} MB working set, {pass.PeakPrivateMemoryMB,5:N0} MB committed"));
                         }
 
                         // the check reads every expected record again, so it runs as a pass of its own, outside the timing
@@ -87,7 +90,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
             result.Resources = sampler.Stop();
             result.Values["Mismatches"] = mismatches;
-            Console.WriteLine(Invariant($"  every read checked against {(real == null ? "the generated records" : "the imported day files")}: {mismatches} mismatched{(firstMismatch == null ? string.Empty : "; the first: " + firstMismatch)}"));
+            string checkedAgainst = real == null ? "the generated records" : "the imported day files";
+            string first = firstMismatch == null ? string.Empty : "; the first: " + firstMismatch;
+            Console.WriteLine(Invariant($"  every read checked against {checkedAgainst}: {mismatches} mismatched{first}"));
             result.Save(settings.ResultsFolder);
             if(mismatches > 0)
             {
@@ -108,7 +113,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     List<(SyntheticContract Contract, DateTime Day)> picked = order == "random"
                         ? PickRandom(settings, market, settings.RandomQueries, seed)
                         : PickSequential(settings, market, settings.SequentialQueries, seed);
-                    return picked.Select(pick => new Query(new SymbolDay(SyntheticMarket.GetDataset(pick.Contract.Instrument), SyntheticMarket.GetSchema(pick.Contract.Instrument), pick.Contract.Symbol, pick.Day), pick.Contract)).ToList();
+                    return picked.Select(
+                        pick => new Query(
+                            new SymbolDay(SyntheticMarket.GetDataset(pick.Contract.Instrument), SyntheticMarket.GetSchema(pick.Contract.Instrument), pick.Contract.Symbol, pick.Day),
+                            pick.Contract))
+                        .ToList();
                 },
                 ExpectedAsync = (query, _) => Task.FromResult(Array.ConvertAll(market.CreateRecords(query.Contract, query.SymbolDay.Day), record => (IRecord)record)),
             };
@@ -153,7 +162,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// Reads every query once with the readers given and times each read; with <paramref name="expected"/>, checks each read against it
         /// instead, its time not counted
         /// </summary>
-        private static async Task<(QueryPassResult Pass, long Mismatches)> RunPassAsync(CachedDatabentoClient client, List<Query> queries, int readers, Func<Query, CancellationToken, Task<IRecord[]>> expected, CancellationToken cancellationToken)
+        private static async Task<(QueryPassResult Pass, long Mismatches)> RunPassAsync(
+            CachedDatabentoClient client,
+            List<Query> queries,
+            int readers,
+            Func<Query, CancellationToken, Task<IRecord[]>> expected,
+            CancellationToken cancellationToken)
         {
             double[] latencies = new double[queries.Count];
             long records = 0;
@@ -263,7 +277,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             IReadOnlyList<SyntheticContract> contracts = market.ListContracts(instrument, day);
             if(contracts.Count == 0)
             {
-                throw new InvalidDataException(Invariant($"{instrument.Root} lists no contract on {day:yyyy-MM-dd}: every strike is zero or below. Raise its Price or lower StrikeStep or StrikesPerSide."));
+                throw new InvalidDataException(Invariant($"{instrument.Root} lists no contract on {day:yyyy-MM-dd}: every strike is zero or below. ")
+                    + "Raise its Price or lower StrikeStep or StrikesPerSide.");
             }
 
             return contracts;

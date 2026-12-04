@@ -49,7 +49,9 @@ namespace Databento.CSharpApiClient.Caching.Unpack
             IArchiveFileReader<TRecord> fullFileReader = await ArchiveFileOpener.OpenAsync(this.request.Version.FullFilePath, this.handler.DayFileFormat).ConfigureAwait(false);
             await using(fullFileReader.ConfigureAwait(false))
             {
-                IArchiveFileReader<TRecord> deltaFileReader = this.request.Version.DeltaPath != null ? await ArchiveFileOpener.OpenAsync(this.request.Version.DeltaPath, this.handler.DayFileFormat).ConfigureAwait(false) : null;
+                IArchiveFileReader<TRecord> deltaFileReader = this.request.Version.DeltaPath != null
+                    ? await ArchiveFileOpener.OpenAsync(this.request.Version.DeltaPath, this.handler.DayFileFormat).ConfigureAwait(false)
+                    : null;
                 try
                 {
                     // the delta's days, then the full file's it does not list, each file in its index's order, so each row group is decoded once
@@ -244,13 +246,17 @@ namespace Databento.CSharpApiClient.Caching.Unpack
                 }
                 catch(Exception ex) when(ex is InvalidDataException || ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)}, outside the current version, cannot be opened: {ex.Message} Its days may have no other copy, so the archive is kept."), ex);
+                    throw new InvalidDataException(
+                        Invariant($"{Path.GetFileName(path)}, outside the current version, cannot be opened: {ex.Message} Its days may have no other copy, so the archive is kept."),
+                        ex);
                 }
 
                 ArchiveIndexEntry uncovered = index.Entries.FirstOrDefault(entry => entry.RecordCount > 0 && !this.HasDayFile(entry));
                 if(uncovered != null)
                 {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)}, outside the current version, holds {uncovered.Symbol} {this.request.Year:0000}-{this.request.Month:00}-{uncovered.Day:00}, which has no day file, so the archive is kept; compacting the group first retires that file or keeps it as an orphan."));
+                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)}, outside the current version, ")
+                        + Invariant($"holds {uncovered.Symbol} {this.request.Year:0000}-{this.request.Month:00}-{uncovered.Day:00}, which has no day file, so the archive is kept; compacting the ")
+                        + Invariant($"group first retires that file or keeps it as an orphan."));
                 }
             }
         }

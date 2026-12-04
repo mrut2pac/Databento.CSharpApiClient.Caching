@@ -86,7 +86,8 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cancellationToken">Cancellation token; once the files are being swapped the restore runs to its end</param>
         /// <returns>What the restore did, or for a dry run what a real one would do to the cache</returns>
         /// <exception cref="ArgumentException">The name is no backup's, or the store holds no backup of that name</exception>
-        /// <exception cref="InvalidOperationException">The in-use checker reports the cache in use, the cache's owner holds <c>owner.lock</c>, an archive file is open (seen on Windows only), or a compaction, backup, restore or unpack holds the root's lock</exception>
+        /// <exception cref="InvalidOperationException">The in-use checker reports the cache in use, the cache's owner holds <c>owner.lock</c>, an archive file is open (seen on Windows only), or a
+        /// compaction, backup, restore or unpack holds the root's lock</exception>
         /// <exception cref="InvalidDataException">The backup is damaged, differs from its manifest, or holds no <c>metadata.json</c> this package accepts</exception>
         /// <exception cref="IOException">The store cannot be read, or a file cannot be moved into the cache; during the swap the marker stays</exception>
         public async Task<CacheRestoreReport> RestoreAsync(string backupName, CancellationToken cancellationToken = default)
@@ -141,7 +142,10 @@ namespace Databento.CSharpApiClient.Caching
             IReadOnlyList<string> backups = await this.options.Store.ListAsync(cancellationToken).ConfigureAwait(false);
             if(!backups.Contains(backupName, StringComparer.Ordinal))
             {
-                throw refusal.Refuse(new ArgumentException(Invariant($"{this.options.Store.Location} holds no backup named {backupName}; it holds {(backups.Count == 0 ? "none" : string.Join(", ", backups))}."), nameof(backupName)));
+                throw refusal.Refuse(
+                    new ArgumentException(
+                        Invariant($"{this.options.Store.Location} holds no backup named {backupName}; it holds {(backups.Count == 0 ? "none" : string.Join(", ", backups))}."),
+                        nameof(backupName)));
             }
 
             if(this.options.DryRun)
@@ -256,7 +260,11 @@ namespace Databento.CSharpApiClient.Caching
             Directory.CreateDirectory(restoreDirectory);
             try
             {
-                BackupManifest manifest = await this.UnpackCheckedAsync(backupName, restoreDirectory, new RestoreProgressTeller(this.options.Progress, this.options.Clock), cancellationToken).ConfigureAwait(false);
+                BackupManifest manifest = await this.UnpackCheckedAsync(
+                    backupName,
+                    restoreDirectory,
+                    new RestoreProgressTeller(this.options.Progress, this.options.Clock),
+                    cancellationToken).ConfigureAwait(false);
 
                 // the cache may change under the count, since it may be in use
                 string movedAsideFolder = this.GetMovedAsideFolder(this.options.Clock.GetUtcNow().UtcDateTime);
@@ -264,12 +272,22 @@ namespace Databento.CSharpApiClient.Caching
                 CacheRestoreReport report;
                 if(this.options.ExistingFiles != ExistingCacheFiles.Keep)
                 {
-                    report = new CacheRestoreReport(backupName, manifest.FileCount, manifest.TotalBytes, dryRun: true, restoreDirectory,
-                        this.options.ExistingFiles == ExistingCacheFiles.Delete ? clearedFileCount : 0, 0, this.options.ExistingFiles == ExistingCacheFiles.MoveAside ? clearedFileCount : 0, movedAsideFolder);
+                    report = new CacheRestoreReport(
+                        backupName,
+                        manifest.FileCount,
+                        manifest.TotalBytes,
+                        dryRun: true,
+                        restoreDirectory,
+                        this.options.ExistingFiles == ExistingCacheFiles.Delete ? clearedFileCount : 0,
+                        0,
+                        this.options.ExistingFiles == ExistingCacheFiles.MoveAside ? clearedFileCount : 0,
+                        movedAsideFolder);
                 }
                 else
                 {
-                    int deletedFileCount = Directory.Exists(this.options.CacheRoot) ? Directory.EnumerateFiles(this.options.CacheRoot, "*", SearchOption.AllDirectories).Count(IsArchiveOrTemporaryFile) : 0;
+                    int deletedFileCount = Directory.Exists(this.options.CacheRoot)
+                        ? Directory.EnumerateFiles(this.options.CacheRoot, "*", SearchOption.AllDirectories).Count(IsArchiveOrTemporaryFile)
+                        : 0;
                     int keptDayFileCount = manifest.Files.Select(file => ToPath(this.options.CacheRoot, file)).Count(path => IsDayFile(path) && File.Exists(path));
                     report = new CacheRestoreReport(backupName, manifest.FileCount, manifest.TotalBytes, dryRun: true, restoreDirectory, deletedFileCount, keptDayFileCount, 0, null);
                 }
@@ -288,13 +306,17 @@ namespace Databento.CSharpApiClient.Caching
         {
             if(this.options.InUseChecker?.IsInUse() == true)
             {
-                throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use, as its in-use checker reports, so it was not restored; stop what uses it and restore again.")));
+                throw refusal.Refuse(
+                    new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use, as its in-use checker reports, so it was not restored; stop what uses it and restore again.")));
             }
 
             List<string> heldArchiveFiles = this.ListHeldArchiveFiles();
             if(heldArchiveFiles.Count > 0)
             {
-                throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: {heldArchiveFiles.Count} archive file(s) are open, as a running cached client keeps them, so it was not restored; stop what uses it and restore again. Open: {string.Join(", ", heldArchiveFiles.Take(5))}{(heldArchiveFiles.Count > 5 ? ", ..." : string.Empty)}")));
+                throw refusal.Refuse(
+                    new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: {heldArchiveFiles.Count} archive file(s) are open, as a running cached client keeps them, so it ")
+                        + Invariant($"was not restored; stop what uses it and restore again. ")
+                        + Invariant($"Open: {string.Join(", ", heldArchiveFiles.Take(5))}{(heldArchiveFiles.Count > 5 ? ", ..." : string.Empty)}")));
             }
         }
 
@@ -339,7 +361,10 @@ namespace Databento.CSharpApiClient.Caching
             }
             catch(IOException ex)
             {
-                throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: its owner, a cached client, holds {CacheOwnerLock.FileName}, so it was not restored; stop what uses it and restore again."), ex));
+                throw refusal.Refuse(
+                    new InvalidOperationException(
+                        Invariant($"{this.options.CacheRoot} is in use: its owner, a cached client, holds {CacheOwnerLock.FileName}, so it was not restored; stop what uses it and restore again."),
+                        ex));
             }
         }
 
@@ -452,7 +477,16 @@ namespace Databento.CSharpApiClient.Caching
                 File.Move(ToPath(restoreDirectory, file), cacheFilePath, overwrite: true);
             }
 
-            return new CacheRestoreReport(backupName, manifest.FileCount, manifest.TotalBytes, dryRun: false, this.options.CacheRoot, deletedFileCount, keptDayFileCount, movedAsideFileCount, movedAsideFolder);
+            return new CacheRestoreReport(
+                backupName,
+                manifest.FileCount,
+                manifest.TotalBytes,
+                dryRun: false,
+                this.options.CacheRoot,
+                deletedFileCount,
+                keptDayFileCount,
+                movedAsideFileCount,
+                movedAsideFolder);
         }
 
         /// <summary>

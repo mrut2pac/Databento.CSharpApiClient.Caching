@@ -27,7 +27,15 @@ namespace Databento.CSharpApiClient.Caching
         /// <exception cref="ArgumentNullException">A name, a list of days or the summaries is <c>null</c></exception>
         /// <exception cref="ArgumentException">A name is empty, or a list holds a <c>null</c> day</exception>
         /// <exception cref="ArgumentOutOfRangeException">The year or the month is out of range</exception>
-        public ArchiveGroupDays(string dataset, string schema, string group, int year, int month, IReadOnlyList<ArchiveDay> servedDays, IReadOnlyList<ArchiveDay> dayFileDays, IReadOnlyDictionary<(string Symbol, DateOnly Date), object> summaries)
+        public ArchiveGroupDays(
+            string dataset,
+            string schema,
+            string group,
+            int year,
+            int month,
+            IReadOnlyList<ArchiveDay> servedDays,
+            IReadOnlyList<ArchiveDay> dayFileDays,
+            IReadOnlyDictionary<(string Symbol, DateOnly Date), object> summaries)
         {
             ArgumentException.ThrowIfNullOrEmpty(dataset);
             ArgumentException.ThrowIfNullOrEmpty(schema);

@@ -282,7 +282,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
-                fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_schema_not_fully_available") : null;
+                fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range"
+                    ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_schema_not_fully_available")
+                    : null;
 
                 DatabentoHttpException thrown = await Assert.ThrowsExceptionAsync<DatabentoHttpException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayEnd));
 
@@ -328,9 +330,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 fixture.Databento.List(Third);
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Put, Day, 1), Cbbo(Third, Day, 1));
-                fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" && fixture.Databento.TimeseriesRequests.Count == 3 ? FakeDatabento.Error(HttpStatusCode.Forbidden, "license_not_found_unauthorized") : null;
+                fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" && fixture.Databento.TimeseriesRequests.Count == 3
+                    ? FakeDatabento.Error(HttpStatusCode.Forbidden, "license_not_found_unauthorized")
+                    : null;
 
-                DatabentoHttpException thrown = await Assert.ThrowsExceptionAsync<DatabentoHttpException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put, Third }, DayStart, DayEnd));
+                DatabentoHttpException thrown = await Assert.ThrowsExceptionAsync<DatabentoHttpException>(
+                    () => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put, Third }, DayStart, DayEnd));
 
                 Assert.AreEqual(DatabentoErrorCase.LicenseNotFoundUnauthorized, thrown.Code);
                 Assert.AreEqual(3, fixture.Databento.TimeseriesRequests.Count);
@@ -514,7 +519,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 // the lookup names Unlisted not found and says nothing of Put
                 fixture.Databento.Respond = request => request.EndpointPath == "symbology.resolve"
-                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"result\":{\"" + Call + "\":[{\"d0\":\"2026-10-16\",\"d1\":\"2026-10-17\",\"s\":\"1001\"}]},\"not_found\":[\"" + Unlisted + "\"],\"partial\":[],\"status\":0}") }
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
+                        "{\"result\":{\"" + Call + "\":[{\"d0\":\"2026-10-16\",\"d1\":\"2026-10-17\",\"s\":\"1001\"}]},\"not_found\":[\"" + Unlisted + "\"],\"partial\":[],\"status\":0}") }
                     : null;
 
                 await Assert.ThrowsExceptionAsync<DatabentoHttpException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put, Unlisted }, DayStart, DayEnd));
@@ -560,12 +566,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
+                string archive = fixture.Cache.WriteCbboFile(
+                    new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                    0,
+                    new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 5), Cbbo(Call, Day, 6));
 
                 using(new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
-                    await Assert.ThrowsExceptionAsync<IOException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.Bypass), "the cached copy it would replace cannot be read");
+                    await Assert.ThrowsExceptionAsync<IOException>(
+                        () => client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.Bypass),
+                        "the cached copy it would replace cannot be read");
                 }
 
                 Assert.IsNull(fixture.ReadCbboDayFile(Call, Day), "nothing saved");
@@ -601,7 +612,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [SupportedOSPlatform("windows")]
         private static async Task<ICbboRecord[]> BypassWithTheArchivedDayUnreadableAsync(CachedClientFixture fixture, CachedDatabentoClient client)
         {
-            ArchiveFileIdentity identity = new(CacheFixture.Opra, CacheFixture.Cbbo, "SPXW.OPT", Day.Year, Day.Month, "UTC", new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, ArchiveFormat.DbnPack);
+            ArchiveFileIdentity identity = new(
+                CacheFixture.Opra,
+                CacheFixture.Cbbo,
+                "SPXW.OPT",
+                Day.Year,
+                Day.Month,
+                "UTC",
+                new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                0,
+                ArchiveFormat.DbnPack);
             string archive = Path.Combine(fixture.Cache.CbboDirectory, identity.FileName);
             Directory.CreateDirectory(fixture.Cache.CbboDirectory);
             await using(FileStream dbnPackStream = File.Create(archive))

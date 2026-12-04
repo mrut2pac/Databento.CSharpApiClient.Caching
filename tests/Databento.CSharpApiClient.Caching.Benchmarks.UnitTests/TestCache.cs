@@ -117,7 +117,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
                     Flags = MessageInfoBits.Last,
                     Levels = new[]
                     {
-                        new CbboLevel1RecordJson { BidPrice = 1.05 + start + index, AskPrice = 1.15 + start + index, BidSize = 10 + index, AskSize = 20 + index, BidPublisherId = 21, AskPublisherId = 22 },
+                        new CbboLevel1RecordJson
+                        {
+                            BidPrice = 1.05 + start + index,
+                            AskPrice = 1.15 + start + index,
+                            BidSize = 10 + index,
+                            AskSize = 20 + index,
+                            BidPublisherId = 21,
+                            AskPublisherId = 22,
+                        },
                     },
                 };
             }

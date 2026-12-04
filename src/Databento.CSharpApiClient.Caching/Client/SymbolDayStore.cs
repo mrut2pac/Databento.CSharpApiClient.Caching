@@ -111,7 +111,14 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <exception cref="IOException">Its day file or an archive file is still held by another handle after the tries of
         /// <see cref="HeldFileRetry"/>, or reading the day's archive file failed on the disk twice: whether the day is cached is unknown, so
         /// it is not read as not cached</exception>
-        public async Task<TSource[]> ReadAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, CacheMonthFolder folder, string symbol, DateTime day, CancellationToken cancellationToken, bool logServed = true, ArchiveTimeRange? range = null)
+        public async Task<TSource[]> ReadAsync<TSource, TRecord>(
+            CachedSchema<TSource, TRecord> schema,
+            CacheMonthFolder folder,
+            string symbol,
+            DateTime day,
+            CancellationToken cancellationToken,
+            bool logServed = true,
+            ArchiveTimeRange? range = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -215,7 +222,15 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <param name="emptyReason">Why a day with no records is saved as empty, for the log; <c>null</c> for a day with records</param>
         /// <returns><c>true</c> when the day file now holds these records, <c>false</c> when one already there was kept or DBN cannot hold
         /// one of the records</returns>
-        public async Task<bool> SaveAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records, bool overwrite, CancellationToken cancellationToken, string emptyReason = null)
+        public async Task<bool> SaveAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            string dataset,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            bool overwrite,
+            CancellationToken cancellationToken,
+            string emptyReason = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -271,7 +286,13 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// Reads a symbol-day's day file, else its legacy day file
         /// </summary>
         /// <returns>The records, or <c>null</c> when neither is there and readable</returns>
-        private async Task<TRecord[]> TryReadDayFilesAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, CacheMonthFolder folder, string symbol, DateTime day, bool logServed, CancellationToken cancellationToken)
+        private async Task<TRecord[]> TryReadDayFilesAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            CacheMonthFolder folder,
+            string symbol,
+            DateTime day,
+            bool logServed,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {

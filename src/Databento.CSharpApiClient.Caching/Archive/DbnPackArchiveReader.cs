@@ -82,7 +82,12 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="index">The cache's index of the file, from <see cref="CreateArchiveIndex"/></param>
         /// <param name="dayFileFormat">The schema's day files</param>
         /// <param name="maxSliceDecodesPerRead">How many of a day's slices one read decodes and parses at once, 1 or more</param>
-        public static DbnPackArchiveReader<TSource, TRecord> Over(DbnPackFileHandle handle, DbnPackIndex dbnPackIndex, ArchiveIndex index, DayFileFormat<TSource, TRecord> dayFileFormat, int maxSliceDecodesPerRead)
+        public static DbnPackArchiveReader<TSource, TRecord> Over(
+            DbnPackFileHandle handle,
+            DbnPackIndex dbnPackIndex,
+            ArchiveIndex index,
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            int maxSliceDecodesPerRead)
         {
             ArgumentNullException.ThrowIfNull(handle);
             ArgumentNullException.ThrowIfNull(dayFileFormat);

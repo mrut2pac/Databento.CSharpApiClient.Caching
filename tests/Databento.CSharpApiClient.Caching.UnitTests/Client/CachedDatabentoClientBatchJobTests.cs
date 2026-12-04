@@ -58,7 +58,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.IsTrue(reports.All(told => told.JobId == jobId && told.JobNumber == 1 && told.JobCount == 1), "every step is the one job's");
                 CollectionAssert.AreEqual(reports.Select(told => told.Phase).Order().ToArray(), reports.Select(told => told.Phase).ToArray(), "the steps in order");
                 Assert.AreEqual(3, reports.Count(told => told.Phase == BatchPhase.WaitingForJob), "queued, processing, done: one report a poll");
-                CollectionAssert.AreEqual(new[] { 0.0, 50.0, 100.0 }, reports.Where(told => told.Phase == BatchPhase.WaitingForJob).Select(told => told.PercentDone).ToArray(), "Databento's own percent; none while queued, told as 0");
+                CollectionAssert.AreEqual(
+                    new[] { 0.0, 50.0, 100.0 },
+                    reports.Where(told => told.Phase == BatchPhase.WaitingForJob).Select(told => told.PercentDone).ToArray(),
+                    "Databento's own percent; none while queued, told as 0");
 
                 BatchProgress downloaded = reports.Last(told => told.Phase == BatchPhase.DownloadingFiles);
                 Assert.IsTrue(downloaded.FileCount > 0);
@@ -180,7 +183,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 fixture.Databento.Cost = 7.40m;
 
-                BatchJobTooExpensiveException thrown = await Assert.ThrowsExceptionAsync<BatchJobTooExpensiveException>(() => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 5m));
+                BatchJobTooExpensiveException thrown = await Assert.ThrowsExceptionAsync<BatchJobTooExpensiveException>(
+                    () => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 5m));
 
                 Assert.AreEqual(7.40m, thrown.EstimatedCostUsd);
                 Assert.AreEqual(5m, thrown.MaxCostUsd);
@@ -302,7 +306,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new Caching.Archive.ArchiveSymbolDay<DataModel.ICbboRecord>(Call, First, new DataModel.ICbboRecord[] { Cbbo(Call, First, 1) }));
+                string archive = fixture.Cache.WriteCbboFile(
+                    new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                    0,
+                    new Caching.Archive.ArchiveSymbolDay<DataModel.ICbboRecord>(Call, First, new DataModel.ICbboRecord[] { Cbbo(Call, First, 1) }));
                 File.WriteAllBytes(archive, new byte[] { 1, 2, 3 });
 
                 await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m));
@@ -382,7 +389,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 fixture.Databento.JobStates = new[] { "queued", "expired" };
 
-                await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m));
+                await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+                    () => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m));
 
                 Assert.IsNull(fixture.ReadCbboDayFile(Call, First));
             }
@@ -424,7 +432,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 await Assert.ThrowsExceptionAsync<ArgumentException>(() => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { "ALL_SYMBOLS" }, RangeStart, RangeEnd, 1m));
                 await Assert.ThrowsExceptionAsync<ArgumentException>(() => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new string[0], RangeStart, RangeEnd, 1m));
                 await Assert.ThrowsExceptionAsync<ArgumentException>(() => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call }, RangeEnd, RangeEnd, 1m));
-                await Assert.ThrowsExceptionAsync<ArgumentOutOfRangeException>(() => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call }, RangeStart, RangeEnd, 0m));
+                await Assert.ThrowsExceptionAsync<ArgumentOutOfRangeException>(
+                    () => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call }, RangeStart, RangeEnd, 0m));
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.BatchPollInterval = TimeSpan.Zero));
 
                 Assert.AreEqual(0, fixture.Databento.RequestsTo("metadata.get_dataset_range").Count + fixture.Databento.Jobs.Count);

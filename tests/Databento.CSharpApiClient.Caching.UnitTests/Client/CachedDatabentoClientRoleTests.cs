@@ -144,7 +144,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 RefuseEveryRequest(fixture);
 
-                InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => reader.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayStart, DayEnd));
+                InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+                    () => reader.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayStart, DayEnd));
 
                 StringAssert.Contains(ex.Message, "EnsureCachedAsync");
                 StringAssert.Contains(ex.Message, role.ToString());
@@ -161,7 +162,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 RefuseEveryRequest(fixture);
 
-                InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => reader.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayStart, DayEnd, 10m));
+                InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+                    () => reader.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayStart, DayEnd, 10m));
                 Assert.ThrowsException<InvalidOperationException>(() => reader.RunBatchJob(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayStart, DayEnd, 10m));
 
                 StringAssert.Contains(ex.Message, "RunBatchJobAsync");
@@ -319,7 +321,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             }))
             {
                 InvalidOperationException listing = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => offline.ListDatasetsAsync());
-                InvalidOperationException cost = Assert.ThrowsException<InvalidOperationException>(() => ((ICachedDatabentoClient)offline).GetCost(Datasets.OpraPillar, new[] { Call }, Schema.ConsolidatedBBO1Min, DayStart, DayEnd));
+                InvalidOperationException cost = Assert.ThrowsException<InvalidOperationException>(
+                    () => ((ICachedDatabentoClient)offline).GetCost(Datasets.OpraPillar, new[] { Call }, Schema.ConsolidatedBBO1Min, DayStart, DayEnd));
 
                 StringAssert.Contains(listing.Message, "Offline mode");
                 StringAssert.Contains(cost.Message, "Offline mode");

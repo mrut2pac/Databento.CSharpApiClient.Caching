@@ -68,7 +68,13 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <returns>The index written</returns>
         /// <exception cref="ArgumentException">A day comes out of order or twice, its day is not 1 to 31, or its slices are out of order,
         /// past the day's last slice, or empty</exception>
-        public static async Task<DbnPackIndex> WriteAsync(Stream dbnPackStream, string metadata, DbnPackOrder order, DbnPackSliceLength sliceLength, IAsyncEnumerable<DbnPackDay> symbolDays, CancellationToken cancellationToken)
+        public static async Task<DbnPackIndex> WriteAsync(
+            Stream dbnPackStream,
+            string metadata,
+            DbnPackOrder order,
+            DbnPackSliceLength sliceLength,
+            IAsyncEnumerable<DbnPackDay> symbolDays,
+            CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(dbnPackStream);
             ArgumentNullException.ThrowIfNull(metadata);
@@ -100,7 +106,10 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                 {
                     if(slice.SliceNumber <= previousSlice || slice.SliceNumber >= sliceCount || slice.RecordCount < 1 || slice.Block.IsEmpty)
                     {
-                        throw new ArgumentException(Invariant($"{symbolDay.Symbol} day {symbolDay.Day} has slice {slice.SliceNumber} of {slice.RecordCount} records after slice {previousSlice}, of {sliceCount} slices a day."), nameof(symbolDays));
+                        throw new ArgumentException(
+                            Invariant($"{symbolDay.Symbol} day {symbolDay.Day} has slice {slice.SliceNumber} of {slice.RecordCount} records after slice {previousSlice}, ")
+                                + Invariant($"of {sliceCount} slices a day."),
+                            nameof(symbolDays));
                     }
 
                     previousSlice = slice.SliceNumber;
@@ -128,7 +137,12 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The index written</returns>
         /// <exception cref="ArgumentException">A block comes out of order or twice, or its day is not 1 to 31</exception>
-        public static async Task<DbnPackIndex> WriteDbnPack01Async(Stream dbnPackStream, string metadata, DbnPackOrder order, IAsyncEnumerable<DbnPack01Day> symbolDays, CancellationToken cancellationToken)
+        public static async Task<DbnPackIndex> WriteDbnPack01Async(
+            Stream dbnPackStream,
+            string metadata,
+            DbnPackOrder order,
+            IAsyncEnumerable<DbnPack01Day> symbolDays,
+            CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(dbnPackStream);
             ArgumentNullException.ThrowIfNull(metadata);
@@ -345,7 +359,11 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <summary>
         /// Gets about how many bytes of heap the index keeps.
         /// </summary>
-        public long EstimatedMemoryBytes => (2L * this.Metadata.Length) + (this.entries.Length * 40L) + (this.blocks.Length * 12L) + this.symbols.Sum(symbol => 24L + (2L * symbol.Length)) + (this.firstEntries.Length * 4L);
+        public long EstimatedMemoryBytes => (2L * this.Metadata.Length)
+            + (this.entries.Length * 40L)
+            + (this.blocks.Length * 12L)
+            + this.symbols.Sum(symbol => 24L + (2L * symbol.Length))
+            + (this.firstEntries.Length * 4L);
 
         /// <summary>
         /// Reads an index from its encoded form, working out a <c>DBNPK02</c> file's block offsets from its block order

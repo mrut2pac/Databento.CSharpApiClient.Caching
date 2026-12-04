@@ -139,7 +139,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             CollectionAssert.AreEqual(new double?[] { 8, 9 }, check.SummarizedDays[2].Records.Select(record => ((ICbboRecord)record).Price).ToArray());
 
             ArchiveGroupDays days = check.JudgedGroups.Single();
-            CollectionAssert.AreEquivalent(new[] { "A:5", "B:4", "C:1", "D:2", "E:0" }, days.ServedDays.Select(Describe).ToArray(), "the full file's days by their counts, the rest as the new delta holds them");
+            CollectionAssert.AreEquivalent(
+                new[] { "A:5", "B:4", "C:1", "D:2", "E:0" },
+                days.ServedDays.Select(Describe).ToArray(),
+                "the full file's days by their counts, the rest as the new delta holds them");
             CollectionAssert.AreEqual(new[] { "C:1", "D:2", "E:0" }, days.DayFileDays.Select(Describe).ToArray(), "the previous delta's day is carried over, not judged");
             Assert.IsNull(days.SummaryOf(ServedDay(days, "A")), "the full file's day is not in the new delta");
             Assert.AreEqual("B x4", days.SummaryOf(ServedDay(days, "B")));
@@ -183,8 +186,18 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             DateTime received = new(2026, 10, 16, 13, 30, 0, DateTimeKind.Utc);
             this.cache.SaveCbbo(Call, October16, 6600.5);
-            this.cache.SaveDayFile(CacheFixture.Opra, Schema.Tcbbo, Call, October16, new TcbboRecordJson { Header = Header(RType.Tcbbo), Price = 12.5, Side = TradeAggressor.Buyer, TsReceivedUtc = received });
-            this.cache.SaveDayFile(Datasets.GlbxMdp3, Schema.Bbo1Min, "MNQZ6", October16, new BboRecordJson { Header = Header(RType.Bbo1M), Side = TradeAggressor.None, TsReceivedUtc = received, Levels = new[] { new Mbp1LevelJson { BidPrice = 21000.25 } } });
+            this.cache.SaveDayFile(
+                CacheFixture.Opra,
+                Schema.Tcbbo,
+                Call,
+                October16,
+                new TcbboRecordJson { Header = Header(RType.Tcbbo), Price = 12.5, Side = TradeAggressor.Buyer, TsReceivedUtc = received });
+            this.cache.SaveDayFile(
+                Datasets.GlbxMdp3,
+                Schema.Bbo1Min,
+                "MNQZ6",
+                October16,
+                new BboRecordJson { Header = Header(RType.Bbo1M), Side = TradeAggressor.None, TsReceivedUtc = received, Levels = new[] { new Mbp1LevelJson { BidPrice = 21000.25 } } });
             FakeArchiveDayCheck check = new()
             {
                 Judges = (dataset, schema) => schema == Schema.Tcbbo || dataset == Datasets.GlbxMdp3,
@@ -194,7 +207,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             ArchiveCompactionReport report = await this.CompactAsync(check);
 
             Assert.AreEqual(3, report.GroupsCompacted);
-            CollectionAssert.AreEquivalent(new[] { "GLBX.MDP3 bbo-1m MNQ.FUT", "OPRA.PILLAR tcbbo SPXW.OPT" }, check.JudgedGroups.Select(days => Invariant($"{days.Dataset} {days.Schema} {days.Group}")).ToArray());
+            CollectionAssert.AreEquivalent(
+                new[] { "GLBX.MDP3 bbo-1m MNQ.FUT", "OPRA.PILLAR tcbbo SPXW.OPT" },
+                check.JudgedGroups.Select(days => Invariant($"{days.Dataset} {days.Schema} {days.Group}")).ToArray());
             CollectionAssert.AreEquivalent(new[] { "MNQZ6", Call }, check.SummarizedDays.Select(day => day.Day.Symbol).ToArray(), "the cbbo-1m day is never shown to it");
             Assert.AreEqual(12.5, check.SummarizedDays.Select(day => day.Records.Single()).OfType<ITcbboRecord>().Single().Price, "a day is summarized as its schema's records");
             CollectionAssert.AreEqual(

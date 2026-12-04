@@ -190,7 +190,10 @@ namespace Databento.CSharpApiClient.Caching.Export
             foreach(string relativePath in relativePaths.Where(path => IsInside(folder, path)))
             {
                 // a link on the way would take the delete outside the folder
-                string link = AncestorsOf(relativePath).Select(ancestor => PathOf(folder, ancestor)).FirstOrDefault(directory => Directory.Exists(directory) && (File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint) || new DirectoryInfo(directory).LinkTarget != null));
+                string link = AncestorsOf(relativePath)
+                    .Select(ancestor => PathOf(folder, ancestor))
+                    .FirstOrDefault(
+                        directory => Directory.Exists(directory) && (File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint) || new DirectoryInfo(directory).LinkTarget != null));
                 if(link != null)
                 {
                     throw new InvalidOperationException(Invariant($"{link} is a link, which an export never writes, so nothing under it is deleted."));

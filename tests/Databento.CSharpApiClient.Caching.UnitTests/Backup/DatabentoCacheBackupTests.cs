@@ -138,7 +138,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 StagingFolder = this.StagingFolder,
             }).RestoreAsync(Name);
 
-            CollectionAssert.AreEqual(served.Select(record => record.Price).ToArray(), (await this.cache.ReadServedCbboAsync("SPXW  261016C06600000", october16)).Select(record => record.Price).ToArray());
+            CollectionAssert.AreEqual(
+                served.Select(record => record.Price).ToArray(),
+                (await this.cache.ReadServedCbboAsync("SPXW  261016C06600000", october16)).Select(record => record.Price).ToArray());
         }
 
         [TestMethod]
@@ -317,7 +319,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.WriteFakeBackup("20261101T000000");
             this.WriteCacheFiles();
 
-            InvalidOperationException exception = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => this.CreateBackup(retention: BackupRetention.KeepLast(1), maxBackupDayFiles: 1).BackUpAsync());
+            InvalidOperationException exception = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+                () => this.CreateBackup(retention: BackupRetention.KeepLast(1), maxBackupDayFiles: 1).BackUpAsync());
 
             StringAssert.Contains(exception.Message, "MaxBackupDayFiles");
             this.AssertStoreHolds("20261101T000000");
@@ -332,7 +335,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             CacheBackupReport report = await this.CreateBackup(retention: BackupRetention.KeepLast(1), maxBackupDayFiles: 1).BackUpAsync(force: true);
 
-            CollectionAssert.AreEqual(this.RelativeCacheFiles().Append("manifest.json").ToArray(), BackupTarTestFiles.ReadEntries(this.BackupTar).Select(entry => entry.Key).ToArray(), "every file, day files included");
+            CollectionAssert.AreEqual(
+                this.RelativeCacheFiles().Append("manifest.json").ToArray(),
+                BackupTarTestFiles.ReadEntries(this.BackupTar).Select(entry => entry.Key).ToArray(),
+                "every file, day files included");
             Assert.AreEqual(2, report.DayFileCount);
             Assert.AreEqual(1, report.OldBackupsDeleted, "a forced backup keeps the same retention");
             this.AssertStoreHolds(Name);
@@ -505,7 +511,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.AssertStoreHolds(Name);
         }
 
-        private DatabentoCacheBackup CreateBackup(BackupRetention retention = null, int maxBackupDayFiles = 10_000, IBackupStore store = null, string staging = null, Action<CacheBackupOptions> change = null)
+        private DatabentoCacheBackup CreateBackup(
+            BackupRetention retention = null,
+            int maxBackupDayFiles = 10_000,
+            IBackupStore store = null,
+            string staging = null,
+            Action<CacheBackupOptions> change = null)
         {
             CacheBackupOptions options = this.CreateOptions(retention ?? BackupRetention.KeepLast(5), maxBackupDayFiles, store, staging ?? this.StagingFolder);
             change?.Invoke(options);

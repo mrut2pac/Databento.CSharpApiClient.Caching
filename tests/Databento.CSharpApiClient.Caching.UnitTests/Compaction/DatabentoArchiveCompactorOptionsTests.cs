@@ -611,7 +611,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 new[] { TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(40), TimeSpan.FromMinutes(1) },
                 this.clock.Waits.ToArray(),
                 "a wait after each failed attempt but the last");
-            CollectionAssert.AreEqual(new[] { Path.Combine(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "10", "16", "SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst") }, report.FilesLeft.ToArray());
+            CollectionAssert.AreEqual(
+                new[] { Path.Combine(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "10", "16", "SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst") },
+                report.FilesLeft.ToArray());
             Assert.AreEqual(0L, report.DayFilesDeleted);
             Assert.IsTrue(File.Exists(dayFile));
         }
@@ -644,7 +646,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         private void WriteVersionWithEmptyDays()
         {
             this.cache.WriteCbboFile(PreviousBuiltUtc, 0, CacheFixture.CbboDay(OtherCall, 1), new ArchiveSymbolDay<ICbboRecord>(Call, October15, Array.Empty<ICbboRecord>()));
-            this.cache.WriteCbboFile(PreviousBuiltUtc, 1, new ArchiveSymbolDay<ICbboRecord>(Put, October16, Array.Empty<ICbboRecord>()), new ArchiveSymbolDay<ICbboRecord>(Put, October15, CacheFixture.CreateCbboRecords(2)));
+            this.cache.WriteCbboFile(
+                PreviousBuiltUtc,
+                1,
+                new ArchiveSymbolDay<ICbboRecord>(Put, October16, Array.Empty<ICbboRecord>()),
+                new ArchiveSymbolDay<ICbboRecord>(Put, October15, CacheFixture.CreateCbboRecords(2)));
         }
 
         private DatabentoArchiveCompactor CreateCompactor(Action<ArchiveCompactorOptions> configure = null)

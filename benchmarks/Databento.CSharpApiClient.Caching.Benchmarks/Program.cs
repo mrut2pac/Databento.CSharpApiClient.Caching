@@ -18,7 +18,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     /// </summary>
     internal static class Program
     {
-        private const string Usage = "Usage: Databento.CSharpApiClient.Caching.Benchmarks <seed|import|query|compact|rebuild|backup|restore|verify|unpack|unpacked|export|report|all> [--settings benchmark.json] [--run <name>] [--clean]";
+        private const string Usage = "Usage: Databento.CSharpApiClient.Caching.Benchmarks <seed|import|query|compact|rebuild|backup|restore|verify|unpack|unpacked|export|report|all> "
+            + "[--settings benchmark.json] [--run <name>] [--clean]";
 
         /// <summary>
         /// Name of a run started without <c>--run</c>: its UTC start time, so runs sort in the order they started

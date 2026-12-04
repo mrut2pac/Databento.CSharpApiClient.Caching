@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Threading;
 
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// What <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, System.Collections.Generic.IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, System.Threading.CancellationToken)"/> found and saved, by symbol-day. The records themselves are served by the
-    /// time-series calls.
+    /// What <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, CancellationToken)"/> found and saved, by symbol-day.
+    /// The records themselves are served by the time-series calls.
     /// </summary>
     public sealed class EnsureCachedReport
     {

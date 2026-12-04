@@ -211,7 +211,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             second.Header.InstrumentId = 7654321;
             CbboRecordJson[] records = { CbboRecords()[0], second };
 
-            Assert.IsTrue(await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, ToDbn(DayFileFormats.Cbbo1Min, records), overwrite: true, CancellationToken.None));
+            Assert.IsTrue(
+                await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, ToDbn(DayFileFormats.Cbbo1Min, records), overwrite: true, CancellationToken.None));
 
             DbnMetadata metadata = ReadMetadata(this.DbnPath);
             Assert.AreEqual(3, metadata.Version);
@@ -350,7 +351,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         [TestMethod]
         public async Task Read_FrameStatingItsSizeCorrupted_Throws()
         {
-            await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, Enumerable.Range(0, 50).Select(i => Cbbo(4 + (i / 100.0))).ToArray(), overwrite: true, CancellationToken.None);
+            await DayFile.WriteAsync(
+                this.DbnPath,
+                DayFileFormats.Cbbo1Min,
+                Datasets.OpraPillar,
+                Option,
+                Day,
+                Enumerable.Range(0, 50).Select(i => Cbbo(4 + (i / 100.0))).ToArray(),
+                overwrite: true,
+                CancellationToken.None);
             byte[] fileBytes = File.ReadAllBytes(this.DbnPath);
             for(int i = 12; i < fileBytes.Length; ++i)
             {
@@ -410,7 +419,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             string path = Path.Combine(this.directory, "16", "day.dbn.zst");
             int created = 0;
 
-            await Assert.ThrowsExceptionAsync<DirectoryNotFoundException>(() => DayFile.WriteAsync(path, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, new[] { Cbbo(4.05) }, overwrite: true, CancellationToken.None, folder =>
+            await Assert.ThrowsExceptionAsync<DirectoryNotFoundException>(() => DayFile.WriteAsync(path, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, new[] { Cbbo(
+                4.05) }, overwrite: true, CancellationToken.None, folder =>
             {
                 ++created;
                 Directory.Delete(folder);
@@ -425,7 +435,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         {
             await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, new[] { Cbbo(4.05) }, overwrite: true, CancellationToken.None);
 
-            bool written = await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, new[] { Cbbo(5.05), Cbbo(5.10) }, overwrite: false, CancellationToken.None);
+            bool written = await DayFile.WriteAsync(
+                this.DbnPath,
+                DayFileFormats.Cbbo1Min,
+                Datasets.OpraPillar,
+                Option,
+                Day,
+                new[] { Cbbo(5.05), Cbbo(5.10) },
+                overwrite: false,
+                CancellationToken.None);
 
             Assert.IsFalse(written);
             CbboRecordDbn[] read = await DayFile.ReadAsync(this.DbnPath, DayFileFormats.Cbbo1Min, CancellationToken.None);
@@ -452,7 +470,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             CbboRecordDbn record = Cbbo(4.05);
             record.Price = double.PositiveInfinity;
 
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, new[] { record }, overwrite: true, CancellationToken.None));
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(
+                () => DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, new[] { record }, overwrite: true, CancellationToken.None));
 
             Assert.AreEqual(0, Directory.GetFiles(this.directory).Length, "neither the day file nor its temporary file");
         }
@@ -461,7 +480,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         public async Task Write_DatasetDbnMetadataCannotHold_ThrowsAnArgumentExceptionAndLeavesNoFile()
         {
             // the caller's mistake, not a record's: it is not taken for a day DBN cannot hold
-            await Assert.ThrowsExceptionAsync<ArgumentException>(() => DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, "A.DATASET.NAME.TOO.LONG", Option, Day, new[] { Cbbo(4.05) }, overwrite: true, CancellationToken.None));
+            await Assert.ThrowsExceptionAsync<ArgumentException>(
+                () => DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, "A.DATASET.NAME.TOO.LONG", Option, Day, new[] { Cbbo(4.05) }, overwrite: true, CancellationToken.None));
 
             Assert.AreEqual(0, Directory.GetFiles(this.directory).Length);
         }
@@ -496,7 +516,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         public async Task Read_DbnRecordsOfAnotherSchema_Throws()
         {
             // a TCBBO day file read as CBBO
-            TcbboRecordDbn tcbbo = DayFileFormats.Tcbbo.RecordSchema.ToRecord(new TcbboRecordJson { Header = Header(RType.Tcbbo, 0), TsReceivedUtc = TsEvent, Price = 4.05, Side = TradeAggressor.Buyer, Levels = new[] { new CbboLevel1RecordJson() } });
+            TcbboRecordDbn tcbbo = DayFileFormats.Tcbbo.RecordSchema.ToRecord(
+                new TcbboRecordJson { Header = Header(RType.Tcbbo, 0), TsReceivedUtc = TsEvent, Price = 4.05, Side = TradeAggressor.Buyer, Levels = new[] { new CbboLevel1RecordJson() } });
             await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Tcbbo, Datasets.OpraPillar, Option, Day, new[] { tcbbo }, overwrite: true, CancellationToken.None);
 
             await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DayFile.ReadAsync(this.DbnPath, DayFileFormats.Cbbo1Min, CancellationToken.None));

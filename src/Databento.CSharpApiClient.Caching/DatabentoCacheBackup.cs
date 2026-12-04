@@ -166,7 +166,9 @@ namespace Databento.CSharpApiClient.Caching
                 int dayFileCount = this.CountDayFiles(force ? int.MaxValue : (int)Math.Min((long)this.options.MaxBackupDayFiles + 1, int.MaxValue), cancellationToken);
                 if(dayFileCount > this.options.MaxBackupDayFiles && !force)
                 {
-                    throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds more than MaxBackupDayFiles ({this.options.MaxBackupDayFiles:N0}) day files, so it was not backed up: compact it first, or back it up as it is with force.")));
+                    throw refusal.Refuse(
+                        new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds more than MaxBackupDayFiles ({this.options.MaxBackupDayFiles:N0}) day files, so it was not backed ")
+                            + Invariant($"up: compact it first, or back it up as it is with force.")));
                 }
 
                 this.options.Logger.DayFilesCounted(dayFileCount, this.options.CacheRoot);

@@ -64,7 +64,8 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
             {
                 if(spentUsd + cost > CapUsd)
                 {
-                    Assert.Fail(Invariant($"{dataset} {schema} {string.Join(",", symbols)} {startUtc:yyyy-MM-dd} to {endUtc:yyyy-MM-dd} costs ${cost:0.######}; with ${spentUsd:0.######} spent the run would pass its ${CapUsd} cap, so it was not bought."));
+                    Assert.Fail(Invariant($"{dataset} {schema} {string.Join(",", symbols)} {startUtc:yyyy-MM-dd} to {endUtc:yyyy-MM-dd} costs ${cost:0.######}; with ${spentUsd:0.######} spent the ")
+                        + Invariant($"run would pass its ${CapUsd} cap, so it was not bought."));
                 }
 
                 spentUsd += cost;

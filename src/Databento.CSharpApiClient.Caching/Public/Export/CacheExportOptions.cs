@@ -145,7 +145,11 @@ namespace Databento.CSharpApiClient.Caching
                 throw Refuse(nameof(this.Label), "is required with OutputDirectoryMode.Fixed: it names the export's folder");
             }
 
-            if(this.Label != null && (string.IsNullOrWhiteSpace(this.Label) || this.Label.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || this.Label.IndexOfAny(new[] { '/', '\\' }) >= 0 || this.Label.Trim('.').Length == 0))
+            if(this.Label != null
+                && (string.IsNullOrWhiteSpace(this.Label)
+                    || this.Label.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                    || this.Label.IndexOfAny(new[] { '/', '\\' }) >= 0
+                    || this.Label.Trim('.').Length == 0))
             {
                 throw Refuse(nameof(this.Label), Invariant($"'{this.Label}' is no folder name"));
             }

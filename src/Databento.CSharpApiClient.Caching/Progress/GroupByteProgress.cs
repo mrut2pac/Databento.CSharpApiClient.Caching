@@ -109,7 +109,14 @@ namespace Databento.CSharpApiClient.Caching.Progress
             bool byBytes = this.bytesDone < this.plannedBytes;
             long done = byBytes ? this.bytesDone : this.groupsFinished;
             long total = byBytes ? this.plannedBytes : groupsTotal;
-            return new GroupProgressSnapshot(groupNumber, groupsTotal, this.groupsFinished, this.bytesDone, this.plannedBytes, ProgressMath.Percent(done, total), this.Remaining(byBytes, total, elapsed));
+            return new GroupProgressSnapshot(
+                groupNumber,
+                groupsTotal,
+                this.groupsFinished,
+                this.bytesDone,
+                this.plannedBytes,
+                ProgressMath.Percent(done, total),
+                this.Remaining(byBytes, total, elapsed));
         }
     }
 

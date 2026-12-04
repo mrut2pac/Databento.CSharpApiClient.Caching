@@ -364,7 +364,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 Assert.IsFalse(await store.SaveAsync(DayFileFormats.Cbbo1Min, CacheFixture.Opra, Call, Day, new[] { record }, false, CancellationToken.None));
 
-                Assert.AreEqual(0, Directory.Exists(cache.CbboDirectory) ? Directory.GetFiles(cache.CbboDirectory, "*", SearchOption.AllDirectories).Length : 0, "neither a day file nor its temporary file");
+                Assert.AreEqual(
+                    0,
+                    Directory.Exists(cache.CbboDirectory) ? Directory.GetFiles(cache.CbboDirectory, "*", SearchOption.AllDirectories).Length : 0,
+                    "neither a day file nor its temporary file");
                 StringAssert.Contains(logger.Find(LogLevel.Warning, "DBN cannot hold").Single().Message, "SPXW  261016C06600000 2026-10-16 cbbo-1m is served but not saved");
             }
         }

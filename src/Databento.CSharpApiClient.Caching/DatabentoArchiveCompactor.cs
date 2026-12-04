@@ -184,7 +184,13 @@ namespace Databento.CSharpApiClient.Caching
             }
             else if(this.options.Logger.IsEnabled(LogLevel.Information))
             {
-                this.options.Logger.CompactionFinished(this.options.CacheRoot, report.GroupsCompacted, report.FailedGroups.Count, report.DayFilesAbsorbed, report.DayFilesDeleted, report.FilesLeft.Count);
+                this.options.Logger.CompactionFinished(
+                    this.options.CacheRoot,
+                    report.GroupsCompacted,
+                    report.FailedGroups.Count,
+                    report.DayFilesAbsorbed,
+                    report.DayFilesDeleted,
+                    report.FilesLeft.Count);
             }
 
             return report;
@@ -229,7 +235,12 @@ namespace Databento.CSharpApiClient.Caching
             await Parallel.ForEachAsync(this.EnumerateGroups(monthFolders, run), parallelOptions, async (group, groupCancellationToken) =>
             {
                 long estimatedGroupBytes = CompactionWork.EstimateBytes(group.Request, run);
-                ArchiveCompactionProgress started = progressTracker.StartGroup(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count, this.options.Clock.GetElapsedTime(startTimestamp), estimatedGroupBytes);
+                ArchiveCompactionProgress started = progressTracker.StartGroup(
+                    group.Request.RelativeDirectory,
+                    group.Request.Group,
+                    group.Request.DayFiles.Count,
+                    this.options.Clock.GetElapsedTime(startTimestamp),
+                    estimatedGroupBytes);
                 ProgressMath.ReportIgnoringErrors(this.options.Progress, started);
                 this.options.Logger.GroupStarted(group.Request.RelativeDirectory, group.Request.Group, group.Request.DayFiles.Count);
                 await CompactGroupAsync(group, run, groupCancellationToken).ConfigureAwait(false);

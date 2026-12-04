@@ -141,7 +141,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 BatchReport report = await client.IngestBatchFolderAsync(Sample("D_json_none_week_tcbbo"));
 
-                int saved = new[] { Call, Put }.SelectMany(symbol => new[] { First, Second }.Select(day => ReadTcbbo(fixture, symbol, day))).Where(records => records != null).Sum(records => records.Length);
+                int saved = new[] { Call, Put }
+                    .SelectMany(symbol => new[] { First, Second }.Select(day => ReadTcbbo(fixture, symbol, day)))
+                    .Where(records => records != null)
+                    .Sum(records => records.Length);
                 Assert.AreEqual(lines, saved);
                 Assert.IsTrue(report.SymbolDaysSaved > 0);
             }
@@ -228,7 +231,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new Caching.Archive.ArchiveSymbolDay<ICbboRecord>(Call, First, new ICbboRecord[] { Cbbo(Call, First, 1) }));
+                string archive = fixture.Cache.WriteCbboFile(
+                    new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                    0,
+                    new Caching.Archive.ArchiveSymbolDay<ICbboRecord>(Call, First, new ICbboRecord[] { Cbbo(Call, First, 1) }));
 
                 BatchReport report;
                 using(new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.None))
@@ -249,7 +255,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new Caching.Archive.ArchiveSymbolDay<ICbboRecord>(Call, First, new ICbboRecord[] { Cbbo(Call, First, 1) }));
+                fixture.Cache.WriteCbboFile(
+                    new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                    0,
+                    new Caching.Archive.ArchiveSymbolDay<ICbboRecord>(Call, First, new ICbboRecord[] { Cbbo(Call, First, 1) }));
 
                 BatchReport report = await client.IngestBatchFolderAsync(Sample("A_dbn_zstd_day"));
 
@@ -329,7 +338,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 string folder = CopySample(fixture, "A_dbn_zstd_day");
                 string condition = Path.Combine(folder, "condition.json");
-                File.WriteAllText(condition, File.ReadAllText(condition).Replace("\"date\": \"2026-10-16\",\n        \"condition\": \"available\"", "\"date\": \"2026-10-16\",\n        \"condition\": \"degraded\"").Replace("\"date\": \"2026-10-16\",\r\n        \"condition\": \"available\"", "\"date\": \"2026-10-16\",\r\n        \"condition\": \"degraded\""));
+                File.WriteAllText(
+                    condition,
+                    File.ReadAllText(condition)
+                        .Replace("\"date\": \"2026-10-16\",\n        \"condition\": \"available\"", "\"date\": \"2026-10-16\",\n        \"condition\": \"degraded\"")
+                        .Replace("\"date\": \"2026-10-16\",\r\n        \"condition\": \"available\"", "\"date\": \"2026-10-16\",\r\n        \"condition\": \"degraded\""));
                 Assert.IsTrue(File.ReadAllText(condition).Contains("degraded", StringComparison.Ordinal));
 
                 BatchReport report = await client.IngestBatchFolderAsync(folder);

@@ -143,7 +143,18 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             try
             {
-                this.progress.Report(new BatchProgress(this.phase, this.jobId, this.jobNumber, this.jobCount, percentDone, this.filesDone, this.fileCount, this.bytesDone, this.plannedBytes, this.clock.GetElapsedTime(this.startTimestamp)));
+                this.progress.Report(
+                    new BatchProgress(
+                        this.phase,
+                        this.jobId,
+                        this.jobNumber,
+                        this.jobCount,
+                        percentDone,
+                        this.filesDone,
+                        this.fileCount,
+                        this.bytesDone,
+                        this.plannedBytes,
+                        this.clock.GetElapsedTime(this.startTimestamp)));
             }
             catch(Exception)
             {

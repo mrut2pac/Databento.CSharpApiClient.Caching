@@ -175,7 +175,12 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 }
 
                 IEnumerable<FoundDayFile> absorbed = published != null ? this.sources.Values.Where(dayFile => dayFile != null) : Enumerable.Empty<FoundDayFile>();
-                await this.RetireAsync(archiveFilePaths.Where(path => !keptPaths.Contains(path)).ToList(), currentVersion, openedIndexes, absorbed.Concat(this.matchingDayFiles).Concat(this.droppedDayFiles).ToList(), cancellationToken).ConfigureAwait(false);
+                await this.RetireAsync(
+                    archiveFilePaths.Where(path => !keptPaths.Contains(path)).ToList(),
+                    currentVersion,
+                    openedIndexes,
+                    absorbed.Concat(this.matchingDayFiles).Concat(this.droppedDayFiles).ToList(),
+                    cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -216,8 +221,26 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         private async Task<PublishedFile> WriteAndPublishAsync(string prefix, ArchiveVersion version, CancellationToken cancellationToken)
         {
             ArchiveFileIdentity identity = version == null || this.writesRebuild
-                ? new ArchiveFileIdentity(this.request.Dataset, this.request.Schema, this.request.Group, this.request.Year, this.request.Month, this.run.Cutoff, this.GetBuildTime(ArchiveFileName.FindLatestBuildTime(this.request.ArchiveFiles, prefix)), 0, this.run.ArchiveFormat)
-                : new ArchiveFileIdentity(this.request.Dataset, this.request.Schema, this.request.Group, this.request.Year, this.request.Month, this.run.Cutoff, version.BuiltUtc, version.DeltaGeneration + 1, version.Format);
+                ? new ArchiveFileIdentity(
+                    this.request.Dataset,
+                    this.request.Schema,
+                    this.request.Group,
+                    this.request.Year,
+                    this.request.Month,
+                    this.run.Cutoff,
+                    this.GetBuildTime(ArchiveFileName.FindLatestBuildTime(this.request.ArchiveFiles, prefix)),
+                    0,
+                    this.run.ArchiveFormat)
+                : new ArchiveFileIdentity(
+                    this.request.Dataset,
+                    this.request.Schema,
+                    this.request.Group,
+                    this.request.Year,
+                    this.request.Month,
+                    this.run.Cutoff,
+                    version.BuiltUtc,
+                    version.DeltaGeneration + 1,
+                    version.Format);
             string outputDirectory = this.options.DryRun ? Path.Combine(this.options.DryRunFolder, this.request.RelativeDirectory) : this.request.DirectoryPath;
             Directory.CreateDirectory(outputDirectory);
             string publishedPath = Path.Combine(outputDirectory, identity.FileName);
@@ -288,7 +311,9 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
             // a new delta generation is served over the full file, in place of the previous one; a new full file alone
             Dictionary<SymbolDayKey, ArchiveIndexEntry> served = new();
-            foreach(ArchiveIndexEntry entry in (this.writesRebuild ? Enumerable.Empty<IArchiveFileReader<TRecord>>() : this.currentFiles.Take(1)).SelectMany(file => file.Index.Entries).Concat(index.Entries))
+            foreach(ArchiveIndexEntry entry in (this.writesRebuild ? Enumerable.Empty<IArchiveFileReader<TRecord>>() : this.currentFiles.Take(1))
+                .SelectMany(file => file.Index.Entries)
+                .Concat(index.Entries))
             {
                 served[new SymbolDayKey(entry.Symbol, entry.Day)] = entry;
             }
@@ -497,8 +522,18 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             await using(archiveFileStream.ConfigureAwait(false))
             {
                 ArchiveIndex index = identity.Format == ArchiveFormat.DbnPack
-                    ? await DbnPackArchive.WriteAsync(archiveFileStream, this.handler.DayFileFormat, identity, this.options.DbnBlockOrder, this.LoadSymbolDaysAsync(cancellationToken), cancellationToken).ConfigureAwait(false)
-                    : await ArchiveFile.WriteInOrderAsync(archiveFileStream, this.schema, identity, ToRecordsAsync(this.LoadSymbolDaysAsync(cancellationToken), cancellationToken)).ConfigureAwait(false);
+                    ? await DbnPackArchive.WriteAsync(
+                        archiveFileStream,
+                        this.handler.DayFileFormat,
+                        identity,
+                        this.options.DbnBlockOrder,
+                        this.LoadSymbolDaysAsync(cancellationToken),
+                        cancellationToken).ConfigureAwait(false)
+                    : await ArchiveFile.WriteInOrderAsync(
+                        archiveFileStream,
+                        this.schema,
+                        identity,
+                        ToRecordsAsync(this.LoadSymbolDaysAsync(cancellationToken), cancellationToken)).ConfigureAwait(false);
 
                 // on disk before it is published and anything it replaces is deleted, not only in the cache a power loss would empty
                 archiveFileStream.Flush(flushToDisk: true);
@@ -584,7 +619,9 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// <summary>
         /// Gives a Parquet file the records of the symbol-days, none of which is ever copied as blocks
         /// </summary>
-        private static async IAsyncEnumerable<ArchiveSymbolDay<TSource>> ToRecordsAsync(IAsyncEnumerable<DbnPackArchiveDay<TSource>> symbolDays, [EnumeratorCancellation] CancellationToken cancellationToken)
+        private static async IAsyncEnumerable<ArchiveSymbolDay<TSource>> ToRecordsAsync(
+            IAsyncEnumerable<DbnPackArchiveDay<TSource>> symbolDays,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             await foreach(DbnPackArchiveDay<TSource> symbolDay in symbolDays.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
@@ -675,7 +712,10 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             // read back as the client reads it; the temporary name names no format, so the format is the written index's
             if(index.Identity.Format == ArchiveFormat.DbnPack)
             {
-                IArchiveFileReader<TRecord> written = await DbnPackArchiveReader<TSource, TRecord>.OpenAsync(temporaryPath, this.handler.DayFileFormat, CachedDatabentoClientOptions.DefaultMaxSliceDecodesPerRead).ConfigureAwait(false);
+                IArchiveFileReader<TRecord> written = await DbnPackArchiveReader<TSource, TRecord>.OpenAsync(
+                    temporaryPath,
+                    this.handler.DayFileFormat,
+                    CachedDatabentoClientOptions.DefaultMaxSliceDecodesPerRead).ConfigureAwait(false);
                 await using(written.ConfigureAwait(false))
                 {
                     await this.VerifyAsync(written, index, cancellationToken).ConfigureAwait(false);
@@ -775,7 +815,10 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         private static bool IsSameSlice(DbnPackSlice copy, DbnPackSlice source)
         {
-            return copy.SliceNumber == source.SliceNumber && copy.RecordCount == source.RecordCount && copy.HoldsEarlierRecords == source.HoldsEarlierRecords && copy.Block.Span.SequenceEqual(source.Block.Span);
+            return copy.SliceNumber == source.SliceNumber
+                && copy.RecordCount == source.RecordCount
+                && copy.HoldsEarlierRecords == source.HoldsEarlierRecords
+                && copy.Block.Span.SequenceEqual(source.Block.Span);
         }
 
         /// <summary>
@@ -789,7 +832,12 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// <param name="openedIndexes">The indexes of the files the run opened, by path</param>
         /// <param name="dayFiles">The day files to retire</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        private async Task RetireAsync(IReadOnlyList<string> outsideFiles, IReadOnlyList<ArchiveIndex> currentVersion, IReadOnlyDictionary<string, ArchiveIndex> openedIndexes, IReadOnlyList<FoundDayFile> dayFiles, CancellationToken cancellationToken)
+        private async Task RetireAsync(
+            IReadOnlyList<string> outsideFiles,
+            IReadOnlyList<ArchiveIndex> currentVersion,
+            IReadOnlyDictionary<string, ArchiveIndex> openedIndexes,
+            IReadOnlyList<FoundDayFile> dayFiles,
+            CancellationToken cancellationToken)
         {
             foreach(string path in outsideFiles)
             {
@@ -827,7 +875,9 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
             if(this.options.DeleteEmptyDayDirectories)
             {
-                foreach(string directory in dayFiles.Select(dayFile => Path.GetDirectoryName(dayFile.FilePath)).Distinct(StringComparer.OrdinalIgnoreCase).Where(directory => !string.Equals(directory, this.request.DirectoryPath, StringComparison.OrdinalIgnoreCase)))
+                foreach(string directory in dayFiles.Select(dayFile => Path.GetDirectoryName(dayFile.FilePath))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Where(directory => !string.Equals(directory, this.request.DirectoryPath, StringComparison.OrdinalIgnoreCase)))
                 {
                     TryDeleteEmptyDirectory(directory);
                 }

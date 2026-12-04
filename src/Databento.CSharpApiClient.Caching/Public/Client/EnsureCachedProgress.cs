@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Threading;
 
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Where an <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, System.Collections.Generic.IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, IProgress{EnsureCachedProgress}, System.Threading.CancellationToken)"/>
+    /// Where an <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, IProgress{EnsureCachedProgress}, CancellationToken)"/>
     /// call is, told once the cache is searched and again as each download's symbol-days are saved. <see cref="PercentDone"/> and
     /// <see cref="EstimatedRemaining"/> go by the symbol-days to download, as the cached ones cost no time.
     /// </summary>

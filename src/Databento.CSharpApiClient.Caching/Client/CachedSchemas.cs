@@ -84,7 +84,20 @@ namespace Databento.CSharpApiClient.Caching.Client
             (client, request) => FromJsonAsync(DayFileFormats.Statistics, client.GetStatisticsAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetStatisticsAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
-        private static readonly Dictionary<string, ICachedSchema> ByName = new ICachedSchema[] { Cbbo1Sec, Cbbo1Min, Bbo1Sec, Bbo1Min, Tcbbo, Trades, Ohlcv1Sec, Ohlcv1Min, Ohlcv1Hour, Ohlcv1Day, Statistics }.ToDictionary(schema => schema.Name, StringComparer.Ordinal);
+        private static readonly Dictionary<string, ICachedSchema> ByName = new ICachedSchema[]
+        {
+            Cbbo1Sec,
+            Cbbo1Min,
+            Bbo1Sec,
+            Bbo1Min,
+            Tcbbo,
+            Trades,
+            Ohlcv1Sec,
+            Ohlcv1Min,
+            Ohlcv1Hour,
+            Ohlcv1Day,
+            Statistics,
+        }.ToDictionary(schema => schema.Name, StringComparer.Ordinal);
 
         /// <summary>
         /// Gets the names of the schemas served, e.g. <c>cbbo-1m</c>.

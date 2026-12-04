@@ -244,7 +244,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         /// <returns>The file's path</returns>
         public string WriteCbboFile(DateTime builtUtc, int generation, params ArchiveSymbolDay<ICbboRecord>[] symbolDays)
         {
-            return ArchiveTestRecords.WriteFile(new CbboArchiveSchema(RType.Cbbo1M), this.CbboDirectory, new ArchiveFileIdentity(Opra, Cbbo, "SPXW.OPT", 2026, 10, "UTC", builtUtc, generation), symbolDays);
+            return ArchiveTestRecords.WriteFile(
+                new CbboArchiveSchema(RType.Cbbo1M),
+                this.CbboDirectory,
+                new ArchiveFileIdentity(Opra, Cbbo, "SPXW.OPT", 2026, 10, "UTC", builtUtc, generation),
+                symbolDays);
         }
 
         /// <summary>
@@ -253,7 +257,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         /// <returns>The file's path</returns>
         public string WriteCbboFullFileWithRowGroups(DateTime builtUtc, int rowGroupSize, params ArchiveSymbolDay<ICbboRecord>[] symbolDays)
         {
-            return ArchiveTestRecords.WriteFile(new CbboArchiveSchema(RType.Cbbo1M), this.CbboDirectory, new ArchiveFileIdentity(Opra, Cbbo, "SPXW.OPT", 2026, 10, "UTC", builtUtc, 0), rowGroupSize, symbolDays);
+            return ArchiveTestRecords.WriteFile(
+                new CbboArchiveSchema(RType.Cbbo1M),
+                this.CbboDirectory,
+                new ArchiveFileIdentity(Opra, Cbbo, "SPXW.OPT", 2026, 10, "UTC", builtUtc, 0),
+                rowGroupSize,
+                symbolDays);
         }
 
         /// <summary>
@@ -283,7 +292,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             string directory = this.MonthDirectory(dataset, schemaName, date.Year, date.Month);
             string[] files = Directory.Exists(directory) ? Directory.GetFiles(directory) : Array.Empty<string>();
-            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(files, ArchiveFileName.GetSearchPrefix(dataset, schemaName, ArchiveGroup.Of(dataset, rawSymbol), date.Year, date.Month, CacheMetadata.UtcCutoff));
+            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(
+                files,
+                ArchiveFileName.GetSearchPrefix(dataset, schemaName, ArchiveGroup.Of(dataset, rawSymbol), date.Year, date.Month, CacheMetadata.UtcCutoff));
             if(version == null)
             {
                 return null;
@@ -317,7 +328,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             string directory = this.MonthDirectory(dataset, format.Schema, date.Year, date.Month);
             string[] files = Directory.Exists(directory) ? Directory.GetFiles(directory) : Array.Empty<string>();
-            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(files, ArchiveFileName.GetSearchPrefix(dataset, format.Schema, ArchiveGroup.Of(dataset, rawSymbol), date.Year, date.Month, CacheMetadata.UtcCutoff));
+            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(
+                files,
+                ArchiveFileName.GetSearchPrefix(dataset, format.Schema, ArchiveGroup.Of(dataset, rawSymbol), date.Year, date.Month, CacheMetadata.UtcCutoff));
             if(version == null)
             {
                 return null;
@@ -377,7 +390,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         /// </summary>
         public string[] DayFiles(string directory)
         {
-            return Directory.Exists(directory) ? Directory.GetFiles(directory, "*", SearchOption.AllDirectories).Where(DayFileName.IsDayFile).Order(StringComparer.Ordinal).ToArray() : Array.Empty<string>();
+            return Directory.Exists(directory)
+                ? Directory.GetFiles(directory, "*", SearchOption.AllDirectories).Where(DayFileName.IsDayFile).Order(StringComparer.Ordinal).ToArray()
+                : Array.Empty<string>();
         }
 
         public void Dispose()

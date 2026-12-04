@@ -554,7 +554,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         private async Task<byte[]> WriteCbboDayFileAsync(CbboRecordDbn[] records)
         {
             string path = Path.Combine(this.folder, Guid.NewGuid().ToString("N") + DayFileName.Extension);
-            await DayFile.WriteAsync(path, DayFileFormats.Cbbo1Min, CacheFixture.Opra, "SPXW  261016C06600000", new DateTime(2026, 10, 16, 0, 0, 0, DateTimeKind.Utc), records, overwrite: true, CancellationToken.None);
+            await DayFile.WriteAsync(
+                path,
+                DayFileFormats.Cbbo1Min,
+                CacheFixture.Opra,
+                "SPXW  261016C06600000",
+                new DateTime(2026, 10, 16, 0, 0, 0, DateTimeKind.Utc),
+                records,
+                overwrite: true,
+                CancellationToken.None);
             return File.ReadAllBytes(path);
         }
     }

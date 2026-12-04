@@ -98,7 +98,13 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// when <paramref name="omittedNeedsLaterDay"/>, a later day listed)
         /// </summary>
         /// <returns>The condition of each of the days that is not final, <c>null</c> for one omitted with no later day listed</returns>
-        private static async Task<Dictionary<DateTime, string>> ReadConditionsAsync(DatabentoJsonClient client, string dataset, ConcurrentDictionary<DateTime, bool> finalDaysOfDataset, List<DateTime> unknownDays, bool omittedNeedsLaterDay, CancellationToken cancellationToken)
+        private static async Task<Dictionary<DateTime, string>> ReadConditionsAsync(
+            DatabentoJsonClient client,
+            string dataset,
+            ConcurrentDictionary<DateTime, bool> finalDaysOfDataset,
+            List<DateTime> unknownDays,
+            bool omittedNeedsLaterDay,
+            CancellationToken cancellationToken)
         {
             Dictionary<DateTime, string> notFinal = new();
             if(unknownDays.Count == 0)
@@ -108,7 +114,11 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             // asked up to Databento's latest listed day when an omitted day needs a later one, so a trailing weekend can count
             string endDate = omittedNeedsLaterDay ? null : unknownDays[^1].ToString(DateFormat, CultureInfo.InvariantCulture);
-            DatasetCondition[] conditions = await client.ListConditionsAsync(dataset, unknownDays[0].ToString(DateFormat, CultureInfo.InvariantCulture), endDate, cancellationToken).ConfigureAwait(false);
+            DatasetCondition[] conditions = await client.ListConditionsAsync(
+                dataset,
+                unknownDays[0].ToString(DateFormat, CultureInfo.InvariantCulture),
+                endDate,
+                cancellationToken).ConfigureAwait(false);
             Dictionary<DateTime, string> listed = new();
             foreach(DatasetCondition condition in conditions)
             {

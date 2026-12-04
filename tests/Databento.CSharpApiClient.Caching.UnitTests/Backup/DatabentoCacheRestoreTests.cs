@@ -244,7 +244,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             using(new FileStream(this.CachePath(HeldFile), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
-                InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => this.CreateRestore(change: options => options.ExistingFiles = existing).RestoreAsync(Name));
+                InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+                    () => this.CreateRestore(change: options => options.ExistingFiles = existing).RestoreAsync(Name));
 
                 StringAssert.Contains(ex.Message, Path.Combine(HeldFile.Split('/')));
             }

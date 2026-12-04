@@ -184,7 +184,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 CheckSynthetic(settings);
             }
 
-            if(settings.Parallelism < 1 || settings.MaxParallelGroups < 1 || settings.QueryParallelism == null || settings.QueryParallelism.Length == 0 || settings.QueryParallelism.Any(count => count < 1))
+            if(settings.Parallelism < 1
+                || settings.MaxParallelGroups < 1
+                || settings.QueryParallelism == null
+                || settings.QueryParallelism.Length == 0
+                || settings.QueryParallelism.Any(count => count < 1))
             {
                 throw new InvalidDataException("Parallelism, MaxParallelGroups and every QueryParallelism must be at least 1.");
             }
@@ -232,7 +236,10 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 throw new InvalidDataException("At least one instrument is needed.");
             }
 
-            string repeated = settings.Instruments.GroupBy(instrument => instrument.Root, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1).Select(group => group.Key).FirstOrDefault();
+            string repeated = settings.Instruments.GroupBy(instrument => instrument.Root, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() > 1)
+                .Select(group => group.Key)
+                .FirstOrDefault();
             if(repeated != null)
             {
                 throw new InvalidDataException(Invariant($"Root {repeated} is listed twice: each instrument needs its own root."));

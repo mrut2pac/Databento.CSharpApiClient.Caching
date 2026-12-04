@@ -17,7 +17,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <summary>
         /// The waits before each further try
         /// </summary>
-        internal static readonly IReadOnlyList<TimeSpan> RetryWaits = Array.AsReadOnly(new[] { TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(400) });
+        internal static readonly IReadOnlyList<TimeSpan> RetryWaits = Array.AsReadOnly(
+            new[] { TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(400) });
 
         /// <summary>
         /// Windows' HRESULT for a file another handle opened without sharing what this one asks for
