@@ -243,22 +243,23 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <exception cref="InvalidDataException">The block is of an encoding this build does not know, or does not decode</exception>
         public static byte[] Decode(ReadOnlySpan<byte> block)
         {
-            if(block.IsEmpty)
-            {
-                throw new InvalidDataException("A block is empty.");
-            }
+            return Decode(block, ReadOnlySpan<byte>.Empty, rentBuffer: false, out _, out _);
+        }
 
-            switch((DbnBlockEncoding)block[0])
-            {
-                case DbnBlockEncoding.Zstd:
-                    return DecompressZstdFrame(block[1..], allowPooledBuffer: false, out _, out _);
-                case DbnBlockEncoding.DeltaShuffleZstd:
-                    return DecodeDeltaShuffled(block[1..]);
-                case DbnBlockEncoding.WordTransformShuffleZstd:
-                    return DecodeWordTransformed(block[1..]);
-                default:
-                    throw new InvalidDataException(Invariant($"A block is of encoding {block[0]}, which this build does not know."));
-            }
+        /// <summary>
+        /// Decodes a block after bytes given, into a buffer rented from the shared pool up to <see cref="MaxPooledBufferSize"/>, so a read of a day's block whose zstd frame states its
+        /// size, as every block this library writes does, takes no fresh memory the size of the day: decoded into an array of its own, a block of 85,000 bytes or more would go on the
+        /// large-object heap, which only a full collection frees.
+        /// </summary>
+        /// <param name="block">The block</param>
+        /// <param name="prefix">The bytes to put before the decoded ones, such as a day's DBN header before its records</param>
+        /// <param name="length">How many bytes of the returned buffer hold the prefix and the decoded bytes</param>
+        /// <param name="rented">Whether the returned buffer was rented, for the caller to return to the shared pool once done with it</param>
+        /// <returns>The buffer: the prefix, then the bytes <see cref="Decode(ReadOnlySpan{byte})"/> returns</returns>
+        /// <exception cref="InvalidDataException">The block is of an encoding this build does not know, or does not decode</exception>
+        internal static byte[] DecodeAfter(ReadOnlySpan<byte> block, ReadOnlySpan<byte> prefix, out int length, out bool rented)
+        {
+            return Decode(block, prefix, rentBuffer: true, out length, out rented);
         }
 
         /// <summary>
@@ -503,9 +504,68 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Decodes what follows an encoding-1 block's first byte: one zstd frame of a whole DBN, its records delta-encoded and shuffled
+        /// Decodes a block after a prefix, into an array of exactly their length, or with <paramref name="rentBuffer"/> a buffer rented from the shared pool when they fit one
         /// </summary>
-        private static byte[] DecodeDeltaShuffled(ReadOnlySpan<byte> frameBytes)
+        private static byte[] Decode(ReadOnlySpan<byte> block, ReadOnlySpan<byte> prefix, bool rentBuffer, out int length, out bool rented)
+        {
+            if(block.IsEmpty)
+            {
+                throw new InvalidDataException("A block is empty.");
+            }
+
+            switch((DbnBlockEncoding)block[0])
+            {
+                case DbnBlockEncoding.Zstd:
+                    return prefix.IsEmpty && !rentBuffer
+                        ? DecompressZstdFrame(block[1..], allowPooledBuffer: false, out length, out rented)
+                        : DecodeZstd(block[1..], prefix, rentBuffer, out length, out rented);
+                case DbnBlockEncoding.DeltaShuffleZstd:
+                    return DecodeDeltaShuffled(block[1..], prefix, rentBuffer, out length, out rented);
+                case DbnBlockEncoding.WordTransformShuffleZstd:
+                    return DecodeWordTransformed(block[1..], prefix, rentBuffer, out length, out rented);
+                default:
+                    throw new InvalidDataException(Invariant($"A block is of encoding {block[0]}, which this build does not know."));
+            }
+        }
+
+        /// <summary>
+        /// Gets a buffer for a prefix and the bytes a block decodes to, the prefix copied in: rented from the shared pool when <paramref name="rentBuffer"/> and they fit one,
+        /// else an array of exactly their length
+        /// </summary>
+        private static byte[] CreateOutput(ReadOnlySpan<byte> prefix, int decodedLength, bool rentBuffer, out int length, out bool rented)
+        {
+            length = prefix.Length + decodedLength;
+            rented = rentBuffer && length <= MaxPooledBufferSize;
+            byte[] output = rented ? ArrayPool<byte>.Shared.Rent(length) : GC.AllocateUninitializedArray<byte>(length);
+            prefix.CopyTo(output);
+            return output;
+        }
+
+        /// <summary>
+        /// Decodes what follows an encoding-0 block's first byte after a prefix: one zstd frame of the bytes as they are
+        /// </summary>
+        private static byte[] DecodeZstd(ReadOnlySpan<byte> frameBytes, ReadOnlySpan<byte> prefix, bool rentBuffer, out int length, out bool rented)
+        {
+            byte[] decompressedBuffer = DecompressZstdFrame(frameBytes, allowPooledBuffer: true, out int decompressedLength, out bool decompressedBufferRented);
+            try
+            {
+                byte[] output = CreateOutput(prefix, decompressedLength, rentBuffer, out length, out rented);
+                decompressedBuffer.AsSpan(0, decompressedLength).CopyTo(output.AsSpan(prefix.Length));
+                return output;
+            }
+            finally
+            {
+                if(decompressedBufferRented)
+                {
+                    ArrayPool<byte>.Shared.Return(decompressedBuffer);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Decodes what follows an encoding-1 block's first byte after a prefix: one zstd frame of a whole DBN, its records delta-encoded and shuffled
+        /// </summary>
+        private static byte[] DecodeDeltaShuffled(ReadOnlySpan<byte> frameBytes, ReadOnlySpan<byte> prefix, bool rentBuffer, out int length, out bool rented)
         {
             byte[] arrangedBuffer = DecompressZstdFrame(frameBytes, allowPooledBuffer: true, out int arrangedLength, out bool arrangedBufferRented);
             try
@@ -516,10 +576,11 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                     throw new InvalidDataException(Invariant($"A shuffled block's {arrangedLength} bytes hold no records of one size."));
                 }
 
-                byte[] dbnBytes = GC.AllocateUninitializedArray<byte>(arrangedLength);
+                byte[] output = CreateOutput(prefix, arrangedLength, rentBuffer, out length, out rented);
+                Span<byte> dbnBytes = output.AsSpan(prefix.Length, arrangedLength);
                 arrangedBytes[..recordsOffset].CopyTo(dbnBytes);
-                UnshuffleAndDeltaDecode(arrangedBytes[recordsOffset..], dbnBytes.AsSpan(recordsOffset), recordSize, recordCount);
-                return dbnBytes;
+                UnshuffleAndDeltaDecode(arrangedBytes[recordsOffset..], dbnBytes[recordsOffset..], recordSize, recordCount);
+                return output;
             }
             finally
             {
@@ -531,9 +592,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Decodes what follows an encoding-2 block's first byte: the record size (one byte, in 4-byte units), the words' transform codes, then the zstd frame of the planes
+        /// Decodes what follows an encoding-2 block's first byte after a prefix: the record size (one byte, in 4-byte units), the words' transform codes, then the zstd frame of the planes
         /// </summary>
-        private static byte[] DecodeWordTransformed(ReadOnlySpan<byte> body)
+        private static byte[] DecodeWordTransformed(ReadOnlySpan<byte> body, ReadOnlySpan<byte> prefix, bool rentBuffer, out int length, out bool rented)
         {
             if(body.IsEmpty)
             {
@@ -576,9 +637,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
                     throw new InvalidDataException(Invariant($"A block of encoding 2 holds {planesLength} bytes, no whole number of {recordSize}-byte records."));
                 }
 
-                byte[] recordBytes = GC.AllocateUninitializedArray<byte>(planesLength);
-                UnshuffleAndUntransform(planesBuffer.AsSpan(0, planesLength), recordBytes, recordSize, planesLength / recordSize, transforms);
-                return recordBytes;
+                byte[] output = CreateOutput(prefix, planesLength, rentBuffer, out length, out rented);
+                UnshuffleAndUntransform(planesBuffer.AsSpan(0, planesLength), output.AsSpan(prefix.Length, planesLength), recordSize, planesLength / recordSize, transforms);
+                return output;
             }
             finally
             {
@@ -762,7 +823,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// or a different number of bytes than the size it states.
         /// </summary>
         /// <param name="frame">The zstd frame</param>
-        /// <param name="allowPooledBuffer">Whether the bytes may go into a buffer rented from the shared pool, rather than an array of exactly their length</param>
+        /// <param name="allowPooledBuffer">Whether the bytes may go into a buffer longer than they are, rented from the shared pool when they fit one, not an array of their length</param>
         /// <param name="decompressedLength">How many bytes of the returned buffer hold the decompressed bytes</param>
         /// <param name="decompressedBufferRented">Whether the returned buffer was rented from the shared pool, for the caller to return</param>
         /// <exception cref="InvalidDataException">The bytes are no zstd</exception>

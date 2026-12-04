@@ -1,6 +1,7 @@
 // Ignore Spelling: Cbbo
 
 using System;
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
@@ -49,6 +50,45 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             Assert.AreEqual((byte)DbnBlockEncoding.DeltaShuffleZstd, block[0]);
             CollectionAssert.AreEqual(dbn, DbnBlock.Decode(block));
+        }
+
+        [TestMethod]
+        public async Task DecodeAfter_EveryEncoding_PutsThePrefixBeforeTheBytesDecodeReturns()
+        {
+            byte[] prefix = { 1, 2, 3 };
+            byte[] recordBytes = Records(80, 1170, Pattern.Rising).SelectMany(record => record).ToArray();
+            byte[][] blocks =
+            {
+                DbnBlock.FromBytesAsTheyAre(Record(80, 7, 8)),
+                DbnBlock.FromDbn(Decompress(await this.WriteCbboDayFileAsync(CacheFixture.CreateCbboRecords(390)))),
+                DbnBlock.EncodeWordTransformed(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms),
+            };
+
+            foreach(byte[] block in blocks)
+            {
+                byte[] buffer = DbnBlock.DecodeAfter(block, prefix, out int length, out bool rented);
+
+                Assert.IsTrue(rented, Invariant($"encoding {block[0]}"));
+                CollectionAssert.AreEqual(prefix.Concat(DbnBlock.Decode(block)).ToArray(), buffer.AsSpan(0, length).ToArray(), Invariant($"encoding {block[0]}"));
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+
+        [TestMethod]
+        public void DecodeAfter_DayOfABboMinuteSchema_TakesNoLargeObject()
+        {
+            // a bbo-1m day: 1,170 records of 80 bytes, 93,600 bytes, over the 85,000 that go on the large-object heap
+            byte[] recordBytes = Records(80, 1170, Pattern.Rising).SelectMany(record => record).ToArray();
+            byte[] block = DbnBlock.EncodeWordTransformed(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms);
+            byte[] prefix = new byte[100];
+            ArrayPool<byte>.Shared.Return(DbnBlock.DecodeAfter(block, prefix, out _, out _));
+
+            long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            byte[] buffer = DbnBlock.DecodeAfter(block, prefix, out _, out _);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+            ArrayPool<byte>.Shared.Return(buffer);
+
+            Assert.IsTrue(allocated < 85_000, Invariant($"{allocated} bytes allocated"));
         }
 
         [TestMethod]
@@ -189,6 +229,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             byte[] block = new byte[] { (byte)encoding }.Concat(frame).ToArray();
 
             CollectionAssert.AreEqual(dbn, DbnBlock.Decode(block));
+            byte[] buffer = DbnBlock.DecodeAfter(block, new byte[] { 1, 2, 3 }, out int length, out bool rented);
+            CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }.Concat(dbn).ToArray(), buffer.AsSpan(0, length).ToArray());
+            if(rented)
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
 
         [TestMethod]

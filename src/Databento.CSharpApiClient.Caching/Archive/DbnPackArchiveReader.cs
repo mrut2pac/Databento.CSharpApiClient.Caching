@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -152,7 +153,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             {
                 for(int i = 0; i < dayBlocks.SliceBlocks.Count; ++i)
                 {
-                    sliceRecords[i] = await this.ParseAsync(symbol, date, headerDbnBytes, DbnBlock.Decode(dayBlocks.SliceBlocks[i].Span)).ConfigureAwait(false);
+                    sliceRecords[i] = await this.ParseAsync(symbol, date, headerDbnBytes, dayBlocks.SliceBlocks[i]).ConfigureAwait(false);
                 }
             }
             else
@@ -160,7 +161,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = this.maxSliceDecodesPerRead };
                 await Parallel.ForEachAsync(Enumerable.Range(0, dayBlocks.SliceBlocks.Count), parallelOptions, async (i, _) =>
                 {
-                    sliceRecords[i] = await this.ParseAsync(symbol, date, headerDbnBytes, DbnBlock.Decode(dayBlocks.SliceBlocks[i].Span)).ConfigureAwait(false);
+                    sliceRecords[i] = await this.ParseAsync(symbol, date, headerDbnBytes, dayBlocks.SliceBlocks[i]).ConfigureAwait(false);
                 }).ConfigureAwait(false);
             }
 
@@ -237,36 +238,51 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Parses the records of a DBN made of a day's header and the records of one of its slices, or of the header block alone when it holds the whole day
+        /// Parses the records of a DBN made of a day's header and the records of one of its slices, or of the header block alone when it holds the whole day. The slice decodes after
+        /// the header into a buffer rented from the shared pool, given back once its records are parsed, so a read takes no fresh memory the size of the day.
         /// </summary>
-        /// <exception cref="InvalidDataException">The bytes are no DBN of the schema</exception>
-        private async Task<TRecord[]> ParseAsync(string symbol, DateTime date, byte[] headerDbnBytes, ReadOnlyMemory<byte> recordBytes)
+        /// <param name="symbol">Raw symbol, for the message of a failure</param>
+        /// <param name="date">The day, for the message of a failure</param>
+        /// <param name="headerDbnBytes">The day's DBN header, decoded</param>
+        /// <param name="sliceBlock">The slice's block, undecoded, or empty for the header block alone</param>
+        /// <exception cref="InvalidDataException">The block does not decode, or the bytes are no DBN of the schema</exception>
+        private async Task<TRecord[]> ParseAsync(string symbol, DateTime date, byte[] headerDbnBytes, ReadOnlyMemory<byte> sliceBlock)
         {
-            byte[] dbnBytes = headerDbnBytes;
-            if(!recordBytes.IsEmpty)
+            byte[] dbnBuffer = headerDbnBytes;
+            int dbnLength = headerDbnBytes.Length;
+            bool dbnBufferRented = false;
+            if(!sliceBlock.IsEmpty)
             {
-                dbnBytes = GC.AllocateUninitializedArray<byte>(headerDbnBytes.Length + recordBytes.Length);
-                headerDbnBytes.CopyTo(dbnBytes, 0);
-                recordBytes.CopyTo(dbnBytes.AsMemory(headerDbnBytes.Length));
+                dbnBuffer = DbnBlock.DecodeAfter(sliceBlock.Span, headerDbnBytes, out dbnLength, out dbnBufferRented);
             }
 
-            List<TRecord> records = new();
-            using(MemoryStream dbnStream = new(dbnBytes, writable: false))
+            try
             {
-                try
+                List<TRecord> records = new();
+                using(MemoryStream dbnStream = new(dbnBuffer, 0, dbnLength, writable: false))
                 {
-                    await foreach(TRecord record in this.dayFileFormat.ReadDbn(dbnStream, CancellationToken.None).ConfigureAwait(false))
+                    try
                     {
-                        records.Add(record);
+                        await foreach(TRecord record in this.dayFileFormat.ReadDbn(dbnStream, CancellationToken.None).ConfigureAwait(false))
+                        {
+                            records.Add(record);
+                        }
+                    }
+                    catch(EndOfStreamException ex)
+                    {
+                        throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd} is no DBN of {this.dayFileFormat.Schema}: {ex.Message}"), ex);
                     }
                 }
-                catch(EndOfStreamException ex)
+
+                return records.ToArray();
+            }
+            finally
+            {
+                if(dbnBufferRented)
                 {
-                    throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd} is no DBN of {this.dayFileFormat.Schema}: {ex.Message}"), ex);
+                    ArrayPool<byte>.Shared.Return(dbnBuffer);
                 }
             }
-
-            return records.ToArray();
         }
     }
 }
