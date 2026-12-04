@@ -4,9 +4,8 @@ using System.ComponentModel;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// An archive file <see cref="CachedDatabentoClient"/> cannot read.
-    /// Without its full file a group-month is served as not cached, so its days are downloaded again; without its delta, the days only the delta holds are, and the rest come from the full file.
-    /// The file is left in place: restore the cache from a backup, or remove the file.
+    /// An archive file <see cref="CachedDatabentoClient"/> cannot read. Without its full file a group-month is served as not cached, so its days are downloaded again;
+    /// without its delta, the days only the delta holds are, and the rest come from the full file. The file is left in place: restore the cache from a backup, or remove the file.
     /// </summary>
     public sealed class ArchiveFileUnreadableEventArgs : EventArgs
     {

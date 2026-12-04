@@ -18,17 +18,17 @@ namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
     /// Writes the cache's archive files in the <see cref="ArchiveFormat.DbnPack"/> format, version <c>DBNPK02</c>: each symbol-day's records encoded as the DBN its day file holds,
-    /// its header kept as a block and its records cut into time slices by the schema's filter time, each slice a block (see <see cref="DbnBlock"/>),
-    /// and the file's identity (its dataset, schema, group, month and build) kept as its index's metadata, so the file says what it holds wherever it is copied.
-    /// A record's filter time is the time the cache trims a range by, <c>ts_recv</c> or <c>ts_event</c> (see <see cref="DayFileFormat{TSource, TRecord}.GetFilterTime"/>).
-    /// The format itself knows nothing of the cache; this class and <see cref="DbnPackArchiveReader{TSource, TRecord}"/> are where the two meet.
+    /// its header kept as a block and its records cut into time slices by the schema's filter time, each slice a block (see <see cref="DbnBlock"/>), and the file's identity
+    /// (its dataset, schema, group, month and build) kept as its index's metadata, so the file says what it holds wherever it is copied. A record's filter time is the time the cache trims a range by,
+    /// <c>ts_recv</c> or <c>ts_event</c> (see <see cref="DayFileFormat{TSource, TRecord}.GetFilterTime"/>). The format itself knows nothing of the cache;
+    /// this class and <see cref="DbnPackArchiveReader{TSource, TRecord}"/> are where the two meet.
     /// </summary>
     internal static class DbnPackArchive
     {
         /// <summary>
-        /// The transforms of a CBBO (consolidated best bid and offer) record's ten words, measured on real cbbo-1s and cbbo-1m days, by word:
-        /// 0 header (length, record type, publisher, instrument): none; 1 <c>ts_event</c>: delta; 2 <c>price</c>: zigzag; 3 size, action, side, flags, depth: none; 4 <c>ts_recv</c>: delta;
-        /// 5 <c>ts_in_delta</c>, <c>sequence</c>: none; 6 <c>bid_px</c>: zigzag; 7 <c>ask_px</c>: zigzag; 8 <c>bid_sz</c>, <c>ask_sz</c>: none; 9 <c>bid_pb</c>, <c>ask_pb</c>: none
+        /// The transforms of a CBBO (consolidated best bid and offer) record's ten words, measured on real cbbo-1s and cbbo-1m days, by word: 0 header (length, record type, publisher, instrument):
+        /// none; 1 <c>ts_event</c>: delta; 2 <c>price</c>: zigzag; 3 size, action, side, flags, depth: none; 4 <c>ts_recv</c>: delta; 5 <c>ts_in_delta</c>, <c>sequence</c>: none; 6 <c>bid_px</c>:
+        /// zigzag; 7 <c>ask_px</c>: zigzag; 8 <c>bid_sz</c>, <c>ask_sz</c>: none; 9 <c>bid_pb</c>, <c>ask_pb</c>: none
         /// </summary>
         internal static readonly DbnWordTransform[] CbboWordTransforms = { None, Delta, ZigzagDelta, None, Delta, None, ZigzagDelta, ZigzagDelta, None, None };
 
@@ -38,8 +38,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         internal static readonly DbnWordTransform[] BboWordTransforms = { None, Delta, ZigzagDelta, None, Delta, Delta, ZigzagDelta, ZigzagDelta, None, None };
 
         /// <summary>
-        /// The transforms of a TCBBO (trade with the consolidated best bid and offer) record's ten words, measured on real tcbbo days:
-        /// as CBBO's, but word 0, the header, and word 9, the publishers: delta
+        /// The transforms of a TCBBO (trade with the consolidated best bid and offer) record's ten words, measured on real tcbbo days: as CBBO's, but word 0, the header,
+        /// and word 9, the publishers: delta
         /// </summary>
         internal static readonly DbnWordTransform[] TcbboWordTransforms = { Delta, Delta, ZigzagDelta, None, Delta, None, ZigzagDelta, ZigzagDelta, None, Delta };
 
@@ -121,8 +121,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="dayFileFormat">The schema's day files</param>
         /// <param name="identity">What the file is; its format must be DbnPack</param>
         /// <param name="order">The order the symbol-days come in</param>
-        /// <param name="symbolDays">The symbol-days, each in the file's month, in <paramref name="order"/>, none twice;
-        /// a copied day's blocks as <see cref="IsAsWrittenNow"/> accepts them, of the slice length the schema gets</param>
+        /// <param name="symbolDays">The symbol-days, each in the file's month, in <paramref name="order"/>, none twice; a copied day's blocks as <see cref="IsAsWrittenNow"/> accepts them,
+        /// of the slice length the schema gets</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The index of the file written</returns>
         /// <exception cref="ArgumentException">The identity is of another format, or a symbol-day comes out of order or twice</exception>
@@ -197,9 +197,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Cuts a symbol-day's DBN into its header block and a block per slice that has records.
-        /// A record goes into the slice its filter time falls in, or into the slice of the record before it when that one is later,
-        /// so the slices stay in order and put one after another give back the exact DBN; a slice holding such a record says so.
+        /// Cuts a symbol-day's DBN into its header block and a block per slice that has records. A record goes into the slice its filter time falls in, or into the slice of the record before it when
+        /// that one is later, so the slices stay in order and put one after another give back the exact DBN; a slice holding such a record says so.
         /// A record of no filter time stays with the record before.
         /// </summary>
         /// <exception cref="InvalidDataException">The DBN holds other records than those given</exception>
@@ -267,9 +266,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
         /// <summary>
         /// Gets whether a symbol-day's blocks are as compaction writes them today, so a new file can copy them as they are rather than encode the day again: its header block a DBN header alone,
-        /// in plain zstd and of the DBN version day files are written in, and each slice in encoding 2 or plain zstd.
-        /// The slice length and the transforms are the file's and each block's own; neither is looked at here.
-        /// Only the header block is decoded.
+        /// in plain zstd and of the DBN version day files are written in, and each slice in encoding 2 or plain zstd. The slice length and the transforms are the file's and each block's own;
+        /// neither is looked at here. Only the header block is decoded.
         /// </summary>
         /// <exception cref="InvalidDataException">The header block does not decode</exception>
         internal static bool IsAsWrittenNow(DbnPackDay day)

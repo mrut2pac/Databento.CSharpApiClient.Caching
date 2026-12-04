@@ -5,8 +5,8 @@ using System.ComponentModel;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// What an export wrote and where, what it left out and why, and which incomplete exports of earlier runs it cleaned up.
-    /// Paths of files are relative to the export's folder, with forward slashes, as in its manifest.
+    /// What an export wrote and where, what it left out and why, and which incomplete exports of earlier runs it cleaned up. Paths of files are relative to the export's folder,
+    /// with forward slashes, as in its manifest.
     /// </summary>
     public sealed class CacheExportReport
     {

@@ -11,9 +11,8 @@ using Databento.CSharpApiClient.DataModel.Metadata;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Tells which UTC days of a dataset are final, and so may be saved: before the schema's available end, and with Databento's dataset condition <c>available</c>,
-    /// or no condition at all (a day the dataset has no data for).
-    /// Both calls are free; a final day is kept in memory and never asked about again.
+    /// Tells which UTC days of a dataset are final, and so may be saved: before the schema's available end, and with Databento's dataset condition <c>available</c>, or no condition at all
+    /// (a day the dataset has no data for). Both calls are free; a final day is kept in memory and never asked about again.
     /// </summary>
     internal sealed class DatasetAvailability
     {
@@ -75,8 +74,8 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         /// <summary>
         /// Finds which of a dataset's UTC days are not final by Databento's condition, with no dataset range read: the days not yet known final are asked about in one call,
-        /// from the first of them up to Databento's latest listed day.
-        /// A day the answer omits is final only when the answer lists a later day, so a day Databento has not published yet is neither saved nor kept as final.
+        /// from the first of them up to Databento's latest listed day. A day the answer omits is final only when the answer lists a later day,
+        /// so a day Databento has not published yet is neither saved nor kept as final.
         /// </summary>
         /// <param name="client">Client the metadata call goes through</param>
         /// <param name="dataset">Databento dataset</param>

@@ -14,13 +14,10 @@ using Databento.CSharpApiClient.Caching.Progress;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Restores a cache root from a backup in the store.
-    /// The tar is unpacked into the staging folder and every file, the tar's SHA-256 and its <c>metadata.json</c> checked there;
-    /// only then is the cache cleared as <see cref="CacheRestoreOptions.ExistingFiles"/> says and the backup's files moved in:
-    /// by default its archive and temporary files are deleted and its day files kept.
-    /// Throughout, the root's lock keeps compactions and backups off and the marker <c>RESTORE_IN_PROGRESS</c> keeps new cached clients off.
-    /// The restore holds <c>owner.lock</c> while it runs, so it does not start beside a running owner and no owner opens during it;
-    /// a reader, which takes no lock, is what <see cref="CacheRestoreOptions.InUseChecker"/> is for.
+    /// Restores a cache root from a backup in the store. The tar is unpacked into the staging folder and every file, the tar's SHA-256 and its <c>metadata.json</c> checked there;
+    /// only then is the cache cleared as <see cref="CacheRestoreOptions.ExistingFiles"/> says and the backup's files moved in: by default its archive and temporary files are deleted and its day files
+    /// kept. Throughout, the root's lock keeps compactions and backups off and the marker <c>RESTORE_IN_PROGRESS</c> keeps new cached clients off. The restore holds <c>owner.lock</c> while it runs,
+    /// so it does not start beside a running owner and no owner opens during it; a reader, which takes no lock, is what <see cref="CacheRestoreOptions.InUseChecker"/> is for.
     /// A dry run unpacks and checks the backup into its own folder instead.
     /// </summary>
     public sealed class DatabentoCacheRestore
@@ -78,10 +75,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Restores the cache root from a backup.
-        /// A backup that fails a check, a cache in use, or a cancellation before the files are swapped leaves the cache as it was;
-        /// a failure while they are swapped leaves the marker, so nothing starts on the cache until a restore finishes.
-        /// A dry run neither asks whether the cache is in use nor touches it.
+        /// Restores the cache root from a backup. A backup that fails a check, a cache in use, or a cancellation before the files are swapped leaves the cache as it was;
+        /// a failure while they are swapped leaves the marker, so nothing starts on the cache until a restore finishes. A dry run neither asks whether the cache is in use nor touches it.
         /// </summary>
         /// <param name="backupName">The backup's name, one the store lists</param>
         /// <param name="cancellationToken">Cancellation token; once the files are being swapped the restore runs to its end</param>
@@ -321,8 +316,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Lists the cache's archive files something holds open, each found by an open that shares nothing.
-        /// A running cached client keeps the archive files it reads open; where the system does not lock files for other processes, none is found.
+        /// Lists the cache's archive files something holds open, each found by an open that shares nothing. A running cached client keeps the archive files it reads open;
+        /// where the system does not lock files for other processes, none is found.
         /// </summary>
         private List<string> ListHeldArchiveFiles()
         {
@@ -404,8 +399,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Clears the cache root as <see cref="CacheRestoreOptions.ExistingFiles"/> says, then moves the backup's files in;
-        /// with <see cref="ExistingCacheFiles.Keep"/> a day file the cache already holds is kept, being the same file or a later download of the day
+        /// Clears the cache root as <see cref="CacheRestoreOptions.ExistingFiles"/> says, then moves the backup's files in; with <see cref="ExistingCacheFiles.Keep"/> a day file the cache already
+        /// holds is kept, being the same file or a later download of the day
         /// </summary>
         private CacheRestoreReport SwapIn(string backupName, string restoreDirectory, BackupManifest manifest, string movedAsideFolder)
         {

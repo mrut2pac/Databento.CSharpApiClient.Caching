@@ -27,8 +27,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Gets the end a request over whole days is sent with: cut at the available end the check found,
-        /// or else at the one remembered for the schema while it is not due on the <see cref="CachedDatabentoClientOptions.AvailableEndRefreshInterval"/> grid
+        /// Gets the end a request over whole days is sent with: cut at the available end the check found, or else at the one remembered for the schema while it is not due
+        /// on the <see cref="CachedDatabentoClientOptions.AvailableEndRefreshInterval"/> grid
         /// </summary>
         public DateTime Cut(string schema, string dataset, DateTime spanEndUtc, DayAvailability dayAvailability, DateTimeOffset nowUtc)
         {
@@ -42,9 +42,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Reads the available end of a dataset's schema and remembers it until the next multiple of <see cref="CachedDatabentoClientOptions.AvailableEndRefreshInterval"/> on the UTC clock after the
-        /// read, so one read exactly on a line is used until the next.
-        /// A failed read is logged; a read the caller cancels throws <see cref="OperationCanceledException"/>.
+        /// Reads the available end of a dataset's schema and remembers it until the next multiple of <see cref="CachedDatabentoClientOptions.AvailableEndRefreshInterval"/> on the UTC clock after
+        /// the read, so one read exactly on a line is used until the next. A failed read is logged; a read the caller cancels throws <see cref="OperationCanceledException"/>.
         /// </summary>
         /// <returns>The end read, or <c>null</c> when the read failed</returns>
         public async Task<DateTime?> ReadAsync(string schema, string dataset, CancellationToken cancellationToken)

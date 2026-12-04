@@ -25,9 +25,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
     internal sealed class ArchiveCatalog : IDisposable
     {
         /// <summary>
-        /// How many times a read lists a month folder's archive files: once, and once more when a listed file is gone.
-        /// The compactor publishes the next version before it retires a file, so the second listing finds it;
-        /// only another compaction finished between that listing and the open would need a third, and compactions take the root's lock and seconds each, against the milliseconds between the two.
+        /// How many times a read lists a month folder's archive files: once, and once more when a listed file is gone. The compactor publishes the next version before it retires a file,
+        /// so the second listing finds it; only another compaction finished between that listing and the open would need a third, and compactions take the root's lock and seconds each,
+        /// against the milliseconds between the two.
         /// </summary>
         private const int MaxListingAttempts = 2;
 
@@ -309,9 +309,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Tells whether a failure is the file's: its contents, or the disk under it.
-        /// Anything else is a fault in this code and reaches the caller, rather than having a good file reported as bad and its days paid for again;
-        /// so does a file another process still holds after the tries of <see cref="HeldFileRetry"/>, which is whole, only out of reach for now.
+        /// Tells whether a failure is the file's: its contents, or the disk under it. Anything else is a fault in this code and reaches the caller, rather than having a good file reported
+        /// as bad and its days paid for again; so does a file another process still holds after the tries of <see cref="HeldFileRetry"/>, which is whole, only out of reach for now.
         /// </summary>
         private static bool IsUnreadable(Exception ex)
         {
@@ -319,8 +318,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Tells whether a read of an open file failed on what the file holds: blocks or rows that do not decode, or a file cut short.
-        /// Only such a failure marks a file unreadable once it is open; any other is the disk's or the handle's, or a fault, and reaches the caller.
+        /// Tells whether a read of an open file failed on what the file holds: blocks or rows that do not decode, or a file cut short. Only such a failure marks a file unreadable once it is open;
+        /// any other is the disk's or the handle's, or a fault, and reaches the caller.
         /// </summary>
         internal static bool IsBadContent(Exception ex)
         {
@@ -346,8 +345,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Reads a symbol-day from the file kept open for its path, opening it when none is.
-        /// A read the disk fails lets go of the file and is tried once more on the file opened again; a second failure is thrown, since answering the day as not cached would download it again.
+        /// Reads a symbol-day from the file kept open for its path, opening it when none is. A read the disk fails lets go of the file and is tried once more on the file opened again;
+        /// a second failure is thrown, since answering the day as not cached would download it again.
         /// </summary>
         private async Task<TRecord[]> ReadAsync<TSource, TRecord>(
             DayFileFormat<TSource, TRecord> dayFileFormat,
@@ -536,8 +535,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
         /// <summary>
         /// Keeps a version in place of the one kept for its prefix, and drops the least recently used while the versions kept take more than the memory budget, though never the one stored,
-        /// which the read storing it is about to use.
-        /// Dropping a version's indexes closes none of its files.
+        /// which the read storing it is about to use. Dropping a version's indexes closes none of its files.
         /// </summary>
         /// <returns>The paths of the replaced version's files that the new one does not have, whose open files to let go of</returns>
         private List<string> Store(string key, IndexedVersion version)

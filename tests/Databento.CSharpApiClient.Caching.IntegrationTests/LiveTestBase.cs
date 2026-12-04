@@ -12,8 +12,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.IntegrationTests
 {
     /// <summary>
-    /// Base of the live tests: reads the API key from <c>DATABENTO_API_KEY</c> and leaves a test inconclusive without one,
-    /// gives each test its own cache roots under the temp folder and deletes them afterwards, and opens cached clients whose requests are counted.
+    /// Base of the live tests: reads the API key from <c>DATABENTO_API_KEY</c> and leaves a test inconclusive without one, gives each test its own cache roots under the temp folder and deletes them
+    /// afterwards, and opens cached clients whose requests are counted.
     /// </summary>
     public abstract class LiveTestBase
     {

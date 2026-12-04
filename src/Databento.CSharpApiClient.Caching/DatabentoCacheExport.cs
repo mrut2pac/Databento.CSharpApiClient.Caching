@@ -19,10 +19,9 @@ using Databento.CSharpApiClient.Caching.Progress;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Exports a range of a cache to a folder as a Parquet dataset in Hive partition folders, which DuckDB, Spark and pandas read as a partitioned table.
-    /// Each export is fresh and whole: it takes a snapshot of the cache when it starts and reads every symbol-day as the cached client serves it, from day files and archive files of either format.
-    /// It takes no lock, so the cached client, compaction and backup carry on, and it never changes the cache.
-    /// It deletes only files it can prove an export wrote.
+    /// Exports a range of a cache to a folder as a Parquet dataset in Hive partition folders, which DuckDB, Spark and pandas read as a partitioned table. Each export is fresh and whole:
+    /// it takes a snapshot of the cache when it starts and reads every symbol-day as the cached client serves it, from day files and archive files of either format.
+    /// It takes no lock, so the cached client, compaction and backup carry on, and it never changes the cache. It deletes only files it can prove an export wrote.
     /// The cached client never reads an export.
     /// </summary>
     public sealed class DatabentoCacheExport
@@ -339,9 +338,8 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Takes <c>&lt;Directory&gt;\&lt;Label&gt;</c> for this run, its previous export set aside and deleted first, when the folder holds that export exactly as its manifest says:
         /// the manifest matches its SHA-256, every file it lists is there with its size and last write time, and nothing else is in the folder, not a file, a folder or a link.
-        /// Anything off stops the run before anything is deleted.
-        /// The folder is renamed to <c>&lt;Label&gt;.deleting</c> before any delete, which fails at once, changing nothing, while a file in it is held open;
-        /// a run stopped while it deletes leaves that folder, with the list in its journal, for the next run to finish.
+        /// Anything off stops the run before anything is deleted. The folder is renamed to <c>&lt;Label&gt;.deleting</c> before any delete, which fails at once, changing nothing,
+        /// while a file in it is held open; a run stopped while it deletes leaves that folder, with the list in its journal, for the next run to finish.
         /// </summary>
         private ExportJournal ClaimFixedFolder(LoggedRefusal refusal, string directory)
         {
@@ -488,8 +486,8 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Deletes the incomplete exports earlier runs left in the directory: a folder named as a <see cref="OutputDirectoryMode.Timestamped"/> export is, of any label,
-        /// with a journal and no manifest, whose journal no running export holds.
-        /// Only the files its journal lists are deleted, then the folders they leave empty; a folder that also holds anything else, or whose journal lists a path outside it, is kept and reported.
+        /// with a journal and no manifest, whose journal no running export holds. Only the files its journal lists are deleted, then the folders they leave empty;
+        /// a folder that also holds anything else, or whose journal lists a path outside it, is kept and reported.
         /// </summary>
         private void CleanIncompleteExports(string directory, CacheExportReport report)
         {

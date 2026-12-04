@@ -3,8 +3,8 @@ using System;
 namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 {
     /// <summary>
-    /// The order a DbnPack file holds its symbol-days in.
-    /// A read finds its day through the index whatever the order, so the order only decides which days sit next to each other on disk, and what the operating system reads ahead with a day.
+    /// The order a DbnPack file holds its symbol-days in. A read finds its day through the index whatever the order, so the order only decides which days sit next to each other on disk,
+    /// and what the operating system reads ahead with a day.
     /// </summary>
     internal enum DbnPackOrder : byte
     {

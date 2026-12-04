@@ -5,8 +5,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
     /// The exclusive lock a cache's owner holds on its root while it lives, so two processes never download into one cache: the file <c>owner.lock</c> in the root,
-    /// held open with no sharing and deleted when it is closed, so the lock is released however the process ends.
-    /// A restore holds it too while it runs, as it replaces the cache.
+    /// held open with no sharing and deleted when it is closed, so the lock is released however the process ends. A restore holds it too while it runs, as it replaces the cache.
     /// Apart from <see cref="CacheRootLock"/>, which a compaction, a backup or a restore holds for a run.
     /// </summary>
     internal sealed class CacheOwnerLock : IDisposable

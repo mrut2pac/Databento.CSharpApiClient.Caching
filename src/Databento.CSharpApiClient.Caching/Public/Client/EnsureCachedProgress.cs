@@ -7,8 +7,8 @@ namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
     /// Where an <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, IProgress{EnsureCachedProgress}, CancellationToken)"/> call
-    /// is, told once the cache is searched and again as each download's symbol-days are saved.
-    /// <see cref="PercentDone"/> and <see cref="EstimatedRemaining"/> go by the symbol-days to download, as the cached ones cost no time.
+    /// is, told once the cache is searched and again as each download's symbol-days are saved. <see cref="PercentDone"/> and <see cref="EstimatedRemaining"/> go by the symbol-days to download,
+    /// as the cached ones cost no time.
     /// </summary>
     public sealed class EnsureCachedProgress
     {

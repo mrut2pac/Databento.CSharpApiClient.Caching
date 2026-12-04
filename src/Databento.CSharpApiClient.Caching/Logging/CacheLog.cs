@@ -13,10 +13,8 @@ namespace Databento.CSharpApiClient.Caching.Logging
     /// </summary>
     /// <remarks>
     /// Each method keeps at most 6 template arguments, in the order the template names them,
-    /// so the generator writes it with <see cref="LoggerMessage.Define{T1, T2, T3, T4, T5, T6}(LogLevel, EventId, string)"/>,
-    /// which renders the message with the invariant culture; past 6 it formats with the current one.
-    /// <c>CacheLogTests</c> fails when a line renders differently in another culture.
-    /// Structured sinks get the raw values.
+    /// so the generator writes it with <see cref="LoggerMessage.Define{T1, T2, T3, T4, T5, T6}(LogLevel, EventId, string)"/>, which renders the message with the invariant culture;
+    /// past 6 it formats with the current one. <c>CacheLogTests</c> fails when a line renders differently in another culture. Structured sinks get the raw values.
     /// </remarks>
     internal static partial class CacheLog
     {

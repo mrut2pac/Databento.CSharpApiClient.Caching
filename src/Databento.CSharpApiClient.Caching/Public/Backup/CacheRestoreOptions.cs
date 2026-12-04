@@ -63,10 +63,9 @@ namespace Databento.CSharpApiClient.Caching
         public TimeProvider TimeProvider { get => this.Clock; set => this.Clock = value; }
 
         /// <summary>
-        /// Gets or sets the logger the restore's steps are written to, with its refusals and failures.
-        /// Default, and when set to <c>null</c>, <see cref="NullLogger.Instance"/>: nothing is logged.
-        /// Its methods shall not throw; anything they throw is dropped, losing the line but never changing what is served or written.
-        /// It may be called from several threads at once, so it must be thread-safe.
+        /// Gets or sets the logger the restore's steps are written to, with its refusals and failures. Default, and when set to <c>null</c>, <see cref="NullLogger.Instance"/>: nothing is logged.
+        /// Its methods shall not throw; anything they throw is dropped, losing the line but never changing what is served or written. It may be called from several threads at once,
+        /// so it must be thread-safe.
         /// </summary>
         public ILogger Logger
         {
@@ -76,8 +75,7 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Gets or sets what is told as each step of the restore starts and as it reads the backup: where it is and how long it should still take; <c>null</c>, the default, for nothing.
-        /// It is told on the restore's thread, one report at a time.
-        /// A handler that throws loses its report and changes nothing.
+        /// It is told on the restore's thread, one report at a time. A handler that throws loses its report and changes nothing.
         /// </summary>
         public IProgress<CacheRestoreProgress> Progress { get; set; }
     }

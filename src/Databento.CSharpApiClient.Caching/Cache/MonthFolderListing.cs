@@ -8,8 +8,8 @@ using Databento.CSharpApiClient.Caching.Archive;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// A month folder's archive files as last listed, kept for as long as the folder's last-write time shows no change since.
-    /// Compaction and unpack publish and retire archive files by creating, renaming or deleting them in the folder, each of which moves that time.
+    /// A month folder's archive files as last listed, kept for as long as the folder's last-write time shows no change since. Compaction and unpack publish and retire archive files by creating,
+    /// renaming or deleting them in the folder, each of which moves that time.
     /// </summary>
     internal sealed class MonthFolderListing
     {
@@ -58,8 +58,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public long Generation => Interlocked.Read(ref this.generation);
 
         /// <summary>
-        /// Gets the full paths of the folder's archive files as last listed, listing them when there is no listing, and which listing that is.
-        /// Empty while the folder does not exist; a folder that cannot be listed throws, as any other I/O failure does.
+        /// Gets the full paths of the folder's archive files as last listed, listing them when there is no listing, and which listing that is. Empty while the folder does not exist;
+        /// a folder that cannot be listed throws, as any other I/O failure does.
         /// </summary>
         /// <param name="generation">Which listing the paths are, read with them</param>
         public IReadOnlyList<string> Get(out long generation)
@@ -89,8 +89,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Drops the listing when the folder may have changed since it was taken: its last-write time has moved,
-        /// or the listing was taken so soon after its last change that another change could share its timestamp
+        /// Drops the listing when the folder may have changed since it was taken: its last-write time has moved, or the listing was taken so soon after its last change that another change
+        /// could share its timestamp
         /// </summary>
         /// <returns><c>true</c> when the next look lists the archive files again, as it does when there is no listing</returns>
         public bool DropIfChanged()

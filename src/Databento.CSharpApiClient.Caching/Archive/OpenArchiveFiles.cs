@@ -7,8 +7,7 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// The archive files the catalog reads, one open file per path shared by every read of it.
-    /// A file is let go of when its version is replaced, when a read fails on the disk,
+    /// The archive files the catalog reads, one open file per path shared by every read of it. A file is let go of when its version is replaced, when a read fails on the disk,
     /// when more than <see cref="MaxOpenFiles"/> are open or they keep more than <see cref="MaxHeldMemoryBytes"/> (the least recently used first),
     /// when no read used it for a whole <see cref="IdleCheckInterval"/>, or when the pool is disposed; a file let go of closes once the reads under way return it (see <see cref="OpenArchiveFile"/>).
     /// </summary>
@@ -211,8 +210,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Holds a file in place of the one held for its path, and lets go of the least recently used beyond <see cref="MaxOpenFiles"/> or
-        /// <see cref="MaxHeldMemoryBytes"/>, though never the file just held
+        /// Holds a file in place of the one held for its path, and lets go of the least recently used beyond <see cref="MaxOpenFiles"/> or <see cref="MaxHeldMemoryBytes"/>,
+        /// though never the file just held
         /// </summary>
         private async ValueTask HoldAsync(OpenArchiveFile file)
         {

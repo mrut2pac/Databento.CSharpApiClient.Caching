@@ -23,9 +23,7 @@ namespace Databento.CSharpApiClient.Caching
         public string CacheRoot { get; set; }
 
         /// <summary>
-        /// Gets or sets the folder the export's folder is made in, which must exist.
-        /// The export's folder must not be the cache root, hold it or sit inside it.
-        /// Required.
+        /// Gets or sets the folder the export's folder is made in, which must exist. The export's folder must not be the cache root, hold it or sit inside it. Required.
         /// </summary>
         public string ParentDirectory { get; set; }
 
@@ -105,15 +103,13 @@ namespace Databento.CSharpApiClient.Caching
         public TimeProvider TimeProvider { get => this.Clock; set => this.Clock = value; }
 
         /// <summary>
-        /// Gets or sets the logger of the run's steps and failures; <see cref="NullLogger.Instance"/> by default.
-        /// A logger that throws loses its line and changes nothing.
+        /// Gets or sets the logger of the run's steps and failures; <see cref="NullLogger.Instance"/> by default. A logger that throws loses its line and changes nothing.
         /// </summary>
         public ILogger Logger { get; set; } = NullLogger.Instance;
 
         /// <summary>
         /// Gets or sets what is told as each group-month starts: where the export is and how long it should still take; <c>null</c>, the default, for nothing.
-        /// It is told on the export's thread, one report at a time.
-        /// A handler that throws loses its report and changes nothing.
+        /// It is told on the export's thread, one report at a time. A handler that throws loses its report and changes nothing.
         /// </summary>
         public IProgress<CacheExportProgress> Progress { get; set; }
 

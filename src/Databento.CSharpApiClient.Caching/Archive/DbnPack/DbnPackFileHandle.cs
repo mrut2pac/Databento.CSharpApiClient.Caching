@@ -7,8 +7,8 @@ using Microsoft.Win32.SafeHandles;
 namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 {
     /// <summary>
-    /// The handle of a DbnPack file the archive catalog keeps open, apart from the file's index, which the catalog keeps in its own cache under the memory budget.
-    /// Reads of it are positional, so concurrent reads share it.
+    /// The handle of a DbnPack file the archive catalog keeps open, apart from the file's index, which the catalog keeps in its own cache under the memory budget. Reads of it are positional,
+    /// so concurrent reads share it.
     /// </summary>
     internal sealed class DbnPackFileHandle : IArchiveFileResource
     {

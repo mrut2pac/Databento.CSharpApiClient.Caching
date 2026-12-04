@@ -4,8 +4,8 @@ using System.IO;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// The exclusive lock a run that writes the cache's archive files holds on its root: a compaction, a backup or a restore.
-    /// It is the file <c>cache.lock</c> in the root, held open with no sharing and deleted when it is closed, so the lock is released however the process ends.
+    /// The exclusive lock a run that writes the cache's archive files holds on its root: a compaction, a backup or a restore. It is the file <c>cache.lock</c> in the root,
+    /// held open with no sharing and deleted when it is closed, so the lock is released however the process ends.
     /// </summary>
     internal sealed class CacheRootLock : IDisposable
     {

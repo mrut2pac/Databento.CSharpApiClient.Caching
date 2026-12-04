@@ -18,11 +18,9 @@ using Microsoft.Extensions.Logging;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Runs Databento batch jobs for the symbol-days a range lacks and saves their files as day files.
-    /// Only final days are asked for, each run of consecutive ones apart.
+    /// Runs Databento batch jobs for the symbol-days a range lacks and saves their files as day files. Only final days are asked for, each run of consecutive ones apart.
     /// A job submitted before whose symbols and range cover a query, and not expired, is downloaded again rather than paid for twice;
-    /// the new jobs are priced first and refused together above the caller's ceiling.
-    /// Runs on one cache root take turns within the process.
+    /// the new jobs are priced first and refused together above the caller's ceiling. Runs on one cache root take turns within the process.
     /// </summary>
     internal sealed class BatchJobs
     {
@@ -239,8 +237,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Builds the queries for the missing final days: a run of consecutive days per query, so no cached or unfinished day between two missing ones is bought;
-        /// symbols in ordinal order, so the same call chunks them the same way again
+        /// Builds the queries for the missing final days: a run of consecutive days per query, so no cached or unfinished day between two missing ones is bought; symbols in ordinal order,
+        /// so the same call chunks them the same way again
         /// </summary>
         private List<BatchJobRequest> BuildQueries(ICachedSchema schema, string dataset, Dictionary<string, List<DateTime>> missing)
         {

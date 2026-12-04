@@ -128,8 +128,8 @@ namespace Databento.CSharpApiClient.Caching
         public IReadOnlyList<string> FilesLeft => this.Snapshot(this.filesLeft);
 
         /// <summary>
-        /// Gets each archive file outside the current version that lists a day with records the version does not, or cannot be opened, under the cache root.
-        /// It may hold a day's only copy, so it is left for a person to look at, and reported by every real run; a dry run, which deletes nothing, reports none.
+        /// Gets each archive file outside the current version that lists a day with records the version does not, or cannot be opened, under the cache root. It may hold a day's only copy,
+        /// so it is left for a person to look at, and reported by every real run; a dry run, which deletes nothing, reports none.
         /// </summary>
         public IReadOnlyList<string> OrphanFiles => this.Snapshot(this.orphanFiles);
 

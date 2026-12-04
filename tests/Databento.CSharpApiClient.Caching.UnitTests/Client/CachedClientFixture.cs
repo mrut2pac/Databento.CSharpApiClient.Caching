@@ -15,8 +15,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// A cache root and a fake Databento, for the cached client's tests: creates clients over both, and reads back what a day file holds.
-    /// The SPXW options of October 16, 2026, a Friday, are the ones most tests ask for.
+    /// A cache root and a fake Databento, for the cached client's tests: creates clients over both, and reads back what a day file holds. The SPXW options of October 16, 2026, a Friday,
+    /// are the ones most tests ask for.
     /// </summary>
     internal sealed class CachedClientFixture : IDisposable
     {

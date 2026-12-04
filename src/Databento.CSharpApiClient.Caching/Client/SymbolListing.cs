@@ -15,8 +15,8 @@ using Databento.CSharpApiClient.Exceptions;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Which days raw symbols were listed on, from Databento's free symbology lookup (raw symbol to instrument id).
-    /// A symbol counts as not listed on a day only when the lookup answered for it: with mappings none of which covers the day, or as not found.
+    /// Which days raw symbols were listed on, from Databento's free symbology lookup (raw symbol to instrument id). A symbol counts as not listed on a day only when the lookup answered for it:
+    /// with mappings none of which covers the day, or as not found.
     /// </summary>
     internal sealed class SymbolListing
     {

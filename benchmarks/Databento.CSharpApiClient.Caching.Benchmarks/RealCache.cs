@@ -120,8 +120,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Picks runs of up to <see cref="SequentialRunLength"/> neighboring symbol-days, each from a symbol-day picked at random through the symbols after it that day,
-        /// in the list's order, the same ones for the same seed
+        /// Picks runs of up to <see cref="SequentialRunLength"/> neighboring symbol-days, each from a symbol-day picked at random through the symbols after it that day, in the list's order,
+        /// the same ones for the same seed
         /// </summary>
         /// <param name="symbolDays">The symbol-days, by day then symbol, as <see cref="SchemaGroup.SymbolDays"/> lists them</param>
         /// <param name="count">How many to pick</param>

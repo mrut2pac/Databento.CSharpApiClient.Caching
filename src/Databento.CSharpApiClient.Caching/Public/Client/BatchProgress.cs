@@ -5,10 +5,8 @@ namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
     /// Where a batch call is: told at each poll of a job Databento is running, as its files start downloading and about a hundred times while they download,
-    /// and as its day files start being saved and after each file read.
-    /// A batch folder ingested on its own has only the saving step.
-    /// <see cref="PercentDone"/> is the step's: Databento's own while it runs the job, the bytes downloaded, then the files read.
-    /// No estimate of the whole is given, as Databento's queue and running time are not known ahead.
+    /// and as its day files start being saved and after each file read. A batch folder ingested on its own has only the saving step. <see cref="PercentDone"/> is the step's:
+    /// Databento's own while it runs the job, the bytes downloaded, then the files read. No estimate of the whole is given, as Databento's queue and running time are not known ahead.
     /// </summary>
     public sealed class BatchProgress
     {

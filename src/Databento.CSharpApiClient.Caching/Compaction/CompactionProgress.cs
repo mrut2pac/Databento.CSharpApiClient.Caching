@@ -6,9 +6,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 {
     /// <summary>
     /// Tells how far a compaction run is and how long it should still take, by the bytes of the groups finished so far against the bytes the planning pass found the run would read
-    /// (<see cref="CompactionWork.EstimateBytes"/>): day files, and the archive files a group rebuilds or extends.
-    /// Groups differ in size by orders of magnitude, and a rebuild reads its whole version for one new day file, so neither groups nor day files are a pace.
-    /// A run that plans no bytes, or outgrows those it planned, goes by groups finished.
+    /// (<see cref="CompactionWork.EstimateBytes"/>): day files, and the archive files a group rebuilds or extends. Groups differ in size by orders of magnitude,
+    /// and a rebuild reads its whole version for one new day file, so neither groups nor day files are a pace. A run that plans no bytes, or outgrows those it planned, goes by groups finished.
     /// Safe for groups compacted at once.
     /// </summary>
     internal sealed class CompactionProgress

@@ -8,8 +8,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
     /// Says which archive file a version is: the dataset, schema and group it holds, the month and day cutoff it covers, when its full file was built,
-    /// and which of the version's files it is (generation 0 the full file, 1 and up a generation of its delta).
-    /// The file name is derived from it, so a copied file still says what it holds.
+    /// and which of the version's files it is (generation 0 the full file, 1 and up a generation of its delta). The file name is derived from it, so a copied file still says what it holds.
     /// </summary>
     internal sealed class ArchiveFileIdentity
     {
@@ -115,8 +114,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Gets the file name, e.g. <c>OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet</c> for a full file
-        /// and <c>...T021500.delta.3.parquet</c> for the third generation of its delta.
+        /// Gets the file name, e.g. <c>OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet</c> for a full file and <c>...T021500.delta.3.parquet</c>
+        /// for the third generation of its delta.
         /// </summary>
         public string FileName => ArchiveFileName.GetSearchPrefix(this.Dataset, this.Schema, this.Group, this.Year, this.Month, this.Cutoff)
             + this.BuiltUtc.ToString(ArchiveFileName.BuildTimeFormat, CultureInfo.InvariantCulture)

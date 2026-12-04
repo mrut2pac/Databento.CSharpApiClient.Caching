@@ -4,8 +4,8 @@ using System.Buffers.Binary;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// Reads the header of a zstd frame (RFC 8878, section 3.1.1.1) for the content size it states.
-    /// A frame compressed in one call states it; one written through a stream does not, and zstd's own <c>Decompressor.GetDecompressedSize</c> then gives a bound, not the size.
+    /// Reads the header of a zstd frame (RFC 8878, section 3.1.1.1) for the content size it states. A frame compressed in one call states it; one written through a stream does not,
+    /// and zstd's own <c>Decompressor.GetDecompressedSize</c> then gives a bound, not the size.
     /// </summary>
     internal static class ZstdFrame
     {

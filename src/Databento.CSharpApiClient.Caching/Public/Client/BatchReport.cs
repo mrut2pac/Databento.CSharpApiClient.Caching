@@ -5,9 +5,8 @@ using System.Threading;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// What <see cref="CachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/> or
-    /// <see cref="CachedDatabentoClient.IngestBatchFolderAsync(string, CancellationToken)"/> saved.
-    /// The records themselves are served by the time-series calls.
+    /// What <see cref="CachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/>
+    /// or <see cref="CachedDatabentoClient.IngestBatchFolderAsync(string, CancellationToken)"/> saved. The records themselves are served by the time-series calls.
     /// </summary>
     public sealed class BatchReport
     {

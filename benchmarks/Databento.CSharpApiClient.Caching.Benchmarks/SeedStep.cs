@@ -12,8 +12,8 @@ using Databento.CSharpApiClient.DataModel;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// Writes a day file for every generated contract-day, the way the cache saves a download, so the cache starts as one-off days only.
-    /// A day file already there is kept, so an interrupted seed picks up where it stopped.
+    /// Writes a day file for every generated contract-day, the way the cache saves a download, so the cache starts as one-off days only. A day file already there is kept,
+    /// so an interrupted seed picks up where it stopped.
     /// </summary>
     internal static class SeedStep
     {

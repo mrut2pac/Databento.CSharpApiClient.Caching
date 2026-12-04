@@ -12,8 +12,8 @@ using Databento.CSharpApiClient.DataModel.Dbn;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// One Databento schema's day files: DBN records written and read through the client's <see cref="DbnWriter"/> and <see cref="DbnReader"/>,
-    /// and the JSON records of a legacy day file or a JSON batch file read and converted to the same records
+    /// One Databento schema's day files: DBN records written and read through the client's <see cref="DbnWriter"/> and <see cref="DbnReader"/>, and the JSON records of a legacy day file or a JSON
+    /// batch file read and converted to the same records
     /// </summary>
     /// <typeparam name="TSource">Record interface</typeparam>
     /// <typeparam name="TRecord">DBN record type the cache holds</typeparam>
@@ -57,8 +57,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public ArchiveRecordSchema<TSource, TRecord> RecordSchema { get; }
 
         /// <summary>
-        /// Gets the timestamp Databento filters a range on for the schema: <c>ts_recv</c> where the schema has one, else <c>ts_event</c>.
-        /// It decides a record's UTC day, and its slice in a DbnPack file.
+        /// Gets the timestamp Databento filters a range on for the schema: <c>ts_recv</c> where the schema has one, else <c>ts_event</c>. It decides a record's UTC day,
+        /// and its slice in a DbnPack file.
         /// </summary>
         public Func<TSource, DateTime?> GetFilterTime { get; }
 

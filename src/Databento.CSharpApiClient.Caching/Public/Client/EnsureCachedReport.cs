@@ -39,8 +39,8 @@ namespace Databento.CSharpApiClient.Caching
         public int Saved { get; }
 
         /// <summary>
-        /// Gets the symbol-days not saved because they end past the available end a download was cut at,
-        /// as <see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/> <see cref="AvailableEndRefusal.ServeEmpty"/> leaves them.
+        /// Gets the symbol-days not saved because they end past the available end a download was cut at, as <see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/>
+        /// <see cref="AvailableEndRefusal.ServeEmpty"/> leaves them.
         /// </summary>
         public int PastAvailableEnd { get; }
 

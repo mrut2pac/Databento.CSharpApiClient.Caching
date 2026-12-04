@@ -10,8 +10,8 @@ namespace Databento.CSharpApiClient.Caching
     {
         /// <summary>
         /// Saves the symbol-days a range lacks through Databento batch jobs, and returns once they are saved: for ranges too large for the time-series calls.
-        /// Only final days are asked for, each run of consecutive missing days apart (DBN, zstd, split by day and symbol);
-        /// a job submitted before whose symbols and range cover a query, and not expired, is downloaded again at no cost instead.
+        /// Only final days are asked for, each run of consecutive missing days apart (DBN, zstd, split by day and symbol); a job submitted before whose symbols and range cover a query,
+        /// and not expired, is downloaded again at no cost instead.
         /// </summary>
         /// <remarks>
         /// Runs on one cache root take turns; a second owner of the root fails when it opens, so no other process runs one beside them.
@@ -41,8 +41,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Saves the symbol-days a range lacks through Databento batch jobs, as
-        /// <see cref="RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/> does, telling where it is:
+        /// Saves the symbol-days a range lacks through Databento batch jobs,
+        /// as <see cref="RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/> does, telling where it is:
         /// at each poll of a job Databento runs, with Databento's own percent; as the job's files download, by their bytes; and as its day files are saved, by the files read
         /// </summary>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
@@ -51,8 +51,8 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive; its whole UTC day is asked for</param>
         /// <param name="endUtc">End of the range, exclusive; its whole UTC day is asked for</param>
         /// <param name="maxCostUsd">The most the new jobs may cost together, USD, as Databento prices them before they are submitted</param>
-        /// <param name="progress">What is told where the call is; <c>null</c> for nothing.
-        /// It is told on the call's thread, one report at a time; a handler that throws loses its report and changes nothing.</param>
+        /// <param name="progress">What is told where the call is; <c>null</c> for nothing. It is told on the call's thread, one report at a time;
+        /// a handler that throws loses its report and changes nothing.</param>
         /// <param name="ct">Cancellation token; a job already submitted keeps running and is reused by the next call</param>
         /// <returns>What was saved, the jobs and what they cost</returns>
         /// <exception cref="BatchJobTooExpensiveException">The new jobs would cost more than <paramref name="maxCostUsd"/>; nothing was submitted</exception>
@@ -72,8 +72,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Saves the symbol-days a range lacks through Databento batch jobs; see
-        /// <see cref="RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/>
+        /// Saves the symbol-days a range lacks through Databento batch jobs;
+        /// see <see cref="RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/>
         /// </summary>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
         /// <param name="schema">Databento schema the cache holds, e.g. <c>cbbo-1m</c></param>
@@ -106,8 +106,8 @@ namespace Databento.CSharpApiClient.Caching
         /// as the saving starts and after each data file is read
         /// </summary>
         /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
-        /// <param name="progress">What is told where the call is; <c>null</c> for nothing.
-        /// It is told on the call's thread, one report at a time; a handler that throws loses its report and changes nothing.</param>
+        /// <param name="progress">What is told where the call is; <c>null</c> for nothing. It is told on the call's thread, one report at a time;
+        /// a handler that throws loses its report and changes nothing.</param>
         /// <param name="ct">Cancellation token</param>
         /// <returns>What was saved, and the days left out</returns>
         /// <exception cref="InvalidDataException">The folder is not one the cache takes: no metadata, CSV files, symbols other than raw, or a schema the cache does not hold</exception>

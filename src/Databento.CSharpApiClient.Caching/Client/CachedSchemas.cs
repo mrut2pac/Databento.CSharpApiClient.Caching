@@ -12,8 +12,8 @@ using Databento.CSharpApiClient.DataModel.Dbn;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// The schemas the cached client serves, one per schema the archive has columns for.
-    /// A record's day is the UTC date of <c>ts_recv</c> where the schema has it and of <c>ts_event</c> for OHLCV, the timestamp Databento filters a range on and cuts a batch job's daily files by.
+    /// The schemas the cached client serves, one per schema the archive has columns for. A record's day is the UTC date of <c>ts_recv</c> where the schema has it and of <c>ts_event</c> for OHLCV,
+    /// the timestamp Databento filters a range on and cuts a batch job's daily files by.
     /// </summary>
     internal static class CachedSchemas
     {

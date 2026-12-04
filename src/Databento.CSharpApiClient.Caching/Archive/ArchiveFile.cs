@@ -14,16 +14,15 @@ using Parquet;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// Writes and opens archive files.
-    /// A file holds the symbol-days of one dataset, schema, group and month as Parquet rows in symbol then day order, with the <see cref="ArchiveIndex"/> in the file's metadata.
+    /// Writes and opens archive files. A file holds the symbol-days of one dataset, schema, group and month as Parquet rows in symbol then day order,
+    /// with the <see cref="ArchiveIndex"/> in the file's metadata.
     /// </summary>
     internal static class ArchiveFile
     {
         /// <summary>
-        /// Rows per row group.
-        /// A read of one symbol-day decodes the row groups its rows sit in, unless the read before it decoded them, so this bounds that work.
-        /// Fewer, larger row groups keep a smaller footer in memory while the file is open: 8,192 rows keep half the footer 4,096 do,
-        /// and on the benchmark's options a read of a day read before took 1.6 ms instead of 1.0 to 1.2 ms.
+        /// Rows per row group. A read of one symbol-day decodes the row groups its rows sit in, unless the read before it decoded them, so this bounds that work.
+        /// Fewer, larger row groups keep a smaller footer in memory while the file is open: 8,192 rows keep half the footer 4,096 do, and on the benchmark's options a read of a day read before took
+        /// 1.6 ms instead of 1.0 to 1.2 ms.
         /// </summary>
         public const int DefaultRowGroupSize = 8192;
 
@@ -102,8 +101,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
         /// <summary>
         /// Writes symbol-days that arrive in index order, raw symbol (ordinal) then day, holding one symbol-day and one row group in memory at a time,
-        /// so a month too large to load at once can be written.
-        /// A symbol-day out of order fails the write.
+        /// so a month too large to load at once can be written. A symbol-day out of order fails the write.
         /// </summary>
         /// <typeparam name="TSource">Record interface, which the JSON and DBN records both implement</typeparam>
         /// <typeparam name="TRecord">Record type a read returns</typeparam>
@@ -184,8 +182,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Opens an archive file on disk.
-        /// The file can be deleted while it is open, so retiring an old version never waits for its readers.
+        /// Opens an archive file on disk. The file can be deleted while it is open, so retiring an old version never waits for its readers.
         /// A file whose name is not the version its index describes is refused.
         /// </summary>
         /// <typeparam name="TSource">Record interface</typeparam>

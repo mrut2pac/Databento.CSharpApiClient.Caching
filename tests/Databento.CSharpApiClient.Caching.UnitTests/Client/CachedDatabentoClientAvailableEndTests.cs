@@ -23,9 +23,9 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// A download Databento refuses as past the available end: the dataset range read once, the request cut at the end and sent once more,
-    /// the end remembered so later requests are cut before they are sent until the next line of the <see cref="CachedDatabentoClientOptions.AvailableEndRefreshInterval"/> grid,
-    /// and the days past it served empty or thrown, as <see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/> says
+    /// A download Databento refuses as past the available end: the dataset range read once, the request cut at the end and sent once more, the end remembered so later requests are cut before they
+    /// are sent until the next line of the <see cref="CachedDatabentoClientOptions.AvailableEndRefreshInterval"/> grid, and the days past it served empty or thrown,
+    /// as <see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/> says
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientAvailableEndTests
@@ -53,8 +53,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         /// <summary>
-        /// Creates a DBN client over the fixture, its clock at noon of <see cref="Today"/> and the data available up to 06:00 of it,
-        /// with a record of the call at 14:00 of the fixture's day and of the day after, and at 03:00 of today
+        /// Creates a DBN client over the fixture, its clock at noon of <see cref="Today"/> and the data available up to 06:00 of it, with a record of the call at 14:00 of the fixture's
+        /// day and of the day after, and at 03:00 of today
         /// </summary>
         private static CachedDatabentoClient CreateClient(CachedClientFixture fixture, AvailableEndRefusal refusal = AvailableEndRefusal.ServeEmpty, Action<CachedDatabentoClientOptions> change = null)
         {

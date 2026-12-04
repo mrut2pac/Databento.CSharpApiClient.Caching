@@ -26,8 +26,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// </summary>
         /// <param name="sourceStream">The stream read</param>
         /// <param name="leaveOpen">Whether disposing of this stream leaves <paramref name="sourceStream"/> open</param>
-        /// <param name="sourceLength">The bytes the source holds when known, e.g. a file's;
-        /// then the stream reports its length and position, so a tar writer puts the size in the entry's header up front</param>
+        /// <param name="sourceLength">The bytes the source holds when known, e.g. a file's; then the stream reports its length and position,
+        /// so a tar writer puts the size in the entry's header up front</param>
         /// <param name="onBytesRead">What is told the bytes of each read, for a run's progress, or <c>null</c></param>
         public HashingReadStream(Stream sourceStream, bool leaveOpen = false, long? sourceLength = null, Action<int> onBytesRead = null)
         {

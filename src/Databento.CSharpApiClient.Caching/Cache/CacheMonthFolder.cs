@@ -3,11 +3,9 @@ using System.Collections.Generic;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// One schema's month folder as a request finds it.
-    /// Its archive files are looked at the first time they are asked for, so a request served from day files alone never touches the folder, and a request reading many of its days looks once.
-    /// The look reuses the folder's listing kept from earlier requests while the folder's last-write time shows no change since, and lists it otherwise;
-    /// the request then keeps that listing until it finds it stale, whatever other requests list meanwhile.
-    /// Day files are not listed: a read opens its day file by name.
+    /// One schema's month folder as a request finds it. Its archive files are looked at the first time they are asked for, so a request served from day files alone never touches the folder,
+    /// and a request reading many of its days looks once. The look reuses the folder's listing kept from earlier requests while the folder's last-write time shows no change since,
+    /// and lists it otherwise; the request then keeps that listing until it finds it stale, whatever other requests list meanwhile. Day files are not listed: a read opens its day file by name.
     /// </summary>
     internal sealed class CacheMonthFolder
     {
@@ -83,8 +81,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
         /// <summary>
         /// Gets the full paths of the folder's archive files as this request listed them; its first look lists them again when the folder may have changed since the kept listing.
-        /// Empty while the folder does not exist.
-        /// A folder that cannot be listed throws, as any other I/O failure does.
+        /// Empty while the folder does not exist. A folder that cannot be listed throws, as any other I/O failure does.
         /// </summary>
         public IReadOnlyList<string> ArchiveFiles
         {

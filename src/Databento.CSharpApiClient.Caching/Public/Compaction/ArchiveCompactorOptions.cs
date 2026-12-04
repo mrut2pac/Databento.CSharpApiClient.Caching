@@ -28,8 +28,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets or sets the format the archive files are written in; <c>null</c>, the default, keeps the format the cache's <c>metadata.json</c> records, Parquet for a cache that records none.
         /// A run that is no dry run, set to another format than the one recorded, records it there as it starts, so later runs keep it, and converts each group as it reaches it;
-        /// the client reads either format meanwhile.
-        /// A cache that records a format is format version 3, which versions before 1.8 do not open.
+        /// the client reads either format meanwhile. A cache that records a format is format version 3, which versions before 1.8 do not open.
         /// <see cref="CompactionMode"/>, <see cref="MaxDeltaGeneration"/> and <see cref="MaxDeltaSizePercent"/> apply to Parquet only: a DbnPack file is rebuilt whole by each run that changes it,
         /// the days it keeps copied as their blocks, and by every <see cref="CompactionMode.Rebuild"/> run, which encodes every day again.
         /// </summary>
@@ -73,8 +72,7 @@ namespace Databento.CSharpApiClient.Caching
         public ArchiveVerification Verification { get; set; } = ArchiveVerification.RecordsOrBlocks;
 
         /// <summary>
-        /// Gets or sets the checks run on the day-file days of each group-month before its file is published; empty by default.
-        /// A day a check finds suspect is reported and archived all the same.
+        /// Gets or sets the checks run on the day-file days of each group-month before its file is published; empty by default. A day a check finds suspect is reported and archived all the same.
         /// </summary>
         public IReadOnlyList<IArchiveDayCheck> DayChecks { get; set; } = Array.Empty<IArchiveDayCheck>();
 
@@ -84,8 +82,8 @@ namespace Databento.CSharpApiClient.Caching
         public bool DryRun { get; set; }
 
         /// <summary>
-        /// Gets or sets whether a day folder the run empties of its day files is deleted; default <c>true</c>.
-        /// A folder that holds anything, such as a day file a client saved during the run, is kept; a client finding its day folder gone creates it again.
+        /// Gets or sets whether a day folder the run empties of its day files is deleted; default <c>true</c>. A folder that holds anything, such as a day file a client saved during the run, is kept;
+        /// a client finding its day folder gone creates it again.
         /// </summary>
         public bool DeleteEmptyDayDirectories { get; set; } = true;
 
@@ -105,8 +103,8 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan RetireRetryDelay { get; set; } = TimeSpan.FromSeconds(2);
 
         /// <summary>
-        /// Gets or sets how many groups are compacted at once; 1, the default, compacts them one after another.
-        /// Groups write separate files, so a run gets faster with more until the disks are the limit.
+        /// Gets or sets how many groups are compacted at once; 1, the default, compacts them one after another. Groups write separate files,
+        /// so a run gets faster with more until the disks are the limit.
         /// </summary>
         public int MaxParallelGroups { get; set; } = 1;
 
@@ -123,17 +121,15 @@ namespace Databento.CSharpApiClient.Caching
         public TimeProvider TimeProvider { get => this.Clock; set => this.Clock = value; }
 
         /// <summary>
-        /// Gets or sets what is told the run's progress as each group starts; <c>null</c> for nothing.
-        /// With <see cref="MaxParallelGroups"/> above 1 it may be called from several threads at once, and out of group order.
-        /// An exception it throws is ignored, since progress is only diagnostic.
+        /// Gets or sets what is told the run's progress as each group starts; <c>null</c> for nothing. With <see cref="MaxParallelGroups"/> above 1 it may be called from several threads at once,
+        /// and out of group order. An exception it throws is ignored, since progress is only diagnostic.
         /// </summary>
         public IProgress<ArchiveCompactionProgress> Progress { get; set; }
 
         /// <summary>
         /// Gets or sets the logger the run is written to: its start and end, each group's files, retried deletes, unreadable day files, suspect days and failed groups.
-        /// Default, and when set to <c>null</c>, <see cref="NullLogger.Instance"/>: nothing is logged.
-        /// Its methods shall not throw; anything they throw is dropped, losing the line but never changing what is served or written.
-        /// It may be called from several threads at once, so it must be thread-safe.
+        /// Default, and when set to <c>null</c>, <see cref="NullLogger.Instance"/>: nothing is logged. Its methods shall not throw;
+        /// anything they throw is dropped, losing the line but never changing what is served or written. It may be called from several threads at once, so it must be thread-safe.
         /// </summary>
         public ILogger Logger
         {

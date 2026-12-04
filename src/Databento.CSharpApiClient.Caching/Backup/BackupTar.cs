@@ -44,8 +44,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
         };
 
         /// <summary>
-        /// Writes every file under the cache root into a new tar, then its manifest.
-        /// Temporary files, the root's lock and a restore's marker are left out, and a file deleted between the listing and the copy is skipped.
+        /// Writes every file under the cache root into a new tar, then its manifest. Temporary files, the root's lock and a restore's marker are left out,
+        /// and a file deleted between the listing and the copy is skipped.
         /// </summary>
         /// <param name="cacheRoot">The cache root to back up</param>
         /// <param name="tarPath">The tar to create; one already there is not overwritten</param>

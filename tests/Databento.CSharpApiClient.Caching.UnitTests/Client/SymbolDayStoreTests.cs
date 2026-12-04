@@ -23,8 +23,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
     /// Where the store reads and saves a symbol-day: its day file in the day folder, then a legacy day file in the month folder, then the archive.
-    /// A month folder's archive listing taken earlier in a call, and a compaction that absorbs one of the call's day files before the call reaches it: the day is still found,
-    /// since the folder changed under the miss.
+    /// A month folder's archive listing taken earlier in a call, and a compaction that absorbs one of the call's day files before the call reaches it:
+    /// the day is still found, since the folder changed under the miss.
     /// </summary>
     [TestClass]
     public sealed class SymbolDayStoreTests

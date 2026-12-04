@@ -13,8 +13,7 @@ namespace Databento.CSharpApiClient.Caching
         private readonly Dictionary<(string Symbol, DateOnly Date), object> summaries;
 
         /// <summary>
-        /// Creates the days of a group-month as the compactor shows them to a check, so a check's own tests can build them.
-        /// The days and summaries are copied.
+        /// Creates the days of a group-month as the compactor shows them to a check, so a check's own tests can build them. The days and summaries are copied.
         /// </summary>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
         /// <param name="schema">Databento schema, e.g. <c>cbbo-1m</c></param>
@@ -95,8 +94,8 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets what the check's <see cref="IArchiveDayCheck.Summarize"/> kept of a day
         /// </summary>
         /// <param name="day">The day</param>
-        /// <returns>The summary, or <c>null</c> when the check kept none or the new file does not hold the day:
-        /// a delta holds the day files and the previous delta's days, not its full file's</returns>
+        /// <returns>The summary, or <c>null</c> when the check kept none or the new file does not hold the day: a delta holds the day files and the previous delta's days,
+        /// not its full file's</returns>
         public object SummaryOf(ArchiveDay day)
         {
             ArgumentNullException.ThrowIfNull(day);
