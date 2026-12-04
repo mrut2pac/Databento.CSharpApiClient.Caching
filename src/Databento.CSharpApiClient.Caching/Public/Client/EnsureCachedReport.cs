@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Threading;
 
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// What <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, System.Collections.Generic.IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, System.Threading.CancellationToken)"/> found and saved, by symbol-day. The records themselves are served by the
-    /// time-series calls.
+    /// What <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, CancellationToken)"/> found and saved, by symbol-day.
+    /// The records themselves are served by the time-series calls.
     /// </summary>
     public sealed class EnsureCachedReport
     {
@@ -28,8 +29,7 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Gets the symbol-days the cache already held, found by day file name or in the archive's index with no record read, so a damaged
-        /// day file counts until a read finds it.
+        /// Gets the symbol-days the cache already held, found by day file name or in the archive's index with no record read, so a damaged day file counts until a read finds it.
         /// </summary>
         public int AlreadyCached { get; }
 
@@ -39,20 +39,19 @@ namespace Databento.CSharpApiClient.Caching
         public int Saved { get; }
 
         /// <summary>
-        /// Gets the symbol-days not saved because they end past the available end a download was cut at, as
-        /// <see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/> <see cref="AvailableEndRefusal.ServeEmpty"/> leaves them.
+        /// Gets the symbol-days not saved because they end past the available end a download was cut at,
+        /// as <see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/> <see cref="AvailableEndRefusal.ServeEmpty"/> leaves them.
         /// </summary>
         public int PastAvailableEnd { get; }
 
         /// <summary>
-        /// Gets the symbol-days downloaded and not saved because their UTC day ended less than
-        /// <see cref="CachedDatabentoClientOptions.SettleDelay"/> ago.
+        /// Gets the symbol-days downloaded and not saved because their UTC day ended less than <see cref="CachedDatabentoClientOptions.SettleDelay"/> ago.
         /// </summary>
         public int NotSettled { get; }
 
         /// <summary>
-        /// Gets the symbol-days the cache still lacks, in the order of the symbols given and then by day: those past the available end, those
-        /// not settled, empty days the <see cref="CachedDatabentoClientOptions.EmptyDayPolicy"/> policy or Databento's condition kept from being saved,
+        /// Gets the symbol-days the cache still lacks, in the order of the symbols given and then by day: those past the available end, those not settled,
+        /// empty days the <see cref="CachedDatabentoClientOptions.EmptyDayPolicy"/> policy or Databento's condition kept from being saved,
         /// and with <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/> days not yet <c>available</c>; the Debug log names why.
         /// </summary>
         public IReadOnlyList<KeyValuePair<string, DateTime>> NotCachedSymbolDays { get; }

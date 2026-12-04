@@ -7,8 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// Each options class's public <c>TimeProvider</c> is obsolete and hidden, removed from the public API in 2.0.0, and until then sets
-    /// the internal clock the package reads.
+    /// Each options class's public <c>TimeProvider</c> is obsolete and hidden, removed from the public API in 2.0.0, and until then sets the internal clock the package reads.
     /// </summary>
     [TestClass]
     public sealed class ObsoleteTimeProviderTests

@@ -14,9 +14,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// A read opens a day file by its name and lists a month folder's archive files only when the archive is needed, so the time a read takes
-    /// does not grow with the number of day files in its folder. The listing is kept across calls and taken again once the folder's
-    /// last-write time moves, as a compaction or an unpack moves it, or while a change could still share the listing's timestamp.
+    /// A read opens a day file by its name and lists a month folder's archive files only when the archive is needed, so the time a read takes does not grow with the number of day files in its folder.
+    /// The listing is kept across calls and taken again once the folder's last-write time moves, as a compaction or an unpack moves it, or while a change could still share the listing's timestamp.
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientListingTests
@@ -47,7 +46,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                fixture.Cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }), new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
+                fixture.Cache.WriteCbboFile(
+                    NovemberBuild,
+                    0,
+                    new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }),
+                    new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
 
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayEnd, CacheMode.CacheOnly);
 
@@ -79,7 +82,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                fixture.Cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }), new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
+                fixture.Cache.WriteCbboFile(
+                    NovemberBuild,
+                    0,
+                    new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }),
+                    new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
                 Directory.SetLastWriteTimeUtc(fixture.Cache.CbboDirectory, DateTime.UtcNow.AddHours(-1));
 
                 ICbboRecord[] call = await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call }, DayStart, DayEnd, CacheMode.CacheOnly);
@@ -99,7 +106,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                fixture.Cache.WriteCbboFile(NovemberBuild, 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }), new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
+                fixture.Cache.WriteCbboFile(
+                    NovemberBuild,
+                    0,
+                    new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }),
+                    new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2) }));
                 Directory.SetLastWriteTimeUtc(fixture.Cache.CbboDirectory, DateTime.UtcNow.AddHours(-1));
 
                 EnsureCachedReport first = await client.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call }, DayStart, DayEnd);

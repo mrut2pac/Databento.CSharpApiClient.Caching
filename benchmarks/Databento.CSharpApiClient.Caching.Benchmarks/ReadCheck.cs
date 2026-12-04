@@ -11,8 +11,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     internal static class ReadCheck
     {
         /// <summary>
-        /// Compares the records read with the expected ones: their count, then every value of the schema's record interface. The symbol must
-        /// be the one asked for or none, as a day file of a download without <c>map_symbols</c> holds none and the archive sets it.
+        /// Compares the records read with the expected ones: their count, then every value of the schema's record interface.
+        /// The symbol must be the one asked for or none, as a day file of a download without <c>map_symbols</c> holds none and the archive sets it.
         /// </summary>
         /// <returns><c>null</c> when they match, else the first difference, naming the symbol-day, the record and the field</returns>
         public static string Compare(IRecord[] read, IRecord[] expected, RecordSchema schema, SymbolDay symbolDay)

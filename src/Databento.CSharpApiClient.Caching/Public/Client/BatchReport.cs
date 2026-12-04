@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// What <see cref="CachedDatabentoClient.RunBatchJobAsync(string, string, System.Collections.Generic.IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, System.Threading.CancellationToken)"/> or <see cref="CachedDatabentoClient.IngestBatchFolderAsync(string, System.Threading.CancellationToken)"/> saved. The records
-    /// themselves are served by the time-series calls.
+    /// What <see cref="CachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/> or
+    /// <see cref="CachedDatabentoClient.IngestBatchFolderAsync(string, CancellationToken)"/> saved.
+    /// The records themselves are served by the time-series calls.
     /// </summary>
     public sealed class BatchReport
     {
@@ -19,7 +21,14 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="symbolDaysSavedEmpty">Symbol-days saved as empty</param>
         /// <param name="symbolDaysAlreadyCached">Symbol-days the cache already held</param>
         /// <param name="daysLeftOut">UTC days left out</param>
-        public BatchReport(IReadOnlyList<string> jobIds, IReadOnlyList<string> reusedJobIds, decimal costUsd, int symbolDaysSaved, int symbolDaysSavedEmpty, int symbolDaysAlreadyCached, IReadOnlyList<DateTime> daysLeftOut)
+        public BatchReport(
+            IReadOnlyList<string> jobIds,
+            IReadOnlyList<string> reusedJobIds,
+            decimal costUsd,
+            int symbolDaysSaved,
+            int symbolDaysSavedEmpty,
+            int symbolDaysAlreadyCached,
+            IReadOnlyList<DateTime> daysLeftOut)
         {
             this.JobIds = jobIds;
             this.ReusedJobIds = reusedJobIds;
@@ -61,8 +70,8 @@ namespace Databento.CSharpApiClient.Caching
         public int SymbolDaysAlreadyCached { get; }
 
         /// <summary>
-        /// Gets the UTC days left out, in order: not final yet, or for a folder, not whole in its range or not <c>available</c> in its
-        /// <c>condition.json</c>. The time-series calls download them when asked.
+        /// Gets the UTC days left out, in order: not final yet, or for a folder, not whole in its range or not <c>available</c> in its <c>condition.json</c>.
+        /// The time-series calls download them when asked.
         /// </summary>
         public IReadOnlyList<DateTime> DaysLeftOut { get; }
     }

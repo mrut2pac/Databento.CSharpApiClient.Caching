@@ -3,9 +3,9 @@ using System;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Where a restore is, told through <see cref="CacheRestoreOptions.Progress"/> as each step starts and about a thousand times while the
-    /// backup is read. The run's bytes are the backup's tar as the store's stream gives it; <see cref="PercentDone"/> and
-    /// <see cref="EstimatedRemaining"/> go by them when the stream tells its length, as <see cref="LocalDirectoryBackupStore"/>'s does.
+    /// Where a restore is, told through <see cref="CacheRestoreOptions.Progress"/> as each step starts and about a thousand times while the backup is read.
+    /// The run's bytes are the backup's tar as the store's stream gives it; <see cref="PercentDone"/> and <see cref="EstimatedRemaining"/> go by them when the stream tells its length,
+    /// as <see cref="LocalDirectoryBackupStore"/>'s does.
     /// Moving the files in is a rename of each, so it is told once, as it starts.
     /// </summary>
     public sealed class CacheRestoreProgress
@@ -40,8 +40,8 @@ namespace Databento.CSharpApiClient.Caching
         public long? PlannedBytes { get; }
 
         /// <summary>
-        /// Gets how much of the restore is done, from 0 to 100: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>; <c>null</c>
-        /// when the size is not known. It is 100 while the files are moved in.
+        /// Gets how much of the restore is done, from 0 to 100: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>; <c>null</c> when the size is not known.
+        /// It is 100 while the files are moved in.
         /// </summary>
         public double? PercentDone { get; }
 
@@ -51,8 +51,8 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time reading the backup should still take, by its recent pace (its last 200 reports, or since the start until then); <c>null</c> until a byte is read, or when the size is not
-        /// known.
+        /// Gets the time reading the backup should still take, by its recent pace (its last 200 reports, or since the start until then);
+        /// <c>null</c> until a byte is read, or when the size is not known.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
     }

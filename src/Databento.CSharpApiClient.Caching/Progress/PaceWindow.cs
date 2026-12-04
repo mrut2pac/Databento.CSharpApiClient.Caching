@@ -4,13 +4,11 @@ using System.Collections.Generic;
 namespace Databento.CSharpApiClient.Caching.Progress
 {
     /// <summary>
-    /// Estimates a run's time left by its recent pace: the work done between the oldest and the newest of its last
-    /// <see cref="DefaultSamples"/> samples, against the time between them. A run's pace changes as it goes (small groups first, the
-    /// file cache warming, other work on the machine), so its average since the start says less about what is left than its last steps.
-    /// The work is a throughput (bytes, symbol-days, groups), not a time per step, so steps that overlap, as groups compacted at once
-    /// do, are not counted twice. The run's start is a point only for its first few samples: steps run at once are in flight at every
-    /// later sample, so the pace is taken between samples, each with about as much in flight. Not thread-safe: its caller holds its own
-    /// lock.
+    /// Estimates a run's time left by its recent pace: the work done between the oldest and the newest of its last <see cref="DefaultSamples"/> samples, against the time between them.
+    /// A run's pace changes as it goes (small groups first, the file cache warming, other work on the machine), so its average since the start says less about what is left than its last steps.
+    /// The work is a throughput (bytes, symbol-days, groups), not a time per step, so steps that overlap, as groups compacted at once do, are not counted twice.
+    /// The run's start is a point only for its first few samples: steps run at once are in flight at every later sample, so the pace is taken between samples, each with about as much in flight.
+    /// Not thread-safe: its caller holds its own lock.
     /// </summary>
     internal sealed class PaceWindow
     {
@@ -20,8 +18,8 @@ namespace Databento.CSharpApiClient.Caching.Progress
         public const int DefaultSamples = 200;
 
         /// <summary>
-        /// The samples after which the run's start leaves the window: steps run at once are in flight at every sample but the start, so a
-        /// pace measured from the start counts too little work done, and the estimate runs long until the start is out
+        /// The samples after which the run's start leaves the window: steps run at once are in flight at every sample but the start, so a pace measured from the start counts too little work done,
+        /// and the estimate runs long until the start is out
         /// </summary>
         public const int SamplesBeforeStartLeaves = 4;
 
@@ -43,8 +41,8 @@ namespace Databento.CSharpApiClient.Caching.Progress
         }
 
         /// <summary>
-        /// Forgets every point, the run's start included, so the pace is taken from the next one on: for a run whose earlier points
-        /// counted its work otherwise, as before its first group finished, when no work in flight could be credited
+        /// Forgets every point, the run's start included, so the pace is taken from the next one on: for a run whose earlier points counted its work otherwise, as before its first group finished,
+        /// when no work in flight could be credited
         /// </summary>
         public void Restart()
         {

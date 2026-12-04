@@ -11,8 +11,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
     /// The list of symbol-days an archive file holds, kept in the Parquet footer's key-value metadata: per day its first row and record count.
-    /// A day listed with 0 records is cached as empty and final; a day not listed is not cached. Rows sit in symbol (ordinal)
-    /// then day order, and a stored first row that does not match that layout is refused on load.
+    /// A day listed with 0 records is cached as empty and final; a day not listed is not cached.
+    /// Rows sit in symbol (ordinal) then day order, and a stored first row that does not match that layout is refused on load.
     /// </summary>
     internal sealed class ArchiveIndex
     {
@@ -113,7 +113,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     }
 
                     DateTime month = DateTime.ParseExact(root.GetProperty("month").GetString(), MonthFormat, CultureInfo.InvariantCulture);
-                    DateTime builtUtc = DateTime.ParseExact(root.GetProperty("built_utc").GetString(), BuiltUtcFormat, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
+                    DateTime builtUtc = DateTime.ParseExact(
+                        root.GetProperty("built_utc").GetString(),
+                        BuiltUtcFormat,
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
                     string kind = root.GetProperty("kind").GetString();
                     int generation = root.GetProperty("generation").GetInt32();
                     if(!string.Equals(kind, generation == 0 ? FullKind : DeltaKind, StringComparison.Ordinal))
@@ -130,7 +134,16 @@ namespace Databento.CSharpApiClient.Caching.Archive
                             : throw new InvalidDataException(Invariant($"Archive format '{formatName.GetString()}' is not known."));
                     }
 
-                    ArchiveFileIdentity identity = new(root.GetProperty("dataset").GetString(), root.GetProperty("schema").GetString(), root.GetProperty("group").GetString(), month.Year, month.Month, root.GetProperty("cutoff").GetString(), builtUtc, generation, format);
+                    ArchiveFileIdentity identity = new(
+                        root.GetProperty("dataset").GetString(),
+                        root.GetProperty("schema").GetString(),
+                        root.GetProperty("group").GetString(),
+                        month.Year,
+                        month.Month,
+                        root.GetProperty("cutoff").GetString(),
+                        builtUtc,
+                        generation,
+                        format);
 
                     List<ArchiveIndexEntry> entries = new();
                     List<long> storedFirstRows = new();
@@ -156,7 +169,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
                         index.TryLocate(entries[i].Symbol, entries[i].Day, out ArchiveDayLocation location);
                         if(location.FirstRow != storedFirstRows[i])
                         {
-                            throw new InvalidDataException(Invariant($"{entries[i].Symbol} day {entries[i].Day} is stored at row {storedFirstRows[i]}, but the layout puts it at row {location.FirstRow}."));
+                            throw new InvalidDataException(Invariant($"{entries[i].Symbol} day {entries[i].Day} is stored at row {storedFirstRows[i]}, but the layout puts it at ")
+                                + Invariant($"row {location.FirstRow}."));
                         }
                     }
 

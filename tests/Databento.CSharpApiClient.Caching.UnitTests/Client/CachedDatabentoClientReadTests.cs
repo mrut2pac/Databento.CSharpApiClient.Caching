@@ -29,7 +29,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                fixture.Databento.Add(Schema.ConsolidatedBBO1Min, CbboAt(Call, Day.AddHours(10)), CbboAt(Call, Day.AddHours(14)), CbboAt(Call, Day.AddHours(14.5)), CbboAt(Call, Day.AddHours(15)), CbboAt(Call, Day.AddHours(20)));
+                fixture.Databento.Add(
+                    Schema.ConsolidatedBBO1Min,
+                    CbboAt(Call, Day.AddHours(10)),
+                    CbboAt(Call, Day.AddHours(14)),
+                    CbboAt(Call, Day.AddHours(14.5)),
+                    CbboAt(Call, Day.AddHours(15)),
+                    CbboAt(Call, Day.AddHours(20)));
 
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart.AddHours(14), DayStart.AddHours(15));
 
@@ -69,7 +75,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1), Cbbo(Call, Day, 2) }));
+                fixture.Cache.WriteCbboFile(
+                    new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                    0,
+                    new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1), Cbbo(Call, Day, 2) }));
 
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
 
@@ -84,7 +93,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                string old = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
+                string old = fixture.Cache.WriteCbboFile(
+                    new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                    0,
+                    new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Put, Day, Cbbo(Put, Day, 2));
 
@@ -110,7 +122,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
             using(CachedClientFixture fixture = new())
             {
-                string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
+                string archive = fixture.Cache.WriteCbboFile(
+                    new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                    0,
+                    new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 CachedDatabentoClient client = fixture.CreateClient();
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
                 Assert.ThrowsException<IOException>(() => new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.None).Dispose(), "kept open between calls");
@@ -357,7 +372,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
+                string archive = fixture.Cache.WriteCbboFile(
+                    new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                    0,
+                    new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 File.WriteAllBytes(archive, new byte[] { 1, 2, 3 });
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 2));
                 fixture.Clock.SetUtcNow(Day.AddHours(12));
@@ -394,7 +412,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
+                string archive = fixture.Cache.WriteCbboFile(
+                    new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                    0,
+                    new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                 File.WriteAllBytes(archive, new byte[] { 1, 2, 3 });
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 2));
                 client.ArchiveFileUnreadable += (sender, args) => throw new InvalidOperationException("alarm down");

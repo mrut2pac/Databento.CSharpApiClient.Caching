@@ -15,8 +15,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
 {
     /// <summary>
-    /// Every dataset's records must come back from an archive file with every value of the record interface they went in with,
-    /// whether they were written from the JSON or the DBN records
+    /// Every dataset's records must come back from an archive file with every value of the record interface they went in with, whether they were written from the JSON or the DBN records
     /// </summary>
     [TestClass]
     public class ArchiveRecordSchemaTests
@@ -326,7 +325,26 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
             CbboArchiveSchema schema = new(RType.Cbbo1M);
 
             CollectionAssert.AreEqual(
-                new[] { "raw_symbol", "date", "ts_event", "rtype", "publisher_id", "instrument_id", "ts_recv", "side", "price", "size", "flags", "bid_px", "ask_px", "bid_sz", "ask_sz", "bid_pb", "ask_pb" },
+                new[]
+                {
+                    "raw_symbol",
+                    "date",
+                    "ts_event",
+                    "rtype",
+                    "publisher_id",
+                    "instrument_id",
+                    "ts_recv",
+                    "side",
+                    "price",
+                    "size",
+                    "flags",
+                    "bid_px",
+                    "ask_px",
+                    "bid_sz",
+                    "ask_sz",
+                    "bid_pb",
+                    "ask_pb",
+                },
                 schema.ParquetSchema.DataFields.Select(field => field.Name).ToArray());
             Assert.AreEqual(RType.Cbbo1M, schema.RecordType);
         }
@@ -431,7 +449,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
             where TSource : class, IRecord
             where TRecord : class, TSource, new()
         {
-            TSource[] records = new TSource[] { ArchiveTestRecords.CreateFullyPopulated<TRecord>(1), ArchiveTestRecords.CreateFullyPopulated<TRecord>(2), ArchiveTestRecords.CreateFullyPopulated<TRecord>(3) };
+            TSource[] records = new TSource[]
+            {
+                ArchiveTestRecords.CreateFullyPopulated<TRecord>(1),
+                ArchiveTestRecords.CreateFullyPopulated<TRecord>(2),
+                ArchiveTestRecords.CreateFullyPopulated<TRecord>(3),
+            };
 
             ArchiveTestRecords.AssertSameValues(records, await ArchiveTestRecords.RoundTripAsync(schema, records), ArchiveTestRecords.RawSymbolOf(schema));
         }

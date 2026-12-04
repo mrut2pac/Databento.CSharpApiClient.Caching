@@ -7,10 +7,9 @@ using System.Text;
 namespace Databento.CSharpApiClient.Caching.Export
 {
     /// <summary>
-    /// <c>.exporting</c>: the files a run writes into its export folder, each added before it is created, so a run stopped by a power
-    /// cut leaves a list the next run deletes by, and nothing else. A run holds its journal open with no sharing until it ends, which also
-    /// keeps a second run out of the folder. Paths are relative to the folder, with forward slashes; an entry that would reach outside the
-    /// folder is never trusted.
+    /// <c>.exporting</c>: the files a run writes into its export folder, each added before it is created, so a run stopped by a power cut leaves a list the next run deletes by, and nothing else.
+    /// A run holds its journal open with no sharing until it ends, which also keeps a second run out of the folder.
+    /// Paths are relative to the folder, with forward slashes; an entry that would reach outside the folder is never trusted.
     /// </summary>
     internal sealed class ExportJournal : IDisposable
     {
@@ -68,8 +67,8 @@ namespace Databento.CSharpApiClient.Caching.Export
         }
 
         /// <summary>
-        /// Opens a folder's journal, taking the folder for this run, and reads what a stopped run listed in it. A last line with no end
-        /// was being written when the run stopped, so its file was never created, and it is passed over.
+        /// Opens a folder's journal, taking the folder for this run, and reads what a stopped run listed in it.
+        /// A last line with no end was being written when the run stopped, so its file was never created, and it is passed over.
         /// </summary>
         /// <param name="folder">The export folder, a full path</param>
         /// <param name="createNew">Whether the journal must be new: a folder just claimed</param>
@@ -109,8 +108,8 @@ namespace Databento.CSharpApiClient.Caching.Export
         }
 
         /// <summary>
-        /// Gets whether a path relative to the export folder names a file inside it: not empty, not rooted, no <c>..</c>, <c>.</c> or
-        /// empty part, none of <c>\</c>, <c>:</c> or a control character, and inside the folder once made a full path
+        /// Gets whether a path relative to the export folder names a file inside it: not empty, not rooted, no <c>..</c>, <c>.</c> or empty part, none of <c>\</c>, <c>:</c> or a control character,
+        /// and inside the folder once made a full path
         /// </summary>
         /// <param name="folder">The export folder, a full path</param>
         /// <param name="relativePath">The path, with forward slashes</param>
@@ -131,8 +130,9 @@ namespace Databento.CSharpApiClient.Caching.Export
         }
 
         /// <summary>
-        /// Lists what is in the export folder that no export wrote: files not in <paramref name="recognized"/>, folders that hold none of
-        /// its files, and any link or junction, whose target an export never reaches. Links are not followed.
+        /// Lists what is in the export folder that no export wrote: files not in <paramref name="recognized"/>, folders that hold none of its files,
+        /// and any link or junction, whose target an export never reaches.
+        /// Links are not followed.
         /// </summary>
         /// <param name="folder">The export folder, a full path</param>
         /// <param name="recognized">The export's files, relative to the folder with forward slashes</param>
@@ -177,8 +177,8 @@ namespace Databento.CSharpApiClient.Caching.Export
         }
 
         /// <summary>
-        /// Deletes the files listed that name a file inside the folder, each with its temporary name, then the folders this left empty, up
-        /// to the export folder; a file not there is passed over, and so is an entry that names no file inside the folder.
+        /// Deletes the files listed that name a file inside the folder, each with its temporary name, then the folders this left empty, up to the export folder;
+        /// a file not there is passed over, and so is an entry that names no file inside the folder.
         /// </summary>
         /// <param name="folder">The export folder, a full path</param>
         /// <param name="relativePaths">Files relative to the folder, with forward slashes</param>
@@ -190,7 +190,10 @@ namespace Databento.CSharpApiClient.Caching.Export
             foreach(string relativePath in relativePaths.Where(path => IsInside(folder, path)))
             {
                 // a link on the way would take the delete outside the folder
-                string link = AncestorsOf(relativePath).Select(ancestor => PathOf(folder, ancestor)).FirstOrDefault(directory => Directory.Exists(directory) && (File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint) || new DirectoryInfo(directory).LinkTarget != null));
+                string link = AncestorsOf(relativePath)
+                    .Select(ancestor => PathOf(folder, ancestor))
+                    .FirstOrDefault(
+                        directory => Directory.Exists(directory) && (File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint) || new DirectoryInfo(directory).LinkTarget != null));
                 if(link != null)
                 {
                     throw new InvalidOperationException(Invariant($"{link} is a link, which an export never writes, so nothing under it is deleted."));
@@ -254,8 +257,7 @@ namespace Databento.CSharpApiClient.Caching.Export
         }
 
         /// <summary>
-        /// Lists files about to be deleted, on disk at once, so a run stopped while it deletes them leaves the next run a list of every
-        /// one, the ones already gone included
+        /// Lists files about to be deleted, on disk at once, so a run stopped while it deletes them leaves the next run a list of every one, the ones already gone included
         /// </summary>
         /// <param name="relativePaths">The files relative to the export folder, with forward slashes</param>
         public void AddPendingDeletes(IEnumerable<string> relativePaths)

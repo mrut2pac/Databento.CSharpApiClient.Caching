@@ -15,8 +15,8 @@ using Databento.CSharpApiClient.DataModel.Dbn;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 {
     /// <summary>
-    /// Writes and reads day files of any schema by its name: DBN day files as the cache saves them, from records of either type, and
-    /// legacy day files as format version 1 wrote them, a gzipped JSON array
+    /// Writes and reads day files of any schema by its name: DBN day files as the cache saves them, from records of either type,
+    /// and legacy day files as format version 1 wrote them, a gzipped JSON array
     /// </summary>
     internal static class TestDayFiles
     {

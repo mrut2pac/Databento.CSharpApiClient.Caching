@@ -7,8 +7,7 @@ using Databento.CSharpApiClient.DataModel;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// A symbol-day for <see cref="DbnPackArchive"/> to write: its records, to encode, or the blocks of an archive file that holds it, to
-    /// copy as they are
+    /// A symbol-day for <see cref="DbnPackArchive"/> to write: its records, to encode, or the blocks of an archive file that holds it, to copy as they are
     /// </summary>
     /// <typeparam name="TSource">Record interface</typeparam>
     internal sealed class DbnPackArchiveDay<TSource>

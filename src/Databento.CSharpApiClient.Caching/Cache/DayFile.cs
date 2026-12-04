@@ -17,11 +17,11 @@ using ZstdSharp;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// Reads and writes day files: one symbol's records of one UTC day as zstd-compressed DBN, which Databento's own tools read too, its
-    /// metadata naming the dataset, schema, day and symbol. A file of no records is a day cached as empty and final. A day file is written
-    /// as one zstd frame that states its size, so a read decompresses it into a buffer of that size; a frame that states none, as 1.9.0
-    /// and earlier wrote them, is read as a stream. Legacy day files, a gzipped JSON array of Databento's JSON records, are read and never
-    /// written.
+    /// Reads and writes day files: one symbol's records of one UTC day as zstd-compressed DBN, which Databento's own tools read too, its metadata naming the dataset, schema, day and symbol.
+    /// A file of no records is a day cached as empty and final.
+    /// A day file is written as one zstd frame that states its size, so a read decompresses it into a buffer of that size;
+    /// a frame that states none, as 1.9.0 and earlier wrote them, is read as a stream.
+    /// Legacy day files, a gzipped JSON array of Databento's JSON records, are read and never written.
     /// </summary>
     internal static class DayFile
     {
@@ -36,20 +36,18 @@ namespace Databento.CSharpApiClient.Caching.Cache
         private const int ZstdLevel = 3;
 
         /// <summary>
-        /// The largest size a frame may state and still be decompressed into a buffer of that size; a larger one is read as a stream, so a
-        /// corrupt size cannot ask for an outsized buffer
+        /// The largest size a frame may state and still be decompressed into a buffer of that size; a larger one is read as a stream, so a corrupt size cannot ask for an outsized buffer
         /// </summary>
         private const int MaxStatedDayDataSize = 1 << 30;
 
         /// <summary>
-        /// The largest file, or decompressed day, a read rents its buffer for from the shared pool; a larger one gets an array of its own,
-        /// so no outsized array is kept in the pool
+        /// The largest file, or decompressed day, a read rents its buffer for from the shared pool; a larger one gets an array of its own, so no outsized array is kept in the pool
         /// </summary>
         private const int MaxPooledBufferSize = 16 << 20;
 
         /// <summary>
-        /// Compressors and decompressors, taken by a write or read and given back after it, since one serves one call at a time; each pool
-        /// keeps at most one a processor, however many calls ran at once
+        /// Compressors and decompressors, taken by a write or read and given back after it, since one serves one call at a time;
+        /// each pool keeps at most one a processor, however many calls ran at once
         /// </summary>
         private static readonly ZstdContextPool<Compressor> Compressors = new(() => new Compressor(ZstdLevel), Environment.ProcessorCount);
 
@@ -61,11 +59,10 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <param name="path">File path</param>
         /// <param name="format">The schema's day files</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        /// <param name="clock">The clock the waits go by while another handle holds the file (<see cref="HeldFileRetry"/>), the open and
-        /// read tried again from the start; <c>null</c> for the system's</param>
+        /// <param name="clock">The clock the waits go by while another handle holds the file (<see cref="HeldFileRetry"/>),
+        /// the open and read tried again from the start; <c>null</c> for the system's</param>
         /// <returns>The records, in the order they were written</returns>
-        /// <exception cref="InvalidDataException">The file is not zstd-compressed DBN of the schema (or, for a legacy file, gzip holding a JSON array
-        /// of the schema's records)</exception>
+        /// <exception cref="InvalidDataException">The file is not zstd-compressed DBN of the schema (or, for a legacy file, gzip holding a JSON array of the schema's records)</exception>
         /// <exception cref="System.Text.Json.JsonException">A legacy file's JSON is malformed</exception>
         /// <exception cref="IOException">The file cannot be read, or another handle still holds it after the last try</exception>
         public static Task<TRecord[]> ReadAsync<TSource, TRecord>(string path, DayFileFormat<TSource, TRecord> format, CancellationToken cancellationToken, TimeProvider clock = null)
@@ -128,7 +125,16 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold, as <see cref="DbnWriter"/> refuses it; no file is written</exception>
         /// <exception cref="ArgumentException">The dataset or symbol cannot be written in DBN metadata</exception>
         /// <exception cref="DirectoryNotFoundException">The folder was gone again on the retry: no compaction's doing</exception>
-        public static async Task<bool> WriteAsync<TSource, TRecord>(string path, DayFileFormat<TSource, TRecord> format, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records, bool overwrite, CancellationToken cancellationToken, Action<string> onDirectoryCreated = null)
+        public static async Task<bool> WriteAsync<TSource, TRecord>(
+            string path,
+            DayFileFormat<TSource, TRecord> format,
+            string dataset,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            bool overwrite,
+            CancellationToken cancellationToken,
+            Action<string> onDirectoryCreated = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -168,7 +174,13 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// </summary>
         /// <returns>The file's size in bytes</returns>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
-        public static async Task<long> MeasureAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
+        public static async Task<long> MeasureAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            string dataset,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -182,7 +194,13 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <returns>The DBN bytes, header and records</returns>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
         /// <exception cref="ArgumentException">The dataset or symbol cannot be written in DBN metadata</exception>
-        public static async Task<byte[]> EncodeDbnAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
+        public static async Task<byte[]> EncodeDbnAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            string dataset,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -194,8 +212,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Gets the metadata of a day file: its dataset, schema and day, its symbol, and that symbol's mapping from each instrument id of
-        /// its records over the day, which a reader maps the records' symbol from
+        /// Gets the metadata of a day file: its dataset, schema and day, its symbol, and that symbol's mapping from each instrument id of its records over the day,
+        /// which a reader maps the records' symbol from
         /// </summary>
         internal static DbnMetadata CreateMetadata<TRecord>(DbnSchema schema, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records)
             where TRecord : IRecord
@@ -232,8 +250,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Creates the folder, then the temporary file in it. A compaction deletes a day folder it emptied, so the folder may be gone
-        /// between the two: it is created once more. Once the temporary file is in it, the folder is never empty, so no compaction deletes it.
+        /// Creates the folder, then the temporary file in it.
+        /// A compaction deletes a day folder it emptied, so the folder may be gone between the two: it is created once more.
+        /// Once the temporary file is in it, the folder is never empty, so no compaction deletes it.
         /// </summary>
         private static FileStream CreateTemporaryFile(string temporaryPath, Action<string> onDirectoryCreated)
         {
@@ -276,7 +295,13 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// Encodes the records, under checked metadata, as uncompressed DBN into a stream in memory, for the caller to dispose
         /// </summary>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
-        private static async Task<MemoryStream> EncodeDbnStreamAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, DbnMetadata metadata, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
+        private static async Task<MemoryStream> EncodeDbnStreamAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            DbnMetadata metadata,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -303,7 +328,13 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// </summary>
         /// <returns>The frame</returns>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
-        private static async Task<ArraySegment<byte>> EncodeZstdFrameAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, DbnMetadata metadata, string symbol, DateTime day, IReadOnlyList<TRecord> records, CancellationToken cancellationToken)
+        private static async Task<ArraySegment<byte>> EncodeZstdFrameAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            DbnMetadata metadata,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -335,9 +366,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Reads a day file's records from its compressed bytes: decompressed into a buffer of the size its frame states, or as a stream
-        /// when it states none, or more than <see cref="MaxStatedDayDataSize"/>, or zstd fails it there (another frame after the first, or
-        /// corrupt bytes)
+        /// Reads a day file's records from its compressed bytes: decompressed into a buffer of the size its frame states, or as a stream when it states none,
+        /// or more than <see cref="MaxStatedDayDataSize"/>, or zstd fails it there (another frame after the first, or corrupt bytes)
         /// </summary>
         /// <param name="compressedBuffer">The file's bytes, its first <paramref name="compressedLength"/></param>
         /// <param name="compressedLength">The file's length</param>
@@ -346,12 +376,17 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <exception cref="ZstdException">The bytes are no zstd</exception>
         /// <exception cref="EndOfStreamException">The bytes end within a frame</exception>
         /// <exception cref="InvalidDataException">The DBN is not of the schema</exception>
-        private static async Task<TRecord[]> ReadZstdDbnAsync<TSource, TRecord>(byte[] compressedBuffer, int compressedLength, DayFileFormat<TSource, TRecord> format, CancellationToken cancellationToken)
+        private static async Task<TRecord[]> ReadZstdDbnAsync<TSource, TRecord>(
+            byte[] compressedBuffer,
+            int compressedLength,
+            DayFileFormat<TSource, TRecord> format,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
             ulong? statedDayDataSize = ZstdFrame.GetStatedContentSize(compressedBuffer.AsSpan(0, compressedLength));
-            if(statedDayDataSize <= MaxStatedDayDataSize && TryDecompressToStatedSize(compressedBuffer.AsSpan(0, compressedLength), (int)statedDayDataSize.Value, out byte[] dbnBuffer, out int dbnLength, out bool dbnBufferRented))
+            if(statedDayDataSize <= MaxStatedDayDataSize
+                && TryDecompressToStatedSize(compressedBuffer.AsSpan(0, compressedLength), (int)statedDayDataSize.Value, out byte[] dbnBuffer, out int dbnLength, out bool dbnBufferRented))
             {
                 try
                 {

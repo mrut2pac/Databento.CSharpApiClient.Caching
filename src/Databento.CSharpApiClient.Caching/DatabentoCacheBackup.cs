@@ -13,10 +13,9 @@ using Databento.CSharpApiClient.Caching.Progress;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// A full backup of a cache root: every file in one uncompressed tar, named by the backup's start, with a manifest of each file's size and
-    /// SHA-256 as its last entry. The tar is written and read back in the staging folder, then put into the store; the older backups
-    /// <see cref="CacheBackupOptions.Retention"/> does not keep are deleted after. A backup holds the root's lock, so no compaction or
-    /// restore of the root runs alongside it; a cached client may keep saving day files, which are taken as they are found.
+    /// A full backup of a cache root: every file in one uncompressed tar, named by the backup's start, with a manifest of each file's size and SHA-256 as its last entry.
+    /// The tar is written and read back in the staging folder, then put into the store; the older backups <see cref="CacheBackupOptions.Retention"/> does not keep are deleted after.
+    /// A backup holds the root's lock, so no compaction or restore of the root runs alongside it; a cached client may keep saving day files, which are taken as they are found.
     /// </summary>
     public sealed class DatabentoCacheBackup
     {
@@ -34,8 +33,8 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         /// <param name="options">Backup settings, copied: a later change to them does not reach the backup</param>
         /// <exception cref="ArgumentNullException"><paramref name="options"/> is <c>null</c></exception>
-        /// <exception cref="ArgumentException">A folder, the store, the retention or the clock is not given, a setting is out of range, or
-        /// the staging folder holds the cache root or is inside it</exception>
+        /// <exception cref="ArgumentException">A folder, the store, the retention or the clock is not given, a setting is out of range,
+        /// or the staging folder holds the cache root or is inside it</exception>
         public DatabentoCacheBackup(CacheBackupOptions options)
         {
             ArgumentNullException.ThrowIfNull(options);
@@ -64,21 +63,19 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Backs the cache root up into a new tar in the store, then deletes the older backups the retention does not keep. A failure leaves
-        /// nothing in the store and deletes no backup; an old backup that cannot be deleted is left for the next run.
+        /// Backs the cache root up into a new tar in the store, then deletes the older backups the retention does not keep.
+        /// A failure leaves nothing in the store and deletes no backup; an old backup that cannot be deleted is left for the next run.
         /// </summary>
         /// <param name="force">Backs the cache up however many day files it holds</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>What the backup put into the store</returns>
         /// <exception cref="DirectoryNotFoundException">The cache root does not exist</exception>
-        /// <exception cref="InvalidOperationException">A restore of the cache is in progress or was stopped before it finished; a compaction,
-        /// backup, restore or unpack holds the root's lock; the root holds files but no <c>metadata.json</c>; or it holds more day files than
-        /// <see cref="CacheBackupOptions.MaxBackupDayFiles"/> and the backup is not forced</exception>
+        /// <exception cref="InvalidOperationException">A restore of the cache is in progress or was stopped before it finished; a compaction, backup, restore or unpack holds the root's lock;
+        /// the root holds files but no <c>metadata.json</c>; or it holds more day files than <see cref="CacheBackupOptions.MaxBackupDayFiles"/> and the backup is not forced</exception>
         /// <exception cref="InvalidDataException">The root's <c>metadata.json</c> is not one this package accepts, or the tar does not read back as written</exception>
         /// <exception cref="IOException">The cache root holds no files, or the tar could not be written or put into the store</exception>
         /// <remarks>
-        /// Once the backup is in the store it is reported, whatever the retention after it meets: an old backup the store cannot list or
-        /// delete is left for the next run.
+        /// Once the backup is in the store it is reported, whatever the retention after it meets: an old backup the store cannot list or delete is left for the next run.
         /// </remarks>
         public async Task<CacheBackupReport> BackUpAsync(bool force = false, CancellationToken cancellationToken = default)
         {
@@ -166,7 +163,9 @@ namespace Databento.CSharpApiClient.Caching
                 int dayFileCount = this.CountDayFiles(force ? int.MaxValue : (int)Math.Min((long)this.options.MaxBackupDayFiles + 1, int.MaxValue), cancellationToken);
                 if(dayFileCount > this.options.MaxBackupDayFiles && !force)
                 {
-                    throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds more than MaxBackupDayFiles ({this.options.MaxBackupDayFiles:N0}) day files, so it was not backed up: compact it first, or back it up as it is with force.")));
+                    throw refusal.Refuse(
+                        new InvalidOperationException(Invariant($"{this.options.CacheRoot} holds more than MaxBackupDayFiles ({this.options.MaxBackupDayFiles:N0}) day files, so it was not backed ")
+                            + Invariant($"up: compact it first, or back it up as it is with force.")));
                 }
 
                 this.options.Logger.DayFilesCounted(dayFileCount, this.options.CacheRoot);
@@ -258,8 +257,7 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Deletes the backup tars a stopped backup left in the staging folder, and nothing else there; backups of the root take turns, so
-        /// none is still being written
+        /// Deletes the backup tars a stopped backup left in the staging folder, and nothing else there; backups of the root take turns, so none is still being written
         /// </summary>
         private void DeleteLeftStagingFiles()
         {
@@ -272,8 +270,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Deletes the backups the retention does not keep, never the one just written. A store that fails to list or delete leaves the
-        /// backups as they are for the next run: the new backup is in the store, so this never fails it.
+        /// Deletes the backups the retention does not keep, never the one just written.
+        /// A store that fails to list or delete leaves the backups as they are for the next run: the new backup is in the store, so this never fails it.
         /// </summary>
         /// <returns>The number of old backups deleted</returns>
         private async Task<int> DeleteOldBackupsAsync(string newBackup)

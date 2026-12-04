@@ -23,10 +23,9 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// A download Databento refuses as past the available end: the dataset range read once, the request cut at the end and sent once
-    /// more, the end remembered so later requests are cut before they are sent until the next line of the
-    /// <see cref="CachedDatabentoClientOptions.AvailableEndRefreshInterval"/> grid, and the days past it served empty or thrown, as
-    /// <see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/> says
+    /// A download Databento refuses as past the available end: the dataset range read once, the request cut at the end and sent once more,
+    /// the end remembered so later requests are cut before they are sent until the next line of the <see cref="CachedDatabentoClientOptions.AvailableEndRefreshInterval"/> grid,
+    /// and the days past it served empty or thrown, as <see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/> says
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientAvailableEndTests
@@ -54,8 +53,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         /// <summary>
-        /// Creates a DBN client over the fixture, its clock at noon of <see cref="Today"/> and the data available up to 06:00 of it, with a
-        /// record of the call at 14:00 of the fixture's day and of the day after, and at 03:00 of today
+        /// Creates a DBN client over the fixture, its clock at noon of <see cref="Today"/> and the data available up to 06:00 of it,
+        /// with a record of the call at 14:00 of the fixture's day and of the day after, and at 03:00 of today
         /// </summary>
         private static CachedDatabentoClient CreateClient(CachedClientFixture fixture, AvailableEndRefusal refusal = AvailableEndRefusal.ServeEmpty, Action<CachedDatabentoClientOptions> change = null)
         {
@@ -129,7 +128,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     Assert.AreEqual(new DateTimeOffset(Day.AddDays(1).AddHours(6)), fixture.Databento.TimeseriesRequests[1].EndUtc);
                     Assert.AreEqual(1, fixture.ReadCbboDayFile(Call, Day, Schema.ConsolidatedBBO1Sec).Length);
                     Assert.IsNull(fixture.ReadCbboDayFile(Call, Day.AddDays(1), Schema.ConsolidatedBBO1Sec), "not even as empty, though CacheAlways");
-                    FakeLogEntry line = logger.AssertLogged(LogLevel.Information, "1 settled symbol-day(s) of cbbo-1s of OPRA.PILLAR, UTC days 2026-10-17 to 2026-10-17, are served only up to the available end 2026-10-17T06:00:00Z and not saved");
+                    FakeLogEntry line = logger.AssertLogged(
+                        LogLevel.Information,
+                        "1 settled symbol-day(s) of cbbo-1s of OPRA.PILLAR, UTC days 2026-10-17 to 2026-10-17, are served only up to the available end 2026-10-17T06:00:00Z and not saved");
                     Assert.AreEqual(1030, line.EventId.Id);
                     logger.AssertLogged(LogLevel.Debug, Call + " 2026-10-17 cbbo-1s is served but not saved", "it ends past the available end 2026-10-17T06:00:00Z");
                 }
@@ -226,7 +227,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture, refusal))
             {
-                fixture.Databento.Respond = request => request.EndpointPath == TimeseriesPath && fixture.Databento.TimeseriesRequests.Count == 2 ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_start_after_available_end") : null;
+                fixture.Databento.Respond = request => request.EndpointPath == TimeseriesPath && fixture.Databento.TimeseriesRequests.Count == 2
+                    ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_start_after_available_end")
+                    : null;
 
                 DatabentoHttpException thrown = await AssertRefusedAsync(() => client.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, TodayEnd));
 
@@ -543,7 +546,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 FakeLogger logger = new();
                 using(CachedDatabentoClient client = CreateClient(fixture, change: options => options.Logger = logger))
                 {
-                    fixture.Databento.Respond = request => request.EndpointPath == TimeseriesPath && fixture.Databento.TimeseriesRequests.Count == 2 ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_start_after_available_end") : null;
+                    fixture.Databento.Respond = request => request.EndpointPath == TimeseriesPath && fixture.Databento.TimeseriesRequests.Count == 2
+                        ? FakeDatabento.Error(HttpStatusCode.UnprocessableEntity, "data_start_after_available_end")
+                        : null;
 
                     await AssertRefusedAsync(() => client.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, TodayEnd));
 

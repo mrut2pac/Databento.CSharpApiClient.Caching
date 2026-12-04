@@ -6,8 +6,7 @@ using Databento.CSharpApiClient.Caching.Cache;
 namespace Databento.CSharpApiClient.Caching.Export
 {
     /// <summary>
-    /// The paths of an export's files under its folder, in Hive partition folders: <c>dataset=/schema=/month=</c> or <c>day=</c>, then a
-    /// file per group
+    /// The paths of an export's files under its folder, in Hive partition folders: <c>dataset=/schema=/month=</c> or <c>day=</c>, then a file per group
     /// </summary>
     internal static class ExportPaths
     {

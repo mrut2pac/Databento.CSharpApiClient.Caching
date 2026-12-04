@@ -7,8 +7,7 @@ using Databento.CSharpApiClient.Caching.Common;
 namespace Databento.CSharpApiClient.Caching.Export
 {
     /// <summary>
-    /// One group-month of an export's snapshot: its day files in the export's range and its current archive version, as listed when the
-    /// export started
+    /// One group-month of an export's snapshot: its day files in the export's range and its current archive version, as listed when the export started
     /// </summary>
     internal sealed class ExportGroupMonth
     {
@@ -85,8 +84,7 @@ namespace Databento.CSharpApiClient.Caching.Export
         public DateOnly LastDay { get; }
 
         /// <summary>
-        /// Gets the bytes an export of the group-month reads, for its progress: its day files, and its version's files in proportion to the
-        /// days of the month the export covers, as only those are read
+        /// Gets the bytes an export of the group-month reads, for its progress: its day files, and its version's files in proportion to the days of the month the export covers, as only those are read
         /// </summary>
         public static long EstimateBytes(ExportGroupMonth groupMonth)
         {

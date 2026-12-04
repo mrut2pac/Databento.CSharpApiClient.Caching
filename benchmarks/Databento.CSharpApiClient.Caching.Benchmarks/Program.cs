@@ -11,14 +11,15 @@ using Databento.CSharpApiClient.Caching.Archive;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// Runs the benchmark steps on synthetic data, or on a copy of an existing cache: <c>seed</c> (or <c>import</c>), <c>query</c>,
-    /// <c>compact</c>, <c>query</c> again, <c>backup</c>, <c>restore</c>, <c>verify</c>, <c>unpack</c>, <c>unpacked</c> and <c>report</c>, one per call
-    /// or all of them with <c>all</c>; and, not part of <c>all</c>, <c>rebuild</c>, which compacts again in Rebuild mode, and <c>export</c>. No
-    /// step calls Databento.
+    /// Runs the benchmark steps on synthetic data, or on a copy of an existing cache: <c>seed</c> (or <c>import</c>), <c>query</c>, <c>compact</c>, <c>query</c> again, <c>backup</c>, <c>restore</c>,
+    /// <c>verify</c>, <c>unpack</c>, <c>unpacked</c> and <c>report</c>, one per call or all of them with <c>all</c>;
+    /// and, not part of <c>all</c>, <c>rebuild</c>, which compacts again in Rebuild mode, and <c>export</c>.
+    /// No step calls Databento.
     /// </summary>
     internal static class Program
     {
-        private const string Usage = "Usage: Databento.CSharpApiClient.Caching.Benchmarks <seed|import|query|compact|rebuild|backup|restore|verify|unpack|unpacked|export|report|all> [--settings benchmark.json] [--run <name>] [--clean]";
+        private const string Usage = "Usage: Databento.CSharpApiClient.Caching.Benchmarks <seed|import|query|compact|rebuild|backup|restore|verify|unpack|unpacked|export|report|all> "
+            + "[--settings benchmark.json] [--run <name>] [--clean]";
 
         /// <summary>
         /// Name of a run started without <c>--run</c>: its UTC start time, so runs sort in the order they started
@@ -88,8 +89,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Chooses the run a command's results go to: the one named, else a new one for <c>all</c>, <c>seed</c> and <c>import</c>, which start a benchmark,
-        /// else the latest run by name, so steps run one at a time add to the run they continue
+        /// Chooses the run a command's results go to: the one named, else a new one for <c>all</c>, <c>seed</c> and <c>import</c>, which start a benchmark, else the latest run by name,
+        /// so steps run one at a time add to the run they continue
         /// </summary>
         /// <exception cref="InvalidDataException">The name is no plain folder name, or a step continues a run when there is none</exception>
         private static string ChooseRun(BenchmarkSettings settings, string command, string named)
@@ -116,8 +117,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Makes sure <c>all</c> starts on no data of an earlier run: the cache, reference, backups, staging and restored copy it writes are deleted
-        /// with <c>--clean</c>, and refused without it. Earlier runs' results are kept.
+        /// Makes sure <c>all</c> starts on no data of an earlier run: the cache, reference, backups, staging and restored copy it writes are deleted with <c>--clean</c>, and refused without it.
+        /// Earlier runs' results are kept.
         /// </summary>
         /// <exception cref="InvalidDataException">A data folder holds files and <c>--clean</c> is not given</exception>
         private static void PrepareDataFolders(BenchmarkSettings settings, bool clean)

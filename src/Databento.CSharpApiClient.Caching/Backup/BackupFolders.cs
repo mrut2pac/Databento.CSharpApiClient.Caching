@@ -12,8 +12,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
     internal static class BackupFolders
     {
         /// <summary>
-        /// Throws when one of the folders holds another: a backup taking itself in, or a staging folder emptied over the cache or a backup,
-        /// would destroy what it is meant to keep. A local store's folder counts as one of them.
+        /// Throws when one of the folders holds another: a backup taking itself in, or a staging folder emptied over the cache or a backup, would destroy what it is meant to keep.
+        /// A local store's folder counts as one of them.
         /// </summary>
         /// <param name="paramName">The name of the options parameter, for the exception</param>
         /// <param name="store">The backup store</param>

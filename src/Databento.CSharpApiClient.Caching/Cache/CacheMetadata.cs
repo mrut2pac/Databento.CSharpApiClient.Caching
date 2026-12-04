@@ -7,11 +7,10 @@ using System.Text.Json;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// The cache root's <c>metadata.json</c>: the format version of its files and the day cutoff they are cut by. It is written when
-    /// the first file is saved into an empty root, and a root whose metadata this build does not accept is refused by everything that
-    /// opens it. Version 2 adds DBN day files in day folders to the legacy JSON day files of version 1, so a version 1 cache is marked
-    /// version 2 when it is opened, with no file rewritten, and a build that reads version 1 only refuses it from then on rather than
-    /// taking its DBN day files for missing days.
+    /// The cache root's <c>metadata.json</c>: the format version of its files and the day cutoff they are cut by.
+    /// It is written when the first file is saved into an empty root, and a root whose metadata this build does not accept is refused by everything that opens it.
+    /// Version 2 adds DBN day files in day folders to the legacy JSON day files of version 1, so a version 1 cache is marked version 2 when it is opened, with no file rewritten,
+    /// and a build that reads version 1 only refuses it from then on rather than taking its DBN day files for missing days.
     /// </summary>
     internal sealed class CacheMetadata
     {
@@ -26,15 +25,14 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public const int CurrentFormatVersion = 2;
 
         /// <summary>
-        /// The format version of a cache that records its archive format, Parquet: 1.8 and 1.9 wrote it for either format. A build before 1.8
-        /// refuses the cache rather than take its archive files' days for missing and download them again.
+        /// The format version of a cache that records its archive format, Parquet: 1.8 and 1.9 wrote it for either format.
+        /// A build before 1.8 refuses the cache rather than take its archive files' days for missing and download them again.
         /// </summary>
         public const int ArchiveFormatVersion = 3;
 
         /// <summary>
-        /// The format version of a cache whose DbnPack files may be <c>DBNPK02</c>, which builds before it cannot read: recorded once a
-        /// cache is set to DbnPack, or a version 3 cache set to DbnPack is compacted, so an older build refuses the cache rather than
-        /// taking those files' days for missing and downloading them again
+        /// The format version of a cache whose DbnPack files may be <c>DBNPK02</c>, which builds before it cannot read: recorded once a cache is set to DbnPack,
+        /// or a version 3 cache set to DbnPack is compacted, so an older build refuses the cache rather than taking those files' days for missing and downloading them again
         /// </summary>
         public const int DbnPack02FormatVersion = 4;
 
@@ -85,9 +83,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public ArchiveFormat ArchiveFormat { get; }
 
         /// <summary>
-        /// Reads a cache root's metadata, a version 1 cache as version 2. Unless told not to, it marks a version 1 cache version 2 on
-        /// disk; when the mark cannot be written, as on a read-only copy, the cache is read all the same, and <see cref="EnsureCreated"/>
-        /// refuses to save into it.
+        /// Reads a cache root's metadata, a version 1 cache as version 2. Unless told not to, it marks a version 1 cache version 2 on disk;
+        /// when the mark cannot be written, as on a read-only copy, the cache is read all the same, and <see cref="EnsureCreated"/> refuses to save into it.
         /// </summary>
         /// <param name="cacheRoot">Cache root</param>
         /// <param name="markLegacyAsCurrent">Whether a version 1 cache is marked version 2 on disk; not for a run that must change nothing, such as a dry run</param>
@@ -128,22 +125,22 @@ namespace Databento.CSharpApiClient.Caching.Cache
             CacheMetadata onDisk = ReadOnDisk(cacheRoot, out string path);
             if(onDisk?.FormatVersion == LegacyFormatVersion)
             {
-                throw new InvalidOperationException(Invariant($"{path} says format version {LegacyFormatVersion}, which the cache's owner marks version {CurrentFormatVersion} when it opens it, and a reader writes nothing; open the cache once as its owner, then read it."));
+                throw new InvalidOperationException(Invariant($"{path} says format version {LegacyFormatVersion}, which the cache's owner marks version {CurrentFormatVersion} when it opens it, and ")
+                    + Invariant($"a reader writes nothing; open the cache once as its owner, then read it."));
             }
 
             return onDisk;
         }
 
         /// <summary>
-        /// Reads a cache root's metadata, writing it first when the root has none, so the first file saved into an empty root finds it
-        /// there, and marking a version 1 cache version 2 before anything is saved into it. Of two writers at once, the first rename wins
-        /// and the other reads its file.
+        /// Reads a cache root's metadata, writing it first when the root has none, so the first file saved into an empty root finds it there,
+        /// and marking a version 1 cache version 2 before anything is saved into it.
+        /// Of two writers at once, the first rename wins and the other reads its file.
         /// </summary>
         /// <param name="cacheRoot">Cache root, created when missing</param>
         /// <returns>The metadata</returns>
         /// <exception cref="InvalidDataException">The root's file is not metadata this build accepts</exception>
-        /// <exception cref="IOException">A version 1 cache cannot be marked version 2, so a DBN day file saved into it would be taken for a
-        /// missing day by an older build</exception>
+        /// <exception cref="IOException">A version 1 cache cannot be marked version 2, so a DBN day file saved into it would be taken for a missing day by an older build</exception>
         public static CacheMetadata EnsureCreated(string cacheRoot)
         {
             CacheMetadata existing = ReadOnDisk(cacheRoot, out string existingPath);
@@ -155,7 +152,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 }
                 catch(UnauthorizedAccessException ex)
                 {
-                    throw new IOException(Invariant($"{existingPath} says format version {LegacyFormatVersion} and cannot be marked version {CurrentFormatVersion}, so nothing is saved into the cache: {ex.Message}"), ex);
+                    throw new IOException(
+                        Invariant($"{existingPath} says format version {LegacyFormatVersion} and cannot be marked version {CurrentFormatVersion}, so nothing is saved into the cache: {ex.Message}"),
+                        ex);
                 }
 
                 return new CacheMetadata(CurrentFormatVersion, existing.DayCutoff, ArchiveFormat.Parquet);
@@ -181,8 +180,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Tells whether a compaction in an archive format must record it before it writes a file: when the cache records another format,
-        /// or records DbnPack at a version older builds read, whose next DbnPack files are <c>DBNPK02</c>
+        /// Tells whether a compaction in an archive format must record it before it writes a file: when the cache records another format, or records DbnPack at a version older builds read,
+        /// whose next DbnPack files are <c>DBNPK02</c>
         /// </summary>
         public bool MustRecord(ArchiveFormat archiveFormat)
         {
@@ -190,8 +189,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Records the format a cache's archive files are written in: DbnPack as format version 4, Parquet as version 3 or the version the
-        /// cache has when higher. A cache keeps its version from then on, whatever format it records, since it may still hold files of the other.
+        /// Records the format a cache's archive files are written in: DbnPack as format version 4, Parquet as version 3 or the version the cache has when higher.
+        /// A cache keeps its version from then on, whatever format it records, since it may still hold files of the other.
         /// </summary>
         /// <param name="cacheRoot">Cache root, holding metadata</param>
         /// <param name="archiveFormat">The format to record</param>
@@ -273,24 +272,28 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
             if(formatVersion > DbnPack02FormatVersion)
             {
-                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, so a newer version of {PackageName} wrote this cache; this build reads versions {LegacyFormatVersion} to {DbnPack02FormatVersion}. {UpgradeAdvice}"));
+                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, so a newer version of {PackageName} wrote this cache; this build reads ")
+                    + Invariant($"versions {LegacyFormatVersion} to {DbnPack02FormatVersion}. {UpgradeAdvice}"));
             }
 
             if(formatVersion < LegacyFormatVersion)
             {
-                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, which no version of {PackageName} writes, so it is not the metadata of a cache this package wrote."));
+                throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, which no version of {PackageName} writes, ")
+                    + "so it is not the metadata of a cache this package wrote.");
             }
 
             ArchiveFormat archiveFormat = archiveFormatName switch
             {
                 null or ParquetName => ArchiveFormat.Parquet,
                 DbnPackName => ArchiveFormat.DbnPack,
-                _ => throw new InvalidDataException(Invariant($"{path} says archive format '{archiveFormatName}', which this build does not know, so a newer version of {PackageName} may have written this cache; this build reads '{ParquetName}' and '{DbnPackName}'. {UpgradeAdvice}")),
+                _ => throw new InvalidDataException(Invariant($"{path} says archive format '{archiveFormatName}', which this build does not know, so a newer version of {PackageName} may have ")
+                    + Invariant($"written this cache; this build reads '{ParquetName}' and '{DbnPackName}'. {UpgradeAdvice}")),
             };
 
             if(!string.Equals(dayCutoff, UtcCutoff, StringComparison.Ordinal))
             {
-                throw new InvalidDataException(Invariant($"{path} says day cutoff '{dayCutoff}', which this build does not know, so a newer version of {PackageName} may have written this cache; this build reads '{UtcCutoff}'. {UpgradeAdvice}"));
+                throw new InvalidDataException(Invariant($"{path} says day cutoff '{dayCutoff}', which this build does not know, so a newer version of {PackageName} may have written this cache; ")
+                    + Invariant($"this build reads '{UtcCutoff}'. {UpgradeAdvice}"));
             }
 
             return new CacheMetadata(formatVersion, dayCutoff, archiveFormat);

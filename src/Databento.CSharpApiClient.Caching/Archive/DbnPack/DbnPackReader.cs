@@ -10,9 +10,9 @@ using Microsoft.Win32.SafeHandles;
 namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 {
     /// <summary>
-    /// Reads symbol-days from an open DbnPack file of either version (see <see cref="DbnPackFile"/>). Its index is read when it opens and
-    /// kept, and each read is a positional read of a day's blocks, or of the blocks of the slices asked for, so concurrent reads share the
-    /// handle and take no lock. Dispose it once no read is under way.
+    /// Reads symbol-days from an open DbnPack file of either version (see <see cref="DbnPackFile"/>).
+    /// Its index is read when it opens and kept, and each read is a positional read of a day's blocks, or of the blocks of the slices asked for, so concurrent reads share the handle and take no lock.
+    /// Dispose it once no read is under way.
     /// </summary>
     internal sealed class DbnPackReader : IDisposable
     {
@@ -134,8 +134,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <param name="symbol">Raw symbol</param>
         /// <param name="day">Day of the month</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        /// <returns>The day's DBN, uncompressed, header and records, as the day file it was made from holds them; or <c>null</c> when the
-        /// file does not hold the day</returns>
+        /// <returns>The day's DBN, uncompressed, header and records, as the day file it was made from holds them; or <c>null</c> when the file does not hold the day</returns>
         /// <exception cref="InvalidDataException">A block does not decode</exception>
         /// <exception cref="ObjectDisposedException">The reader is disposed</exception>
         public async Task<byte[]> ReadDbnAsync(string symbol, int day, CancellationToken cancellationToken)
@@ -178,15 +177,14 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Reads a symbol-day's header block and the blocks of the slices asked for, undecoded, with one positional read for each run of
-        /// blocks next to one another: one for a whole day. A slice after the last asked for is read too when it holds a record whose time
-        /// falls in an earlier slice, so every record of the slices asked for is among the blocks read.
+        /// Reads a symbol-day's header block and the blocks of the slices asked for, undecoded, with one positional read for each run of blocks next to one another: one for a whole day.
+        /// A slice after the last asked for is read too when it holds a record whose time falls in an earlier slice, so every record of the slices asked for is among the blocks read.
         /// </summary>
         /// <param name="symbol">Raw symbol</param>
         /// <param name="day">Day of the month</param>
         /// <param name="firstSlice">The first slice asked for</param>
-        /// <param name="lastSlice">The last slice asked for. Below <paramref name="firstSlice"/>, no slice is asked for, and the read returns
-        /// the header block and any later slice that holds a record of an earlier slice.</param>
+        /// <param name="lastSlice">The last slice asked for.
+        /// Below <paramref name="firstSlice"/>, no slice is asked for, and the read returns the header block and any later slice that holds a record of an earlier slice.</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The blocks, or <c>null</c> when the file does not hold the day</returns>
         /// <exception cref="ObjectDisposedException">The reader is disposed</exception>
@@ -258,8 +256,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Reads a symbol-day's blocks, undecoded, with one positional read: its header block, and each slice with its number, record
-        /// count and flag, as the index gives them. <see cref="DbnPackFile.WriteAsync"/> writes them back as they are.
+        /// Reads a symbol-day's blocks, undecoded, with one positional read: its header block, and each slice with its number, record count and flag, as the index gives them.
+        /// <see cref="DbnPackFile.WriteAsync"/> writes them back as they are.
         /// </summary>
         /// <param name="symbol">Raw symbol</param>
         /// <param name="day">Day of the month</param>
@@ -333,8 +331,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
     }
 
     /// <summary>
-    /// The blocks read of one symbol-day, undecoded: its header block, which in a <c>DBNPK01</c> file holds the whole day, then the slice
-    /// blocks read, in order. Decoded and put one after another, they are DBN.
+    /// The blocks read of one symbol-day, undecoded: its header block, which in a <c>DBNPK01</c> file holds the whole day, then the slice blocks read, in order.
+    /// Decoded and put one after another, they are DBN.
     /// </summary>
     /// <param name="HeaderBlock">The day's header block</param>
     /// <param name="SliceBlocks">The slice blocks read, in slice order</param>

@@ -15,8 +15,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 {
     /// <summary>
-    /// A whole export: its folder by <see cref="OutputDirectoryMode"/>, the checks before it reads anything, the manifest, and what a failed,
-    /// canceled or interrupted run leaves; the export deletes nothing it cannot prove it wrote
+    /// A whole export: its folder by <see cref="OutputDirectoryMode"/>, the checks before it reads anything, the manifest, and what a failed, canceled or interrupted run leaves;
+    /// the export deletes nothing it cannot prove it wrote
     /// </summary>
     [TestClass]
     public class DatabentoCacheExportTests
@@ -93,7 +93,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             Assert.AreEqual(0, report.LeftOutFiles.Count);
             Assert.AreEqual(2L, report.SymbolDaysWritten);
             Assert.AreEqual(3L, report.RowsWritten);
-            CollectionAssert.AreEquivalent(new[] { Path.Combine(folder, Relative(MonthFile)), Path.Combine(folder, "export-manifest.json"), Path.Combine(folder, "export-manifest.json.sha256") }, Directory.GetFiles(folder, "*", SearchOption.AllDirectories), "no journal or temporary file is left");
+            CollectionAssert.AreEquivalent(
+                new[] { Path.Combine(folder, Relative(MonthFile)), Path.Combine(folder, "export-manifest.json"), Path.Combine(folder, "export-manifest.json.sha256") },
+                Directory.GetFiles(folder, "*", SearchOption.AllDirectories),
+                "no journal or temporary file is left");
             Assert.AreEqual(Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Sum(path => new FileInfo(path).Length), report.BytesWritten);
 
             using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "export-manifest.json")));
@@ -244,7 +247,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CacheExportReport report = await this.ExportAsync(options => options.Groups = new[] { "SPY.OPT" });
 
             Assert.AreEqual(0, report.FilesWritten.Count);
-            CollectionAssert.AreEquivalent(new[] { "export-manifest.json", "export-manifest.json.sha256" }, Directory.EnumerateFileSystemEntries(report.ExportDirectory).Select(Path.GetFileName).ToArray());
+            CollectionAssert.AreEquivalent(
+                new[] { "export-manifest.json", "export-manifest.json.sha256" },
+                Directory.EnumerateFileSystemEntries(report.ExportDirectory).Select(Path.GetFileName).ToArray());
         }
 
         [TestMethod]
@@ -271,7 +276,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
             CacheExportReport report = await this.ExportAsync(Fixed);
 
             string folder = Path.Combine(this.exports, "Latest");
-            CollectionAssert.AreEquivalent(new[] { Path.Combine(folder, Relative(MonthFile)), Path.Combine(folder, "export-manifest.json"), Path.Combine(folder, "export-manifest.json.sha256") }, Directory.GetFiles(folder, "*", SearchOption.AllDirectories));
+            CollectionAssert.AreEquivalent(
+                new[] { Path.Combine(folder, Relative(MonthFile)), Path.Combine(folder, "export-manifest.json"), Path.Combine(folder, "export-manifest.json.sha256") },
+                Directory.GetFiles(folder, "*", SearchOption.AllDirectories));
             CollectionAssert.AreEqual(new[] { Path.Combine(folder, "dataset=OPRA.PILLAR") }, Directory.GetDirectories(folder), "the day partition's folders are gone");
             Assert.AreEqual(1, report.FilesWritten.Count);
         }
@@ -475,7 +482,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 
             await Assert.ThrowsExceptionAsync<IOException>(() => this.ExportAsync(configure, export => export.OnGroupMonthExported = () => throw new IOException("The disk is full.")));
 
-            CollectionAssert.AreEqual(Array.Empty<string>(), Directory.GetFileSystemEntries(this.exports, "*", SearchOption.AllDirectories).Where(entry => !Directory.Exists(entry) || Directory.EnumerateFileSystemEntries(entry).Any()).ToArray(), "no file is left, the journal included");
+            CollectionAssert.AreEqual(
+                Array.Empty<string>(),
+                Directory.GetFileSystemEntries(this.exports, "*", SearchOption.AllDirectories).Where(entry => !Directory.Exists(entry) || Directory.EnumerateFileSystemEntries(entry).Any()).ToArray(),
+                "no file is left, the journal included");
 
             CacheExportReport report = await this.ExportAsync(configure);
 

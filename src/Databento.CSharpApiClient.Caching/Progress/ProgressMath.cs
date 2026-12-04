@@ -16,8 +16,7 @@ namespace Databento.CSharpApiClient.Caching.Progress
         }
 
         /// <summary>
-        /// Tells the progress, if any is to be told; an exception it throws is ignored, since progress is only diagnostic and must not
-        /// stop or change a run
+        /// Tells the progress, if any is to be told; an exception it throws is ignored, since progress is only diagnostic and must not stop or change a run
         /// </summary>
         public static void ReportIgnoringErrors<T>(IProgress<T> progress, T report)
         {

@@ -10,8 +10,8 @@ using Databento.CSharpApiClient.Caching.Cache;
 namespace Databento.CSharpApiClient.Caching.Common
 {
     /// <summary>
-    /// The archive files and day files of one month folder, by group, as the compactor and the export list them: the archive files and
-    /// legacy day files in the folder itself, then the day files in its day folders, each in name order (ordinal)
+    /// The archive files and day files of one month folder, by group, as the compactor and the export list them: the archive files and legacy day files in the folder itself,
+    /// then the day files in its day folders, each in name order (ordinal)
     /// </summary>
     internal sealed class MonthFolderFiles
     {
@@ -22,8 +22,7 @@ namespace Databento.CSharpApiClient.Caching.Common
         }
 
         /// <summary>
-        /// Gets the day files listed, by group, each group's in the order they were found; a day file supersedes the legacy one of its
-        /// symbol-day, taking its place.
+        /// Gets the day files listed, by group, each group's in the order they were found; a day file supersedes the legacy one of its symbol-day, taking its place.
         /// </summary>
         public IReadOnlyDictionary<string, IReadOnlyList<FoundDayFile>> DayFilesByGroup { get; }
 

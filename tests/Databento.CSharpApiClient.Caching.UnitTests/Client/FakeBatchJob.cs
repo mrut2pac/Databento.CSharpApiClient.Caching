@@ -7,8 +7,7 @@ using System.Text.Json;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// A batch job <see cref="FakeDatabento"/> holds: its query, the states its details go through one call at a time, and the sample
-    /// folder its files come from
+    /// A batch job <see cref="FakeDatabento"/> holds: its query, the states its details go through one call at a time, and the sample folder its files come from
     /// </summary>
     internal sealed class FakeBatchJob
     {
@@ -93,7 +92,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
         private static string ToIso(string value)
         {
-            return value == null ? null : DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'.000000000Z'", CultureInfo.InvariantCulture);
+            return value == null
+                ? null
+                : DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'.000000000Z'", CultureInfo.InvariantCulture);
         }
     }
 }

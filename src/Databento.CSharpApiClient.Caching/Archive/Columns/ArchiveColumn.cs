@@ -8,8 +8,8 @@ using Parquet.Schema;
 namespace Databento.CSharpApiClient.Caching.Archive.Columns
 {
     /// <summary>
-    /// One Parquet column of an archive file: the value it takes from a record being written and where it puts the value on a
-    /// record being read. Built through the factory methods of <see cref="Schemas.ArchiveRecordSchema{TSource, TRecord}"/>.
+    /// One Parquet column of an archive file: the value it takes from a record being written and where it puts the value on a record being read.
+    /// Built through the factory methods of <see cref="Schemas.ArchiveRecordSchema{TSource, TRecord}"/>.
     /// </summary>
     /// <typeparam name="TSource">Record interface the value is written from</typeparam>
     /// <typeparam name="TRecord">Record type a read fills</typeparam>

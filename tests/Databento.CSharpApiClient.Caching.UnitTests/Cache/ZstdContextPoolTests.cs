@@ -10,8 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 {
     /// <summary>
-    /// The pool never makes a caller wait, but keeps no more contexts than its cap: a burst of parallel calls creates what it needs, and
-    /// every context beyond the cap is disposed when it comes back
+    /// The pool never makes a caller wait, but keeps no more contexts than its cap: a burst of parallel calls creates what it needs, and every context beyond the cap is disposed when it comes back
     /// </summary>
     [TestClass]
     public class ZstdContextPoolTests

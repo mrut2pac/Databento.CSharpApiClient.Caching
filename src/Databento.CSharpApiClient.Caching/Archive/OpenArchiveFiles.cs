@@ -7,10 +7,10 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// The archive files the catalog reads, one open file per path shared by every read of it. A file is let go of when its version is
-    /// replaced, when a read fails on the disk, when more than <see cref="MaxOpenFiles"/> are open or they keep more than
-    /// <see cref="MaxHeldMemoryBytes"/> (the least recently used first), when no read used it for a whole <see cref="IdleCheckInterval"/>,
-    /// or when the pool is disposed; a file let go of closes once the reads under way return it (see <see cref="OpenArchiveFile"/>).
+    /// The archive files the catalog reads, one open file per path shared by every read of it.
+    /// A file is let go of when its version is replaced, when a read fails on the disk,
+    /// when more than <see cref="MaxOpenFiles"/> are open or they keep more than <see cref="MaxHeldMemoryBytes"/> (the least recently used first),
+    /// when no read used it for a whole <see cref="IdleCheckInterval"/>, or when the pool is disposed; a file let go of closes once the reads under way return it (see <see cref="OpenArchiveFile"/>).
     /// </summary>
     internal sealed class OpenArchiveFiles : IDisposable
     {
@@ -20,8 +20,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         internal const int DefaultMaxOpenFiles = CachedDatabentoClientOptions.DefaultMaxOpenArchiveFiles;
 
         /// <summary>
-        /// How often the pool looks for idle files: one no read used since the last look is closed, so a file stays open between one and
-        /// two intervals after its last read
+        /// How often the pool looks for idle files: one no read used since the last look is closed, so a file stays open between one and two intervals after its last read
         /// </summary>
         internal static readonly TimeSpan IdleCheckInterval = TimeSpan.FromMinutes(1);
 
@@ -71,8 +70,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         public int MaxOpenFiles { get; }
 
         /// <summary>
-        /// Gets the most bytes of heap the files held may keep, by their estimate: a Parquet file's footer and last decoded row group, while
-        /// a DbnPack handle keeps none.
+        /// Gets the most bytes of heap the files held may keep, by their estimate: a Parquet file's footer and last decoded row group, while a DbnPack handle keeps none.
         /// </summary>
         public long MaxHeldMemoryBytes { get; }
 

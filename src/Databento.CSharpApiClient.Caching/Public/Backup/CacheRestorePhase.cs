@@ -6,14 +6,13 @@ namespace Databento.CSharpApiClient.Caching
     public enum CacheRestorePhase
     {
         /// <summary>
-        /// The backup's tar is read from the store, every file checked against its manifest and written into the staging folder, or the
-        /// dry run's folder.
+        /// The backup's tar is read from the store, every file checked against its manifest and written into the staging folder, or the dry run's folder.
         /// </summary>
         ReadingBackup,
 
         /// <summary>
-        /// The checked files are moved into the cache root, after its files are cleared as <see cref="CacheRestoreOptions.ExistingFiles"/>
-        /// says. A dry run has no such step.
+        /// The checked files are moved into the cache root, after its files are cleared as <see cref="CacheRestoreOptions.ExistingFiles"/> says.
+        /// A dry run has no such step.
         /// </summary>
         SwappingIn,
     }

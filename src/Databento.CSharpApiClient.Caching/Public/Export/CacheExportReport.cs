@@ -5,8 +5,8 @@ using System.ComponentModel;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// What an export wrote and where, what it left out and why, and which incomplete exports of earlier runs it cleaned up. Paths of files
-    /// are relative to the export's folder, with forward slashes, as in its manifest.
+    /// What an export wrote and where, what it left out and why, and which incomplete exports of earlier runs it cleaned up.
+    /// Paths of files are relative to the export's folder, with forward slashes, as in its manifest.
     /// </summary>
     public sealed class CacheExportReport
     {
@@ -76,14 +76,13 @@ namespace Databento.CSharpApiClient.Caching
         public string ExportDirectory { get; private set; }
 
         /// <summary>
-        /// Gets the folders of exports that earlier runs left incomplete, such as at a power loss, which this run deleted: each held only
-        /// files its run had recorded writing.
+        /// Gets the folders of exports that earlier runs left incomplete, such as at a power loss, which this run deleted: each held only files its run had recorded writing.
         /// </summary>
         public IReadOnlyList<string> IncompleteExportsDeleted { get; private set; } = Array.Empty<string>();
 
         /// <summary>
-        /// Gets the folders of exports that earlier runs left incomplete and that also hold files no export wrote: the export's own files
-        /// were deleted and the folder kept, so delete it once the other files are not needed.
+        /// Gets the folders of exports that earlier runs left incomplete and that also hold files no export wrote: the export's own files were deleted and the folder kept,
+        /// so delete it once the other files are not needed.
         /// </summary>
         public IReadOnlyList<string> IncompleteExportsKept { get; private set; } = Array.Empty<string>();
 

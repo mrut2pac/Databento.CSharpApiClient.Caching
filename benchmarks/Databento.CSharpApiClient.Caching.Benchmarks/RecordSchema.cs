@@ -13,8 +13,7 @@ using Databento.CSharpApiClient.DataModel;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// A schema the cached client serves, as the benchmark reads it: a symbol-day through the client, a day file directly, and the record
-    /// fields a read is checked on
+    /// A schema the cached client serves, as the benchmark reads it: a symbol-day through the client, a day file directly, and the record fields a read is checked on
     /// </summary>
     internal sealed class RecordSchema
     {
@@ -39,7 +38,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         private readonly Func<string, CancellationToken, Task<IRecord[]>> readDayFile;
 
-        private RecordSchema(string name, Type recordInterface, Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task> startCached, Func<Task, IRecord[]> recordsOf, Func<string, CancellationToken, Task<IRecord[]>> readDayFile)
+        private RecordSchema(
+            string name,
+            Type recordInterface,
+            Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task> startCached,
+            Func<Task, IRecord[]> recordsOf,
+            Func<string, CancellationToken, Task<IRecord[]>> readDayFile)
         {
             this.Name = name;
             this.RecordInterface = recordInterface;
@@ -88,8 +92,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Starts a read of a symbol-day through the cached client, one call for its UTC day in <see cref="CacheMode.CacheOnly"/>, as a caller
-        /// asks for it. The task returned is the client's own, so timing it measures the client and nothing of the benchmark's.
+        /// Starts a read of a symbol-day through the cached client, one call for its UTC day in <see cref="CacheMode.CacheOnly"/>, as a caller asks for it.
+        /// The task returned is the client's own, so timing it measures the client and nothing of the benchmark's.
         /// </summary>
         /// <returns>The read, whose records <see cref="RecordsOf"/> gets once it completes</returns>
         public Task StartReadCached(CachedDatabentoClient client, SymbolDay symbolDay, CancellationToken cancellationToken)
@@ -124,7 +128,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             return this.readDayFile(path, cancellationToken);
         }
 
-        private static RecordSchema Create<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task<TSource[]>> read)
+        private static RecordSchema Create<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task<TSource[]>> read)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {

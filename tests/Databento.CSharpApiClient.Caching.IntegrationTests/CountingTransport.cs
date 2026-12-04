@@ -13,9 +13,8 @@ using Databento.CSharpApiClient.Transport;
 namespace Databento.CSharpApiClient.Caching.IntegrationTests
 {
     /// <summary>
-    /// Sends the cached client's requests to Databento and keeps the path of each one answered, so a test can tell which calls went out
-    /// and which were served from the cache. Once downloads are forbidden it refuses any paid request before sending it, so a cache that
-    /// fails to serve a day cannot buy it again outside the budget.
+    /// Sends the cached client's requests to Databento and keeps the path of each one answered, so a test can tell which calls went out and which were served from the cache.
+    /// Once downloads are forbidden it refuses any paid request before sending it, so a cache that fails to serve a day cannot buy it again outside the budget.
     /// </summary>
     internal sealed class CountingTransport : IHttpTransport
     {
@@ -54,8 +53,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         }
 
         /// <summary>
-        /// Gets the number of answered requests whose path contains the given text, e.g. <c>timeseries.get_range</c>; a retried request
-        /// counts once, when it is answered
+        /// Gets the number of answered requests whose path contains the given text, e.g. <c>timeseries.get_range</c>; a retried request counts once, when it is answered
         /// </summary>
         public int Count(string pathPart)
         {

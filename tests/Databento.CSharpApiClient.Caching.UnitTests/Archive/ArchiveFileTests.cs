@@ -106,7 +106,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public async Task ReadSymbolDay_DaysReadInReverseIndexOrder_EachComesBackWhole()
         {
             // row groups of 3 rows, so a day may start in one row group and end in the next
-            Dictionary<(string, DateTime), CbboRecordDbn[]> days = Enumerable.Range(0, 10).ToDictionary(strike => (Strike(6600 + strike), October16), strike => CreateRecords(1 + (strike % 3), 10 * (strike + 1)));
+            Dictionary<(string, DateTime), CbboRecordDbn[]> days = Enumerable.Range(0, 10)
+                .ToDictionary(strike => (Strike(6600 + strike), October16), strike => CreateRecords(1 + (strike % 3), 10 * (strike + 1)));
 
             using(MemoryStream stream = await WriteAsync(days, rowGroupSize: 3))
             {
@@ -130,8 +131,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         public async Task ReadSymbolDay_TwoReadersAlternatingAcrossRowGroups_DaysStayWhole()
         {
             // the readers rent their decoded columns from one shared pool, so an array used after its return would show another file's values
-            Dictionary<(string, DateTime), CbboRecordDbn[]> firstDays = Enumerable.Range(0, 10).ToDictionary(strike => (Strike(6600 + strike), October16), strike => CreateRecords(1 + (strike % 3), 10 * (strike + 1)));
-            Dictionary<(string, DateTime), CbboRecordDbn[]> secondDays = Enumerable.Range(0, 10).ToDictionary(strike => (Strike(6600 + strike), October16), strike => CreateRecords(1 + (strike % 3), 1000 + (10 * strike)));
+            Dictionary<(string, DateTime), CbboRecordDbn[]> firstDays = Enumerable.Range(0, 10)
+                .ToDictionary(strike => (Strike(6600 + strike), October16), strike => CreateRecords(1 + (strike % 3), 10 * (strike + 1)));
+            Dictionary<(string, DateTime), CbboRecordDbn[]> secondDays = Enumerable.Range(0, 10)
+                .ToDictionary(strike => (Strike(6600 + strike), October16), strike => CreateRecords(1 + (strike % 3), 1000 + (10 * strike)));
             List<(CbboRecordDbn[] Expected, CbboRecordDbn[] Actual, string Symbol)> reads = new();
 
             using(MemoryStream firstStream = await WriteAsync(firstDays, rowGroupSize: 3))
@@ -166,7 +169,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 [(Call, October15)] = CreateRecords(6, 30),
                 [(Call, October16)] = CreateRecords(5, 40),
             };
-            KeyValuePair<(string Symbol, DateTime Date), CbboRecordDbn[]>[] dayList = days.Select(day => new KeyValuePair<(string Symbol, DateTime Date), CbboRecordDbn[]>(day.Key, day.Value)).ToArray();
+            KeyValuePair<(string Symbol, DateTime Date), CbboRecordDbn[]>[] dayList = days.Select(day => new KeyValuePair<(string Symbol, DateTime Date), CbboRecordDbn[]>(day.Key, day.Value))
+                .ToArray();
 
             using(MemoryStream stream = await WriteAsync(days, rowGroupSize: 3))
             {
@@ -415,7 +419,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [DataRow(-1)]
         public async Task Write_RowGroupSizeBelowOne_Throws(int rowGroupSize)
         {
-            await Assert.ThrowsExceptionAsync<ArgumentOutOfRangeException>(() => WriteAsync(new Dictionary<(string, DateTime), CbboRecordDbn[]> { [(Call, October16)] = CreateRecords(2, 10) }, rowGroupSize));
+            await Assert.ThrowsExceptionAsync<ArgumentOutOfRangeException>(
+                () => WriteAsync(new Dictionary<(string, DateTime), CbboRecordDbn[]> { [(Call, October16)] = CreateRecords(2, 10) }, rowGroupSize));
         }
 
         [TestMethod]

@@ -11,10 +11,9 @@ using Databento.CSharpApiClient.Caching.Backup;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Keeps the backups in a local folder as <c>&lt;name&gt;.tar</c> with its hash in <c>&lt;name&gt;.tar.sha256</c>, in the format
-    /// <c>sha256sum -c</c> checks. A backup comes in
-    /// under a <c>.partial</c> name, which is never listed, and is renamed once whole, so the folder (which a sync tool may watch) only ever
-    /// lists a finished tar beside its hash. The staging folder may be on another volume, where the tar is copied in rather than moved.
+    /// Keeps the backups in a local folder as <c>&lt;name&gt;.tar</c> with its hash in <c>&lt;name&gt;.tar.sha256</c>, in the format <c>sha256sum -c</c> checks.
+    /// A backup comes in under a <c>.partial</c> name, which is never listed, and is renamed once whole, so the folder (which a sync tool may watch) only ever lists a finished tar beside its hash.
+    /// The staging folder may be on another volume, where the tar is copied in rather than moved.
     /// </summary>
     public sealed class LocalDirectoryBackupStore : IBackupStore
     {
@@ -158,8 +157,7 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Writes the hash file as <c>sha256sum</c> does, <c>&lt;hash&gt;  &lt;file name&gt;</c> and a line feed, so <c>sha256sum -c</c>
-        /// checks the tar beside it
+        /// Writes the hash file as <c>sha256sum</c> does, <c>&lt;hash&gt; &lt;file name&gt;</c> and a line feed, so <c>sha256sum -c</c> checks the tar beside it
         /// </summary>
         private static async Task WriteHashAsync(string path, string sha256, string tarFileName, CancellationToken cancellationToken)
         {

@@ -18,8 +18,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 {
     /// <summary>
-    /// The cache's DbnPack files: written from symbol-days with the file's identity in their index, read back as the records written, and
-    /// refused when they hold another schema or disagree with their index.
+    /// The cache's DbnPack files: written from symbol-days with the file's identity in their index, read back as the records written,
+    /// and refused when they hold another schema or disagree with their index.
     /// </summary>
     [TestClass]
     public sealed class DbnPackArchiveTests
@@ -33,8 +33,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         private static readonly DateTime October16 = new(2026, 10, 16);
 
         /// <summary>
-        /// Seconds into the day of the records of a 1-second day: two in slice 0, one at the start of slice 1, 13:30 then 13:29 in slice 54,
-        /// and the day's last second
+        /// Seconds into the day of the records of a 1-second day: two in slice 0, one at the start of slice 1, 13:30 then 13:29 in slice 54, and the day's last second
         /// </summary>
         private static readonly int[] DaySeconds = { 5, (14 * 60) + 59, 15 * 60, (13 * 3600) + (30 * 60), (13 * 3600) + (29 * 60), (24 * 3600) - 1 };
 
@@ -58,7 +57,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         {
             CbboRecordDbn[] call = CacheFixture.CreateCbboRecords(5);
             ArchiveFileIdentity identity = Identity();
-            (string path, ArchiveIndex written) = await this.WriteAsync(identity, new ArchiveSymbolDay<ICbboRecord>(Call, October16, call), new ArchiveSymbolDay<ICbboRecord>(Put, October16, Array.Empty<ICbboRecord>()));
+            (string path, ArchiveIndex written) = await this.WriteAsync(
+                identity,
+                new ArchiveSymbolDay<ICbboRecord>(Call, October16, call),
+                new ArchiveSymbolDay<ICbboRecord>(Put, October16, Array.Empty<ICbboRecord>()));
 
             IArchiveFileReader<CbboRecordDbn> reader = await ArchiveFileOpener.OpenAsync(path, DayFileFormats.Cbbo1Min);
             await using(reader)
@@ -85,7 +87,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             StringAssert.Contains(json, "\"format\":\"dbnpack\"");
             Assert.AreEqual(ArchiveFormat.DbnPack, copy.Identity.Format);
             Assert.AreEqual(json, copy.ToJson());
-            Assert.IsFalse(new ArchiveIndex(Identity(ArchiveFormat.Parquet), Array.Empty<ArchiveIndexEntry>()).ToJson().Contains("\"format\"", StringComparison.Ordinal), "a Parquet file's index is as before");
+            Assert.IsFalse(
+                new ArchiveIndex(Identity(ArchiveFormat.Parquet), Array.Empty<ArchiveIndexEntry>()).ToJson().Contains("\"format\"", StringComparison.Ordinal),
+                "a Parquet file's index is as before");
         }
 
         [TestMethod]
@@ -101,7 +105,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         {
             await using(MemoryStream stream = new())
             {
-                await Assert.ThrowsExceptionAsync<ArgumentException>(() => DbnPackArchive.WriteAsync(stream, DayFileFormats.Cbbo1Min, Identity(ArchiveFormat.Parquet), DbnBlockOrder.BySymbolThenDay, ToAsync(Array.Empty<ArchiveSymbolDay<ICbboRecord>>()), CancellationToken.None));
+                await Assert.ThrowsExceptionAsync<ArgumentException>(
+                    () => DbnPackArchive.WriteAsync(
+                        stream,
+                        DayFileFormats.Cbbo1Min,
+                        Identity(ArchiveFormat.Parquet),
+                        DbnBlockOrder.BySymbolThenDay,
+                        ToAsync(Array.Empty<ArchiveSymbolDay<ICbboRecord>>()),
+                        CancellationToken.None));
             }
         }
 
@@ -133,7 +144,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             await using(FileStream stream = File.Create(path))
             {
                 int recordsOffset = DbnBlock.FindRecordsOffset(dbn);
-                DbnPackDay day = new(Call, 16, DbnBlock.FromBytesAsTheyAre(dbn.AsSpan(0, recordsOffset)), new[] { new DbnPackSlice(0, 4, false, DbnBlock.FromRecords(dbn.AsSpan(recordsOffset), DbnPackArchive.CbboWordTransforms)) });
+                DbnPackDay day = new(
+                    Call,
+                    16,
+                    DbnBlock.FromBytesAsTheyAre(dbn.AsSpan(0, recordsOffset)),
+                    new[] { new DbnPackSlice(0, 4, false, DbnBlock.FromRecords(dbn.AsSpan(recordsOffset), DbnPackArchive.CbboWordTransforms)) });
                 await DbnPackFile.WriteAsync(stream, DbnPackArchive.ToIdentityJson(Identity()), DbnPackOrder.BySymbolThenDay, DbnPackSliceLength.Day, ToAsync(new[] { day }), CancellationToken.None);
             }
 
@@ -166,10 +181,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 Assert.AreEqual(DbnPackSliceLength.FifteenMinutes, file.Index.SliceLength);
                 Assert.IsTrue(file.Index.TryLocate(Call, 16, out DbnPackEntry entry));
                 DbnPackBlock[] blocks = file.Index.GetBlocks(entry).ToArray();
-                CollectionAssert.AreEqual(new[] { (int)DbnPackFile.HeaderSlice, 0, 1, 54, 95 }, blocks.Select(block => (int)block.SliceNumber).ToArray(), "a block for each slice with records, empty slices none");
+                CollectionAssert.AreEqual(
+                    new[] { (int)DbnPackFile.HeaderSlice, 0, 1, 54, 95 },
+                    blocks.Select(block => (int)block.SliceNumber).ToArray(),
+                    "a block for each slice with records, empty slices none");
                 CollectionAssert.AreEqual(new[] { 0, 2, 1, 2, 1 }, blocks.Select(block => block.RecordCount).ToArray());
                 CollectionAssert.AreEqual(new[] { false, false, false, true, false }, blocks.Select(block => block.HoldsEarlierRecords).ToArray(), "13:29 kept after 13:30, in its slice");
-                CollectionAssert.AreEqual(await DayFile.EncodeDbnAsync(DayFileFormats.Cbbo1Sec, CacheFixture.Opra, Call, October16, records, CancellationToken.None), await file.ReadDbnAsync(Call, 16, CancellationToken.None));
+                CollectionAssert.AreEqual(
+                    await DayFile.EncodeDbnAsync(DayFileFormats.Cbbo1Sec, CacheFixture.Opra, Call, October16, records, CancellationToken.None),
+                    await file.ReadDbnAsync(Call, 16, CancellationToken.None));
             }
 
             IArchiveFileReader<CbboRecordDbn> reader = await ArchiveFileOpener.OpenAsync(path, DayFileFormats.Cbbo1Sec);
@@ -217,7 +237,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             {
                 CbboRecordDbn[] read = await reader.ReadSymbolDayAsync(Call, October16, new ArchiveTimeRange(midnight, midnight.AddMinutes(15)));
 
-                CollectionAssert.AreEqual(new DateTime?[] { midnight.AddMinutes(5), midnight.AddMinutes(20), midnight.AddMinutes(10) }, read.Select(record => record.TsReceivedUtc).ToArray(), "slice 0, and slice 1 whole, which holds 00:10");
+                CollectionAssert.AreEqual(
+                    new DateTime?[] { midnight.AddMinutes(5), midnight.AddMinutes(20), midnight.AddMinutes(10) },
+                    read.Select(record => record.TsReceivedUtc).ToArray(),
+                    "slice 0, and slice 1 whole, which holds 00:10");
             }
         }
 
@@ -234,7 +257,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             {
                 CbboRecordDbn[] read = await reader.ReadSymbolDayAsync(Call, October16, new ArchiveTimeRange(midnight, midnight.AddMinutes(15)));
 
-                CollectionAssert.AreEqual(new DateTime?[] { midnight.AddMinutes(5), midnight.AddHours(2), midnight.AddHours(1) }, read.Select(record => record.TsReceivedUtc).ToArray(), "slice 0 and slice 8, not slices 1 and 3");
+                CollectionAssert.AreEqual(
+                    new DateTime?[] { midnight.AddMinutes(5), midnight.AddHours(2), midnight.AddHours(1) },
+                    read.Select(record => record.TsReceivedUtc).ToArray(),
+                    "slice 0 and slice 8, not slices 1 and 3");
             }
         }
 
@@ -260,7 +286,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             {
                 Assert.AreEqual(3, (await reader.ReadSymbolDayAsync(Call, October16)).Length);
                 Assert.AreEqual(0, (await reader.ReadSymbolDayAsync(Call, October16, new ArchiveTimeRange(midnight.AddHours(1), midnight.AddHours(2)))).Length, "slice 0 lies before the range");
-                Assert.AreEqual(2, (await reader.ReadSymbolDayAsync(Call, October16, new ArchiveTimeRange(midnight.AddHours(-1), midnight.AddMinutes(1)))).Length, "a range starting before the day reads slice 0");
+                Assert.AreEqual(
+                    2,
+                    (await reader.ReadSymbolDayAsync(Call, October16, new ArchiveTimeRange(midnight.AddHours(-1), midnight.AddMinutes(1)))).Length,
+                    "a range starting before the day reads slice 0");
             }
         }
 
@@ -283,7 +312,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public async Task ReadSymbolDayAsync_Cbbo1SecDayCachedAsEmpty_ReadsAsEmptyWholeOrInPart()
         {
-            (string path, _) = await this.WriteAsync(DayFileFormats.Cbbo1Sec, Identity(schema: Schema.ConsolidatedBBO1Sec), new ArchiveSymbolDay<ICbboRecord>(Call, October16, Array.Empty<ICbboRecord>()));
+            (string path, _) = await this.WriteAsync(
+                DayFileFormats.Cbbo1Sec,
+                Identity(schema: Schema.ConsolidatedBBO1Sec),
+                new ArchiveSymbolDay<ICbboRecord>(Call, October16, Array.Empty<ICbboRecord>()));
             DateTime midnight = DateTime.SpecifyKind(October16, DateTimeKind.Utc);
 
             IArchiveFileReader<CbboRecordDbn> reader = await ArchiveFileOpener.OpenAsync(path, DayFileFormats.Cbbo1Sec);
@@ -406,7 +438,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             await using(MemoryStream stream = new())
             {
                 // a whole day's one slice, numbered 0, would read as its first 15 minutes alone
-                await Assert.ThrowsExceptionAsync<ArgumentException>(() => DbnPackArchive.WriteAsync(stream, DayFileFormats.Cbbo1Sec, Identity(schema: Schema.ConsolidatedBBO1Sec), DbnBlockOrder.BySymbolThenDay, ToAsync(days), CancellationToken.None));
+                await Assert.ThrowsExceptionAsync<ArgumentException>(
+                    () => DbnPackArchive.WriteAsync(
+                        stream,
+                        DayFileFormats.Cbbo1Sec,
+                        Identity(schema: Schema.ConsolidatedBBO1Sec),
+                        DbnBlockOrder.BySymbolThenDay,
+                        ToAsync(days),
+                        CancellationToken.None));
             }
         }
 
@@ -497,7 +536,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             return this.WriteAsync(DayFileFormats.Cbbo1Min, identity, symbolDays);
         }
 
-        private async Task<(string Path, ArchiveIndex Index)> WriteAsync(DayFileFormat<ICbboRecord, CbboRecordDbn> dayFileFormat, ArchiveFileIdentity identity, params ArchiveSymbolDay<ICbboRecord>[] symbolDays)
+        private async Task<(string Path, ArchiveIndex Index)> WriteAsync(
+            DayFileFormat<ICbboRecord, CbboRecordDbn> dayFileFormat,
+            ArchiveFileIdentity identity,
+            params ArchiveSymbolDay<ICbboRecord>[] symbolDays)
         {
             string path = Path.Combine(this.folder, identity.FileName);
             await using(FileStream stream = File.Create(path))

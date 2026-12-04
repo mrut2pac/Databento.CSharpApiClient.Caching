@@ -33,8 +33,8 @@ namespace Databento.CSharpApiClient.Caching.Common
         }
 
         /// <summary>
-        /// Deletes a file, trying again with a doubling wait while it is in use, and asking before every attempt whether it may still be
-        /// deleted: a day file saved again during a wait holds data the archive does not
+        /// Deletes a file, trying again with a doubling wait while it is in use, and asking before every attempt whether it may still be deleted:
+        /// a day file saved again during a wait holds data the archive does not
         /// </summary>
         /// <param name="path">File to delete</param>
         /// <param name="mayDelete">Whether the file may still be deleted, asked before every attempt; <c>null</c> when it always may</param>

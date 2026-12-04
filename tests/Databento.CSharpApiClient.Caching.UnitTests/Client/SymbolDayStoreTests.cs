@@ -22,9 +22,9 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// Where the store reads and saves a symbol-day: its day file in the day folder, then a legacy day file in the month folder, then the
-    /// archive. A month folder's archive listing taken earlier in a call, and a compaction that absorbs one of the call's day files before
-    /// the call reaches it: the day is still found, since the folder changed under the miss.
+    /// Where the store reads and saves a symbol-day: its day file in the day folder, then a legacy day file in the month folder, then the archive.
+    /// A month folder's archive listing taken earlier in a call, and a compaction that absorbs one of the call's day files before the call reaches it: the day is still found,
+    /// since the folder changed under the miss.
     /// </summary>
     [TestClass]
     public sealed class SymbolDayStoreTests
@@ -364,7 +364,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 Assert.IsFalse(await store.SaveAsync(DayFileFormats.Cbbo1Min, CacheFixture.Opra, Call, Day, new[] { record }, false, CancellationToken.None));
 
-                Assert.AreEqual(0, Directory.Exists(cache.CbboDirectory) ? Directory.GetFiles(cache.CbboDirectory, "*", SearchOption.AllDirectories).Length : 0, "neither a day file nor its temporary file");
+                Assert.AreEqual(
+                    0,
+                    Directory.Exists(cache.CbboDirectory) ? Directory.GetFiles(cache.CbboDirectory, "*", SearchOption.AllDirectories).Length : 0,
+                    "neither a day file nor its temporary file");
                 StringAssert.Contains(logger.Find(LogLevel.Warning, "DBN cannot hold").Single().Message, "SPXW  261016C06600000 2026-10-16 cbbo-1m is served but not saved");
             }
         }

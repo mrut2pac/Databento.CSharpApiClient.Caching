@@ -50,6 +50,13 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <param name="progress">What is told where the call is, or <c>null</c></param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The symbol-days found cached, saved and not saved</returns>
-        Task<EnsureCachedReport> EnsureCachedAsync(CachedTimeseries timeseries, string dataset, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, IProgress<EnsureCachedProgress> progress, CancellationToken cancellationToken);
+        Task<EnsureCachedReport> EnsureCachedAsync(
+            CachedTimeseries timeseries,
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            IProgress<EnsureCachedProgress> progress,
+            CancellationToken cancellationToken);
     }
 }

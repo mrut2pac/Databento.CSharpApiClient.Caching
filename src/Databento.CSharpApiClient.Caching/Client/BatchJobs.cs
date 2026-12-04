@@ -18,10 +18,11 @@ using Microsoft.Extensions.Logging;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Runs Databento batch jobs for the symbol-days a range lacks and saves their files as day files. Only final days are asked for, each
-    /// run of consecutive ones apart. A job submitted before whose symbols and range cover a query, and not expired, is downloaded again
-    /// rather than paid for twice; the new jobs are priced first and refused together above the caller's ceiling. Runs on one cache root
-    /// take turns within the process.
+    /// Runs Databento batch jobs for the symbol-days a range lacks and saves their files as day files.
+    /// Only final days are asked for, each run of consecutive ones apart.
+    /// A job submitted before whose symbols and range cover a query, and not expired, is downloaded again rather than paid for twice;
+    /// the new jobs are priced first and refused together above the caller's ceiling.
+    /// Runs on one cache root take turns within the process.
     /// </summary>
     internal sealed class BatchJobs
     {
@@ -71,7 +72,15 @@ namespace Databento.CSharpApiClient.Caching.Client
             this.logger = options.Logger;
         }
 
-        public async Task<BatchReport> RunBatchJobsAsync(string dataset, string schemaName, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, IProgress<BatchProgress> progress, CancellationToken cancellationToken)
+        public async Task<BatchReport> RunBatchJobsAsync(
+            string dataset,
+            string schemaName,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            decimal maxCostUsd,
+            IProgress<BatchProgress> progress,
+            CancellationToken cancellationToken)
         {
             NonOwnerRefusals.ThrowIfNotOwner(this.options, nameof(CachedDatabentoClient.RunBatchJobAsync));
             ArgumentException.ThrowIfNullOrEmpty(dataset);
@@ -151,10 +160,25 @@ namespace Databento.CSharpApiClient.Caching.Client
             }
         }
 
-        private async Task<BatchReport> RunInTurnAsync(ICachedSchema schema, string dataset, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd, IProgress<BatchProgress> progress, CancellationToken cancellationToken)
+        private async Task<BatchReport> RunInTurnAsync(
+            ICachedSchema schema,
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            decimal maxCostUsd,
+            IProgress<BatchProgress> progress,
+            CancellationToken cancellationToken)
         {
             BatchCounts counts = new();
-            Dictionary<string, List<DateTime>> missing = await this.FindMissingAsync(schema, dataset, symbols.Distinct(StringComparer.Ordinal).ToList(), startUtc, endUtc, counts, cancellationToken).ConfigureAwait(false);
+            Dictionary<string, List<DateTime>> missing = await this.FindMissingAsync(
+                schema,
+                dataset,
+                symbols.Distinct(StringComparer.Ordinal).ToList(),
+                startUtc,
+                endUtc,
+                counts,
+                cancellationToken).ConfigureAwait(false);
             if(missing.Count == 0)
             {
                 this.logger.BatchNothingMissing(schema.Name, dataset);
@@ -164,7 +188,13 @@ namespace Databento.CSharpApiClient.Caching.Client
             // only final days are asked for: the others are left to the time-series calls once Databento finishes them
             DateTime firstMissing = missing.Values.SelectMany(days => days).Min();
             DateTime lastMissing = missing.Values.SelectMany(days => days).Max();
-            DayAvailability dayAvailability = await this.availability.GetDayAvailabilityAsync(this.jsonClient, dataset, schema.Name, firstMissing, lastMissing, cancellationToken).ConfigureAwait(false);
+            DayAvailability dayAvailability = await this.availability.GetDayAvailabilityAsync(
+                this.jsonClient,
+                dataset,
+                schema.Name,
+                firstMissing,
+                lastMissing,
+                cancellationToken).ConfigureAwait(false);
             foreach(KeyValuePair<string, List<DateTime>> symbolDays in missing)
             {
                 counts.DaysLeftOut.UnionWith(symbolDays.Value.Where(day => !dayAvailability.IsFinal(day)));
@@ -264,8 +294,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Downloads every job, the reused ones first, into the cache; every job is downloaded even when one fails, so no paid job is left behind, and then one failure
-        /// is thrown as it is, several together
+        /// Downloads every job, the reused ones first, into the cache; every job is downloaded even when one fails, so no paid job is left behind,
+        /// and then one failure is thrown as it is, several together
         /// </summary>
         /// <returns>What the new jobs cost</returns>
         private async Task<decimal> DownloadAllAsync(
@@ -332,8 +362,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Tells whether a job submitted before holds a query's data: the same dataset and schema, raw symbols including the query's, a
-        /// range covering its days, no record limit, and files the cache reads (DBN or JSON, any compression or split)
+        /// Tells whether a job submitted before holds a query's data: the same dataset and schema, raw symbols including the query's, a range covering its days, no record limit,
+        /// and files the cache reads (DBN or JSON, any compression or split)
         /// </summary>
         private static bool Covers(BatchJob job, BatchJobRequest query)
         {
@@ -368,7 +398,14 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// Finds each symbol's UTC days in the range the cache does not hold, from their day files and archive indexes alone
         /// </summary>
         /// <exception cref="InvalidDataException">An archive file that may hold a day cannot be read: buying its month again is left to the caller</exception>
-        private async Task<Dictionary<string, List<DateTime>>> FindMissingAsync(ICachedSchema schema, string dataset, List<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, BatchCounts counts, CancellationToken cancellationToken)
+        private async Task<Dictionary<string, List<DateTime>>> FindMissingAsync(
+            ICachedSchema schema,
+            string dataset,
+            List<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            BatchCounts counts,
+            CancellationToken cancellationToken)
         {
             Dictionary<string, List<DateTime>> missing = new(StringComparer.Ordinal);
             DateTime last = endUtc.UtcDateTime.AddTicks(-1).Date;
@@ -487,7 +524,9 @@ namespace Databento.CSharpApiClient.Caching.Client
                         }
 
                         string sha256Hex = ToHex(sha256.GetHashAndReset());
-                        if(file.Hash != null && file.Hash.StartsWith(Sha256HashPrefix, StringComparison.Ordinal) && !string.Equals(file.Hash.Substring(Sha256HashPrefix.Length), sha256Hex, StringComparison.OrdinalIgnoreCase))
+                        if(file.Hash != null
+                            && file.Hash.StartsWith(Sha256HashPrefix, StringComparison.Ordinal)
+                            && !string.Equals(file.Hash.Substring(Sha256HashPrefix.Length), sha256Hex, StringComparison.OrdinalIgnoreCase))
                         {
                             throw new InvalidDataException(Invariant($"{file.Filename} of batch job {jobId} downloaded with SHA-256 {sha256Hex}, where Databento lists {file.Hash}."));
                         }

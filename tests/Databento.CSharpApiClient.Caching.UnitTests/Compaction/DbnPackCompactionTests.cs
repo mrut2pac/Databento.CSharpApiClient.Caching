@@ -21,8 +21,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// A cache set to <see cref="ArchiveFormat.DbnPack"/> compacts its day files into DbnPack files, rebuilt whole by each run that adds
-    /// days, read by the client and unpacked like Parquet files; a cache converts between the formats group by group, keeping every day.
+    /// A cache set to <see cref="ArchiveFormat.DbnPack"/> compacts its day files into DbnPack files, rebuilt whole by each run that adds days, read by the client and unpacked like Parquet files;
+    /// a cache converts between the formats group by group, keeping every day.
     /// </summary>
     [TestClass]
     public class DbnPackCompactionTests
@@ -380,7 +380,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             ArchiveCompactorOptions options = this.cache.CreateOptions(this.clock);
             options.Verification = verification;
             DatabentoArchiveCompactor compactor = new(options);
-            compactor.OnTemporaryFileWritten = path => RewriteDaysAsync(path, day => day.Symbol == Call ? day with { Slices = day.Slices.Select(slice => slice with { HoldsEarlierRecords = !slice.HoldsEarlierRecords }).ToList() } : day).GetAwaiter().GetResult();
+            compactor.OnTemporaryFileWritten = path => RewriteDaysAsync(
+                path,
+                day => day.Symbol == Call ? day with { Slices = day.Slices.Select(slice => slice with { HoldsEarlierRecords = !slice.HoldsEarlierRecords }).ToList() } : day)
+                .GetAwaiter()
+                .GetResult();
 
             ArchiveCompactionReport report = await compactor.CompactAsync();
 
@@ -431,7 +435,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                     ICbboRecord[] quarter = await client.GetCbbo1sAsync(CacheFixture.Opra, new[] { Call }, new DateTimeOffset(day.AddMinutes(15)), new DateTimeOffset(day.AddMinutes(30)));
                     ICbboRecord[] whole = await client.GetCbbo1sAsync(CacheFixture.Opra, new[] { Call }, CachedClientFixture.DayStart, CachedClientFixture.DayEnd);
 
-                    CollectionAssert.AreEqual(new DateTime?[] { day.AddMinutes(15), day.AddMinutes(20) }, quarter.Select(record => record.TsReceivedUtc).ToArray(), "slice 1 alone, trimmed to the range");
+                    CollectionAssert.AreEqual(
+                        new DateTime?[] { day.AddMinutes(15), day.AddMinutes(20) },
+                        quarter.Select(record => record.TsReceivedUtc).ToArray(),
+                        "slice 1 alone, trimmed to the range");
                     CollectionAssert.AreEqual(seconds.Select(second => (DateTime?)day.AddSeconds(second)).ToArray(), whole.Select(record => record.TsReceivedUtc).ToArray());
                 }
             }
@@ -588,11 +595,37 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         public async Task Compact_EveryKindOfSchema_IsServedFromDbnPack()
         {
             DateTime received = new(2026, 10, 16, 13, 30, 0, DateTimeKind.Utc);
-            this.cache.SaveDayFile(CacheFixture.Opra, Schema.Tcbbo, Call, October16, new TcbboRecordJson { Header = Header(RType.Tcbbo), Price = 12.5, Side = TradeAggressor.Buyer, TsReceivedUtc = received });
-            this.cache.SaveDayFile(CacheFixture.Opra, Schema.Statistics, Call, October16, new StatisticsRecordJson { Header = Header(RType.Statistics), Price = double.NaN, Quantity = 321, TsReceivedUtc = received });
+            this.cache.SaveDayFile(
+                CacheFixture.Opra,
+                Schema.Tcbbo,
+                Call,
+                October16,
+                new TcbboRecordJson { Header = Header(RType.Tcbbo), Price = 12.5, Side = TradeAggressor.Buyer, TsReceivedUtc = received });
+            this.cache.SaveDayFile(
+                CacheFixture.Opra,
+                Schema.Statistics,
+                Call,
+                October16,
+                new StatisticsRecordJson { Header = Header(RType.Statistics), Price = double.NaN, Quantity = 321, TsReceivedUtc = received });
             this.cache.SaveDayFile(Datasets.XnasItch, Schema.Ohlcv1Day, "QQQ", October16, new OhlcvRecordJson { Header = Header(RType.Ohlcv1D), Close = 600.5 });
-            this.cache.SaveDayFile(Datasets.DbixCore, Schema.Trades, "SPX", October16, new TradeRecordJson { Header = Header(RType.Mbp0), Price = 6600.5, Side = TradeAggressor.None, TsReceivedUtc = received });
-            this.cache.SaveDayFile(Datasets.GlbxMdp3, Schema.Bbo1Min, "MNQZ6", October16, new BboRecordJson { Header = Header(RType.Bbo1M), Side = TradeAggressor.None, TsReceivedUtc = received, Levels = new[] { new Mbp1LevelJson { BidPrice = 21000.25, AskPrice = 21000.5 } } });
+            this.cache.SaveDayFile(
+                Datasets.DbixCore,
+                Schema.Trades,
+                "SPX",
+                October16,
+                new TradeRecordJson { Header = Header(RType.Mbp0), Price = 6600.5, Side = TradeAggressor.None, TsReceivedUtc = received });
+            this.cache.SaveDayFile(
+                Datasets.GlbxMdp3,
+                Schema.Bbo1Min,
+                "MNQZ6",
+                October16,
+                new BboRecordJson
+                {
+                    Header = Header(RType.Bbo1M),
+                    Side = TradeAggressor.None,
+                    TsReceivedUtc = received,
+                    Levels = new[] { new Mbp1LevelJson { BidPrice = 21000.25, AskPrice = 21000.5 } },
+                });
 
             ArchiveCompactionReport report = await this.CompactAsync(ArchiveFormat.DbnPack);
 
@@ -616,7 +649,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             using(ArchiveCatalog catalog = new(this.clock, (path, ex) => Assert.Fail(Invariant($"{path}: {ex}")), NullLogger.Instance, 1L << 30))
             {
                 CacheMonthFolder folder = new(this.cache.Root, CacheFixture.Opra, CacheFixture.Cbbo, 2026, 10, CacheMetadata.UtcCutoff);
-                CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, (await catalog.ReadSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Call, October16, logServed: false)).Select(record => record.Price).ToArray());
+                CollectionAssert.AreEqual(
+                    new[] { 6600.25, 6600.5 },
+                    (await catalog.ReadSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Call, October16, logServed: false)).Select(record => record.Price).ToArray());
                 Assert.AreEqual(0, (await catalog.ReadSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Put, October16, logServed: false)).Length);
                 Assert.IsNull(await catalog.ReadSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Call, October15, logServed: false));
                 Assert.IsTrue(await catalog.ContainsSymbolDayAsync(DayFileFormats.Cbbo1Min, folder, Put, October16, strict: true));
@@ -752,8 +787,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Rewrites a <c>DBNPK02</c> file with each day's blocks changed, keeping its metadata, order and days, and its slice length unless
-        /// another is given
+        /// Rewrites a <c>DBNPK02</c> file with each day's blocks changed, keeping its metadata, order and days, and its slice length unless another is given
         /// </summary>
         private static async Task RewriteDaysAsync(string path, Func<DbnPackDay, DbnPackDay> change, DbnPackSliceLength? sliceLength = null)
         {
@@ -778,8 +812,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Encodes a day's slices again with no transform on any word: blocks that read the same, but that compaction never writes from
-        /// the schema's table, so a copy of them is told from a new encoding
+        /// Encodes a day's slices again with no transform on any word: blocks that read the same, but that compaction never writes from the schema's table,
+        /// so a copy of them is told from a new encoding
         /// </summary>
         private static DbnPackDay WithUntransformedSlices(DbnPackDay day)
         {

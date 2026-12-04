@@ -4,9 +4,8 @@ using System.IO;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// The file a restore writes into the cache root before it touches the cache, and deletes once the cache is whole again. While it is
-    /// there, nothing that reads or writes the cache starts, so nothing sees a half-restored cache; a restore that was stopped leaves it,
-    /// and running the restore again takes it over.
+    /// The file a restore writes into the cache root before it touches the cache, and deletes once the cache is whole again.
+    /// While it is there, nothing that reads or writes the cache starts, so nothing sees a half-restored cache; a restore that was stopped leaves it, and running the restore again takes it over.
     /// </summary>
     internal static class CacheRestoreMarker
     {
@@ -39,7 +38,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 markerText = ex.Message;
             }
 
-            throw new InvalidOperationException(Invariant($"{cacheRoot} is being restored from a backup ({markerText}), so {refused} does not start. Let the restore finish, or run it again if it was stopped: {path} is deleted once the cache is whole."));
+            throw new InvalidOperationException(Invariant($"{cacheRoot} is being restored from a backup ({markerText}), so {refused} does not start. Let the restore finish, or run it again if it ")
+                + Invariant($"was stopped: {path} is deleted once the cache is whole."));
         }
 
         /// <summary>

@@ -3,8 +3,8 @@ using System;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Tells a batch call's progress, when a handler is set: each job's waits, its downloads, about a hundred times over their bytes, and
-    /// the files its saving reads. A handler that throws loses its report.
+    /// Tells a batch call's progress, when a handler is set: each job's waits, its downloads, about a hundred times over their bytes, and the files its saving reads.
+    /// A handler that throws loses its report.
     /// </summary>
     internal sealed class BatchProgressTeller
     {
@@ -143,7 +143,18 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             try
             {
-                this.progress.Report(new BatchProgress(this.phase, this.jobId, this.jobNumber, this.jobCount, percentDone, this.filesDone, this.fileCount, this.bytesDone, this.plannedBytes, this.clock.GetElapsedTime(this.startTimestamp)));
+                this.progress.Report(
+                    new BatchProgress(
+                        this.phase,
+                        this.jobId,
+                        this.jobNumber,
+                        this.jobCount,
+                        percentDone,
+                        this.filesDone,
+                        this.fileCount,
+                        this.bytesDone,
+                        this.plannedBytes,
+                        this.clock.GetElapsedTime(this.startTimestamp)));
             }
             catch(Exception)
             {

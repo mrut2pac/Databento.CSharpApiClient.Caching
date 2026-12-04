@@ -75,7 +75,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [DataRow(DateTimeKind.Unspecified)]
         public void Constructor_BuildTimeNotUtc_Throws(DateTimeKind kind)
         {
-            Assert.ThrowsException<ArgumentException>(() => new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", DateTime.SpecifyKind(BuiltUtc, kind)));
+            Assert.ThrowsException<ArgumentException>(
+                () => new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", DateTime.SpecifyKind(BuiltUtc, kind)));
         }
 
         [TestMethod]
@@ -116,7 +117,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         public void Constructor_NoSuchFormat_Throws()
         {
-            Assert.ThrowsException<ArgumentOutOfRangeException>(() => new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc, 0, (ArchiveFormat)99));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(
+                () => new ArchiveFileIdentity(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc, 0, (ArchiveFormat)99));
         }
 
         [TestMethod]

@@ -13,8 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Settings of a <see cref="DatabentoCacheExport"/> run: the cache, the folder the export goes to, what of the cache it holds, and how
-    /// its Parquet files are written
+    /// Settings of a <see cref="DatabentoCacheExport"/> run: the cache, the folder the export goes to, what of the cache it holds, and how its Parquet files are written
     /// </summary>
     public sealed class CacheExportOptions
     {
@@ -24,8 +23,9 @@ namespace Databento.CSharpApiClient.Caching
         public string CacheRoot { get; set; }
 
         /// <summary>
-        /// Gets or sets the folder the export's folder is made in, which must exist. The export's folder must not be the cache root, hold it
-        /// or sit inside it. Required.
+        /// Gets or sets the folder the export's folder is made in, which must exist.
+        /// The export's folder must not be the cache root, hold it or sit inside it.
+        /// Required.
         /// </summary>
         public string ParentDirectory { get; set; }
 
@@ -37,14 +37,13 @@ namespace Databento.CSharpApiClient.Caching
         public string Directory { get => this.ParentDirectory; set => this.ParentDirectory = value; }
 
         /// <summary>
-        /// Gets or sets where in <see cref="ParentDirectory"/> the export is written; <see cref="OutputDirectoryMode.Timestamped"/>, a new folder
-        /// each run, by default.
+        /// Gets or sets where in <see cref="ParentDirectory"/> the export is written; <see cref="OutputDirectoryMode.Timestamped"/>, a new folder each run, by default.
         /// </summary>
         public OutputDirectoryMode OutputDirectoryMode { get; set; } = OutputDirectoryMode.Timestamped;
 
         /// <summary>
-        /// Gets or sets the name of the export's folder for <see cref="OutputDirectoryMode.Fixed"/>, which requires one, or the prefix of
-        /// each run's folder for <see cref="OutputDirectoryMode.Timestamped"/>, e.g. <c>FullData</c>; <c>null</c> by default.
+        /// Gets or sets the name of the export's folder for <see cref="OutputDirectoryMode.Fixed"/>, which requires one,
+        /// or the prefix of each run's folder for <see cref="OutputDirectoryMode.Timestamped"/>, e.g. <c>FullData</c>; <c>null</c> by default.
         /// </summary>
         public string Label { get; set; }
 
@@ -59,8 +58,7 @@ namespace Databento.CSharpApiClient.Caching
         public IReadOnlyList<string> Schemas { get; set; } = Array.Empty<string>();
 
         /// <summary>
-        /// Gets or sets the archive groups exported, as archive file names carry them, e.g. <c>SPXW.OPT</c> for SPXW options or
-        /// <c>MNQ.FUT</c> for MNQ futures; empty, the default, for every group.
+        /// Gets or sets the archive groups exported, as archive file names carry them, e.g. <c>SPXW.OPT</c> for SPXW options or <c>MNQ.FUT</c> for MNQ futures; empty, the default, for every group.
         /// </summary>
         public IReadOnlyList<string> Groups { get; set; } = Array.Empty<string>();
 
@@ -107,15 +105,15 @@ namespace Databento.CSharpApiClient.Caching
         public TimeProvider TimeProvider { get => this.Clock; set => this.Clock = value; }
 
         /// <summary>
-        /// Gets or sets the logger of the run's steps and failures; <see cref="NullLogger.Instance"/> by default. A logger that throws loses
-        /// its line and changes nothing.
+        /// Gets or sets the logger of the run's steps and failures; <see cref="NullLogger.Instance"/> by default.
+        /// A logger that throws loses its line and changes nothing.
         /// </summary>
         public ILogger Logger { get; set; } = NullLogger.Instance;
 
         /// <summary>
-        /// Gets or sets what is told as each group-month starts: where the export is and how long it should still take; <c>null</c>, the
-        /// default, for nothing. It is told on the export's thread, one report at a time. A handler that throws loses its report and changes
-        /// nothing.
+        /// Gets or sets what is told as each group-month starts: where the export is and how long it should still take; <c>null</c>, the default, for nothing.
+        /// It is told on the export's thread, one report at a time.
+        /// A handler that throws loses its report and changes nothing.
         /// </summary>
         public IProgress<CacheExportProgress> Progress { get; set; }
 
@@ -145,7 +143,11 @@ namespace Databento.CSharpApiClient.Caching
                 throw Refuse(nameof(this.Label), "is required with OutputDirectoryMode.Fixed: it names the export's folder");
             }
 
-            if(this.Label != null && (string.IsNullOrWhiteSpace(this.Label) || this.Label.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || this.Label.IndexOfAny(new[] { '/', '\\' }) >= 0 || this.Label.Trim('.').Length == 0))
+            if(this.Label != null
+                && (string.IsNullOrWhiteSpace(this.Label)
+                    || this.Label.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                    || this.Label.IndexOfAny(new[] { '/', '\\' }) >= 0
+                    || this.Label.Trim('.').Length == 0))
             {
                 throw Refuse(nameof(this.Label), Invariant($"'{this.Label}' is no folder name"));
             }

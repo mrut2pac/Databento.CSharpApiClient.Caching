@@ -45,7 +45,14 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             source.WriteBbo("MESZ6", Day);
             ConcurrentQueue<ImportCopyProgress> seen = new();
 
-            ImportResult result = await ImportStep.ImportAsync(source.Root, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, new Collect<ImportCopyProgress>(seen), null, CancellationToken.None);
+            ImportResult result = await ImportStep.ImportAsync(
+                source.Root,
+                Path.Combine(source.Folder, "reference"),
+                Path.Combine(source.Folder, "cache"),
+                2,
+                new Collect<ImportCopyProgress>(seen),
+                null,
+                CancellationToken.None);
 
             ImportCopyProgress[][] copies = seen.GroupBy(report => report.Copy).Select(copy => copy.ToArray()).ToArray();
             Assert.AreEqual(2, copies.Length);
@@ -125,7 +132,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             string folder = Path.Combine(source.Folder, "nothing");
             Directory.CreateDirectory(folder);
 
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ImportStep.ImportAsync(folder, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, null, CancellationToken.None));
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(
+                () => ImportStep.ImportAsync(folder, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, null, CancellationToken.None));
         }
 
         [TestMethod]
@@ -135,7 +143,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             source.WriteCbbo("SPXW  261016C06600000", Day);
             File.WriteAllText(Path.Combine(source.Root, CacheRootLock.FileName), string.Empty);
 
-            InvalidDataException refused = await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ImportStep.ImportAsync(source.Root, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, null, CancellationToken.None));
+            InvalidDataException refused = await Assert.ThrowsExceptionAsync<InvalidDataException>(
+                () => ImportStep.ImportAsync(source.Root, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, null, CancellationToken.None));
 
             StringAssert.Contains(refused.Message, "compaction, backup or unpack");
         }
@@ -145,7 +154,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         {
             using TestCache source = new();
 
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => ImportStep.ImportAsync(source.Root, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, null, CancellationToken.None));
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(
+                () => ImportStep.ImportAsync(source.Root, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, null, CancellationToken.None));
         }
 
         [TestMethod]

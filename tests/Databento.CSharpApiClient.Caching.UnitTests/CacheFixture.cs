@@ -25,9 +25,9 @@ using Parquet;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// A cache root with its metadata, in a folder of its own under the temporary folder, for the compactor tests: saves day files as the
-    /// cache does, writes archive files, and reads back what the archive serves for a symbol-day. The cache's OPRA 1-minute CBBO folder
-    /// of October 2026 is the one most tests use.
+    /// A cache root with its metadata, in a folder of its own under the temporary folder, for the compactor tests: saves day files as the cache does, writes archive files,
+    /// and reads back what the archive serves for a symbol-day.
+    /// The cache's OPRA 1-minute CBBO folder of October 2026 is the one most tests use.
     /// </summary>
     internal sealed class CacheFixture : IDisposable
     {
@@ -185,8 +185,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Saves a legacy CBBO day file of one record at 6600.5, changed by <paramref name="change"/>, such as into a record no DBN day
-        /// file can hold
+        /// Saves a legacy CBBO day file of one record at 6600.5, changed by <paramref name="change"/>, such as into a record no DBN day file can hold
         /// </summary>
         public string SaveChangedLegacyCbbo(string rawSymbol, DateTime date, Action<CbboRecordJson> change)
         {
@@ -244,7 +243,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         /// <returns>The file's path</returns>
         public string WriteCbboFile(DateTime builtUtc, int generation, params ArchiveSymbolDay<ICbboRecord>[] symbolDays)
         {
-            return ArchiveTestRecords.WriteFile(new CbboArchiveSchema(RType.Cbbo1M), this.CbboDirectory, new ArchiveFileIdentity(Opra, Cbbo, "SPXW.OPT", 2026, 10, "UTC", builtUtc, generation), symbolDays);
+            return ArchiveTestRecords.WriteFile(
+                new CbboArchiveSchema(RType.Cbbo1M),
+                this.CbboDirectory,
+                new ArchiveFileIdentity(Opra, Cbbo, "SPXW.OPT", 2026, 10, "UTC", builtUtc, generation),
+                symbolDays);
         }
 
         /// <summary>
@@ -253,7 +256,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         /// <returns>The file's path</returns>
         public string WriteCbboFullFileWithRowGroups(DateTime builtUtc, int rowGroupSize, params ArchiveSymbolDay<ICbboRecord>[] symbolDays)
         {
-            return ArchiveTestRecords.WriteFile(new CbboArchiveSchema(RType.Cbbo1M), this.CbboDirectory, new ArchiveFileIdentity(Opra, Cbbo, "SPXW.OPT", 2026, 10, "UTC", builtUtc, 0), rowGroupSize, symbolDays);
+            return ArchiveTestRecords.WriteFile(
+                new CbboArchiveSchema(RType.Cbbo1M),
+                this.CbboDirectory,
+                new ArchiveFileIdentity(Opra, Cbbo, "SPXW.OPT", 2026, 10, "UTC", builtUtc, 0),
+                rowGroupSize,
+                symbolDays);
         }
 
         /// <summary>
@@ -283,7 +291,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             string directory = this.MonthDirectory(dataset, schemaName, date.Year, date.Month);
             string[] files = Directory.Exists(directory) ? Directory.GetFiles(directory) : Array.Empty<string>();
-            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(files, ArchiveFileName.GetSearchPrefix(dataset, schemaName, ArchiveGroup.Of(dataset, rawSymbol), date.Year, date.Month, CacheMetadata.UtcCutoff));
+            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(
+                files,
+                ArchiveFileName.GetSearchPrefix(dataset, schemaName, ArchiveGroup.Of(dataset, rawSymbol), date.Year, date.Month, CacheMetadata.UtcCutoff));
             if(version == null)
             {
                 return null;
@@ -307,8 +317,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Reads what the archive serves for a symbol-day, whatever the format of its current version: the version's delta when that lists
-        /// the day, else its full file
+        /// Reads what the archive serves for a symbol-day, whatever the format of its current version: the version's delta when that lists the day, else its full file
         /// </summary>
         /// <returns>The day's records, or <c>null</c> when the archive does not hold the day</returns>
         public async Task<TRecord[]> ReadServedAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string dataset, string rawSymbol, DateTime date)
@@ -317,7 +326,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             string directory = this.MonthDirectory(dataset, format.Schema, date.Year, date.Month);
             string[] files = Directory.Exists(directory) ? Directory.GetFiles(directory) : Array.Empty<string>();
-            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(files, ArchiveFileName.GetSearchPrefix(dataset, format.Schema, ArchiveGroup.Of(dataset, rawSymbol), date.Year, date.Month, CacheMetadata.UtcCutoff));
+            ArchiveVersion version = ArchiveFileName.FindCurrentVersion(
+                files,
+                ArchiveFileName.GetSearchPrefix(dataset, format.Schema, ArchiveGroup.Of(dataset, rawSymbol), date.Year, date.Month, CacheMetadata.UtcCutoff));
             if(version == null)
             {
                 return null;
@@ -377,7 +388,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         /// </summary>
         public string[] DayFiles(string directory)
         {
-            return Directory.Exists(directory) ? Directory.GetFiles(directory, "*", SearchOption.AllDirectories).Where(DayFileName.IsDayFile).Order(StringComparer.Ordinal).ToArray() : Array.Empty<string>();
+            return Directory.Exists(directory)
+                ? Directory.GetFiles(directory, "*", SearchOption.AllDirectories).Where(DayFileName.IsDayFile).Order(StringComparer.Ordinal).ToArray()
+                : Array.Empty<string>();
         }
 
         public void Dispose()

@@ -17,8 +17,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// The metadata and symbology calls of <see cref="CachedDatabentoClient"/> are Databento's own: each form of each call asks its own
-    /// endpoint every time, passes its cancellation token on, and caches nothing.
+    /// The metadata and symbology calls of <see cref="CachedDatabentoClient"/> are Databento's own: each form of each call asks its own endpoint every time,
+    /// passes its cancellation token on, and caches nothing.
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientMetadataTests
@@ -150,8 +150,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         /// <summary>
-        /// Every form of the metadata and symbology calls: the class's async methods, the interface's async calls and the extensions'
-        /// sync forms
+        /// Every form of the metadata and symbology calls: the class's async methods, the interface's async calls and the extensions' sync forms
         /// </summary>
         private static IEnumerable<MethodInfo> Forms()
         {

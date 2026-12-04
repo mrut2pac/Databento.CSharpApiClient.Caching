@@ -29,8 +29,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public double StrikeStep { get; set; } = 1;
 
         /// <summary>
-        /// Gets or sets how far the strikes reach from the money, options only: this many below it, the strike at it and one fewer above, each
-        /// listed as a call and a put, a strike of zero or below left out.
+        /// Gets or sets how far the strikes reach from the money, options only: this many below it, the strike at it and one fewer above,
+        /// each listed as a call and a put, a strike of zero or below left out.
         /// </summary>
         public int StrikesPerSide { get; set; } = 10;
 

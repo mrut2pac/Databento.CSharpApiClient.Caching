@@ -9,8 +9,8 @@ using Databento.CSharpApiClient.Caching.Common;
 namespace Databento.CSharpApiClient.Caching.Export
 {
     /// <summary>
-    /// Takes an export's snapshot: lists every group-month in its range with its day files and its current archive version, each file
-    /// with its length and last write time. Files written after the listing are not in the export.
+    /// Takes an export's snapshot: lists every group-month in its range with its day files and its current archive version, each file with its length and last write time.
+    /// Files written after the listing are not in the export.
     /// </summary>
     internal static class ExportListing
     {
@@ -48,11 +48,18 @@ namespace Databento.CSharpApiClient.Caching.Export
         }
 
         /// <summary>
-        /// Lists a month folder's groups: the day files of the covered days, in the day folders and the legacy ones in the month folder, and
-        /// each group's current archive version. A legacy day file of a symbol-day that also has a day file is superseded by it, as the
-        /// cached client reads the day file first.
+        /// Lists a month folder's groups: the day files of the covered days, in the day folders and the legacy ones in the month folder, and each group's current archive version.
+        /// A legacy day file of a symbol-day that also has a day file is superseded by it, as the cached client reads the day file first.
         /// </summary>
-        private static IEnumerable<ExportGroupMonth> ListMonth(CacheExportOptions options, IArchiveSchemaHandler handler, string dataset, string monthDirectory, DateTime month, string cutoff, DateOnly firstDay, DateOnly lastDay)
+        private static IEnumerable<ExportGroupMonth> ListMonth(
+            CacheExportOptions options,
+            IArchiveSchemaHandler handler,
+            string dataset,
+            string monthDirectory,
+            DateTime month,
+            string cutoff,
+            DateOnly firstDay,
+            DateOnly lastDay)
         {
             int year = month.Year;
             int monthNumber = month.Month;

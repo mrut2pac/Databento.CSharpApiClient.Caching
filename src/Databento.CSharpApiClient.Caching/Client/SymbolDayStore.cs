@@ -16,8 +16,8 @@ using Microsoft.Extensions.Logging;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Reads symbol-days from the cache, the day file first and then the archive, and saves downloaded ones as day files. A day file that
-    /// cannot be parsed is deleted, so the day is downloaded again; the archive is only ever read.
+    /// Reads symbol-days from the cache, the day file first and then the archive, and saves downloaded ones as day files.
+    /// A day file that cannot be parsed is deleted, so the day is downloaded again; the archive is only ever read.
     /// </summary>
     internal sealed class SymbolDayStore
     {
@@ -84,8 +84,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         internal long MonthFolderListingCount => Interlocked.Read(ref this.monthFolderListingCount);
 
         /// <summary>
-        /// Gets a schema's month folder for one request: the first time it is asked for its archive files, it checks the folder's
-        /// last-write time against the listing kept from earlier requests, and lists the folder again only when it may have changed
+        /// Gets a schema's month folder for one request: the first time it is asked for its archive files, it checks the folder's last-write time against the listing kept from earlier requests,
+        /// and lists the folder again only when it may have changed
         /// </summary>
         public CacheMonthFolder GetMonthFolder(string dataset, string schema, DateTime day)
         {
@@ -95,23 +95,27 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Reads a symbol-day: its day file in the day folder, else a legacy day file in the month folder, each opened by name, else the
-        /// archive
+        /// Reads a symbol-day: its day file in the day folder, else a legacy day file in the month folder, each opened by name, else the archive
         /// </summary>
         /// <param name="schema">Schema served</param>
         /// <param name="folder">Month folder of the day</param>
         /// <param name="symbol">Databento raw symbol</param>
         /// <param name="day">UTC day</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        /// <param name="logServed">Whether where the day was served from, or that it is not cached, is logged; not for a look at what a
-        /// bypass would replace</param>
-        /// <param name="range">The time range wanted, or <c>null</c> for the whole day: an archive file kept in time slices then returns the
-        /// records of the slices the range covers, every record of the range among them; a day file returns its whole day</param>
+        /// <param name="logServed">Whether where the day was served from, or that it is not cached, is logged; not for a look at what a bypass would replace</param>
+        /// <param name="range">The time range wanted, or <c>null</c> for the whole day: an archive file kept in time slices then returns the records of the slices the range covers,
+        /// every record of the range among them; a day file returns its whole day</param>
         /// <returns>The records, empty for a day cached as empty, or <c>null</c> when the day is not cached</returns>
-        /// <exception cref="IOException">Its day file or an archive file is still held by another handle after the tries of
-        /// <see cref="HeldFileRetry"/>, or reading the day's archive file failed on the disk twice: whether the day is cached is unknown, so
-        /// it is not read as not cached</exception>
-        public async Task<TSource[]> ReadAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, CacheMonthFolder folder, string symbol, DateTime day, CancellationToken cancellationToken, bool logServed = true, ArchiveTimeRange? range = null)
+        /// <exception cref="IOException">Its day file or an archive file is still held by another handle after the tries of <see cref="HeldFileRetry"/>,
+        /// or reading the day's archive file failed on the disk twice: whether the day is cached is unknown, so it is not read as not cached</exception>
+        public async Task<TSource[]> ReadAsync<TSource, TRecord>(
+            CachedSchema<TSource, TRecord> schema,
+            CacheMonthFolder folder,
+            string symbol,
+            DateTime day,
+            CancellationToken cancellationToken,
+            bool logServed = true,
+            ArchiveTimeRange? range = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -139,15 +143,13 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Tells whether the cache holds a symbol-day, from its day file or legacy day file being there, readable or not, or the archive's
-        /// index, reading no records
+        /// Tells whether the cache holds a symbol-day, from its day file or legacy day file being there, readable or not, or the archive's index, reading no records
         /// </summary>
         /// <param name="schema">Schema served</param>
         /// <param name="folder">Month folder of the day</param>
         /// <param name="symbol">Databento raw symbol</param>
         /// <param name="day">UTC day</param>
-        /// <param name="strict">Whether an archive file that cannot be read throws, rather than counting as not holding the day; one another
-        /// handle still holds throws either way</param>
+        /// <param name="strict">Whether an archive file that cannot be read throws, rather than counting as not holding the day; one another handle still holds throws either way</param>
         /// <returns><c>true</c> when a day file or a readable archive file holds the day, empty or not</returns>
         public async Task<bool> ContainsAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, CacheMonthFolder folder, string symbol, DateTime day, bool strict = false)
             where TSource : class, IRecord
@@ -164,8 +166,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Lists the folder, then reads a symbol-day from its archive: listed here, not inside the archive read, so a folder that cannot be listed fails the request
-        /// rather than reading as not cached
+        /// Lists the folder, then reads a symbol-day from its archive: listed here, not inside the archive read, so a folder that cannot be listed fails the request rather than reading as not cached
         /// </summary>
         private async Task<TRecord[]> ReadArchiveAsync<TSource, TRecord>(
             DayFileFormat<TSource, TRecord> format,
@@ -202,8 +203,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Saves a symbol-day as a day file in its day folder, writing the root's metadata first when it has none. A legacy day file of the
-        /// day counts as one already there: kept when not overwriting, and deleted once the new day file replaces it.
+        /// Saves a symbol-day as a day file in its day folder, writing the root's metadata first when it has none.
+        /// A legacy day file of the day counts as one already there: kept when not overwriting, and deleted once the new day file replaces it.
         /// </summary>
         /// <param name="format">The schema's day files</param>
         /// <param name="dataset">Databento dataset</param>
@@ -213,9 +214,16 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <param name="overwrite">Whether a day file already there is replaced; when not, it is kept</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <param name="emptyReason">Why a day with no records is saved as empty, for the log; <c>null</c> for a day with records</param>
-        /// <returns><c>true</c> when the day file now holds these records, <c>false</c> when one already there was kept or DBN cannot hold
-        /// one of the records</returns>
-        public async Task<bool> SaveAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records, bool overwrite, CancellationToken cancellationToken, string emptyReason = null)
+        /// <returns><c>true</c> when the day file now holds these records, <c>false</c> when one already there was kept or DBN cannot hold one of the records</returns>
+        public async Task<bool> SaveAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            string dataset,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            bool overwrite,
+            CancellationToken cancellationToken,
+            string emptyReason = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -271,7 +279,13 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// Reads a symbol-day's day file, else its legacy day file
         /// </summary>
         /// <returns>The records, or <c>null</c> when neither is there and readable</returns>
-        private async Task<TRecord[]> TryReadDayFilesAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, CacheMonthFolder folder, string symbol, DateTime day, bool logServed, CancellationToken cancellationToken)
+        private async Task<TRecord[]> TryReadDayFilesAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            CacheMonthFolder folder,
+            string symbol,
+            DateTime day,
+            bool logServed,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -346,8 +360,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Tells whether a day file is there; unlike <see cref="File.Exists(string)"/>, which answers false for any I/O failure, a failure
-        /// other than the file or its folder not being there throws
+        /// Tells whether a day file is there; unlike <see cref="File.Exists(string)"/>, which answers false for any I/O failure, a failure other than the file or its folder not being there throws
         /// </summary>
         private static bool DayFileExists(string path)
         {

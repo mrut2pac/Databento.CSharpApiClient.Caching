@@ -5,8 +5,7 @@ using Databento.CSharpApiClient.Caching.Cache;
 namespace Databento.CSharpApiClient.Caching.Logging
 {
     /// <summary>
-    /// The refusals of one run over a cache: each is logged where it is thrown and noted, so the run's outermost catch tells it from a
-    /// failure and does not log it again
+    /// The refusals of one run over a cache: each is logged where it is thrown and noted, so the run's outermost catch tells it from a failure and does not log it again
     /// </summary>
     internal sealed class LoggedRefusal
     {

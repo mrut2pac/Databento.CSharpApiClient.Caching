@@ -15,13 +15,12 @@ using Databento.CSharpApiClient.DataModel;
 namespace Databento.CSharpApiClient.Caching.Unpack
 {
     /// <summary>
-    /// Unpacks one group-month: writes every symbol-day its current version serves (the delta's copy where the delta lists the day, else
-    /// the full file's) as a day file in its day folder, empty days included, each read back and checked column by column, then retires
-    /// the group's archive files. A symbol-day whose day file or legacy day file is already there and readable keeps it, since that is
-    /// what the cache serves; one that cannot be read is replaced by the archive's copy, as the cache would serve the archive's. The
-    /// archive is retired only once no file of the group holds a day without a day file: an older file holding one fails the group and
-    /// keeps everything, so it never becomes the version served. A failure or a stop leaves the archive with the day files written so far,
-    /// which a rerun keeps.
+    /// Unpacks one group-month: writes every symbol-day its current version serves (the delta's copy where the delta lists the day, else the full file's) as a day file in its day folder,
+    /// empty days included, each read back and checked column by column, then retires the group's archive files.
+    /// A symbol-day whose day file or legacy day file is already there and readable keeps it, since that is what the cache serves;
+    /// one that cannot be read is replaced by the archive's copy, as the cache would serve the archive's.
+    /// The archive is retired only once no file of the group holds a day without a day file: an older file holding one fails the group and keeps everything, so it never becomes the version served.
+    /// A failure or a stop leaves the archive with the day files written so far, which a rerun keeps.
     /// </summary>
     /// <typeparam name="TSource">Record interface</typeparam>
     /// <typeparam name="TRecord">Record type day files and archive reads give</typeparam>
@@ -49,7 +48,9 @@ namespace Databento.CSharpApiClient.Caching.Unpack
             IArchiveFileReader<TRecord> fullFileReader = await ArchiveFileOpener.OpenAsync(this.request.Version.FullFilePath, this.handler.DayFileFormat).ConfigureAwait(false);
             await using(fullFileReader.ConfigureAwait(false))
             {
-                IArchiveFileReader<TRecord> deltaFileReader = this.request.Version.DeltaPath != null ? await ArchiveFileOpener.OpenAsync(this.request.Version.DeltaPath, this.handler.DayFileFormat).ConfigureAwait(false) : null;
+                IArchiveFileReader<TRecord> deltaFileReader = this.request.Version.DeltaPath != null
+                    ? await ArchiveFileOpener.OpenAsync(this.request.Version.DeltaPath, this.handler.DayFileFormat).ConfigureAwait(false)
+                    : null;
                 try
                 {
                     // the delta's days, then the full file's it does not list, each file in its index's order, so each row group is decoded once
@@ -225,8 +226,8 @@ namespace Databento.CSharpApiClient.Caching.Unpack
         }
 
         /// <summary>
-        /// Refuses to retire the group while one of its files outside the current version, which a stopped or failed compaction left,
-        /// holds a day with records that has no day file: once the current version went, that file would be the one served
+        /// Refuses to retire the group while one of its files outside the current version, which a stopped or failed compaction left, holds a day with records that has no day file:
+        /// once the current version went, that file would be the one served
         /// </summary>
         /// <exception cref="InvalidDataException">Such a file, or one that cannot be opened</exception>
         private async Task ThrowIfOtherFilesHoldOtherDaysAsync()
@@ -244,13 +245,17 @@ namespace Databento.CSharpApiClient.Caching.Unpack
                 }
                 catch(Exception ex) when(ex is InvalidDataException || ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)}, outside the current version, cannot be opened: {ex.Message} Its days may have no other copy, so the archive is kept."), ex);
+                    throw new InvalidDataException(
+                        Invariant($"{Path.GetFileName(path)}, outside the current version, cannot be opened: {ex.Message} Its days may have no other copy, so the archive is kept."),
+                        ex);
                 }
 
                 ArchiveIndexEntry uncovered = index.Entries.FirstOrDefault(entry => entry.RecordCount > 0 && !this.HasDayFile(entry));
                 if(uncovered != null)
                 {
-                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)}, outside the current version, holds {uncovered.Symbol} {this.request.Year:0000}-{this.request.Month:00}-{uncovered.Day:00}, which has no day file, so the archive is kept; compacting the group first retires that file or keeps it as an orphan."));
+                    throw new InvalidDataException(Invariant($"{Path.GetFileName(path)}, outside the current version, ")
+                        + Invariant($"holds {uncovered.Symbol} {this.request.Year:0000}-{this.request.Month:00}-{uncovered.Day:00}, which has no day file, so the archive is kept; compacting the ")
+                        + Invariant($"group first retires that file or keeps it as an orphan."));
                 }
             }
         }

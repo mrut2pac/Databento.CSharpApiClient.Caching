@@ -8,8 +8,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Progress
 {
     /// <summary>
-    /// Groups run at once hold part of the run's work until they end: they are credited with the time each has run at a finished group's
-    /// pace, at most 95%, so the estimate is not long by the work in flight, and a group just started is credited nothing
+    /// Groups run at once hold part of the run's work until they end: they are credited with the time each has run at a finished group's pace, at most 95%,
+    /// so the estimate is not long by the work in flight, and a group just started is credited nothing
     /// </summary>
     [TestClass]
     public class RunningGroupsTests

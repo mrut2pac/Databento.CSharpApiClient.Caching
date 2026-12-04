@@ -3,11 +3,10 @@ using System;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Where a backup is, told through <see cref="CacheBackupOptions.Progress"/> as each step starts and about a thousand times within each
-    /// step that streams bytes. The run reads the cache's bytes twice: its files into the tar, then the tar back to check it, counted in
-    /// proportion to the files it holds; <see cref="PercentDone"/> and <see cref="EstimatedRemaining"/> go by them. The store's
-    /// <see cref="IBackupStore.PutAsync"/> tells no progress, so <see cref="CacheBackupPhase.Storing"/> is told once, as it starts, and is
-    /// not in the estimate.
+    /// Where a backup is, told through <see cref="CacheBackupOptions.Progress"/> as each step starts and about a thousand times within each step that streams bytes.
+    /// The run reads the cache's bytes twice: its files into the tar, then the tar back to check it, counted in proportion to the files it holds;
+    /// <see cref="PercentDone"/> and <see cref="EstimatedRemaining"/> go by them.
+    /// The store's <see cref="IBackupStore.PutAsync"/> tells no progress, so <see cref="CacheBackupPhase.Storing"/> is told once, as it starts, and is not in the estimate.
     /// </summary>
     public sealed class CacheBackupProgress
     {
@@ -32,14 +31,14 @@ namespace Databento.CSharpApiClient.Caching
         public long BytesDone { get; }
 
         /// <summary>
-        /// Gets the bytes the backup plans: twice the cache's files, once written into the tar and once checked. It is measured as the
-        /// backup starts, then set to twice what the tar took, as files can change meanwhile.
+        /// Gets the bytes the backup plans: twice the cache's files, once written into the tar and once checked.
+        /// It is measured as the backup starts, then set to twice what the tar took, as files can change meanwhile.
         /// </summary>
         public long PlannedBytes { get; }
 
         /// <summary>
-        /// Gets how much of the backup is done, from 0 to 100: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>. It is 100 while
-        /// the store takes the tar.
+        /// Gets how much of the backup is done, from 0 to 100: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>.
+        /// It is 100 while the store takes the tar.
         /// </summary>
         public double PercentDone { get; }
 
@@ -49,8 +48,8 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the tar's writing and check should still take, by their recent pace (their last 200 reports, or since the start until then); <c>null</c> until a byte is read. The store's
-        /// time is not in it.
+        /// Gets the time the tar's writing and check should still take, by their recent pace (their last 200 reports, or since the start until then); <c>null</c> until a byte is read.
+        /// The store's time is not in it.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
     }

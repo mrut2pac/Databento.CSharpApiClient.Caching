@@ -22,8 +22,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// What the cached client tells its logger: downloads at Information, cache reads and saves at Debug, refusals and unreadable day files
-    /// as warnings, an unreadable archive file as an error, and nothing formatted below the logger's level
+    /// What the cached client tells its logger: downloads at Information, cache reads and saves at Debug, refusals and unreadable day files as warnings, an unreadable archive file as an error,
+    /// and nothing formatted below the logger's level
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientLoggingTests
@@ -72,7 +72,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                     await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd.AddDays(1));
 
-                    logger.AssertLogged(LogLevel.Information, "Requesting cbbo-1m of OPRA.PILLAR for " + Call + ", UTC days 2026-10-16 to 2026-10-17 [2026-10-16T00:00:00Z to 2026-10-18T00:00:00Z) ...");
+                    logger.AssertLogged(
+                        LogLevel.Information,
+                        "Requesting cbbo-1m of OPRA.PILLAR for " + Call + ", UTC days 2026-10-16 to 2026-10-17 [2026-10-16T00:00:00Z to 2026-10-18T00:00:00Z) ...");
                 }
             }
         }
@@ -107,7 +109,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
-                    string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1), Cbbo(Call, Day, 2) }));
+                    string archive = fixture.Cache.WriteCbboFile(
+                        new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                        0,
+                        new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1), Cbbo(Call, Day, 2) }));
 
                     await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, CacheMode.CacheOnly);
 
@@ -229,7 +234,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 {
                     await client.GetCbbo1mAsync(Datasets.OpraPillar, Unlisted, DayStart, DayEnd);
 
-                    logger.AssertLogged(LogLevel.Debug, Unlisted + " 2026-10-16 cbbo-1m answered no records and is saved as empty as " + Path.GetFileName(fixture.DayFilePath(CacheFixture.Cbbo, Unlisted, Day)) + ":", "it was not listed");
+                    logger.AssertLogged(
+                        LogLevel.Debug,
+                        Unlisted + " 2026-10-16 cbbo-1m answered no records and is saved as empty as " + Path.GetFileName(fixture.DayFilePath(CacheFixture.Cbbo, Unlisted, Day)) + ":",
+                        "it was not listed");
                     Assert.AreEqual(1, logger.Find(LogLevel.Debug, Unlisted + " 2026-10-16 cbbo-1m answered no records").Length, "one line per empty day saved");
                     logger.AssertNotLogged("Saved ");
                 }
@@ -394,7 +402,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 FakeLogger logger = new();
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
-                    string archive = fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
+                    string archive = fixture.Cache.WriteCbboFile(
+                        new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                        0,
+                        new ArchiveSymbolDay<ICbboRecord>(Call, Day, new ICbboRecord[] { Cbbo(Call, Day, 1) }));
                     File.WriteAllBytes(archive, new byte[] { 1, 2, 3 });
                     fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 2));
                     client.ArchiveFileUnreadable += (sender, args) => throw new InvalidOperationException("alarm down");
@@ -618,7 +629,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     int requests = 0;
-                    fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" && ++requests == 2 ? FakeDatabento.Error(HttpStatusCode.Forbidden, "license_not_found_unauthorized") : null;
+                    fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" && ++requests == 2
+                        ? FakeDatabento.Error(HttpStatusCode.Forbidden, "license_not_found_unauthorized")
+                        : null;
 
                     await Assert.ThrowsExceptionAsync<DatabentoHttpException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Unlisted }, DayStart, DayEnd));
 
@@ -755,7 +768,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
                 {
                     string dayFile = fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
-                    fixture.Cache.WriteCbboFile(new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), 0, new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2), Cbbo(Put, Day, 3) }));
+                    fixture.Cache.WriteCbboFile(
+                        new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                        0,
+                        new ArchiveSymbolDay<ICbboRecord>(Put, Day, new ICbboRecord[] { Cbbo(Put, Day, 2), Cbbo(Put, Day, 3) }));
                     List<ArchiveFileUnreadableEventArgs> raised = new();
                     client.ArchiveFileUnreadable += (sender, args) => raised.Add(args);
                     fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day.AddDays(1), 4));
@@ -818,7 +834,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 {
                     fixture.Databento.Cost = 7.40m;
 
-                    await Assert.ThrowsExceptionAsync<BatchJobTooExpensiveException>(() => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, DayStart.AddDays(-1), DayEnd, 5m));
+                    await Assert.ThrowsExceptionAsync<BatchJobTooExpensiveException>(
+                        () => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, DayStart.AddDays(-1), DayEnd, 5m));
 
                     logger.AssertLogged(LogLevel.Warning, "1 new batch job(s) are priced at 7.4 USD, above the ceiling of 5 USD");
                     logger.AssertNotLogged("Submitted batch job");
@@ -836,7 +853,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 {
                     fixture.Databento.JobStates = new[] { "queued", "expired" };
 
-                    await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, DayStart.AddDays(-1), DayEnd, 1m));
+                    await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+                        () => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, DayStart.AddDays(-1), DayEnd, 1m));
 
                     FakeLogEntry entry = logger.AssertLogged(LogLevel.Warning, "Batch job " + fixture.Databento.Jobs.Single().Id + " could not be saved");
                     Assert.IsInstanceOfType<InvalidOperationException>(entry.Exception);

@@ -18,8 +18,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// EnsureCachedAsync finds the cached symbol-days by day file name and archive index, reading no record, downloads the others in as
-    /// few requests as the time-series calls would, saves them under the same rules, and reports what it found, saved and left out
+    /// EnsureCachedAsync finds the cached symbol-days by day file name and archive index, reading no record, downloads the others in as few requests as the time-series calls would,
+    /// saves them under the same rules, and reports what it found, saved and left out
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientEnsureCachedTests
@@ -272,7 +272,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 fixture.Databento.AvailableEndUtc = today.AddHours(6);
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1), Cbbo(Call, Day.AddDays(1), 1));
 
-                await Assert.ThrowsExceptionAsync<DatabentoHttpException>(() => client.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call }, DayStart, new DateTimeOffset(today.AddDays(1))));
+                await Assert.ThrowsExceptionAsync<DatabentoHttpException>(
+                    () => client.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call }, DayStart, new DateTimeOffset(today.AddDays(1))));
 
                 Assert.IsTrue(File.Exists(fixture.DayFilePath(CacheFixture.Cbbo, Call, Day)));
                 Assert.IsTrue(File.Exists(fixture.DayFilePath(CacheFixture.Cbbo, Call, Day.AddDays(1))));

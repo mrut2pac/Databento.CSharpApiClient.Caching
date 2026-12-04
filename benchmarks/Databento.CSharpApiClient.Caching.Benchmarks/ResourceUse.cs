@@ -11,8 +11,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public double ElapsedSeconds { get; set; }
 
         /// <summary>
-        /// Gets or sets the highest private memory committed, sampled, MB: what the process reserved, including heap the garbage collector
-        /// set aside but is not using.
+        /// Gets or sets the highest private memory committed, sampled, MB: what the process reserved, including heap the garbage collector set aside but is not using.
         /// </summary>
         public double PeakPrivateMemoryMB { get; set; }
 

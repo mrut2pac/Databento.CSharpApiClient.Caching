@@ -17,10 +17,10 @@ using Databento.CSharpApiClient.Transport;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// Databento's historical API as the cached client uses it, in memory: time series from the records added, filtered by symbol and by
-    /// <c>ts_recv</c> (<c>ts_event</c> for OHLCV) over the range, as JSON lines or as a DBN stream; the dataset range and conditions;
-    /// and symbology from the listings given, a symbol without one being not found. A time-series request starting at or ending past the
-    /// schema's available end, or naming an unlisted symbol, is refused as Databento refuses it. Every request is recorded.
+    /// Databento's historical API as the cached client uses it, in memory: time series from the records added, filtered by symbol and by <c>ts_recv</c> (<c>ts_event</c> for OHLCV) over the range,
+    /// as JSON lines or as a DBN stream; the dataset range and conditions; and symbology from the listings given, a symbol without one being not found.
+    /// A time-series request starting at or ending past the schema's available end, or naming an unlisted symbol, is refused as Databento refuses it.
+    /// Every request is recorded.
     /// </summary>
     internal sealed class FakeDatabento : IHttpTransport
     {
@@ -53,8 +53,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public HashSet<DateTime> OmittedConditions { get; } = new HashSet<DateTime>();
 
         /// <summary>
-        /// Gets or sets the latest day the conditions answer lists, as Databento has not reached a later one yet; <c>null</c> for the last
-        /// whole day before the available end.
+        /// Gets or sets the latest day the conditions answer lists, as Databento has not reached a later one yet; <c>null</c> for the last whole day before the available end.
         /// </summary>
         public DateTime? LastConditionDay { get; set; }
 
@@ -64,10 +63,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public Dictionary<string, DateTime[]> Listings { get; } = new Dictionary<string, DateTime[]>(StringComparer.Ordinal);
 
         /// <summary>
-        /// Gets the days and instrument id each symbol's listing maps to, start inclusive and end exclusive, for a symbol whose instrument id
-        /// a test needs; a symbol not here but in <see cref="Listings"/> gets a made-up id.
+        /// Gets the days and instrument id each symbol's listing maps to, start inclusive and end exclusive, for a symbol whose instrument id a test needs;
+        /// a symbol not here but in <see cref="Listings"/> gets a made-up id.
         /// </summary>
-        public Dictionary<string, (DateTime Start, DateTime End, uint InstrumentId)[]> Mappings { get; } = new Dictionary<string, (DateTime Start, DateTime End, uint InstrumentId)[]>(StringComparer.Ordinal);
+        public Dictionary<string, (DateTime Start, DateTime End, uint InstrumentId)[]> Mappings { get; } = new Dictionary<string, (DateTime Start, DateTime End, uint InstrumentId)[]>(
+            StringComparer.Ordinal);
 
         /// <summary>
         /// Gets the batch jobs the account holds, those submitted included.
@@ -341,7 +341,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 ++instrumentId;
                 if(this.Mappings.TryGetValue(symbol, out (DateTime Start, DateTime End, uint InstrumentId)[] mappings))
                 {
-                    string spans = string.Join(",", mappings.Where(mapping => mapping.Start < end && start < mapping.End).Select(mapping => Invariant($"{{\"d0\":\"{mapping.Start:yyyy-MM-dd}\",\"d1\":\"{mapping.End:yyyy-MM-dd}\",\"s\":\"{mapping.InstrumentId}\"}}")));
+                    string spans = string.Join(
+                        ",",
+                        mappings.Where(mapping => mapping.Start < end && start < mapping.End)
+                            .Select(mapping => Invariant($"{{\"d0\":\"{mapping.Start:yyyy-MM-dd}\",\"d1\":\"{mapping.End:yyyy-MM-dd}\",\"s\":\"{mapping.InstrumentId}\"}}")));
                     result.Add(Invariant($"{JsonSerializer.Serialize(symbol)}:[{spans}]"));
                 }
                 else if(this.Listings.TryGetValue(symbol, out DateTime[] listed) && listed[0] < end && start < listed[1])
@@ -356,7 +359,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 }
             }
 
-            return Json(Invariant($"{{\"result\":{{{string.Join(",", result)}}},\"symbols\":[],\"stype_in\":\"raw_symbol\",\"stype_out\":\"instrument_id\",\"start_date\":\"{start:yyyy-MM-dd}\",\"end_date\":\"{end:yyyy-MM-dd}\",\"partial\":[],\"not_found\":[{string.Join(",", notFound)}],\"message\":\"OK\",\"status\":0}}"));
+            return Json(Invariant($"{{\"result\":{{{string.Join(",", result)}}},\"symbols\":[],\"stype_in\":\"raw_symbol\",\"stype_out\":\"instrument_id\",\"start_date\":\"{start:yyyy-MM-dd}\",")
+                + Invariant($"\"end_date\":\"{end:yyyy-MM-dd}\",\"partial\":[],\"not_found\":[{string.Join(",", notFound)}],\"message\":\"OK\",\"status\":0}}"));
         }
 
         private FakeBatchJob FindJob(string id)
@@ -391,7 +395,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             List<string> listed;
             lock(this.sync)
             {
-                listed = this.Jobs.Where(job => states.Contains(job.ListedState)).Select(job => Invariant($"{{\"id\":\"{job.Id}\",\"state\":\"{job.ListedState}\",\"ts_received\":\"2026-11-02T12:00:00.000000000Z\"}}")).ToList();
+                listed = this.Jobs.Where(job => states.Contains(job.ListedState))
+                    .Select(job => Invariant($"{{\"id\":\"{job.Id}\",\"state\":\"{job.ListedState}\",\"ts_received\":\"2026-11-02T12:00:00.000000000Z\"}}"))
+                    .ToList();
             }
 
             return Json("[" + string.Join(",", listed) + "]");
@@ -410,7 +416,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     hash = new string('0', 64);
                 }
 
-                files.Add(Invariant($"{{\"filename\":\"{name}\",\"size\":{bytes.Length},\"hash\":\"sha256:{hash}\",\"urls\":{{\"https\":\"https://download.fake/{job.Id}/{Uri.EscapeDataString(name)}\",\"ftp\":\"\"}}}}"));
+                files.Add(Invariant($"{{\"filename\":\"{name}\",\"size\":{bytes.Length},\"hash\":\"sha256:{hash}\",")
+                    + Invariant($"\"urls\":{{\"https\":\"https://download.fake/{job.Id}/{Uri.EscapeDataString(name)}\",\"ftp\":\"\"}}}}"));
             }
 
             return Json("[" + string.Join(",", files) + "]");

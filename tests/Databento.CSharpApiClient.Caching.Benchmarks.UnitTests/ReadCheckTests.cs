@@ -68,7 +68,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             using CachedDatabentoClient client = new(new CachedDatabentoClientOptions { CacheRoot = cache, Role = CacheRole.Offline });
             RecordSchema schema = RecordSchema.Get(symbolDay.Schema);
 
-            string mismatch = ReadCheck.Compare(await schema.ReadCachedAsync(client, symbolDay, CancellationToken.None), await listed.ReadExpectedAsync(symbolDay, CancellationToken.None), schema, symbolDay);
+            string mismatch = ReadCheck.Compare(
+                await schema.ReadCachedAsync(client, symbolDay, CancellationToken.None),
+                await listed.ReadExpectedAsync(symbolDay, CancellationToken.None),
+                schema,
+                symbolDay);
 
             Assert.IsNotNull(mismatch);
             StringAssert.Contains(mismatch, Symbol);

@@ -18,8 +18,7 @@ using ZstdSharp;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 {
     /// <summary>
-    /// A block of a DbnPack file decodes back to the exact DBN its day file holds, delta-encoded and shuffled when the day's records
-    /// are all of one size, the day file as it is when they are not.
+    /// A block of a DbnPack file decodes back to the exact DBN its day file holds, delta-encoded and shuffled when the day's records are all of one size, the day file as it is when they are not.
     /// </summary>
     [TestClass]
     public sealed class DbnBlockTests
@@ -463,8 +462,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         /// <summary>
-        /// Arranges a DBN's records a byte at a time, as 1.9.0 wrote its shuffled blocks: the header as it is, then byte b of record r's
-        /// difference from record r - 1 at plane b, position r
+        /// Arranges a DBN's records a byte at a time, as 1.9.0 wrote its shuffled blocks: the header as it is, then byte b of record r's difference from record r - 1 at plane b, position r
         /// </summary>
         private static byte[] ArrangeByteAtATime(byte[] dbn, int size, int count)
         {
@@ -554,7 +552,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         private async Task<byte[]> WriteCbboDayFileAsync(CbboRecordDbn[] records)
         {
             string path = Path.Combine(this.folder, Guid.NewGuid().ToString("N") + DayFileName.Extension);
-            await DayFile.WriteAsync(path, DayFileFormats.Cbbo1Min, CacheFixture.Opra, "SPXW  261016C06600000", new DateTime(2026, 10, 16, 0, 0, 0, DateTimeKind.Utc), records, overwrite: true, CancellationToken.None);
+            await DayFile.WriteAsync(
+                path,
+                DayFileFormats.Cbbo1Min,
+                CacheFixture.Opra,
+                "SPXW  261016C06600000",
+                new DateTime(2026, 10, 16, 0, 0, 0, DateTimeKind.Utc),
+                records,
+                overwrite: true,
+                CancellationToken.None);
             return File.ReadAllBytes(path);
         }
     }

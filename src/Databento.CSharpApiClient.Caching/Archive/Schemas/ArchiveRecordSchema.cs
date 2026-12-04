@@ -11,9 +11,9 @@ using Parquet.Schema;
 namespace Databento.CSharpApiClient.Caching.Archive.Schemas
 {
     /// <summary>
-    /// The Parquet columns of one Databento schema's archive files: each column's name and type, the value it takes from a record's
-    /// interface when written, and the property it sets on the record a read returns. Every row also carries the raw symbol and UTC
-    /// day it belongs to, so a query sees them and a read checks it got the rows it asked for.
+    /// The Parquet columns of one Databento schema's archive files: each column's name and type, the value it takes from a record's interface when written,
+    /// and the property it sets on the record a read returns.
+    /// Every row also carries the raw symbol and UTC day it belongs to, so a query sees them and a read checks it got the rows it asked for.
     /// </summary>
     /// <typeparam name="TSource">Record interface the archive is written from, which the JSON and DBN records both implement</typeparam>
     /// <typeparam name="TRecord">Record type a read returns</typeparam>
@@ -36,8 +36,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.Schemas
         public ParquetSchema ParquetSchema { get; }
 
         /// <summary>
-        /// Gets the record type of the schema; the writer refuses a record of any other, such as a 1-second quote in a 1-minute schema,
-        /// or a JSON record without a header, which reads as type 0.
+        /// Gets the record type of the schema; the writer refuses a record of any other, such as a 1-second quote in a 1-minute schema, or a JSON record without a header, which reads as type 0.
         /// </summary>
         public RType RecordType { get; }
 
@@ -62,8 +61,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.Schemas
         internal abstract TRecord CreateRecord(string rawSymbol);
 
         /// <summary>
-        /// Gets a record as the schema's record type: itself when it is one, else a copy of every value the archive stores of it, such as
-        /// a JSON record's, taken through the record interface
+        /// Gets a record as the schema's record type: itself when it is one, else a copy of every value the archive stores of it, such as a JSON record's, taken through the record interface
         /// </summary>
         /// <param name="source">Record to convert</param>
         /// <returns>The record of the schema's record type, with the source's symbol</returns>
@@ -162,7 +160,11 @@ namespace Databento.CSharpApiClient.Caching.Archive.Schemas
         /// <summary>
         /// The columns of the record header every Databento record starts with, read from <see cref="IRecord"/>
         /// </summary>
-        protected static IEnumerable<ArchiveColumn<TSource, TRecord>> HeaderColumns(Action<TRecord, DateTime?> setTsEvent, Action<TRecord, RType> setRecordType, Action<TRecord, ushort> setPublisherId, Action<TRecord, uint> setInstrumentId)
+        protected static IEnumerable<ArchiveColumn<TSource, TRecord>> HeaderColumns(
+            Action<TRecord, DateTime?> setTsEvent,
+            Action<TRecord, RType> setRecordType,
+            Action<TRecord, ushort> setPublisherId,
+            Action<TRecord, uint> setInstrumentId)
         {
             yield return Timestamp("ts_event", record => record.TsEventUtc, setTsEvent);
             yield return Value<byte>("rtype", record => (byte)record.RecordType, (record, value) => setRecordType(record, (RType)value));

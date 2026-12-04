@@ -7,17 +7,17 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// Opens and reads a cache file that another handle may hold without sharing it: an antivirus scan of a file just written, an indexer,
-    /// a backup, a copy, or the library's own restore, which probes each archive file with an open that shares nothing. Such a hold is
-    /// usually brief, so a refused open is tried again a few times, over 750 ms in all, and the refusal thrown once the tries run out,
-    /// never taken for a broken or missing file.
+    /// Opens and reads a cache file that another handle may hold without sharing it: an antivirus scan of a file just written, an indexer, a backup, a copy, or the library's own restore,
+    /// which probes each archive file with an open that shares nothing.
+    /// Such a hold is usually brief, so a refused open is tried again a few times, over 750 ms in all, and the refusal thrown once the tries run out, never taken for a broken or missing file.
     /// </summary>
     internal static class HeldFileRetry
     {
         /// <summary>
         /// The waits before each further try
         /// </summary>
-        internal static readonly IReadOnlyList<TimeSpan> RetryWaits = Array.AsReadOnly(new[] { TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(400) });
+        internal static readonly IReadOnlyList<TimeSpan> RetryWaits = Array.AsReadOnly(
+            new[] { TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(400) });
 
         /// <summary>
         /// Windows' HRESULT for a file another handle opened without sharing what this one asks for
@@ -40,8 +40,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         private const int BsdWouldBlock = 35;
 
         /// <summary>
-        /// Tells whether an open or read was refused because another handle holds the file, of this process or another, rather than
-        /// because the file is gone or broken
+        /// Tells whether an open or read was refused because another handle holds the file, of this process or another, rather than because the file is gone or broken
         /// </summary>
         /// <param name="ex">The failure</param>
         /// <returns><c>true</c> for a sharing or lock violation</returns>

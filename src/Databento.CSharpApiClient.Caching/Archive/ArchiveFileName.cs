@@ -9,11 +9,11 @@ using Databento.CSharpApiClient.Caching.Cache;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// Names the archive files of the cache and finds the current version among a folder's files. A full file is named
-    /// <c>&lt;dataset&gt;_&lt;schema&gt;_&lt;group&gt;_&lt;yyyy-MM&gt;.&lt;cutoff&gt;_&lt;yyyyMMddTHHmmss&gt;.full&lt;extension&gt;</c> (the group escaped, see
-    /// <see cref="SymbolEscaping"/>) and its delta the same with <c>.delta.&lt;N&gt;</c>, N its generation and the build time its full file's.
-    /// The extension names the file's <see cref="ArchiveFormat"/>, <c>.parquet</c> for Parquet and <c>.dbnpack</c> for DbnPack. The newest
-    /// full file, whatever its format, and the highest generation of its delta in that format are the current version.
+    /// Names the archive files of the cache and finds the current version among a folder's files.
+    /// A full file is named <c>&lt;dataset&gt;_&lt;schema&gt;_&lt;group&gt;_&lt;yyyy-MM&gt;.&lt;cutoff&gt;_&lt;yyyyMMddTHHmmss&gt;.full&lt;extension&gt;</c>
+    /// (the group escaped, see <see cref="SymbolEscaping"/>) and its delta the same with <c>.delta.&lt;N&gt;</c>, N its generation and the build time its full file's.
+    /// The extension names the file's <see cref="ArchiveFormat"/>, <c>.parquet</c> for Parquet and <c>.dbnpack</c> for DbnPack.
+    /// The newest full file, whatever its format, and the highest generation of its delta in that format are the current version.
     /// </summary>
     internal static class ArchiveFileName
     {
@@ -117,9 +117,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Finds the current version among the files named by a prefix from <see cref="GetSearchPrefix"/>: the full file with the newest
-        /// build time in its name, of any format, and the highest generation of that build's delta in the same format. A delta of an older
-        /// full file, or of none, is not part of it.
+        /// Finds the current version among the files named by a prefix from <see cref="GetSearchPrefix"/>: the full file with the newest build time in its name, of any format,
+        /// and the highest generation of that build's delta in the same format.
+        /// A delta of an older full file, or of none, is not part of it.
         /// </summary>
         /// <param name="paths">Files of a month folder, such as its listing; those of other names are passed over</param>
         /// <param name="prefix">File name up to the build time</param>
@@ -203,8 +203,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Gets whether a file name is of a temporary file one of an archive file's full files or deltas is written under, from
-        /// <see cref="GetTemporaryFileName"/>
+        /// Gets whether a file name is of a temporary file one of an archive file's full files or deltas is written under, from <see cref="GetTemporaryFileName"/>
         /// </summary>
         /// <param name="fileName">File name, without its folder</param>
         /// <param name="prefix">File name up to the build time, from <see cref="GetSearchPrefix"/></param>
@@ -247,9 +246,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Reads the build time and generation from a file name. Anything that is not exactly prefix + build time + <c>.full</c> or
-        /// <c>.delta.N</c> + a format's extension is not ours, and N must be written as the writer writes it, so no two names stand for one
-        /// file.
+        /// Reads the build time and generation from a file name.
+        /// Anything that is not exactly prefix + build time + <c>.full</c> or <c>.delta.N</c> + a format's extension is not ours,
+        /// and N must be written as the writer writes it, so no two names stand for one file.
         /// </summary>
         private static bool TryParseFileName(string fileName, string prefix, out ArchiveFormat format, out DateTime builtUtc, out int generation)
         {

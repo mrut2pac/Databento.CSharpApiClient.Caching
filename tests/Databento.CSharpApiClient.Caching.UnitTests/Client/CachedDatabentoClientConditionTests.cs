@@ -17,9 +17,9 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// The condition guard on the two suspect saves of a download made without <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/>:
-    /// an empty day is saved, and a bypass replaces a cached day, only when Databento's condition for the day is <c>available</c>. The
-    /// conditions are read once per request, only when there is such a save to make.
+    /// The condition guard on the two suspect saves of a download made without <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/>: an empty day is saved,
+    /// and a bypass replaces a cached day, only when Databento's condition for the day is <c>available</c>.
+    /// The conditions are read once per request, only when there is such a save to make.
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientConditionTests
@@ -172,7 +172,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     Assert.AreEqual(0, served.Length);
                     Assert.IsNull(fixture.ReadCbboDayFile(Call, Day));
                     Assert.IsNull(fixture.ReadCbboDayFile(Put, Day));
-                    FakeLogEntry warning = logger.AssertLogged(LogLevel.Warning, "Reading Databento's conditions for 2 symbol-day(s) of cbbo-1m of OPRA.PILLAR failed, so they are served and none is saved or replaced");
+                    FakeLogEntry warning = logger.AssertLogged(
+                        LogLevel.Warning,
+                        "Reading Databento's conditions for 2 symbol-day(s) of cbbo-1m of OPRA.PILLAR failed, so they are served and none is saved or replaced");
                     Assert.AreEqual(1029, warning.EventId.Id);
                     Assert.IsNotNull(warning.Exception);
                     logger.AssertLogged(LogLevel.Debug, Call + " 2026-10-16 cbbo-1m answered no records and is not saved: Databento's condition for the day could not be read");
@@ -282,7 +284,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     Assert.AreEqual(0, served.Length);
                     Assert.AreEqual(0, fixture.ReadCbboDayFile(Call, Day).Length);
                     Assert.IsNull(fixture.ReadCbboDayFile(Call, Day.AddDays(1)));
-                    FakeLogEntry notSaved = logger.AssertLogged(LogLevel.Debug, Call + " 2026-10-17 cbbo-1m answered no records and is not saved: Databento lists no condition for the day, nor for a later one");
+                    FakeLogEntry notSaved = logger.AssertLogged(
+                        LogLevel.Debug,
+                        Call + " 2026-10-17 cbbo-1m answered no records and is not saved: Databento lists no condition for the day, nor for a later one");
                     Assert.AreEqual(1018, notSaved.EventId.Id);
 
                     fixture.Databento.LastConditionDay = null;
@@ -351,7 +355,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                     Assert.AreEqual(2, served.Length, "the download is served");
                     Assert.AreEqual(1, fixture.ReadCbboDayFile(Call, Day).Length, "the cached day is kept");
-                    FakeLogEntry kept = logger.AssertLogged(LogLevel.Debug, Call + " 2026-10-16 cbbo-1m is served as downloaded on a bypass and the cached day is kept: Databento's condition for the day is " + condition);
+                    FakeLogEntry kept = logger.AssertLogged(
+                        LogLevel.Debug,
+                        Call + " 2026-10-16 cbbo-1m is served as downloaded on a bypass and the cached day is kept: Databento's condition for the day is " + condition);
                     Assert.AreEqual(1028, kept.EventId.Id);
                     Assert.AreEqual(0, logger.Find(LogLevel.Information, "A bypass replaced").Length);
                 }
@@ -499,7 +505,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 SaveCached(fixture, Call, Day.AddDays(1), Cbbo(Call, Day.AddDays(1), 1));
                 SaveCached(fixture, Put, Day, Cbbo(Put, Day, 1));
                 SaveCached(fixture, Put, Day.AddDays(1), Cbbo(Put, Day.AddDays(1), 1));
-                fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 5), Cbbo(Call, Day.AddDays(1), 5), Cbbo(Call, Day.AddDays(1), 6), Cbbo(Put, Day, 5), Cbbo(Put, Day, 6), Cbbo(Put, Day.AddDays(1), 5), Cbbo(Put, Day.AddDays(1), 6));
+                fixture.Databento.Add(
+                    Schema.ConsolidatedBBO1Min,
+                    Cbbo(Call, Day, 5),
+                    Cbbo(Call, Day.AddDays(1), 5),
+                    Cbbo(Call, Day.AddDays(1), 6),
+                    Cbbo(Put, Day, 5),
+                    Cbbo(Put, Day, 6),
+                    Cbbo(Put, Day.AddDays(1), 5),
+                    Cbbo(Put, Day.AddDays(1), 6));
                 fixture.Databento.Conditions[Day.AddDays(1)] = "degraded";
 
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayStart.AddDays(2), CacheMode.Bypass);

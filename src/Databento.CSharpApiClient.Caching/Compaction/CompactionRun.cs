@@ -10,7 +10,13 @@ namespace Databento.CSharpApiClient.Caching.Compaction
     /// </summary>
     internal sealed class CompactionRun
     {
-        public CompactionRun(ArchiveCompactorOptions options, string cutoff, ArchiveFormat archiveFormat, ArchiveCompactionReport report, Action<string> onTemporaryFileWritten, Action<string> deleteFile)
+        public CompactionRun(
+            ArchiveCompactorOptions options,
+            string cutoff,
+            ArchiveFormat archiveFormat,
+            ArchiveCompactionReport report,
+            Action<string> onTemporaryFileWritten,
+            Action<string> deleteFile)
         {
             this.Options = options;
             this.Cutoff = cutoff;

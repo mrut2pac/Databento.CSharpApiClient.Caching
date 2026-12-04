@@ -12,9 +12,9 @@ using Databento.CSharpApiClient.Caching.Cache;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// Starts a run on a real cache in place of the seed: copies the source cache into the reference folder, unpacks any archive in that copy
-    /// into day files, and copies the reference into the cache the other steps compact, back up and restore. The source is only read; the
-    /// reference stays as imported, the day files every query is checked against.
+    /// Starts a run on a real cache in place of the seed: copies the source cache into the reference folder, unpacks any archive in that copy into day files,
+    /// and copies the reference into the cache the other steps compact, back up and restore.
+    /// The source is only read; the reference stays as imported, the day files every query is checked against.
     /// </summary>
     internal static class ImportStep
     {
@@ -36,7 +36,14 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                         Invariant($"unpacking the copy, group-month {unpack.GroupNumber:N0} of {unpack.PlannedGroups:N0}, {unpack.BytesDone / 1e9:N2} of {unpack.PlannedBytes / 1e9:N2} GB"), sampler);
                 }
             });
-            ImportResult import = await ImportAsync(settings.SourceCache, settings.ReferenceRoot, settings.CacheRoot, settings.MaxParallelGroups, progress, progress, cancellationToken).ConfigureAwait(false);
+            ImportResult import = await ImportAsync(
+                settings.SourceCache,
+                settings.ReferenceRoot,
+                settings.CacheRoot,
+                settings.MaxParallelGroups,
+                progress,
+                progress,
+                cancellationToken).ConfigureAwait(false);
 
             ResourceUse use = sampler.Stop();
             StepResult result = new() { Name = "import", Resources = use, Imported = import.Schemas.ToList() };
@@ -48,12 +55,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Values["Days"] = import.Days;
             result.Values["DayFilesPerSecond"] = import.DayFiles / Math.Max(0.001, use.ElapsedSeconds);
             result.Save(settings.ResultsFolder);
-            Console.WriteLine(Invariant($"Import done: {import.SourceFiles:N0} files, {import.SourceBytes / 1e9:N2} GB copied, {import.ArchiveFilesUnpacked:N0} archive files unpacked, {import.DayFiles:N0} day files, {import.DayFileBytes / 1e9:N2} GB, in {use.ElapsedSeconds:N0} s"));
+            Console.WriteLine(Invariant($"Import done: {import.SourceFiles:N0} files, {import.SourceBytes / 1e9:N2} GB copied, {import.ArchiveFilesUnpacked:N0} archive files unpacked,")
+                + Invariant($" {import.DayFiles:N0} day files, {import.DayFileBytes / 1e9:N2} GB, in {use.ElapsedSeconds:N0} s"));
         }
 
         /// <summary>
-        /// Imports a source cache: copies it into the reference folder, leaving its locks out, unpacks the copy's archive files into day files,
-        /// and copies the reference into the cache folder
+        /// Imports a source cache: copies it into the reference folder, leaving its locks out, unpacks the copy's archive files into day files, and copies the reference into the cache folder
         /// </summary>
         /// <param name="source">The cache to measure on, only read</param>
         /// <param name="reference">The folder of the day files reads are checked against; must be empty or missing</param>
@@ -62,9 +69,16 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// <param name="copyProgress">The copies' progress, told after each file, or <c>null</c></param>
         /// <param name="unpackProgress">The unpacker's progress, or <c>null</c></param>
         /// <param name="cancellationToken">Cancellation token</param>
-        /// <exception cref="InvalidDataException">The source is no cache, is being restored, has a compaction, backup or unpack running, or holds
-        /// nothing the cached client serves; or a target folder holds files</exception>
-        public static async Task<ImportResult> ImportAsync(string source, string reference, string cache, int maxParallelGroups, IProgress<ImportCopyProgress> copyProgress, IProgress<ArchiveUnpackProgress> unpackProgress, CancellationToken cancellationToken)
+        /// <exception cref="InvalidDataException">The source is no cache, is being restored, has a compaction, backup or unpack running, or holds nothing the cached client serves;
+        /// or a target folder holds files</exception>
+        public static async Task<ImportResult> ImportAsync(
+            string source,
+            string reference,
+            string cache,
+            int maxParallelGroups,
+            IProgress<ImportCopyProgress> copyProgress,
+            IProgress<ArchiveUnpackProgress> unpackProgress,
+            CancellationToken cancellationToken)
         {
             if(!File.Exists(Path.Combine(source, CacheMetadata.FileName)))
             {
@@ -106,7 +120,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 ArchiveUnpackReport report = await unpacker.UnpackAsync(cancellationToken).ConfigureAwait(false);
                 if(report.FailedGroups.Count > 0)
                 {
-                    throw new InvalidDataException(Invariant($"{report.FailedGroups.Count} groups of the copy failed to unpack; the first: {report.FailedGroups[0].GroupDisplayName}: {report.FailedGroups[0].Exception.Message}"));
+                    throw new InvalidDataException(Invariant($"{report.FailedGroups.Count} groups of the copy failed to unpack; the ")
+                        + Invariant($"first: {report.FailedGroups[0].GroupDisplayName}: {report.FailedGroups[0].Exception.Message}"));
                 }
             }
 

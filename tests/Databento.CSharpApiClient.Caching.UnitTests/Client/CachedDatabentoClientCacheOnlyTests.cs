@@ -15,8 +15,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// A <see cref="CacheMode.CacheOnly"/> call serves what the cache holds and never asks Databento anything, not even the free metadata
-    /// and symbology calls; a symbol-day the cache lacks fails the call with <see cref="NotCachedException"/>.
+    /// A <see cref="CacheMode.CacheOnly"/> call serves what the cache holds and never asks Databento anything, not even the free metadata and symbology calls;
+    /// a symbol-day the cache lacks fails the call with <see cref="NotCachedException"/>.
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientCacheOnlyTests
@@ -46,7 +46,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
                 RefuseEveryRequest(fixture);
 
-                NotCachedException ex = await Assert.ThrowsExceptionAsync<NotCachedException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayStart.AddDays(2), CacheMode.CacheOnly));
+                NotCachedException ex = await Assert.ThrowsExceptionAsync<NotCachedException>(
+                    () => client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayStart.AddDays(2), CacheMode.CacheOnly));
 
                 Assert.AreEqual("OPRA.PILLAR", ex.Dataset);
                 Assert.AreEqual("cbbo-1m", ex.Schema);

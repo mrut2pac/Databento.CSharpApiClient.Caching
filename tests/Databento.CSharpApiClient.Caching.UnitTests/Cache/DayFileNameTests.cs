@@ -104,7 +104,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         {
             string root = Path.Combine(Path.GetTempPath(), "cache");
 
-            Assert.AreEqual(Path.Combine(root, Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "07"), DayFileName.GetMonthDirectory(root, Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, 2026, 7));
+            Assert.AreEqual(
+                Path.Combine(root, Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "07"),
+                DayFileName.GetMonthDirectory(root, Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, 2026, 7));
         }
 
         [TestMethod]

@@ -17,11 +17,11 @@ using Microsoft.Extensions.Logging;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// The compactor's inverse: writes a cache's archive back as DBN day files in their day folders, for a cache read mostly by
-    /// contract-day, which day files serve far faster. For each group-month in scope it writes every symbol-day its current version serves,
-    /// empty days included, checks each read back, and only then retires the version, so a stop or a failure leaves both and a rerun keeps
-    /// the day files already written. A day file or legacy day file already there is kept, being what the cache serves. A run holds the
-    /// cache root's lock, so a compaction, backup or restore of the root is refused while it goes on.
+    /// The compactor's inverse: writes a cache's archive back as DBN day files in their day folders, for a cache read mostly by contract-day, which day files serve far faster.
+    /// For each group-month in scope it writes every symbol-day its current version serves, empty days included, checks each read back, and only then retires the version,
+    /// so a stop or a failure leaves both and a rerun keeps the day files already written.
+    /// A day file or legacy day file already there is kept, being what the cache serves.
+    /// A run holds the cache root's lock, so a compaction, backup or restore of the root is refused while it goes on.
     /// </summary>
     public sealed class DatabentoArchiveUnpacker
     {
@@ -75,16 +75,17 @@ namespace Databento.CSharpApiClient.Caching
         internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 
         /// <summary>
-        /// Unpacks the group-months in scope, holding the root's lock file <c>cache.lock</c> while it does. An existing root with nothing
-        /// in it has nothing to unpack. A canceled run returns what it did until then, with <see cref="ArchiveUnpackReport.Canceled"/> set.
+        /// Unpacks the group-months in scope, holding the root's lock file <c>cache.lock</c> while it does.
+        /// An existing root with nothing in it has nothing to unpack.
+        /// A canceled run returns what it did until then, with <see cref="ArchiveUnpackReport.Canceled"/> set.
         /// </summary>
         /// <param name="cancellationToken">Cancellation token; checked between symbol-days, in every group-month in flight</param>
         /// <returns>What the run did</returns>
         /// <exception cref="DirectoryNotFoundException">The cache root does not exist</exception>
-        /// <exception cref="InvalidOperationException">A restore of the cache is in progress, or was stopped before it finished; another
-        /// compaction, backup, restore or unpack holds the root's lock; or the root holds files but no <c>metadata.json</c>. No cached
-        /// client should run meanwhile: one reads a day being unpacked from its new day file, but a day it already looked for in the day
-        /// files and found in the archive just then may miss both.</exception>
+        /// <exception cref="InvalidOperationException">A restore of the cache is in progress, or was stopped before it finished; another compaction, backup, restore or unpack holds the root's lock;
+        /// or the root holds files but no <c>metadata.json</c>.
+        /// No cached client should run meanwhile: one reads a day being unpacked from its new day file,
+        /// but a day it already looked for in the day files and found in the archive just then may miss both.</exception>
         /// <exception cref="InvalidDataException">The root's <c>metadata.json</c> is not one this package accepts</exception>
         /// <exception cref="IOException">A version 1 cache's <c>metadata.json</c> cannot be marked version 2, so no day file is written into it</exception>
         public async Task<ArchiveUnpackReport> UnpackAsync(CancellationToken cancellationToken = default)
@@ -113,7 +114,10 @@ namespace Databento.CSharpApiClient.Caching
                 // the drive or mount the root is on: the longest root that holds it, as a Linux mount under / is
                 string fullPath = WithEndingSeparator(Path.GetFullPath(cacheRoot));
                 DriveInfo drive = DriveInfo.GetDrives()
-                    .Where(candidate => fullPath.StartsWith(WithEndingSeparator(candidate.RootDirectory.FullName), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    .Where(
+                        candidate => fullPath.StartsWith(
+                            WithEndingSeparator(candidate.RootDirectory.FullName),
+                            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                     .OrderByDescending(candidate => candidate.RootDirectory.FullName.Length)
                     .FirstOrDefault();
                 return drive?.AvailableFreeSpace;
@@ -153,7 +157,20 @@ namespace Databento.CSharpApiClient.Caching
 
         private void TellProgress(ArchiveUnpackRequest request, GroupProgressSnapshot snapshot, TimeSpan elapsed, bool groupEnded)
         {
-            ProgressMath.ReportIgnoringErrors(this.options.Progress, new ArchiveUnpackProgress(request.RelativeDirectory, request.Group, snapshot.GroupNumber, snapshot.PlannedGroups, snapshot.GroupsFinished, snapshot.BytesDone, snapshot.PlannedBytes, snapshot.PercentDone, elapsed, snapshot.EstimatedRemaining, groupEnded));
+            ProgressMath.ReportIgnoringErrors(
+                this.options.Progress,
+                new ArchiveUnpackProgress(
+                    request.RelativeDirectory,
+                    request.Group,
+                    snapshot.GroupNumber,
+                    snapshot.PlannedGroups,
+                    snapshot.GroupsFinished,
+                    snapshot.BytesDone,
+                    snapshot.PlannedBytes,
+                    snapshot.PercentDone,
+                    elapsed,
+                    snapshot.EstimatedRemaining,
+                    groupEnded));
         }
 
         private static async Task UnpackGroupAsync(IArchiveSchemaHandler handler, ArchiveUnpackRequest request, UnpackRun run, CancellationToken cancellationToken)
@@ -202,7 +219,9 @@ namespace Databento.CSharpApiClient.Caching
                 this.options.Logger.UnpackStarted(this.options.CacheRoot, this.options.DryRun ? " (dry run)" : string.Empty);
                 try
                 {
-                    await this.UnpackAllGroupsAsync(new UnpackRun(this.options, metadata.DayCutoff, report, this.OnDayFileWritten, this.DeleteFile, this.TimeProvider), cancellationToken).ConfigureAwait(false);
+                    await this.UnpackAllGroupsAsync(
+                        new UnpackRun(this.options, metadata.DayCutoff, report, this.OnDayFileWritten, this.DeleteFile, this.TimeProvider),
+                        cancellationToken).ConfigureAwait(false);
                 }
                 catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested)
                 {
@@ -279,7 +298,8 @@ namespace Databento.CSharpApiClient.Caching
                 schema => this.options.Schema == null || string.Equals(schema, this.options.Schema, StringComparison.Ordinal));
             foreach(MonthFolder monthFolder in monthFolders)
             {
-                if((this.options.FirstMonth.HasValue && monthFolder.Month < MonthOf(this.options.FirstMonth.Value)) || (this.options.LastMonth.HasValue && monthFolder.Month > MonthOf(this.options.LastMonth.Value)))
+                if((this.options.FirstMonth.HasValue && monthFolder.Month < MonthOf(this.options.FirstMonth.Value))
+                    || (this.options.LastMonth.HasValue && monthFolder.Month > MonthOf(this.options.LastMonth.Value)))
                 {
                     continue;
                 }
@@ -316,7 +336,8 @@ namespace Databento.CSharpApiClient.Caching
             HashSet<string> groups = new(StringComparer.Ordinal);
             foreach(string archiveFilePath in archiveFilePaths)
             {
-                if(ArchiveFileName.TryParseGroup(Path.GetFileName(archiveFilePath), dataset, schema, month.Year, month.Month, cutoff, out string group) && (this.options.Group == null || string.Equals(group, this.options.Group, StringComparison.Ordinal)))
+                if(ArchiveFileName.TryParseGroup(Path.GetFileName(archiveFilePath), dataset, schema, month.Year, month.Month, cutoff, out string group)
+                    && (this.options.Group == null || string.Equals(group, this.options.Group, StringComparison.Ordinal)))
                 {
                     groups.Add(group);
                 }

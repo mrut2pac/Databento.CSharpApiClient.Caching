@@ -14,8 +14,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// A good backup replaces the cache's archive files and keeps its day files, a cache in use or locked is refused, the marker keeps new
-    /// clients off throughout, a backup failing any check leaves the cache as it was, and a dry run unpacks into its own folder only
+    /// A good backup replaces the cache's archive files and keeps its day files, a cache in use or locked is refused, the marker keeps new clients off throughout,
+    /// a backup failing any check leaves the cache as it was, and a dry run unpacks into its own folder only
     /// </summary>
     [TestClass]
     public class DatabentoCacheRestoreTests
@@ -244,7 +244,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             using(new FileStream(this.CachePath(HeldFile), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
-                InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => this.CreateRestore(change: options => options.ExistingFiles = existing).RestoreAsync(Name));
+                InvalidOperationException ex = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+                    () => this.CreateRestore(change: options => options.ExistingFiles = existing).RestoreAsync(Name));
 
                 StringAssert.Contains(ex.Message, Path.Combine(HeldFile.Split('/')));
             }
@@ -779,8 +780,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Asserts an I/O failure: a file or folder in the way fails a move with an <see cref="IOException"/> or, on Windows for a folder,
-        /// an <see cref="UnauthorizedAccessException"/>
+        /// Asserts an I/O failure: a file or folder in the way fails a move with an <see cref="IOException"/> or, on Windows for a folder, an <see cref="UnauthorizedAccessException"/>
         /// </summary>
         private static async Task AssertThrowsIOAsync(Func<Task> action)
         {

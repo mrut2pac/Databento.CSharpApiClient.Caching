@@ -14,13 +14,14 @@ using Databento.CSharpApiClient.Caching.Progress;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Restores a cache root from a backup in the store. The tar is unpacked into the staging folder and every file, the tar's SHA-256 and its
-    /// <c>metadata.json</c> checked there; only then is the cache cleared as <see cref="CacheRestoreOptions.ExistingFiles"/> says and the
-    /// backup's files moved in: by default its archive and temporary files are deleted and its day files kept. Throughout, the root's lock keeps
-    /// compactions and backups off and the marker <c>RESTORE_IN_PROGRESS</c> keeps new cached clients off. The restore holds
-    /// <c>owner.lock</c> while it runs, so it does not start beside a running owner and no owner opens during it; a reader, which takes no
-    /// lock, is what <see cref="CacheRestoreOptions.InUseChecker"/> is for. A dry run unpacks and checks the backup into its own folder
-    /// instead.
+    /// Restores a cache root from a backup in the store.
+    /// The tar is unpacked into the staging folder and every file, the tar's SHA-256 and its <c>metadata.json</c> checked there;
+    /// only then is the cache cleared as <see cref="CacheRestoreOptions.ExistingFiles"/> says and the backup's files moved in:
+    /// by default its archive and temporary files are deleted and its day files kept.
+    /// Throughout, the root's lock keeps compactions and backups off and the marker <c>RESTORE_IN_PROGRESS</c> keeps new cached clients off.
+    /// The restore holds <c>owner.lock</c> while it runs, so it does not start beside a running owner and no owner opens during it;
+    /// a reader, which takes no lock, is what <see cref="CacheRestoreOptions.InUseChecker"/> is for.
+    /// A dry run unpacks and checks the backup into its own folder instead.
     /// </summary>
     public sealed class DatabentoCacheRestore
     {
@@ -33,8 +34,7 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         /// <param name="options">Restore settings, copied: a later change to them does not reach the restore</param>
         /// <exception cref="ArgumentNullException"><paramref name="options"/> is <c>null</c></exception>
-        /// <exception cref="ArgumentException">A folder, the store or the clock is not given, the folders hold one another, or a dry run's
-        /// folder is not given or overlaps another folder</exception>
+        /// <exception cref="ArgumentException">A folder, the store or the clock is not given, the folders hold one another, or a dry run's folder is not given or overlaps another folder</exception>
         public DatabentoCacheRestore(CacheRestoreOptions options)
         {
             ArgumentNullException.ThrowIfNull(options);
@@ -78,15 +78,17 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Restores the cache root from a backup. A backup that fails a check, a cache in use, or a cancellation before the files are swapped
-        /// leaves the cache as it was; a failure while they are swapped leaves the marker, so nothing starts on the cache until a restore
-        /// finishes. A dry run neither asks whether the cache is in use nor touches it.
+        /// Restores the cache root from a backup.
+        /// A backup that fails a check, a cache in use, or a cancellation before the files are swapped leaves the cache as it was;
+        /// a failure while they are swapped leaves the marker, so nothing starts on the cache until a restore finishes.
+        /// A dry run neither asks whether the cache is in use nor touches it.
         /// </summary>
         /// <param name="backupName">The backup's name, one the store lists</param>
         /// <param name="cancellationToken">Cancellation token; once the files are being swapped the restore runs to its end</param>
         /// <returns>What the restore did, or for a dry run what a real one would do to the cache</returns>
         /// <exception cref="ArgumentException">The name is no backup's, or the store holds no backup of that name</exception>
-        /// <exception cref="InvalidOperationException">The in-use checker reports the cache in use, the cache's owner holds <c>owner.lock</c>, an archive file is open (seen on Windows only), or a compaction, backup, restore or unpack holds the root's lock</exception>
+        /// <exception cref="InvalidOperationException">The in-use checker reports the cache in use, the cache's owner holds <c>owner.lock</c>, an archive file is open (seen on Windows only),
+        /// or a compaction, backup, restore or unpack holds the root's lock</exception>
         /// <exception cref="InvalidDataException">The backup is damaged, differs from its manifest, or holds no <c>metadata.json</c> this package accepts</exception>
         /// <exception cref="IOException">The store cannot be read, or a file cannot be moved into the cache; during the swap the marker stays</exception>
         public async Task<CacheRestoreReport> RestoreAsync(string backupName, CancellationToken cancellationToken = default)
@@ -141,7 +143,10 @@ namespace Databento.CSharpApiClient.Caching
             IReadOnlyList<string> backups = await this.options.Store.ListAsync(cancellationToken).ConfigureAwait(false);
             if(!backups.Contains(backupName, StringComparer.Ordinal))
             {
-                throw refusal.Refuse(new ArgumentException(Invariant($"{this.options.Store.Location} holds no backup named {backupName}; it holds {(backups.Count == 0 ? "none" : string.Join(", ", backups))}."), nameof(backupName)));
+                throw refusal.Refuse(
+                    new ArgumentException(
+                        Invariant($"{this.options.Store.Location} holds no backup named {backupName}; it holds {(backups.Count == 0 ? "none" : string.Join(", ", backups))}."),
+                        nameof(backupName)));
             }
 
             if(this.options.DryRun)
@@ -217,8 +222,7 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Gets whether a cache file is an archive file or a temporary one, which a restore deletes whatever its month: the backup's archive
-        /// files must be the only ones read
+        /// Gets whether a cache file is an archive file or a temporary one, which a restore deletes whatever its month: the backup's archive files must be the only ones read
         /// </summary>
         private static bool IsArchiveOrTemporaryFile(string path)
         {
@@ -241,8 +245,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Unpacks and checks the backup into its folder under the dry run folder, replacing an earlier dry run of it, and counts what a real
-        /// restore would delete from the cache and keep there. Nothing in the cache changes, so it may be in use.
+        /// Unpacks and checks the backup into its folder under the dry run folder, replacing an earlier dry run of it, and counts what a real restore would delete from the cache and keep there.
+        /// Nothing in the cache changes, so it may be in use.
         /// </summary>
         private async Task<CacheRestoreReport> DryRunAsync(string backupName, CancellationToken cancellationToken)
         {
@@ -256,7 +260,11 @@ namespace Databento.CSharpApiClient.Caching
             Directory.CreateDirectory(restoreDirectory);
             try
             {
-                BackupManifest manifest = await this.UnpackCheckedAsync(backupName, restoreDirectory, new RestoreProgressTeller(this.options.Progress, this.options.Clock), cancellationToken).ConfigureAwait(false);
+                BackupManifest manifest = await this.UnpackCheckedAsync(
+                    backupName,
+                    restoreDirectory,
+                    new RestoreProgressTeller(this.options.Progress, this.options.Clock),
+                    cancellationToken).ConfigureAwait(false);
 
                 // the cache may change under the count, since it may be in use
                 string movedAsideFolder = this.GetMovedAsideFolder(this.options.Clock.GetUtcNow().UtcDateTime);
@@ -264,12 +272,22 @@ namespace Databento.CSharpApiClient.Caching
                 CacheRestoreReport report;
                 if(this.options.ExistingFiles != ExistingCacheFiles.Keep)
                 {
-                    report = new CacheRestoreReport(backupName, manifest.FileCount, manifest.TotalBytes, dryRun: true, restoreDirectory,
-                        this.options.ExistingFiles == ExistingCacheFiles.Delete ? clearedFileCount : 0, 0, this.options.ExistingFiles == ExistingCacheFiles.MoveAside ? clearedFileCount : 0, movedAsideFolder);
+                    report = new CacheRestoreReport(
+                        backupName,
+                        manifest.FileCount,
+                        manifest.TotalBytes,
+                        dryRun: true,
+                        restoreDirectory,
+                        this.options.ExistingFiles == ExistingCacheFiles.Delete ? clearedFileCount : 0,
+                        0,
+                        this.options.ExistingFiles == ExistingCacheFiles.MoveAside ? clearedFileCount : 0,
+                        movedAsideFolder);
                 }
                 else
                 {
-                    int deletedFileCount = Directory.Exists(this.options.CacheRoot) ? Directory.EnumerateFiles(this.options.CacheRoot, "*", SearchOption.AllDirectories).Count(IsArchiveOrTemporaryFile) : 0;
+                    int deletedFileCount = Directory.Exists(this.options.CacheRoot)
+                        ? Directory.EnumerateFiles(this.options.CacheRoot, "*", SearchOption.AllDirectories).Count(IsArchiveOrTemporaryFile)
+                        : 0;
                     int keptDayFileCount = manifest.Files.Select(file => ToPath(this.options.CacheRoot, file)).Count(path => IsDayFile(path) && File.Exists(path));
                     report = new CacheRestoreReport(backupName, manifest.FileCount, manifest.TotalBytes, dryRun: true, restoreDirectory, deletedFileCount, keptDayFileCount, 0, null);
                 }
@@ -288,19 +306,23 @@ namespace Databento.CSharpApiClient.Caching
         {
             if(this.options.InUseChecker?.IsInUse() == true)
             {
-                throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use, as its in-use checker reports, so it was not restored; stop what uses it and restore again.")));
+                throw refusal.Refuse(
+                    new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use, as its in-use checker reports, so it was not restored; stop what uses it and restore again.")));
             }
 
             List<string> heldArchiveFiles = this.ListHeldArchiveFiles();
             if(heldArchiveFiles.Count > 0)
             {
-                throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: {heldArchiveFiles.Count} archive file(s) are open, as a running cached client keeps them, so it was not restored; stop what uses it and restore again. Open: {string.Join(", ", heldArchiveFiles.Take(5))}{(heldArchiveFiles.Count > 5 ? ", ..." : string.Empty)}")));
+                throw refusal.Refuse(
+                    new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: {heldArchiveFiles.Count} archive file(s) are open, as a running cached client keeps them, so it ")
+                        + Invariant($"was not restored; stop what uses it and restore again. ")
+                        + Invariant($"Open: {string.Join(", ", heldArchiveFiles.Take(5))}{(heldArchiveFiles.Count > 5 ? ", ..." : string.Empty)}")));
             }
         }
 
         /// <summary>
-        /// Lists the cache's archive files something holds open, each found by an open that shares nothing. A running cached client keeps
-        /// the archive files it reads open; where the system does not lock files for other processes, none is found.
+        /// Lists the cache's archive files something holds open, each found by an open that shares nothing.
+        /// A running cached client keeps the archive files it reads open; where the system does not lock files for other processes, none is found.
         /// </summary>
         private List<string> ListHeldArchiveFiles()
         {
@@ -328,8 +350,7 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Takes the cache's owner lock for the run, so no cached client opens as its owner while the cache is replaced, refusing when its
-        /// owner holds it
+        /// Takes the cache's owner lock for the run, so no cached client opens as its owner while the cache is replaced, refusing when its owner holds it
         /// </summary>
         private CacheOwnerLock TakeOwnerLock(LoggedRefusal refusal)
         {
@@ -339,13 +360,15 @@ namespace Databento.CSharpApiClient.Caching
             }
             catch(IOException ex)
             {
-                throw refusal.Refuse(new InvalidOperationException(Invariant($"{this.options.CacheRoot} is in use: its owner, a cached client, holds {CacheOwnerLock.FileName}, so it was not restored; stop what uses it and restore again."), ex));
+                throw refusal.Refuse(
+                    new InvalidOperationException(
+                        Invariant($"{this.options.CacheRoot} is in use: its owner, a cached client, holds {CacheOwnerLock.FileName}, so it was not restored; stop what uses it and restore again."),
+                        ex));
             }
         }
 
         /// <summary>
-        /// Unpacks the backup into the restore directory, checking every file against the manifest, the tar against its stored SHA-256 and
-        /// its <c>metadata.json</c> against what this package accepts
+        /// Unpacks the backup into the restore directory, checking every file against the manifest, the tar against its stored SHA-256 and its <c>metadata.json</c> against what this package accepts
         /// </summary>
         private async Task<BackupManifest> UnpackCheckedAsync(string backupName, string restoreDirectory, RestoreProgressTeller progress, CancellationToken cancellationToken)
         {
@@ -381,8 +404,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Clears the cache root as <see cref="CacheRestoreOptions.ExistingFiles"/> says, then moves the backup's files in; with
-        /// <see cref="ExistingCacheFiles.Keep"/> a day file the cache already holds is kept, being the same file or a later download of the day
+        /// Clears the cache root as <see cref="CacheRestoreOptions.ExistingFiles"/> says, then moves the backup's files in;
+        /// with <see cref="ExistingCacheFiles.Keep"/> a day file the cache already holds is kept, being the same file or a later download of the day
         /// </summary>
         private CacheRestoreReport SwapIn(string backupName, string restoreDirectory, BackupManifest manifest, string movedAsideFolder)
         {
@@ -452,12 +475,20 @@ namespace Databento.CSharpApiClient.Caching
                 File.Move(ToPath(restoreDirectory, file), cacheFilePath, overwrite: true);
             }
 
-            return new CacheRestoreReport(backupName, manifest.FileCount, manifest.TotalBytes, dryRun: false, this.options.CacheRoot, deletedFileCount, keptDayFileCount, movedAsideFileCount, movedAsideFolder);
+            return new CacheRestoreReport(
+                backupName,
+                manifest.FileCount,
+                manifest.TotalBytes,
+                dryRun: false,
+                this.options.CacheRoot,
+                deletedFileCount,
+                keptDayFileCount,
+                movedAsideFileCount,
+                movedAsideFolder);
         }
 
         /// <summary>
-        /// Gets the folder the cache's files are moved aside into, beside the cache root and named by the restore's start, or <c>null</c>
-        /// unless they are moved aside
+        /// Gets the folder the cache's files are moved aside into, beside the cache root and named by the restore's start, or <c>null</c> unless they are moved aside
         /// </summary>
         private string GetMovedAsideFolder(DateTime startUtc)
         {

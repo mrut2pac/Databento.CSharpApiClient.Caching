@@ -3,8 +3,8 @@ using System;
 namespace Databento.CSharpApiClient.Caching.Progress
 {
     /// <summary>
-    /// Tells how far a run of groups is, by the bytes of the groups finished against those planned, or by the groups finished when no
-    /// bytes were planned or the run outgrew them. Safe for groups run at once.
+    /// Tells how far a run of groups is, by the bytes of the groups finished against those planned, or by the groups finished when no bytes were planned or the run outgrew them.
+    /// Safe for groups run at once.
     /// </summary>
     internal sealed class GroupByteProgress
     {
@@ -25,8 +25,7 @@ namespace Databento.CSharpApiClient.Caching.Progress
         private readonly PaceWindow groupsPace = new();
 
         /// <summary>
-        /// The groups running, credited in the pace with the work they have probably done, as groups run at once hold part of the run's
-        /// work until they end
+        /// The groups running, credited in the pace with the work they have probably done, as groups run at once hold part of the run's work until they end
         /// </summary>
         private readonly RunningGroups runningGroups = new();
 
@@ -109,7 +108,14 @@ namespace Databento.CSharpApiClient.Caching.Progress
             bool byBytes = this.bytesDone < this.plannedBytes;
             long done = byBytes ? this.bytesDone : this.groupsFinished;
             long total = byBytes ? this.plannedBytes : groupsTotal;
-            return new GroupProgressSnapshot(groupNumber, groupsTotal, this.groupsFinished, this.bytesDone, this.plannedBytes, ProgressMath.Percent(done, total), this.Remaining(byBytes, total, elapsed));
+            return new GroupProgressSnapshot(
+                groupNumber,
+                groupsTotal,
+                this.groupsFinished,
+                this.bytesDone,
+                this.plannedBytes,
+                ProgressMath.Percent(done, total),
+                this.Remaining(byBytes, total, elapsed));
         }
     }
 

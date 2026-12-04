@@ -86,13 +86,22 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Values["TradingDays"] = market.TradingDays.Count;
             result.Values["DayFilesPerSecond"] = written / Math.Max(0.001, use.ElapsedSeconds);
             result.Save(settings.ResultsFolder);
-            Console.WriteLine(Invariant($"Seed done: {written:N0} day files written, {kept:N0} already there, {records:N0} records, {bytes / 1024.0 / 1024.0 / 1024.0:N2} GB in {use.ElapsedSeconds:N0} s ({result.Values["DayFilesPerSecond"]:N0} files/s), peak {use.PeakWorkingSetMB:N0} MB working set, {use.PeakPrivateMemoryMB:N0} MB committed"));
+            Console.WriteLine(Invariant($"Seed done: {written:N0} day files written, {kept:N0} already there, {records:N0} records, {bytes / 1024.0 / 1024.0 / 1024.0:N2} GB ")
+                + Invariant($"in {use.ElapsedSeconds:N0} s ({result.Values["DayFilesPerSecond"]:N0} files/s), ")
+                + Invariant($"peak {use.PeakWorkingSetMB:N0} MB working set, {use.PeakPrivateMemoryMB:N0} MB committed"));
         }
 
         /// <summary>
         /// Writes a day file of generated JSON records as the cache saves a download: converted to DBN records
         /// </summary>
-        private static Task<bool> WriteAsync<TSource, TRecord>(string path, DayFileFormat<TSource, TRecord> format, string dataset, string symbol, DateTime day, object[] records, CancellationToken cancellationToken)
+        private static Task<bool> WriteAsync<TSource, TRecord>(
+            string path,
+            DayFileFormat<TSource, TRecord> format,
+            string dataset,
+            string symbol,
+            DateTime day,
+            object[] records,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {

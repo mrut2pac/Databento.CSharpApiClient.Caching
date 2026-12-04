@@ -7,9 +7,10 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// A clock that stands still until a test moves it. A one-shot timer it creates fires at once, on the thread pool, after moving the
-    /// clock by its due time and noting it in <see cref="Waits"/>, so a retry wait takes no real time and a test sees how long it was. A
-    /// periodic timer fires only when a test calls <see cref="FirePeriodicTimers"/>.
+    /// A clock that stands still until a test moves it.
+    /// A one-shot timer it creates fires at once, on the thread pool, after moving the clock by its due time and noting it in <see cref="Waits"/>,
+    /// so a retry wait takes no real time and a test sees how long it was.
+    /// A periodic timer fires only when a test calls <see cref="FirePeriodicTimers"/>.
     /// </summary>
     internal sealed class FakeTimeProvider : TimeProvider
     {

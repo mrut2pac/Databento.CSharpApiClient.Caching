@@ -9,13 +9,15 @@ using Databento.CSharpApiClient.DataModel.Json;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// Invented market data in Databento's record shapes: contracts listed each weekday and one quote a minute for each, all derived from
-    /// the settings' seed, so the same settings always give the same contracts and the same records. Nothing here is real market data.
+    /// Invented market data in Databento's record shapes: contracts listed each weekday and one quote a minute for each, all derived from the settings' seed,
+    /// so the same settings always give the same contracts and the same records.
+    /// Nothing here is real market data.
     /// </summary>
     /// <remarks>
-    /// Every weekday is a trading day: there is no holiday calendar. Option contracts are listed for the next <see cref="InstrumentSettings.Expirations"/>
-    /// trading days, with strikes around the underlying's price on the expiration day, so one contract is quoted on several days; futures
-    /// are listed for the next quarterly months. Thread-safe once built.
+    /// Every weekday is a trading day: there is no holiday calendar.
+    /// Option contracts are listed for the next <see cref="InstrumentSettings.Expirations"/> trading days, with strikes around the underlying's price on the expiration day,
+    /// so one contract is quoted on several days; futures are listed for the next quarterly months.
+    /// Thread-safe once built.
     /// </remarks>
     internal sealed class SyntheticMarket
     {

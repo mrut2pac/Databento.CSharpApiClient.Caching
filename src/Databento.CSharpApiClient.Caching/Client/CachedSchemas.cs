@@ -12,9 +12,8 @@ using Databento.CSharpApiClient.DataModel.Dbn;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// The schemas the cached client serves, one per schema the archive has columns for. A record's day is the UTC date of
-    /// <c>ts_recv</c> where the schema has it and of <c>ts_event</c> for OHLCV, the timestamp Databento filters a range on and cuts
-    /// a batch job's daily files by.
+    /// The schemas the cached client serves, one per schema the archive has columns for.
+    /// A record's day is the UTC date of <c>ts_recv</c> where the schema has it and of <c>ts_event</c> for OHLCV, the timestamp Databento filters a range on and cuts a batch job's daily files by.
     /// </summary>
     internal static class CachedSchemas
     {
@@ -84,7 +83,20 @@ namespace Databento.CSharpApiClient.Caching.Client
             (client, request) => FromJsonAsync(DayFileFormats.Statistics, client.GetStatisticsAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetStatisticsAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
-        private static readonly Dictionary<string, ICachedSchema> ByName = new ICachedSchema[] { Cbbo1Sec, Cbbo1Min, Bbo1Sec, Bbo1Min, Tcbbo, Trades, Ohlcv1Sec, Ohlcv1Min, Ohlcv1Hour, Ohlcv1Day, Statistics }.ToDictionary(schema => schema.Name, StringComparer.Ordinal);
+        private static readonly Dictionary<string, ICachedSchema> ByName = new ICachedSchema[]
+        {
+            Cbbo1Sec,
+            Cbbo1Min,
+            Bbo1Sec,
+            Bbo1Min,
+            Tcbbo,
+            Trades,
+            Ohlcv1Sec,
+            Ohlcv1Min,
+            Ohlcv1Hour,
+            Ohlcv1Day,
+            Statistics,
+        }.ToDictionary(schema => schema.Name, StringComparer.Ordinal);
 
         /// <summary>
         /// Gets the names of the schemas served, e.g. <c>cbbo-1m</c>.

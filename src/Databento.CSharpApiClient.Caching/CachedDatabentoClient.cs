@@ -11,24 +11,25 @@ using Microsoft.Extensions.Logging;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// The Databento client's time-series calls, served from a disk cache: each UTC day a range touches, per symbol, from its day file, else
-    /// from the archive the compactor builds, else downloaded whole and saved as a day file before the call returns, once its UTC day has
-    /// ended plus <see cref="CachedDatabentoClientOptions.SettleDelay"/>, so each symbol-day is paid for once. A download goes straight to
-    /// Databento with no metadata call before it, and one refused as past the available end is cut at that end and sent once more
-    /// (<see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/> reads the dataset's range and conditions first instead). The calls
-    /// take the client's arguments plus a <see cref="CacheMode"/> and return the record interfaces in time order, trimmed to the range;
+    /// The Databento client's time-series calls, served from a disk cache: each UTC day a range touches, per symbol, from its day file, else from the archive the compactor builds,
+    /// else downloaded whole and saved as a day file before the call returns, once its UTC day has ended plus
+    /// <see cref="CachedDatabentoClientOptions.SettleDelay"/>, so each symbol-day is paid for once.
+    /// A download goes straight to Databento with no metadata call before it, and one refused as past the available end is cut at that end and sent once more
+    /// (<see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/> reads the dataset's range and conditions first instead).
+    /// The calls take the client's arguments plus a <see cref="CacheMode"/> and return the record interfaces in time order, trimmed to the range;
     /// Databento's metadata and symbology calls are passed through uncached, so one client serves all of them.
     /// </summary>
     /// <remarks>
-    /// Thread-safe: concurrent calls share the cache, and one download per symbol-day runs at a time. A cache root has one owner, which
-    /// downloads into it, and may have readers beside it (<see cref="CachedDatabentoClientOptions.Role"/>). A record's day is the UTC date of the timestamp Databento filters a range on, <c>ts_recv</c> where the schema has one,
-    /// else <c>ts_event</c>. A symbol's download covers its first to its last uncached day, so cached days between them are bought again,
-    /// and not saved over: ask for runs of days to avoid it.
+    /// Thread-safe: concurrent calls share the cache, and one download per symbol-day runs at a time.
+    /// A cache root has one owner, which downloads into it, and may have readers beside it (<see cref="CachedDatabentoClientOptions.Role"/>).
+    /// A record's day is the UTC date of the timestamp Databento filters a range on, <c>ts_recv</c> where the schema has one, else <c>ts_event</c>.
+    /// A symbol's download covers its first to its last uncached day, so cached days between them are bought again, and not saved over: ask for runs of days to avoid it.
     /// <para>
-    /// A day the cache does not hold throws <see cref="NotCachedException"/> where it is not downloaded. An <see cref="System.IO.IOException"/>
-    /// never means that: the cache could not be read or written just then. A month folder could not be listed, a day file could not be
-    /// saved, or a cache file another process holds open without sharing it, such as an antivirus scan, was still held after 750 ms of
-    /// tries. The last is temporary, and the same call can be tried again.
+    /// A day the cache does not hold throws <see cref="NotCachedException"/> where it is not downloaded.
+    /// An <see cref="System.IO.IOException"/> never means that: the cache could not be read or written just then.
+    /// A month folder could not be listed, a day file could not be saved, or a cache file another process holds open without sharing it,
+    /// such as an antivirus scan, was still held after 750 ms of tries.
+    /// The last is temporary, and the same call can be tried again.
     /// </para>
     /// </remarks>
     public sealed partial class CachedDatabentoClient : ICachedDatabentoClient
@@ -68,8 +69,8 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         /// <param name="options">Settings; read once, so later changes to them are not seen</param>
         /// <exception cref="ArgumentException">A setting is missing or out of range</exception>
-        /// <exception cref="InvalidOperationException">A restore of the cache is in progress; another owner holds the cache root; an
-        /// owner cannot write the cache root; or a reader or offline client opens a version 1 cache, which only its owner marks</exception>
+        /// <exception cref="InvalidOperationException">A restore of the cache is in progress; another owner holds the cache root; an owner cannot write the cache root;
+        /// or a reader or offline client opens a version 1 cache, which only its owner marks</exception>
         /// <exception cref="System.IO.InvalidDataException">The cache root's <c>metadata.json</c> is not one this build accepts</exception>
         public CachedDatabentoClient(CachedDatabentoClientOptions options)
             : this(options, null)
@@ -121,7 +122,14 @@ namespace Databento.CSharpApiClient.Caching
                     this.logger.JsonTransportObsolete();
                 }
 
-                this.catalog = new ArchiveCatalog(settings.Clock, this.OnArchiveFileUnreadable, settings.Logger, settings.ArchiveIndexMemoryBudget, settings.MaxSliceDecodesPerRead, settings.OpenParquetFileMemoryBudget, settings.MaxOpenArchiveFiles);
+                this.catalog = new ArchiveCatalog(
+                    settings.Clock,
+                    this.OnArchiveFileUnreadable,
+                    settings.Logger,
+                    settings.ArchiveIndexMemoryBudget,
+                    settings.MaxSliceDecodesPerRead,
+                    settings.OpenParquetFileMemoryBudget,
+                    settings.MaxOpenArchiveFiles);
                 this.store = new SymbolDayStore(settings.CacheRoot, CacheMetadata.UtcCutoff, this.catalog, settings.Logger, keepUnparseable: readOnly, clock: settings.Clock);
                 DatasetAvailability availability = new();
                 this.timeseries = new CachedTimeseries(settings, this.jsonClient, this.dbnClient, this.store, availability);
@@ -138,9 +146,9 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Raised once per archive file per UTC day when an archive file cannot be read, for the host to alarm on. Meanwhile its days are
-        /// served as <see cref="ArchiveFileUnreadableEventArgs"/> says, and the file is tried again after 10 minutes. A handler that throws is
-        /// ignored.
+        /// Raised once per archive file per UTC day when an archive file cannot be read, for the host to alarm on.
+        /// Meanwhile its days are served as <see cref="ArchiveFileUnreadableEventArgs"/> says, and the file is tried again after 10 minutes.
+        /// A handler that throws is ignored.
         /// </summary>
         public event EventHandler<ArchiveFileUnreadableEventArgs> ArchiveFileUnreadable;
 
@@ -155,8 +163,7 @@ namespace Databento.CSharpApiClient.Caching
         internal long MonthFolderListingCount => this.store.MonthFolderListingCount;
 
         /// <summary>
-        /// Releases the Databento clients and their HTTP transport, closes the archive files kept open, and releases the owner's lock of
-        /// the cache root
+        /// Releases the Databento clients and their HTTP transport, closes the archive files kept open, and releases the owner's lock of the cache root
         /// </summary>
         public void Dispose()
         {
@@ -171,7 +178,8 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         /// <exception cref="InvalidOperationException">The client is offline</exception>
         private DatabentoJsonClient PassThroughJsonClient => this.jsonClient
-            ?? throw new InvalidOperationException(Invariant($"This cached client is in Offline mode: it reads only {this.cacheRoot} and makes no call to Databento, so Databento's metadata and symbology calls are not available. Open it as {nameof(CacheRole.Reader)}, with an API key, to make them."));
+            ?? throw new InvalidOperationException(Invariant($"This cached client is in Offline mode: it reads only {this.cacheRoot} and makes no call to Databento, so Databento's metadata and ")
+                + Invariant($"symbology calls are not available. Open it as {nameof(CacheRole.Reader)}, with an API key, to make them."));
 
         private static CachedDatabentoClientOptions CopyChecked(CachedDatabentoClientOptions options)
         {
@@ -183,7 +191,10 @@ namespace Databento.CSharpApiClient.Caching
 
             if(options.Role != CacheRole.Offline && string.IsNullOrWhiteSpace(options.Databento?.ApiKey))
             {
-                throw new ArgumentException(Invariant($"Databento settings with an API key are needed for the {options.Role} role. A client that only reads the cache, with no key and no connection, opens as {nameof(CacheRole.Offline)}."), nameof(options));
+                throw new ArgumentException(
+                    Invariant($"Databento settings with an API key are needed for the {options.Role} role. A client that only reads the cache, with no key and no connection, opens ")
+                        + Invariant($"as {nameof(CacheRole.Offline)}."),
+                    nameof(options));
             }
 
             if(string.IsNullOrWhiteSpace(options.CacheRoot))
@@ -193,7 +204,10 @@ namespace Databento.CSharpApiClient.Caching
 
             if(!Enum.IsDefined(options.Transport) || !Enum.IsDefined(options.EmptyDayPolicy) || !Enum.IsDefined(options.BypassMissAction) || !Enum.IsDefined(options.AvailableEndRefusal))
             {
-                throw new ArgumentException(Invariant($"Transport {options.Transport}, EmptyDayPolicy {options.EmptyDayPolicy}, BypassMissAction {options.BypassMissAction} and AvailableEndRefusal {options.AvailableEndRefusal} must each be one of their values."), nameof(options));
+                throw new ArgumentException(
+                    Invariant($"Transport {options.Transport}, EmptyDayPolicy {options.EmptyDayPolicy}, BypassMissAction {options.BypassMissAction} and ")
+                        + Invariant($"AvailableEndRefusal {options.AvailableEndRefusal} must each be one of their values."),
+                    nameof(options));
             }
 
             if(options.MaxSymbolsPerRequest < 1 || options.MaxSymbolsPerRequest > CachedDatabentoClientOptions.MaxSymbolsDatabentoTakes)

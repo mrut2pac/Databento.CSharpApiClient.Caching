@@ -6,16 +6,15 @@ using System.Threading;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// Samples this process's memory and CPU use while a step runs, for their peaks and average: the private bytes it has committed, and
-    /// its working set, the part of its memory held in RAM
+    /// Samples this process's memory and CPU use while a step runs, for their peaks and average: the private bytes it has committed, and its working set, the part of its memory held in RAM
     /// </summary>
     internal sealed class ResourceSampler : IDisposable
     {
         private readonly Process process = Process.GetCurrentProcess();
 
         /// <summary>
-        /// Lets one thread at a time refresh <see cref="process"/> and read it: the sampling timer, progress lines and <see cref="Stop"/>
-        /// share it, and <see cref="Process"/> is not safe to use from several threads at once
+        /// Lets one thread at a time refresh <see cref="process"/> and read it: the sampling timer, progress lines and <see cref="Stop"/> share it,
+        /// and <see cref="Process"/> is not safe to use from several threads at once
         /// </summary>
         private readonly object gate = new();
 
@@ -153,9 +152,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Reads the process's private bytes and working set. On Windows it asks for this process's counters alone: <see cref="Process.Refresh"/>
-        /// takes a snapshot of every process on the machine, which a profile showed costing about a tenth of the app's CPU time at one
-        /// sample every half second.
+        /// Reads the process's private bytes and working set.
+        /// On Windows it asks for this process's counters alone: <see cref="Process.Refresh"/> takes a snapshot of every process on the machine,
+        /// which a profile showed costing about a tenth of the app's CPU time at one sample every half second.
         /// </summary>
         private (long PrivateBytes, long WorkingSetBytes) ReadMemory()
         {

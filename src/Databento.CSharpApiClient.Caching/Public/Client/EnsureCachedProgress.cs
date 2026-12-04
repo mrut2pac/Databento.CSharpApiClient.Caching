@@ -1,12 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Threading;
 
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Where an <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, System.Collections.Generic.IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, IProgress{EnsureCachedProgress}, System.Threading.CancellationToken)"/>
-    /// call is, told once the cache is searched and again as each download's symbol-days are saved. <see cref="PercentDone"/> and
-    /// <see cref="EstimatedRemaining"/> go by the symbol-days to download, as the cached ones cost no time.
+    /// Where an <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, IProgress{EnsureCachedProgress}, CancellationToken)"/> call
+    /// is, told once the cache is searched and again as each download's symbol-days are saved.
+    /// <see cref="PercentDone"/> and <see cref="EstimatedRemaining"/> go by the symbol-days to download, as the cached ones cost no time.
     /// </summary>
     public sealed class EnsureCachedProgress
     {
@@ -58,14 +60,13 @@ namespace Databento.CSharpApiClient.Caching
         public int ToDownload => this.ToDownloadCount;
 
         /// <summary>
-        /// Gets the symbol-days downloaded so far, saved or not (a day too recent, past the available end or empty and not listed is
-        /// downloaded but not saved), with those another call was downloading and saved meanwhile.
+        /// Gets the symbol-days downloaded so far, saved or not (a day too recent, past the available end or empty and not listed is downloaded but not saved),
+        /// with those another call was downloading and saved meanwhile.
         /// </summary>
         public int SymbolDaysDone { get; }
 
         /// <summary>
-        /// Gets how much of the download is done, from 0 to 100: <see cref="SymbolDaysDone"/> against <see cref="ToDownloadCount"/>; 100 when
-        /// nothing is to download.
+        /// Gets how much of the download is done, from 0 to 100: <see cref="SymbolDaysDone"/> against <see cref="ToDownloadCount"/>; 100 when nothing is to download.
         /// </summary>
         public double PercentDone { get; }
 

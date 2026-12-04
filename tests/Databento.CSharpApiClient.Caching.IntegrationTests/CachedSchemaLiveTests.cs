@@ -11,9 +11,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.IntegrationTests
 {
     /// <summary>
-    /// Downloads one whole UTC day of every schema the cache holds over both transports, and checks the day against Databento: the
-    /// cache files a record under the UTC date of the timestamp Databento filters a range on, so a day must hold exactly the records
-    /// Databento counts for it.
+    /// Downloads one whole UTC day of every schema the cache holds over both transports, and checks the day against Databento:
+    /// the cache files a record under the UTC date of the timestamp Databento filters a range on, so a day must hold exactly the records Databento counts for it.
     /// </summary>
     [TestClass]
     public sealed class CachedSchemaLiveTests : LiveTestBase

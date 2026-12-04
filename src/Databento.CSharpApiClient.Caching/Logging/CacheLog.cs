@@ -7,14 +7,15 @@ using Microsoft.Extensions.Logging;
 namespace Databento.CSharpApiClient.Caching.Logging
 {
     /// <summary>
-    /// Every line the package logs, written through the <see cref="LoggerMessageAttribute"/> source generator, so nothing is formatted
-    /// while its level is off. Event ids: 1000s the cached client, 2000s its batch jobs, 3000s the compactor, 4000s the backup, 5000s the
-    /// restore, 6000s the unpacker, 7000s the export. Market data values (prices, sizes) are never logged.
+    /// Every line the package logs, written through the <see cref="LoggerMessageAttribute"/> source generator, so nothing is formatted while its level is off.
+    /// Event ids: 1000s the cached client, 2000s its batch jobs, 3000s the compactor, 4000s the backup, 5000s the restore, 6000s the unpacker, 7000s the export.
+    /// Market data values (prices, sizes) are never logged.
     /// </summary>
     /// <remarks>
-    /// Each method keeps at most 6 template arguments, in the order the template names them, so the generator writes it with
-    /// <see cref="LoggerMessage.Define{T1, T2, T3, T4, T5, T6}(LogLevel, EventId, string)"/>, which renders the message with the invariant
-    /// culture; past 6 it formats with the current one. <c>CacheLogTests</c> fails when a line renders differently in another culture.
+    /// Each method keeps at most 6 template arguments, in the order the template names them,
+    /// so the generator writes it with <see cref="LoggerMessage.Define{T1, T2, T3, T4, T5, T6}(LogLevel, EventId, string)"/>,
+    /// which renders the message with the invariant culture; past 6 it formats with the current one.
+    /// <c>CacheLogTests</c> fails when a line renders differently in another culture.
     /// Structured sinks get the raw values.
     /// </remarks>
     internal static partial class CacheLog
@@ -26,7 +27,10 @@ namespace Databento.CSharpApiClient.Caching.Logging
 
         // the cached client
 
-        [LoggerMessage(EventId = 1001, Level = LogLevel.Debug, Message = "Serving {Schema} of {Dataset} for {Symbols}, {StartUtc:yyyy-MM-ddTHH:mm:ssZ} to {EndUtc:yyyy-MM-ddTHH:mm:ssZ}, cache mode {CacheMode} ...")]
+        [LoggerMessage(
+            EventId = 1001,
+            Level = LogLevel.Debug,
+            Message = "Serving {Schema} of {Dataset} for {Symbols}, {StartUtc:yyyy-MM-ddTHH:mm:ssZ} to {EndUtc:yyyy-MM-ddTHH:mm:ssZ}, cache mode {CacheMode} ...")]
         private static partial void TimeseriesRequested(ILogger logger, string schema, string dataset, string symbols, DateTime startUtc, DateTime endUtc, CacheMode cacheMode);
 
         [LoggerMessage(EventId = 1002, Level = LogLevel.Debug, Message = "{Symbol} {Day:yyyy-MM-dd} {Schema} served from {File}, {RecordCount} records")]
@@ -38,10 +42,16 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 1004, Level = LogLevel.Debug, Message = "{Symbol} {Day:yyyy-MM-dd} {Schema} of {Dataset} is not cached")]
         public static partial void NotCached(this ILogger logger, string symbol, DateTime day, string schema, string dataset);
 
-        [LoggerMessage(EventId = 1005, Level = LogLevel.Warning, Message = "The day file {Path} cannot be parsed and is deleted; its day is read from the archive, or downloaded as the cache mode allows: {Error}")]
+        [LoggerMessage(
+            EventId = 1005,
+            Level = LogLevel.Warning,
+            Message = "The day file {Path} cannot be parsed and is deleted; its day is read from the archive, or downloaded as the cache mode allows: {Error}")]
         public static partial void DayFileDeleted(this ILogger logger, string path, string error);
 
-        [LoggerMessage(EventId = 1006, Level = LogLevel.Warning, Message = "The day file {Path} cannot be read and is left as it is; its day is read from the archive, or downloaded as the cache mode allows: {Error}")]
+        [LoggerMessage(
+            EventId = 1006,
+            Level = LogLevel.Warning,
+            Message = "The day file {Path} cannot be read and is left as it is; its day is read from the archive, or downloaded as the cache mode allows: {Error}")]
         public static partial void DayFileNotRead(this ILogger logger, string path, string error);
 
         [LoggerMessage(EventId = 1007, Level = LogLevel.Debug, Message = "Waiting for another request of the process downloading {Count} symbol-day(s) of {Schema} of {Dataset} ...")]
@@ -50,25 +60,43 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 1008, Level = LogLevel.Information, Message = "Requesting {Schema} of {Dataset} for {Symbols}, {Days} {Window} ...")]
         private static partial void Requesting(ILogger logger, string schema, string dataset, string symbols, string days, string window);
 
-        [LoggerMessage(EventId = 1009, Level = LogLevel.Information, Message = "Got {RecordCount} {Schema} records of {Dataset} from Databento, for {SymbolsWithRecords} of the {SymbolCount} symbol(s) requested. Took {Elapsed}")]
+        [LoggerMessage(
+            EventId = 1009,
+            Level = LogLevel.Information,
+            Message = "Got {RecordCount} {Schema} records of {Dataset} from Databento, for {SymbolsWithRecords} of the {SymbolCount} symbol(s) requested. Took {Elapsed}")]
         public static partial void Downloaded(this ILogger logger, int recordCount, string schema, string dataset, int symbolsWithRecords, int symbolCount, TimeSpan elapsed);
 
-        [LoggerMessage(EventId = 1010, Level = LogLevel.Debug, Message = "{Schema} of {Dataset} for {Symbols} from {FirstDay:yyyy-MM-dd} is not available yet (the available end is {AvailableEndUtc:yyyy-MM-ddTHH:mm:ssZ}): served empty, never saved")]
+        [LoggerMessage(
+            EventId = 1010,
+            Level = LogLevel.Debug,
+            Message = "{Schema} of {Dataset} for {Symbols} from {FirstDay:yyyy-MM-dd} is not available yet (the available end is {AvailableEndUtc:yyyy-MM-ddTHH:mm:ssZ}): served empty, never saved")]
         private static partial void NotAvailableYet(ILogger logger, string schema, string dataset, string symbols, DateTime firstDay, DateTime availableEndUtc);
 
-        [LoggerMessage(EventId = 1011, Level = LogLevel.Warning, Message = "Databento refused {Schema} of {Dataset} for {SymbolCount} symbol(s): {Error} Asking again with only the {ListedCount} listed symbol(s)")]
+        [LoggerMessage(
+            EventId = 1011,
+            Level = LogLevel.Warning,
+            Message = "Databento refused {Schema} of {Dataset} for {SymbolCount} symbol(s): {Error} Asking again with only the {ListedCount} listed symbol(s)")]
         public static partial void RefusedAskingAgain(this ILogger logger, string schema, string dataset, int symbolCount, string error, int listedCount);
 
-        [LoggerMessage(EventId = 1012, Level = LogLevel.Warning, Message = "Databento refused {Schema} of {Dataset} for {SymbolCount} symbol(s) and the symbology lookup cannot tell which symbol it is about, so nothing is saved: {Error}")]
+        [LoggerMessage(
+            EventId = 1012,
+            Level = LogLevel.Warning,
+            Message = "Databento refused {Schema} of {Dataset} for {SymbolCount} symbol(s) and the symbology lookup cannot tell which symbol it is about, so nothing is saved: {Error}")]
         public static partial void RefusalUnresolved(this ILogger logger, string schema, string dataset, int symbolCount, string error);
 
-        [LoggerMessage(EventId = 1013, Level = LogLevel.Warning, Message = "Databento refused {Schema} of {Dataset} for {SymbolCount} symbol(s): {Error} None of them was listed, so they are served with no records")]
+        [LoggerMessage(
+            EventId = 1013,
+            Level = LogLevel.Warning,
+            Message = "Databento refused {Schema} of {Dataset} for {SymbolCount} symbol(s): {Error} None of them was listed, so they are served with no records")]
         public static partial void RefusedNoneListed(this ILogger logger, string schema, string dataset, int symbolCount, string error);
 
         [LoggerMessage(EventId = 1014, Level = LogLevel.Debug, Message = "Saved {Symbol} {Day:yyyy-MM-dd} {Schema} with {RecordCount} records as {File}")]
         public static partial void Saved(this ILogger logger, string symbol, DateTime day, string schema, int recordCount, string file);
 
-        [LoggerMessage(EventId = 1015, Level = LogLevel.Debug, Message = "Kept the day file {File} already there; the {RecordCount} records of {Symbol} {Day:yyyy-MM-dd} {Schema} are not saved over it")]
+        [LoggerMessage(
+            EventId = 1015,
+            Level = LogLevel.Debug,
+            Message = "Kept the day file {File} already there; the {RecordCount} records of {Symbol} {Day:yyyy-MM-dd} {Schema} are not saved over it")]
         public static partial void DayFileKept(this ILogger logger, string file, int recordCount, string symbol, DateTime day, string schema);
 
         [LoggerMessage(EventId = 1016, Level = LogLevel.Debug, Message = "{Symbol} {Day:yyyy-MM-dd} {Schema} is served but not saved: the day is not final ({Reason})")]
@@ -89,16 +117,25 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 1022, Level = LogLevel.Error, Message = "The archive file {Path} cannot be read; its days are served as not cached, and it is read again after {RecheckInterval}")]
         public static partial void ArchiveFileUnreadable(this ILogger logger, string path, TimeSpan recheckInterval, Exception exception);
 
-        [LoggerMessage(EventId = 1023, Level = LogLevel.Warning, Message = "The day file {Path} cannot be parsed and could not be deleted, so it is left; its day is read from the archive, or downloaded as the cache mode allows: {Error} {DeleteError}")]
+        [LoggerMessage(
+            EventId = 1023,
+            Level = LogLevel.Warning,
+            Message = "The day file {Path} cannot be parsed and could not be deleted, so it is left; its day is read from the archive, or downloaded as the cache mode allows: {Error} {DeleteError}")]
         public static partial void DayFileNotDeleted(this ILogger logger, string path, string error, string deleteError);
 
         [LoggerMessage(EventId = 1024, Level = LogLevel.Warning, Message = "Downloading {Schema} of {Dataset} for {Symbols} from Databento failed after {Elapsed}")]
         private static partial void DownloadFailed(ILogger logger, string schema, string dataset, string symbols, TimeSpan elapsed, Exception exception);
 
-        [LoggerMessage(EventId = 1025, Level = LogLevel.Debug, Message = "Read the available end of {Schema} of {Dataset}, {AvailableEndUtc:yyyy-MM-ddTHH:mm:ssZ}: requests are cut at it until it is read again from {RefreshUtc:yyyy-MM-ddTHH:mm:ssZ}")]
+        [LoggerMessage(
+            EventId = 1025,
+            Level = LogLevel.Debug,
+            Message = "Read the available end of {Schema} of {Dataset}, {AvailableEndUtc:yyyy-MM-ddTHH:mm:ssZ}: requests are cut at it until it is read again from {RefreshUtc:yyyy-MM-ddTHH:mm:ssZ}")]
         public static partial void AvailableEndRemembered(this ILogger logger, string schema, string dataset, DateTime availableEndUtc, DateTime refreshUtc);
 
-        [LoggerMessage(EventId = 1026, Level = LogLevel.Warning, Message = "Reading the available end of {Schema} of {Dataset} from Databento's dataset range failed, so Databento's refusal past it propagates")]
+        [LoggerMessage(
+            EventId = 1026,
+            Level = LogLevel.Warning,
+            Message = "Reading the available end of {Schema} of {Dataset} from Databento's dataset range failed, so Databento's refusal past it propagates")]
         public static partial void AvailableEndReadFailed(this ILogger logger, string schema, string dataset, Exception exception);
 
         [LoggerMessage(EventId = 1027, Level = LogLevel.Information, Message = "A bypass replaced the cached {Symbol} {Day:yyyy-MM-dd} {Schema}: cached {CachedCount} records, now {RecordCount}")]
@@ -107,21 +144,35 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 1028, Level = LogLevel.Debug, Message = "{Symbol} {Day:yyyy-MM-dd} {Schema} is served as downloaded on a bypass and the cached day is kept: {Reason}")]
         public static partial void BypassNotReplaced(this ILogger logger, string symbol, DateTime day, string schema, string reason);
 
-        [LoggerMessage(EventId = 1029, Level = LogLevel.Warning, Message = "Reading Databento's conditions for {Count} symbol-day(s) of {Schema} of {Dataset} failed, so they are served and none is saved or replaced")]
+        [LoggerMessage(
+            EventId = 1029,
+            Level = LogLevel.Warning,
+            Message = "Reading Databento's conditions for {Count} symbol-day(s) of {Schema} of {Dataset} failed, so they are served and none is saved or replaced")]
         public static partial void ConditionsReadFailed(this ILogger logger, int count, string schema, string dataset, Exception exception);
 
-        [LoggerMessage(EventId = 1030, Level = LogLevel.Information, Message = "{Count} settled symbol-day(s) of {Schema} of {Dataset}, UTC days {FirstDay:yyyy-MM-dd} to {LastDay:yyyy-MM-dd}, are served only up to the available end {AvailableEndUtc:yyyy-MM-ddTHH:mm:ssZ} and not saved")]
+        [LoggerMessage(
+            EventId = 1030,
+            Level = LogLevel.Information,
+            Message = "{Count} settled symbol-day(s) of {Schema} of {Dataset}, UTC days {FirstDay:yyyy-MM-dd} to {LastDay:yyyy-MM-dd}, are served only up to the available end "
+                + "{AvailableEndUtc:yyyy-MM-ddTHH:mm:ssZ} and not saved")]
         public static partial void SettledDaysPastAvailableEnd(this ILogger logger, int count, string schema, string dataset, DateTime firstDay, DateTime lastDay, DateTime availableEndUtc);
 
         [LoggerMessage(EventId = 1031, Level = LogLevel.Warning, Message = "{Symbol} {Day:yyyy-MM-dd} {Schema} is served but not saved: its records cannot be written as DBN: {Error}")]
         public static partial void DayNotWritable(this ILogger logger, string symbol, DateTime day, string schema, string error);
 
-        [LoggerMessage(EventId = 1032, Level = LogLevel.Warning, Message = "The cached client downloads through the JSON transport, which is obsolete and is to be removed in a later major version: set Transport to Dbn, the default, which serves the same records")]
+        [LoggerMessage(
+            EventId = 1032,
+            Level = LogLevel.Warning,
+            Message = "The cached client downloads through the JSON transport, which is obsolete and is to be removed in a later major version: set Transport to Dbn, the default, which serves the "
+                + "same records")]
         public static partial void JsonTransportObsolete(this ILogger logger);
 
         // batch jobs
 
-        [LoggerMessage(EventId = 2001, Level = LogLevel.Debug, Message = "{Missing} final symbol-day(s) of {Schema} of {Dataset} are not cached; {AlreadyCached} are, and {LeftOut} day(s) not final are left out")]
+        [LoggerMessage(
+            EventId = 2001,
+            Level = LogLevel.Debug,
+            Message = "{Missing} final symbol-day(s) of {Schema} of {Dataset} are not cached; {AlreadyCached} are, and {LeftOut} day(s) not final are left out")]
         public static partial void BatchDaysMissing(this ILogger logger, int missing, string schema, string dataset, int alreadyCached, int leftOut);
 
         [LoggerMessage(EventId = 2002, Level = LogLevel.Information, Message = "Reusing batch job {JobId} for {Schema} of {Dataset}: it covers a query, so its files are downloaded again at no cost")]
@@ -139,16 +190,26 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 2006, Level = LogLevel.Information, Message = "Batch job {JobId} is done; downloading its files ...")]
         public static partial void BatchJobDone(this ILogger logger, string jobId);
 
-        [LoggerMessage(EventId = 2007, Level = LogLevel.Information, Message = "Downloaded batch job {JobId}: {FileCount} file(s); {Saved} symbol-day(s) saved, {SavedEmpty} saved as empty, {AlreadyCached} already cached, {LeftOut} day(s) not final left out")]
+        [LoggerMessage(
+            EventId = 2007,
+            Level = LogLevel.Information,
+            Message = "Downloaded batch job {JobId}: {FileCount} file(s); {Saved} symbol-day(s) saved, {SavedEmpty} saved as empty, {AlreadyCached} already cached, {LeftOut} day(s) not "
+                + "final left out")]
         public static partial void BatchJobIngested(this ILogger logger, string jobId, int fileCount, int saved, int savedEmpty, int alreadyCached, int leftOut);
 
         [LoggerMessage(EventId = 2008, Level = LogLevel.Warning, Message = "Batch job {JobId} could not be saved; the other jobs go on, and a later call downloads it again at no cost while it lasts")]
         public static partial void BatchJobFailed(this ILogger logger, string jobId, Exception exception);
 
-        [LoggerMessage(EventId = 2009, Level = LogLevel.Information, Message = "Ingested the batch folder {Path}: {Saved} symbol-day(s) saved, {SavedEmpty} saved as empty, {AlreadyCached} already cached, {LeftOut} day(s) not final left out")]
+        [LoggerMessage(
+            EventId = 2009,
+            Level = LogLevel.Information,
+            Message = "Ingested the batch folder {Path}: {Saved} symbol-day(s) saved, {SavedEmpty} saved as empty, {AlreadyCached} already cached, {LeftOut} day(s) not final left out")]
         public static partial void BatchFolderIngested(this ILogger logger, string path, int saved, int savedEmpty, int alreadyCached, int leftOut);
 
-        [LoggerMessage(EventId = 2010, Level = LogLevel.Warning, Message = "The symbology lookup of a batch folder's {SymbolCount} symbol(s) failed, so its symbol-days with no records are not saved: {Error}")]
+        [LoggerMessage(
+            EventId = 2010,
+            Level = LogLevel.Warning,
+            Message = "The symbology lookup of a batch folder's {SymbolCount} symbol(s) failed, so its symbol-days with no records are not saved: {Error}")]
         public static partial void BatchEmptyDaysLookupFailed(this ILogger logger, int symbolCount, string error);
 
         [LoggerMessage(EventId = 2011, Level = LogLevel.Debug, Message = "Every final symbol-day of {Schema} of {Dataset} asked for is cached, so no batch job is needed")]
@@ -156,10 +217,17 @@ namespace Databento.CSharpApiClient.Caching.Logging
 
         // the compactor
 
-        [LoggerMessage(EventId = 3001, Level = LogLevel.Information, Message = "Compacting {CacheRoot} in {CompactionMode} mode{DryRun}: {Groups:N0} group(s) with {DayFiles:N0} day file(s) planned ...")]
+        [LoggerMessage(
+            EventId = 3001,
+            Level = LogLevel.Information,
+            Message = "Compacting {CacheRoot} in {CompactionMode} mode{DryRun}: {Groups:N0} group(s) with {DayFiles:N0} day file(s) planned ...")]
         private static partial void CompactionStarted(ILogger logger, string cacheRoot, CompactionMode compactionMode, string dryRun, int groups, long dayFiles);
 
-        [LoggerMessage(EventId = 3002, Level = LogLevel.Information, Message = "Compaction of {CacheRoot} done: {GroupsCompacted:N0} group(s) compacted, {FailedGroups:N0} failed, {DayFilesAbsorbed:N0} day file(s) absorbed, {DayFilesDeleted:N0} deleted, {FilesLeft:N0} file(s) left for the next run")]
+        [LoggerMessage(
+            EventId = 3002,
+            Level = LogLevel.Information,
+            Message = "Compaction of {CacheRoot} done: {GroupsCompacted:N0} group(s) compacted, {FailedGroups:N0} failed, {DayFilesAbsorbed:N0} day file(s) absorbed, {DayFilesDeleted:N0} deleted, "
+                + "{FilesLeft:N0} file(s) left for the next run")]
         public static partial void CompactionFinished(this ILogger logger, string cacheRoot, int groupsCompacted, int failedGroups, long dayFilesAbsorbed, long dayFilesDeleted, int filesLeft);
 
         [LoggerMessage(EventId = 3003, Level = LogLevel.Information, Message = "Compaction of {CacheRoot} canceled after {GroupsCompacted:N0} group(s) compacted")]
@@ -213,7 +281,10 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 3020, Level = LogLevel.Information, Message = "Listing {CacheRoot} to plan the compaction ...")]
         public static partial void CompactionPlanning(this ILogger logger, string cacheRoot);
 
-        [LoggerMessage(EventId = 3021, Level = LogLevel.Information, Message = "Recorded archive format {ArchiveFormat} for {CacheRoot}, as format version 3; each group is converted when a compaction reaches it")]
+        [LoggerMessage(
+            EventId = 3021,
+            Level = LogLevel.Information,
+            Message = "Recorded archive format {ArchiveFormat} for {CacheRoot}, as format version 3; each group is converted when a compaction reaches it")]
         public static partial void ArchiveFormatRecorded(this ILogger logger, string cacheRoot, ArchiveFormat archiveFormat);
 
         // the backup
@@ -245,7 +316,10 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 4009, Level = LogLevel.Warning, Message = "Could not delete the old backup {Name}; it is left for the next run: {Error}")]
         public static partial void RetentionDeleteFailed(this ILogger logger, string name, string error);
 
-        [LoggerMessage(EventId = 4010, Level = LogLevel.Information, Message = "Backup {Name} is in {Store}: {FileCount} file(s), {TotalBytes} bytes, {DayFiles} day file(s); {OldBackupsDeleted} old backup(s) deleted")]
+        [LoggerMessage(
+            EventId = 4010,
+            Level = LogLevel.Information,
+            Message = "Backup {Name} is in {Store}: {FileCount} file(s), {TotalBytes} bytes, {DayFiles} day file(s); {OldBackupsDeleted} old backup(s) deleted")]
         private static partial void BackupStored(ILogger logger, string name, string store, int fileCount, long totalBytes, int dayFiles, int oldBackupsDeleted);
 
         [LoggerMessage(EventId = 4011, Level = LogLevel.Warning, Message = "Backing up {CacheRoot} refused: {Reason}")]
@@ -268,16 +342,25 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 5003, Level = LogLevel.Information, Message = "Unpacking {Name} into {Directory} and checking it ...")]
         public static partial void Unpacking(this ILogger logger, string name, string directory);
 
-        [LoggerMessage(EventId = 5004, Level = LogLevel.Information, Message = "Checked {Name}: {FileCount} file(s), {TotalBytes} bytes, each as its manifest lists, the tar's SHA-256 and its metadata.json")]
+        [LoggerMessage(
+            EventId = 5004,
+            Level = LogLevel.Information,
+            Message = "Checked {Name}: {FileCount} file(s), {TotalBytes} bytes, each as its manifest lists, the tar's SHA-256 and its metadata.json")]
         public static partial void BackupChecked(this ILogger logger, string name, int fileCount, long totalBytes);
 
         [LoggerMessage(EventId = 5005, Level = LogLevel.Information, Message = "Swapping {Name} into {CacheRoot}, existing files {ExistingFiles} ...")]
         public static partial void SwappingIn(this ILogger logger, string name, string cacheRoot, ExistingCacheFiles existingFiles);
 
-        [LoggerMessage(EventId = 5006, Level = LogLevel.Information, Message = "Restored {CacheRoot} from {Name}: {FileCount} file(s), {FilesDeleted} cache file(s) deleted, {DayFilesKept} day file(s) kept, {FilesMovedAside} moved aside")]
+        [LoggerMessage(
+            EventId = 5006,
+            Level = LogLevel.Information,
+            Message = "Restored {CacheRoot} from {Name}: {FileCount} file(s), {FilesDeleted} cache file(s) deleted, {DayFilesKept} day file(s) kept, {FilesMovedAside} moved aside")]
         public static partial void Restored(this ILogger logger, string cacheRoot, string name, int fileCount, int filesDeleted, int dayFilesKept, int filesMovedAside);
 
-        [LoggerMessage(EventId = 5007, Level = LogLevel.Information, Message = "Dry run of {Name} into {Folder}: a restore would delete {FilesDeleted} cache file(s), keep {DayFilesKept} day file(s) and move {FilesMovedAside} aside")]
+        [LoggerMessage(
+            EventId = 5007,
+            Level = LogLevel.Information,
+            Message = "Dry run of {Name} into {Folder}: a restore would delete {FilesDeleted} cache file(s), keep {DayFilesKept} day file(s) and move {FilesMovedAside} aside")]
         public static partial void DryRunDone(this ILogger logger, string name, string folder, int filesDeleted, int dayFilesKept, int filesMovedAside);
 
         [LoggerMessage(EventId = 5008, Level = LogLevel.Warning, Message = "Restoring {CacheRoot} from {Name} refused: {Reason}")]
@@ -297,10 +380,17 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 6001, Level = LogLevel.Information, Message = "Unpacking the archive of {CacheRoot} into day files{DryRun} ...")]
         public static partial void UnpackStarted(this ILogger logger, string cacheRoot, string dryRun);
 
-        [LoggerMessage(EventId = 6002, Level = LogLevel.Information, Message = "Unpacking {CacheRoot} done: {GroupsUnpacked:N0} group(s) unpacked, {FailedGroups:N0} failed, {DayFilesWritten:N0} day file(s) written, {DayFilesKept:N0} kept, {ArchiveFilesDeleted:N0} archive file(s) deleted")]
+        [LoggerMessage(
+            EventId = 6002,
+            Level = LogLevel.Information,
+            Message = "Unpacking {CacheRoot} done: {GroupsUnpacked:N0} group(s) unpacked, {FailedGroups:N0} failed, {DayFilesWritten:N0} day file(s) written, {DayFilesKept:N0} kept, "
+                + "{ArchiveFilesDeleted:N0} archive file(s) deleted")]
         public static partial void UnpackFinished(this ILogger logger, string cacheRoot, int groupsUnpacked, int failedGroups, long dayFilesWritten, long dayFilesKept, long archiveFilesDeleted);
 
-        [LoggerMessage(EventId = 6003, Level = LogLevel.Information, Message = "Unpacking {CacheRoot} canceled after {GroupsUnpacked:N0} group(s) unpacked; the archive of the group in flight is kept")]
+        [LoggerMessage(
+            EventId = 6003,
+            Level = LogLevel.Information,
+            Message = "Unpacking {CacheRoot} canceled after {GroupsUnpacked:N0} group(s) unpacked; the archive of the group in flight is kept")]
         public static partial void UnpackCanceled(this ILogger logger, string cacheRoot, int groupsUnpacked);
 
         [LoggerMessage(EventId = 6004, Level = LogLevel.Debug, Message = "Unpacked {Group}: {DayFilesWritten:N0} day file(s) written, {DayFilesKept:N0} kept")]
@@ -315,7 +405,10 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 6007, Level = LogLevel.Error, Message = "Unpacking {CacheRoot} failed; the groups not yet unpacked are left as they were")]
         public static partial void UnpackFailed(this ILogger logger, string cacheRoot, Exception exception);
 
-        [LoggerMessage(EventId = 6008, Level = LogLevel.Warning, Message = "Unpacking {CacheRoot} left {FilesLeft:N0} archive file(s) it could not delete, listed in the report; their days are day files, which are served first")]
+        [LoggerMessage(
+            EventId = 6008,
+            Level = LogLevel.Warning,
+            Message = "Unpacking {CacheRoot} left {FilesLeft:N0} archive file(s) it could not delete, listed in the report; their days are day files, which are served first")]
         public static partial void UnpackFilesLeft(this ILogger logger, string cacheRoot, int filesLeft);
 
         // the export
@@ -323,7 +416,10 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 7001, Level = LogLevel.Information, Message = "Exporting {CacheRoot} to {Folder} by {Partitioning}: {GroupMonths:N0} group-month(s) listed ...")]
         public static partial void ExportStarted(this ILogger logger, string cacheRoot, string folder, ExportPartitioning partitioning, int groupMonths);
 
-        [LoggerMessage(EventId = 7002, Level = LogLevel.Information, Message = "Exported {CacheRoot} to {Folder}: {FilesWritten:N0} file(s), {RowsWritten:N0} row(s), {FilesLeftOut:N0} file(s) left out, in {Elapsed}")]
+        [LoggerMessage(
+            EventId = 7002,
+            Level = LogLevel.Information,
+            Message = "Exported {CacheRoot} to {Folder}: {FilesWritten:N0} file(s), {RowsWritten:N0} row(s), {FilesLeftOut:N0} file(s) left out, in {Elapsed}")]
         public static partial void ExportDone(this ILogger logger, string cacheRoot, string folder, int filesWritten, long rowsWritten, int filesLeftOut, TimeSpan elapsed);
 
         [LoggerMessage(EventId = 7003, Level = LogLevel.Warning, Message = "Left {File} out of the export: {Reason}")]
@@ -483,11 +579,26 @@ namespace Databento.CSharpApiClient.Caching.Logging
         /// <summary>
         /// Logs a batch job submitted
         /// </summary>
-        public static void BatchJobSubmitted(this ILogger logger, string jobId, string schema, string dataset, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal estimateUsd)
+        public static void BatchJobSubmitted(
+            this ILogger logger,
+            string jobId,
+            string schema,
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            decimal estimateUsd)
         {
             if(logger.IsEnabled(LogLevel.Information))
             {
-                BatchJobSubmitted(logger, jobId, schema, dataset, DescribeSymbols(symbols), Invariant($"{startUtc.UtcDateTime:yyyy-MM-dd} to {endUtc.UtcDateTime.AddTicks(-1):yyyy-MM-dd}"), estimateUsd);
+                BatchJobSubmitted(
+                    logger,
+                    jobId,
+                    schema,
+                    dataset,
+                    DescribeSymbols(symbols),
+                    Invariant($"{startUtc.UtcDateTime:yyyy-MM-dd} to {endUtc.UtcDateTime.AddTicks(-1):yyyy-MM-dd}"),
+                    estimateUsd);
             }
         }
 
@@ -499,13 +610,16 @@ namespace Databento.CSharpApiClient.Caching.Logging
             if(suspects.Count > 0 && logger.IsEnabled(LogLevel.Warning))
             {
                 string named = string.Join(", ", suspects.Take(MaxSuspectsNamed).Select(suspect => Invariant($"{suspect.RelativePath} ({suspect.Reason})")));
-                SuspectDaysFound(logger, suspects.Count, Invariant($"{directory} {group}"), suspects.Count > MaxSuspectsNamed ? named + Invariant($" and {suspects.Count - MaxSuspectsNamed} more") : named);
+                SuspectDaysFound(
+                    logger,
+                    suspects.Count,
+                    Invariant($"{directory} {group}"),
+                    suspects.Count > MaxSuspectsNamed ? named + Invariant($" and {suspects.Count - MaxSuspectsNamed} more") : named);
             }
         }
 
         /// <summary>
-        /// Gets a store's location, or its type when the location cannot be read, so logging never fails a backup or restore the store
-        /// would serve
+        /// Gets a store's location, or its type when the location cannot be read, so logging never fails a backup or restore the store would serve
         /// </summary>
         private static string DescribeStore(IBackupStore store)
         {

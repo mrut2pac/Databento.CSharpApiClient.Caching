@@ -17,11 +17,12 @@ using Databento.CSharpApiClient.DataModel;
 namespace Databento.CSharpApiClient.Caching.Compaction
 {
     /// <summary>
-    /// Writes the next file of one archive file, by <see cref="CompactionMode"/>: a full file of the day files when there is none, else the
-    /// next delta generation (the previous delta overlaid by the day files, leaving out those holding exactly what the archive serves) or a
-    /// rebuild (the full file and its delta overlaid by the day files). It is checked by <see cref="ArchiveVerification"/> before it is
-    /// published; only then are the files it replaces, any other file outside the current version whose days the version lists, and the
-    /// absorbed day files retired. Anything that fails before publishing leaves the folder as it was.
+    /// Writes the next file of one archive file, by <see cref="CompactionMode"/>: a full file of the day files when there is none,
+    /// else the next delta generation (the previous delta overlaid by the day files, leaving out those holding exactly what the archive serves) or a rebuild
+    /// (the full file and its delta overlaid by the day files).
+    /// It is checked by <see cref="ArchiveVerification"/> before it is published;
+    /// only then are the files it replaces, any other file outside the current version whose days the version lists, and the absorbed day files retired.
+    /// Anything that fails before publishing leaves the folder as it was.
     /// </summary>
     /// <typeparam name="TSource">Record interface</typeparam>
     /// <typeparam name="TRecord">Record type day files and archive reads give</typeparam>
@@ -90,9 +91,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         private bool DropsEmptyDays => this.options.EmptyDayArchiving == EmptyDayArchiving.Drop;
 
         /// <summary>
-        /// Gets whether the new file copies the blocks of the current version's DbnPack days that are as compaction writes them today,
-        /// rather than encoding them again: in every mode but <see cref="CompactionMode.Rebuild"/>, which rewrites every day with the
-        /// run's settings
+        /// Gets whether the new file copies the blocks of the current version's DbnPack days that are as compaction writes them today, rather than encoding them again:
+        /// in every mode but <see cref="CompactionMode.Rebuild"/>, which rewrites every day with the run's settings
         /// </summary>
         private bool CopiesBlocks => this.run.ArchiveFormat == ArchiveFormat.DbnPack && this.options.CompactionMode != CompactionMode.Rebuild;
 
@@ -175,7 +175,12 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 }
 
                 IEnumerable<FoundDayFile> absorbed = published != null ? this.sources.Values.Where(dayFile => dayFile != null) : Enumerable.Empty<FoundDayFile>();
-                await this.RetireAsync(archiveFilePaths.Where(path => !keptPaths.Contains(path)).ToList(), currentVersion, openedIndexes, absorbed.Concat(this.matchingDayFiles).Concat(this.droppedDayFiles).ToList(), cancellationToken).ConfigureAwait(false);
+                await this.RetireAsync(
+                    archiveFilePaths.Where(path => !keptPaths.Contains(path)).ToList(),
+                    currentVersion,
+                    openedIndexes,
+                    absorbed.Concat(this.matchingDayFiles).Concat(this.droppedDayFiles).ToList(),
+                    cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -216,8 +221,26 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         private async Task<PublishedFile> WriteAndPublishAsync(string prefix, ArchiveVersion version, CancellationToken cancellationToken)
         {
             ArchiveFileIdentity identity = version == null || this.writesRebuild
-                ? new ArchiveFileIdentity(this.request.Dataset, this.request.Schema, this.request.Group, this.request.Year, this.request.Month, this.run.Cutoff, this.GetBuildTime(ArchiveFileName.FindLatestBuildTime(this.request.ArchiveFiles, prefix)), 0, this.run.ArchiveFormat)
-                : new ArchiveFileIdentity(this.request.Dataset, this.request.Schema, this.request.Group, this.request.Year, this.request.Month, this.run.Cutoff, version.BuiltUtc, version.DeltaGeneration + 1, version.Format);
+                ? new ArchiveFileIdentity(
+                    this.request.Dataset,
+                    this.request.Schema,
+                    this.request.Group,
+                    this.request.Year,
+                    this.request.Month,
+                    this.run.Cutoff,
+                    this.GetBuildTime(ArchiveFileName.FindLatestBuildTime(this.request.ArchiveFiles, prefix)),
+                    0,
+                    this.run.ArchiveFormat)
+                : new ArchiveFileIdentity(
+                    this.request.Dataset,
+                    this.request.Schema,
+                    this.request.Group,
+                    this.request.Year,
+                    this.request.Month,
+                    this.run.Cutoff,
+                    version.BuiltUtc,
+                    version.DeltaGeneration + 1,
+                    version.Format);
             string outputDirectory = this.options.DryRun ? Path.Combine(this.options.DryRunFolder, this.request.RelativeDirectory) : this.request.DirectoryPath;
             Directory.CreateDirectory(outputDirectory);
             string publishedPath = Path.Combine(outputDirectory, identity.FileName);
@@ -274,8 +297,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Runs the checks on the new file's day-file days, each against every day the group-month serves once the file is published. The
-        /// suspect days are archived all the same: downloading one again saves a day file that is read ahead of the archive.
+        /// Runs the checks on the new file's day-file days, each against every day the group-month serves once the file is published.
+        /// The suspect days are archived all the same: downloading one again saves a day file that is read ahead of the archive.
         /// </summary>
         /// <returns>The day files the suspect days came from, each once</returns>
         private List<SuspectDayFile> FindSuspects(ArchiveIndex index)
@@ -288,7 +311,9 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
             // a new delta generation is served over the full file, in place of the previous one; a new full file alone
             Dictionary<SymbolDayKey, ArchiveIndexEntry> served = new();
-            foreach(ArchiveIndexEntry entry in (this.writesRebuild ? Enumerable.Empty<IArchiveFileReader<TRecord>>() : this.currentFiles.Take(1)).SelectMany(file => file.Index.Entries).Concat(index.Entries))
+            foreach(ArchiveIndexEntry entry in (this.writesRebuild ? Enumerable.Empty<IArchiveFileReader<TRecord>>() : this.currentFiles.Take(1))
+                .SelectMany(file => file.Index.Entries)
+                .Concat(index.Entries))
             {
                 served[new SymbolDayKey(entry.Symbol, entry.Day)] = entry;
             }
@@ -345,8 +370,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Gets whether the run rewrites the version with the run's settings even with no day file to add, as
-        /// <see cref="CompactionWork.Rewrites"/> does
+        /// Gets whether the run rewrites the version with the run's settings even with no day file to add, as <see cref="CompactionWork.Rewrites"/> does
         /// </summary>
         private bool Rewrites(ArchiveVersion version)
         {
@@ -362,8 +386,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Plans the new file's symbol-days: a rebuild's are the full file's and its delta's, the next delta generation's the previous delta's,
-        /// each overlaid by the day files
+        /// Plans the new file's symbol-days: a rebuild's are the full file's and its delta's, the next delta generation's the previous delta's, each overlaid by the day files
         /// </summary>
         private void PlanSources()
         {
@@ -382,8 +405,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Finds the current version's file the new file copies a symbol-day from: for a rebuild the delta when it lists the day, else the
-        /// full file; for the next delta generation the previous delta alone
+        /// Finds the current version's file the new file copies a symbol-day from: for a rebuild the delta when it lists the day, else the full file;
+        /// for the next delta generation the previous delta alone
         /// </summary>
         /// <returns>The file, or <c>null</c> when none of those lists the day</returns>
         private IArchiveFileReader<TRecord> FindCurrentCopy(SymbolDayKey symbolDay)
@@ -397,10 +420,9 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Takes out of a delta's sources the day files holding exactly, record by record, what the version serves for their day (the delta's
-        /// copy, else the full file's), e.g. a download again that brought back the same data; they are retired without another copy, and a
-        /// day the previous delta holds keeps its copy. One that cannot be read or holds a record that cannot be written stays, for the
-        /// write to report, and so does an empty one under <see cref="EmptyDayArchiving.Drop"/>, for the write to drop.
+        /// Takes out of a delta's sources the day files holding exactly, record by record, what the version serves for their day (the delta's copy, else the full file's),
+        /// e.g. a download again that brought back the same data; they are retired without another copy, and a day the previous delta holds keeps its copy.
+        /// One that cannot be read or holds a record that cannot be written stays, for the write to report, and so does an empty one under <see cref="EmptyDayArchiving.Drop"/>, for the write to drop.
         /// </summary>
         private async Task SetAsideMatchingDayFilesAsync(CancellationToken cancellationToken)
         {
@@ -449,8 +471,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Takes the day files that cannot be read out of a DbnPack rebuild before it starts, reporting each, so a group whose only new day
-        /// files are unreadable is not rewritten whole on every run to publish nothing; each day keeps the copy the version has
+        /// Takes the day files that cannot be read out of a DbnPack rebuild before it starts, reporting each,
+        /// so a group whose only new day files are unreadable is not rewritten whole on every run to publish nothing; each day keeps the copy the version has
         /// </summary>
         private async Task LeaveOutUnreadableDayFilesAsync(CancellationToken cancellationToken)
         {
@@ -497,8 +519,18 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             await using(archiveFileStream.ConfigureAwait(false))
             {
                 ArchiveIndex index = identity.Format == ArchiveFormat.DbnPack
-                    ? await DbnPackArchive.WriteAsync(archiveFileStream, this.handler.DayFileFormat, identity, this.options.DbnBlockOrder, this.LoadSymbolDaysAsync(cancellationToken), cancellationToken).ConfigureAwait(false)
-                    : await ArchiveFile.WriteInOrderAsync(archiveFileStream, this.schema, identity, ToRecordsAsync(this.LoadSymbolDaysAsync(cancellationToken), cancellationToken)).ConfigureAwait(false);
+                    ? await DbnPackArchive.WriteAsync(
+                        archiveFileStream,
+                        this.handler.DayFileFormat,
+                        identity,
+                        this.options.DbnBlockOrder,
+                        this.LoadSymbolDaysAsync(cancellationToken),
+                        cancellationToken).ConfigureAwait(false)
+                    : await ArchiveFile.WriteInOrderAsync(
+                        archiveFileStream,
+                        this.schema,
+                        identity,
+                        ToRecordsAsync(this.LoadSymbolDaysAsync(cancellationToken), cancellationToken)).ConfigureAwait(false);
 
                 // on disk before it is published and anything it replaces is deleted, not only in the cache a power loss would empty
                 archiveFileStream.Flush(flushToDisk: true);
@@ -507,12 +539,11 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Loads the new file's symbol-days one at a time, in the order the file holds them (index order, or a DbnPack file's block order),
-        /// and has the checks summarize each. A day file that cannot be read
-        /// or written is left on disk and out of the new file, which keeps the copy it would have replaced: the previous delta's for a delta,
-        /// the version's for a rebuild, if any. Under <see cref="EmptyDayArchiving.Drop"/> an empty day file is left out the same way, and
-        /// deleted, and an empty copy is left out of the new file. A copy whose DbnPack blocks are as compaction writes them today is
-        /// copied as those blocks, while <see cref="CopiesBlocks"/>; it is decoded only for the checks, if any.
+        /// Loads the new file's symbol-days one at a time, in the order the file holds them (index order, or a DbnPack file's block order), and has the checks summarize each.
+        /// A day file that cannot be read or written is left on disk and out of the new file, which keeps the copy it would have replaced:
+        /// the previous delta's for a delta, the version's for a rebuild, if any.
+        /// Under <see cref="EmptyDayArchiving.Drop"/> an empty day file is left out the same way, and deleted, and an empty copy is left out of the new file.
+        /// A copy whose DbnPack blocks are as compaction writes them today is copied as those blocks, while <see cref="CopiesBlocks"/>; it is decoded only for the checks, if any.
         /// </summary>
         private async IAsyncEnumerable<DbnPackArchiveDay<TSource>> LoadSymbolDaysAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
@@ -584,7 +615,9 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         /// <summary>
         /// Gives a Parquet file the records of the symbol-days, none of which is ever copied as blocks
         /// </summary>
-        private static async IAsyncEnumerable<ArchiveSymbolDay<TSource>> ToRecordsAsync(IAsyncEnumerable<DbnPackArchiveDay<TSource>> symbolDays, [EnumeratorCancellation] CancellationToken cancellationToken)
+        private static async IAsyncEnumerable<ArchiveSymbolDay<TSource>> ToRecordsAsync(
+            IAsyncEnumerable<DbnPackArchiveDay<TSource>> symbolDays,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             await foreach(DbnPackArchiveDay<TSource> symbolDay in symbolDays.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
@@ -593,8 +626,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Lists the sources in the order the new file holds them: index order, by symbol then day, but by day then symbol for a DbnPack file
-        /// of that block order
+        /// Lists the sources in the order the new file holds them: index order, by symbol then day, but by day then symbol for a DbnPack file of that block order
         /// </summary>
         private List<KeyValuePair<SymbolDayKey, FoundDayFile>> InWriteOrder()
         {
@@ -659,10 +691,10 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Checks the new file by <see cref="ArchiveCompactorOptions.Verification"/>: its index read back against the index written and the
-        /// symbol-days merged, and for <see cref="ArchiveVerification.EveryRecord"/> and <see cref="ArchiveVerification.RecordsOrBlocks"/>
-        /// each symbol-day record by record, column by column, against its source read again. A day copied as its blocks has its blocks
-        /// compared with its source's (<see cref="VerifyCopiedBlocksAsync"/>), then, for <see cref="ArchiveVerification.RecordsOrBlocks"/>,
+        /// Checks the new file by <see cref="ArchiveCompactorOptions.Verification"/>: its index read back against the index written and the symbol-days merged,
+        /// and for <see cref="ArchiveVerification.EveryRecord"/> and <see cref="ArchiveVerification.RecordsOrBlocks"/> each symbol-day record by record,
+        /// column by column, against its source read again.
+        /// A day copied as its blocks has its blocks compared with its source's (<see cref="VerifyCopiedBlocksAsync"/>), then, for <see cref="ArchiveVerification.RecordsOrBlocks"/>,
         /// is decoded once and its records counted instead.
         /// </summary>
         private async Task VerifyAsync(string temporaryPath, ArchiveIndex index, CancellationToken cancellationToken)
@@ -675,7 +707,10 @@ namespace Databento.CSharpApiClient.Caching.Compaction
             // read back as the client reads it; the temporary name names no format, so the format is the written index's
             if(index.Identity.Format == ArchiveFormat.DbnPack)
             {
-                IArchiveFileReader<TRecord> written = await DbnPackArchiveReader<TSource, TRecord>.OpenAsync(temporaryPath, this.handler.DayFileFormat, CachedDatabentoClientOptions.DefaultMaxSliceDecodesPerRead).ConfigureAwait(false);
+                IArchiveFileReader<TRecord> written = await DbnPackArchiveReader<TSource, TRecord>.OpenAsync(
+                    temporaryPath,
+                    this.handler.DayFileFormat,
+                    CachedDatabentoClientOptions.DefaultMaxSliceDecodesPerRead).ConfigureAwait(false);
                 await using(written.ConfigureAwait(false))
                 {
                     await this.VerifyAsync(written, index, cancellationToken).ConfigureAwait(false);
@@ -758,8 +793,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Checks a day the new file copied as its blocks: each block, with its slice number, record count and flag, the same as in the file
-        /// it was copied from
+        /// Checks a day the new file copied as its blocks: each block, with its slice number, record count and flag, the same as in the file it was copied from
         /// </summary>
         private async Task VerifyCopiedBlocksAsync(IArchiveFileReader<TRecord> written, ArchiveIndexEntry entry, DateTime date, CancellationToken cancellationToken)
         {
@@ -775,21 +809,28 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         private static bool IsSameSlice(DbnPackSlice copy, DbnPackSlice source)
         {
-            return copy.SliceNumber == source.SliceNumber && copy.RecordCount == source.RecordCount && copy.HoldsEarlierRecords == source.HoldsEarlierRecords && copy.Block.Span.SequenceEqual(source.Block.Span);
+            return copy.SliceNumber == source.SliceNumber
+                && copy.RecordCount == source.RecordCount
+                && copy.HoldsEarlierRecords == source.HoldsEarlierRecords
+                && copy.Block.Span.SequenceEqual(source.Block.Span);
         }
 
         /// <summary>
-        /// Retires the files outside the current version whose days it lists (the files the published one replaces, and what a killed run
-        /// left) and the day files the version now holds (absorbed, or matching what it served) or that were dropped, with the legacy day
-        /// files they superseded, each day file only while still as the run found it. The published file was checked; until a backup holds it, it is the only copy of the absorbed
-        /// day files, as they were before the run.
+        /// Retires the files outside the current version whose days it lists (the files the published one replaces, and what a killed run left) and the day files the version now holds
+        /// (absorbed, or matching what it served) or that were dropped, with the legacy day files they superseded, each day file only while still as the run found it.
+        /// The published file was checked; until a backup holds it, it is the only copy of the absorbed day files, as they were before the run.
         /// </summary>
         /// <param name="outsideFiles">The full files and deltas outside the version as it stands after the run</param>
         /// <param name="currentVersion">The indexes of the version's files as it stands after the run</param>
         /// <param name="openedIndexes">The indexes of the files the run opened, by path</param>
         /// <param name="dayFiles">The day files to retire</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        private async Task RetireAsync(IReadOnlyList<string> outsideFiles, IReadOnlyList<ArchiveIndex> currentVersion, IReadOnlyDictionary<string, ArchiveIndex> openedIndexes, IReadOnlyList<FoundDayFile> dayFiles, CancellationToken cancellationToken)
+        private async Task RetireAsync(
+            IReadOnlyList<string> outsideFiles,
+            IReadOnlyList<ArchiveIndex> currentVersion,
+            IReadOnlyDictionary<string, ArchiveIndex> openedIndexes,
+            IReadOnlyList<FoundDayFile> dayFiles,
+            CancellationToken cancellationToken)
         {
             foreach(string path in outsideFiles)
             {
@@ -827,7 +868,9 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
             if(this.options.DeleteEmptyDayDirectories)
             {
-                foreach(string directory in dayFiles.Select(dayFile => Path.GetDirectoryName(dayFile.FilePath)).Distinct(StringComparer.OrdinalIgnoreCase).Where(directory => !string.Equals(directory, this.request.DirectoryPath, StringComparison.OrdinalIgnoreCase)))
+                foreach(string directory in dayFiles.Select(dayFile => Path.GetDirectoryName(dayFile.FilePath))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Where(directory => !string.Equals(directory, this.request.DirectoryPath, StringComparison.OrdinalIgnoreCase)))
                 {
                     TryDeleteEmptyDirectory(directory);
                 }
@@ -835,8 +878,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Deletes a day folder the run emptied, unless it holds anything: a day file a client saved just now, or one of another group,
-        /// keeps it. A client finding it gone creates it again.
+        /// Deletes a day folder the run emptied, unless it holds anything: a day file a client saved just now, or one of another group, keeps it.
+        /// A client finding it gone creates it again.
         /// </summary>
         private static void TryDeleteEmptyDirectory(string directory)
         {
@@ -860,8 +903,9 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Gets whether the current version lists every symbol-day a file outside it lists with records, so deleting the file loses no
-        /// data. The files a rebuild or a delta replaces do by construction. A file that cannot be opened does not.
+        /// Gets whether the current version lists every symbol-day a file outside it lists with records, so deleting the file loses no data.
+        /// The files a rebuild or a delta replaces do by construction.
+        /// A file that cannot be opened does not.
         /// </summary>
         private async Task<bool> IsListedByVersionAsync(string path, IReadOnlyList<ArchiveIndex> currentVersion, IReadOnlyDictionary<string, ArchiveIndex> openedIndexes)
         {

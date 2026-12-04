@@ -12,9 +12,9 @@ using Databento.CSharpApiClient.DataModel;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// Reads symbol-days from an open <see cref="ArchiveFormat.DbnPack"/> archive file of the cache, of either version, its records parsed
-    /// from each block's DBN as a day file's are: a day's slices decoded and parsed in parallel, up to a cap per read, and a read of a range
-    /// only the slices it covers. Reads take no lock, so concurrent callers share one reader.
+    /// Reads symbol-days from an open <see cref="ArchiveFormat.DbnPack"/> archive file of the cache, of either version, its records parsed from each block's DBN as a day file's are:
+    /// a day's slices decoded and parsed in parallel, up to a cap per read, and a read of a range only the slices it covers.
+    /// Reads take no lock, so concurrent callers share one reader.
     /// </summary>
     /// <typeparam name="TSource">Record interface</typeparam>
     /// <typeparam name="TRecord">Record type a read returns</typeparam>
@@ -40,8 +40,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         public ArchiveIndex Index { get; }
 
         /// <summary>
-        /// Gets about how many bytes of heap the open file keeps: the DbnPack index of where each block sits, and the cache's
-        /// <see cref="ArchiveIndex"/> of the same symbol-days.
+        /// Gets about how many bytes of heap the open file keeps: the DbnPack index of where each block sits, and the cache's <see cref="ArchiveIndex"/> of the same symbol-days.
         /// </summary>
         public long EstimatedMemoryBytes => EstimateMemoryBytes(this.reader.Index, this.Index);
 
@@ -82,7 +81,12 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="index">The cache's index of the file, from <see cref="CreateArchiveIndex"/></param>
         /// <param name="dayFileFormat">The schema's day files</param>
         /// <param name="maxSliceDecodesPerRead">How many of a day's slices one read decodes and parses at once, 1 or more</param>
-        public static DbnPackArchiveReader<TSource, TRecord> Over(DbnPackFileHandle handle, DbnPackIndex dbnPackIndex, ArchiveIndex index, DayFileFormat<TSource, TRecord> dayFileFormat, int maxSliceDecodesPerRead)
+        public static DbnPackArchiveReader<TSource, TRecord> Over(
+            DbnPackFileHandle handle,
+            DbnPackIndex dbnPackIndex,
+            ArchiveIndex index,
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            int maxSliceDecodesPerRead)
         {
             ArgumentNullException.ThrowIfNull(handle);
             ArgumentNullException.ThrowIfNull(dayFileFormat);
@@ -117,8 +121,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Gets about how many bytes of heap a DbnPack file's indexes keep: its DbnPack index of where each block sits, and the cache's
-        /// <see cref="ArchiveIndex"/> of the same symbol-days
+        /// Gets about how many bytes of heap a DbnPack file's indexes keep: its DbnPack index of where each block sits, and the cache's <see cref="ArchiveIndex"/> of the same symbol-days
         /// </summary>
         public static long EstimateMemoryBytes(DbnPackIndex dbnPackIndex, ArchiveIndex index)
         {
@@ -173,9 +176,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Reads a symbol-day's blocks, undecoded, for compaction to copy into a new file as they are: only when the file is a
-        /// <c>DBNPK02</c> file of the slice length the schema gets today, and the day's blocks are as compaction writes them today
-        /// (<see cref="DbnPackArchive.IsAsWrittenNow"/>)
+        /// Reads a symbol-day's blocks, undecoded, for compaction to copy into a new file as they are: only when the file is a <c>DBNPK02</c> file of the slice length the schema gets today,
+        /// and the day's blocks are as compaction writes them today (<see cref="DbnPackArchive.IsAsWrittenNow"/>)
         /// </summary>
         /// <param name="symbol">Raw symbol</param>
         /// <param name="date">The UTC day, in the file's month</param>
@@ -216,8 +218,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Gets the slices a range covers: those its start and end fall in, and those between; all of them for no range, or a file of
-        /// whole-day blocks
+        /// Gets the slices a range covers: those its start and end fall in, and those between; all of them for no range, or a file of whole-day blocks
         /// </summary>
         private (int FirstSlice, int LastSlice) GetSlices(DateTime date, ArchiveTimeRange? range)
         {
@@ -237,8 +238,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Parses the records of a DBN made of a day's header and the records of one of its slices, or of the header block alone when it
-        /// holds the whole day
+        /// Parses the records of a DBN made of a day's header and the records of one of its slices, or of the header block alone when it holds the whole day
         /// </summary>
         /// <exception cref="InvalidDataException">The bytes are no DBN of the schema</exception>
         private async Task<TRecord[]> ParseAsync(string symbol, DateTime date, byte[] headerDbnBytes, ReadOnlyMemory<byte> recordBytes)

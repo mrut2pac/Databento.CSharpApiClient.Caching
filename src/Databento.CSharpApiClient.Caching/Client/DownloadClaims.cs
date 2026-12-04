@@ -5,8 +5,7 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Lets one request at a time download a symbol-day within the process: a request finding a day claimed waits for the claim to end,
-    /// then reads the day from the cache
+    /// Lets one request at a time download a symbol-day within the process: a request finding a day claimed waits for the claim to end, then reads the day from the cache
     /// </summary>
     internal sealed class DownloadClaims
     {

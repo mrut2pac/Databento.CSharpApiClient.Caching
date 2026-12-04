@@ -15,8 +15,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.IntegrationTests
 {
     /// <summary>
-    /// Live checks of the metadata and symbology calls the cached client passes through: each one reaches Databento and answers what the
-    /// plain client answers. These calls are free, and downloads are forbidden throughout, so the tests cost nothing.
+    /// Live checks of the metadata and symbology calls the cached client passes through: each one reaches Databento and answers what the plain client answers.
+    /// These calls are free, and downloads are forbidden throughout, so the tests cost nothing.
     /// </summary>
     [TestClass]
     public sealed class CachedClientMetadataLiveTests : LiveTestBase

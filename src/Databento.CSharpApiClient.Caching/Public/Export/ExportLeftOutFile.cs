@@ -4,8 +4,7 @@ using System.ComponentModel;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// A file an export left out, whole, because a cache file it reads from was gone, changed since the export started, or unreadable;
-    /// running the export again writes it
+    /// A file an export left out, whole, because a cache file it reads from was gone, changed since the export started, or unreadable; running the export again writes it
     /// </summary>
     public sealed class ExportLeftOutFile
     {

@@ -18,9 +18,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// A compacted archive unpacked back into day files: every symbol-day its current version serves written as a DBN day file in its day
-    /// folder, empty days included, and only then the version retired; a day file already there kept; a stop leaving both, and a rerun
-    /// finishing
+    /// A compacted archive unpacked back into day files: every symbol-day its current version serves written as a DBN day file in its day folder, empty days included,
+    /// and only then the version retired; a day file already there kept; a stop leaving both, and a rerun finishing
     /// </summary>
     [TestClass]
     public class DatabentoArchiveUnpackerTests
@@ -356,7 +355,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [TestMethod]
         public async Task Unpack_NoCacheRoot_Throws()
         {
-            await Assert.ThrowsExceptionAsync<DirectoryNotFoundException>(() => new DatabentoArchiveUnpacker(new ArchiveUnpackerOptions { CacheRoot = Path.Combine(this.cache.Folder, "missing") }).UnpackAsync());
+            await Assert.ThrowsExceptionAsync<DirectoryNotFoundException>(
+                () => new DatabentoArchiveUnpacker(new ArchiveUnpackerOptions { CacheRoot = Path.Combine(this.cache.Folder, "missing") }).UnpackAsync());
         }
 
         [TestMethod]
@@ -375,7 +375,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private static ArchiveSymbolDay<ICbboRecord> CbboDay(string symbol, int records)
         {
-            return new ArchiveSymbolDay<ICbboRecord>(symbol, October16, Enumerable.Range(1, records).Select(minute => (ICbboRecord)DayFileFormats.Cbbo1Min.RecordSchema.ToRecord(CacheFixture.CbboRecord(October16, 6600.5, minute))).ToArray());
+            return new ArchiveSymbolDay<ICbboRecord>(
+                symbol,
+                October16,
+                Enumerable.Range(1, records).Select(minute => (ICbboRecord)DayFileFormats.Cbbo1Min.RecordSchema.ToRecord(CacheFixture.CbboRecord(October16, 6600.5, minute))).ToArray());
         }
 
         private string DayFilePath(string symbol, DateTime date)

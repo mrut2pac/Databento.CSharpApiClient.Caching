@@ -13,7 +13,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             double seconds = sampler.Elapsed.TotalSeconds;
             double rate = done / Math.Max(0.001, seconds);
             TimeSpan left = rate > 0 ? TimeSpan.FromSeconds((planned - done) / rate) : TimeSpan.Zero;
-            Console.WriteLine(Invariant($"{DateTime.Now:HH:mm:ss} {step}: {done:N0} of {planned:N0} ({100.0 * done / Math.Max(1, planned):N1}%), {rate:N0}/s, about {left:hh\\:mm\\:ss} left, {sampler.CurrentWorkingSetBytes() / 1024.0 / 1024.0:N0} MB working set, {sampler.CurrentPrivateBytes() / 1024.0 / 1024.0:N0} MB committed"));
+            Console.WriteLine(Invariant($"{DateTime.Now:HH:mm:ss} {step}: {done:N0} of {planned:N0} ({100.0 * done / Math.Max(1, planned):N1}%), {rate:N0}/s, about {left:hh\\:mm\\:ss} left,")
+                + Invariant($" {sampler.CurrentWorkingSetBytes() / 1024.0 / 1024.0:N0} MB working set, {sampler.CurrentPrivateBytes() / 1024.0 / 1024.0:N0} MB committed"));
         }
 
         /// <summary>
@@ -28,13 +29,13 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         {
             string percent = percentDone.HasValue ? Invariant($"{percentDone.Value:N1}%") : "?%";
             string left = remaining.HasValue ? Invariant($"about {remaining.Value:hh\\:mm\\:ss} left") : "estimating";
-            Console.WriteLine(Invariant($"{DateTime.Now:HH:mm:ss} {step}: {percent} ({detail}), {left}, {sampler.CurrentWorkingSetBytes() / 1024.0 / 1024.0:N0} MB working set, {sampler.CurrentPrivateBytes() / 1024.0 / 1024.0:N0} MB committed"));
+            Console.WriteLine(Invariant($"{DateTime.Now:HH:mm:ss} {step}: {percent} ({detail}), {left}, {sampler.CurrentWorkingSetBytes() / 1024.0 / 1024.0:N0} MB working set,")
+                + Invariant($" {sampler.CurrentPrivateBytes() / 1024.0 / 1024.0:N0} MB committed"));
         }
     }
 
     /// <summary>
-    /// Keeps a package run's latest progress report, told on the run's threads, and prints it every 10 seconds, so a long step shows where
-    /// it is without a line per report
+    /// Keeps a package run's latest progress report, told on the run's threads, and prints it every 10 seconds, so a long step shows where it is without a line per report
     /// </summary>
     /// <typeparam name="T">The run's progress report</typeparam>
     internal sealed class ProgressWatch<T> : IProgress<T>, IDisposable

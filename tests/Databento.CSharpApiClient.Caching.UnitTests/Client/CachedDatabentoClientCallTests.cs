@@ -30,17 +30,61 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         /// </summary>
         private static readonly Dictionary<string, Func<CachedDatabentoClient, Task>[]> Calls = new()
         {
-            [Schema.ConsolidatedBBO1Sec] = Of(c => c.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetCbbo1sAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetCbbo1s(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetCbbo1s(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
-            [Schema.ConsolidatedBBO1Min] = Of(c => c.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetCbbo1mAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetCbbo1m(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetCbbo1m(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
-            [Schema.Bbo1Sec] = Of(c => c.GetBbo1sAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetBbo1sAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetBbo1s(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetBbo1s(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
-            [Schema.Bbo1Min] = Of(c => c.GetBbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetBbo1mAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetBbo1m(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetBbo1m(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
-            [Schema.Tcbbo] = Of(c => c.GetTcbboAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetTcbboAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetTcbbo(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetTcbbo(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
-            [Schema.Trades] = Of(c => c.GetTradesAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetTradesAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetTrades(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetTrades(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
-            [Schema.Ohlcv1Sec] = Of(c => c.GetOhlcv1sAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetOhlcv1sAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetOhlcv1s(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetOhlcv1s(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
-            [Schema.Ohlcv1Min] = Of(c => c.GetOhlcv1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetOhlcv1mAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetOhlcv1m(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetOhlcv1m(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
-            [Schema.Ohlcv1Hour] = Of(c => c.GetOhlcv1hAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetOhlcv1hAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetOhlcv1h(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetOhlcv1h(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
-            [Schema.Ohlcv1Day] = Of(c => c.GetOhlcv1dAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetOhlcv1dAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetOhlcv1d(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetOhlcv1d(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
-            [Schema.Statistics] = Of(c => c.GetStatisticsAsync(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetStatisticsAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd), c => c.GetStatistics(Datasets.OpraPillar, Call, DayStart, DayEnd), c => c.GetStatistics(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.ConsolidatedBBO1Sec] = Of(
+                c => c.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetCbbo1sAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetCbbo1s(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetCbbo1s(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.ConsolidatedBBO1Min] = Of(
+                c => c.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetCbbo1mAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetCbbo1m(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetCbbo1m(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Bbo1Sec] = Of(
+                c => c.GetBbo1sAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetBbo1sAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetBbo1s(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetBbo1s(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Bbo1Min] = Of(
+                c => c.GetBbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetBbo1mAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetBbo1m(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetBbo1m(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Tcbbo] = Of(
+                c => c.GetTcbboAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetTcbboAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetTcbbo(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetTcbbo(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Trades] = Of(
+                c => c.GetTradesAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetTradesAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetTrades(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetTrades(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Ohlcv1Sec] = Of(
+                c => c.GetOhlcv1sAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetOhlcv1sAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetOhlcv1s(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetOhlcv1s(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Ohlcv1Min] = Of(
+                c => c.GetOhlcv1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetOhlcv1mAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetOhlcv1m(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetOhlcv1m(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Ohlcv1Hour] = Of(
+                c => c.GetOhlcv1hAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetOhlcv1hAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetOhlcv1h(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetOhlcv1h(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Ohlcv1Day] = Of(
+                c => c.GetOhlcv1dAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetOhlcv1dAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetOhlcv1d(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetOhlcv1d(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Statistics] = Of(
+                c => c.GetStatisticsAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetStatisticsAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetStatistics(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetStatistics(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
         };
 
         [TestMethod]
@@ -66,7 +110,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public void EveryPublicCall_IsCovered()
         {
             int covered = Calls.Values.Sum(calls => calls.Length);
-            int calls = typeof(CachedDatabentoClient).GetMethods().Count(method => method.DeclaringType == typeof(CachedDatabentoClient) && method.GetParameters().Any(parameter => parameter.ParameterType == typeof(CacheMode)));
+            int calls = typeof(CachedDatabentoClient)
+                .GetMethods()
+                .Count(method => method.DeclaringType == typeof(CachedDatabentoClient) && method.GetParameters().Any(parameter => parameter.ParameterType == typeof(CacheMode)));
 
             Assert.AreEqual(calls, covered);
         }
@@ -129,7 +175,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             }
         }
 
-        private static Func<CachedDatabentoClient, Task>[] Of(Func<CachedDatabentoClient, Task> oneAsync, Func<CachedDatabentoClient, Task> severalAsync, Func<CachedDatabentoClient, object> one, Func<CachedDatabentoClient, object> several)
+        private static Func<CachedDatabentoClient, Task>[] Of(
+            Func<CachedDatabentoClient, Task> oneAsync,
+            Func<CachedDatabentoClient, Task> severalAsync,
+            Func<CachedDatabentoClient, object> one,
+            Func<CachedDatabentoClient, object> several)
         {
             return new Func<CachedDatabentoClient, Task>[] { oneAsync, severalAsync, client => Task.FromResult(one(client)), client => Task.FromResult(several(client)) };
         }

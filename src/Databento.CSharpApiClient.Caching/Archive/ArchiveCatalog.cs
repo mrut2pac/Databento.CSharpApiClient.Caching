@@ -17,24 +17,22 @@ using Microsoft.Win32.SafeHandles;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// Answers symbol-days from the current version of their group and month: its newest full file overlaid by the highest generation of
-    /// that file's delta, the delta winning a day both list. A published file never changes, so the indexes of recent versions are kept, the
-    /// least recently used dropped beyond the memory budget, and a read parses no footer. The files themselves are kept open apart, in
-    /// <see cref="OpenArchiveFiles"/>, each shared by the reads of it and closed only once they are done. A file whose contents cannot be read
-    /// is reported once a day and left out, never touched; a read the disk fails is tried once more, then thrown.
+    /// Answers symbol-days from the current version of their group and month: its newest full file overlaid by the highest generation of that file's delta, the delta winning a day both list.
+    /// A published file never changes, so the indexes of recent versions are kept, the least recently used dropped beyond the memory budget, and a read parses no footer.
+    /// The files themselves are kept open apart, in <see cref="OpenArchiveFiles"/>, each shared by the reads of it and closed only once they are done.
+    /// A file whose contents cannot be read is reported once a day and left out, never touched; a read the disk fails is tried once more, then thrown.
     /// </summary>
     internal sealed class ArchiveCatalog : IDisposable
     {
         /// <summary>
-        /// How many times a read lists a month folder's archive files: once, and once more when a listed file is gone. The compactor publishes the next version
-        /// before it retires a file, so the second listing finds it; only another compaction finished between that listing and the open would
-        /// need a third, and compactions take the root's lock and seconds each, against the milliseconds between the two.
+        /// How many times a read lists a month folder's archive files: once, and once more when a listed file is gone.
+        /// The compactor publishes the next version before it retires a file, so the second listing finds it;
+        /// only another compaction finished between that listing and the open would need a third, and compactions take the root's lock and seconds each, against the milliseconds between the two.
         /// </summary>
         private const int MaxListingAttempts = 2;
 
         /// <summary>
-        /// How long an unreadable file is left out without reading it again, so a run asking for its days does not parse it each time, while
-        /// one repaired in place is served again soon after
+        /// How long an unreadable file is left out without reading it again, so a run asking for its days does not parse it each time, while one repaired in place is served again soon after
         /// </summary>
         public static readonly TimeSpan UnreadableRecheckInterval = TimeSpan.FromMinutes(10);
 
@@ -58,8 +56,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         private readonly int maxSliceDecodesPerRead;
 
         /// <summary>
-        /// The indexes of the version last found for each folder and file name prefix; a version with other files, a new delta generation
-        /// among them, replaces it
+        /// The indexes of the version last found for each folder and file name prefix; a version with other files, a new delta generation among them, replaces it
         /// </summary>
         private readonly ConcurrentDictionary<string, IndexedVersion> versionsByPrefix = new(StringComparer.Ordinal);
 
@@ -98,17 +95,22 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         private int totalIndexesRead;
 
-        /// <param name="clock">Decides when an unreadable file is tried again, paces the tries of a file another handle holds
-        /// (<see cref="HeldFileRetry"/>), and runs the close of idle files</param>
+        /// <param name="clock">Decides when an unreadable file is tried again, paces the tries of a file another handle holds (<see cref="HeldFileRetry"/>), and runs the close of idle files</param>
         /// <param name="reportUnreadable">Told of each unreadable file once per UTC day</param>
         /// <param name="logger">Told of each symbol-day served</param>
         /// <param name="memoryBudgetBytes">Bytes of heap the indexes kept may take; the version read last is kept even when it alone takes more</param>
-        /// <param name="maxSliceDecodesPerRead">How many of a day's slices one read of a DbnPack file decodes at once; <c>null</c> for the
-        /// client's default</param>
+        /// <param name="maxSliceDecodesPerRead">How many of a day's slices one read of a DbnPack file decodes at once; <c>null</c> for the client's default</param>
         /// <param name="openParquetFileMemoryBudgetBytes">Bytes of heap the open Parquet files may keep, their footers and last decoded row groups;
         /// the least recently used are closed beyond it</param>
         /// <param name="maxOpenFiles">The most archive files kept open</param>
-        public ArchiveCatalog(TimeProvider clock, Action<string, Exception> reportUnreadable, ILogger logger, long memoryBudgetBytes, int? maxSliceDecodesPerRead = null, long openParquetFileMemoryBudgetBytes = CachedDatabentoClientOptions.DefaultOpenParquetFileMemoryBudget, int maxOpenFiles = OpenArchiveFiles.DefaultMaxOpenFiles)
+        public ArchiveCatalog(
+            TimeProvider clock,
+            Action<string, Exception> reportUnreadable,
+            ILogger logger,
+            long memoryBudgetBytes,
+            int? maxSliceDecodesPerRead = null,
+            long openParquetFileMemoryBudgetBytes = CachedDatabentoClientOptions.DefaultOpenParquetFileMemoryBudget,
+            int maxOpenFiles = OpenArchiveFiles.DefaultMaxOpenFiles)
         {
             ArgumentNullException.ThrowIfNull(clock);
             ArgumentNullException.ThrowIfNull(reportUnreadable);
@@ -153,13 +155,20 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="symbol">Databento raw symbol</param>
         /// <param name="date">UTC day, in the folder's month</param>
         /// <param name="logServed">Whether the file the day was served from is logged</param>
-        /// <param name="range">The time range wanted, or <c>null</c> for the whole day: a file read in slices then returns the records of the
-        /// slices the range covers, every record of the range among them</param>
+        /// <param name="range">The time range wanted, or <c>null</c> for the whole day: a file read in slices then returns the records of the slices the range covers,
+        /// every record of the range among them</param>
         /// <param name="cancellationToken">Cancellation token, which ends a wait for a file another handle holds</param>
         /// <returns>The day's records, empty for a day archived as empty, or <c>null</c> when no readable archive file lists the day</returns>
-        /// <exception cref="IOException">A file of the version is still held by another handle after the tries of <see cref="HeldFileRetry"/>,
-        /// or reading the day failed on the disk twice, the file opened again for the second try</exception>
-        public async Task<TRecord[]> ReadSymbolDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, CacheMonthFolder folder, string symbol, DateTime date, bool logServed = true, ArchiveTimeRange? range = null, CancellationToken cancellationToken = default)
+        /// <exception cref="IOException">A file of the version is still held by another handle after the tries of <see cref="HeldFileRetry"/>, or reading the day failed on the disk twice,
+        /// the file opened again for the second try</exception>
+        public async Task<TRecord[]> ReadSymbolDayAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            CacheMonthFolder folder,
+            string symbol,
+            DateTime date,
+            bool logServed = true,
+            ArchiveTimeRange? range = null,
+            CancellationToken cancellationToken = default)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -237,8 +246,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="strict">Whether a file of the version that cannot be read throws, rather than counting as not listing the day</param>
         /// <returns><c>true</c> when a readable archive file lists the day, empty or not</returns>
         /// <exception cref="InvalidDataException">Strict, and a file of the version cannot be read</exception>
-        /// <exception cref="IOException">A file of the version is still held by another handle after the tries of <see cref="HeldFileRetry"/>,
-        /// strict or not: the file is whole, so whether it lists the day is unknown, not no</exception>
+        /// <exception cref="IOException">A file of the version is still held by another handle after the tries of <see cref="HeldFileRetry"/>, strict or not: the file is whole,
+        /// so whether it lists the day is unknown, not no</exception>
         public async Task<bool> ContainsSymbolDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, CacheMonthFolder folder, string symbol, DateTime date, bool strict)
             where TSource : class, IRecord
             where TRecord : class, TSource
@@ -260,7 +269,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     ArchiveVersion current = ArchiveFileName.FindCurrentVersion(folder.ArchiveFiles, prefix);
                     if(strict && current != null && (version == null || version.Files.Count != current.Paths.Count))
                     {
-                        throw new InvalidDataException(Invariant($"An archive file of {Path.Combine(folder.DirectoryPath, prefix)}* cannot be read, so whether it holds {symbol} {date:yyyy-MM-dd} is unknown."));
+                        throw new InvalidDataException(Invariant($"An archive file of {Path.Combine(folder.DirectoryPath, prefix)}* cannot be read, so whether it ")
+                            + Invariant($"holds {symbol} {date:yyyy-MM-dd} is unknown."));
                     }
 
                     return false;
@@ -299,9 +309,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Tells whether a failure is the file's: its contents, or the disk under it. Anything else is a fault in this code and reaches the
-        /// caller, rather than having a good file reported as bad and its days paid for again; so does a file another process still holds
-        /// after the tries of <see cref="HeldFileRetry"/>, which is whole, only out of reach for now.
+        /// Tells whether a failure is the file's: its contents, or the disk under it.
+        /// Anything else is a fault in this code and reaches the caller, rather than having a good file reported as bad and its days paid for again;
+        /// so does a file another process still holds after the tries of <see cref="HeldFileRetry"/>, which is whole, only out of reach for now.
         /// </summary>
         private static bool IsUnreadable(Exception ex)
         {
@@ -309,8 +319,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Tells whether a read of an open file failed on what the file holds: blocks or rows that do not decode, or a file cut short. Only
-        /// such a failure marks a file unreadable once it is open; any other is the disk's or the handle's, or a fault, and reaches the caller.
+        /// Tells whether a read of an open file failed on what the file holds: blocks or rows that do not decode, or a file cut short.
+        /// Only such a failure marks a file unreadable once it is open; any other is the disk's or the handle's, or a fault, and reaches the caller.
         /// </summary>
         internal static bool IsBadContent(Exception ex)
         {
@@ -318,8 +328,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Tells whether a read of an open file failed on the disk or its handle rather than on the file, so it is worth trying once more on
-        /// the file opened again
+        /// Tells whether a read of an open file failed on the disk or its handle rather than on the file, so it is worth trying once more on the file opened again
         /// </summary>
         internal static bool IsDiskFailure(Exception ex)
         {
@@ -337,10 +346,16 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Reads a symbol-day from the file kept open for its path, opening it when none is. A read the disk fails lets go of the file and is
-        /// tried once more on the file opened again; a second failure is thrown, since answering the day as not cached would download it again.
+        /// Reads a symbol-day from the file kept open for its path, opening it when none is.
+        /// A read the disk fails lets go of the file and is tried once more on the file opened again; a second failure is thrown, since answering the day as not cached would download it again.
         /// </summary>
-        private async Task<TRecord[]> ReadAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, IndexedArchiveFile file, string symbol, DateTime date, ArchiveTimeRange? range, CancellationToken cancellationToken)
+        private async Task<TRecord[]> ReadAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            IndexedArchiveFile file,
+            string symbol,
+            DateTime date,
+            ArchiveTimeRange? range,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -383,12 +398,16 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Finds the current version of a group-month, its full file and current delta, and the indexes of those that can be read, from
-        /// memory for every file unchanged since it was read. An older delta generation is never read.
+        /// Finds the current version of a group-month, its full file and current delta, and the indexes of those that can be read, from memory for every file unchanged since it was read.
+        /// An older delta generation is never read.
         /// </summary>
         /// <returns>The version, or <c>null</c> when there is none or its full file cannot be read</returns>
         /// <exception cref="FileNotFoundException">A file of the version was retired while it was being read</exception>
-        private async Task<IndexedVersion> FindVersionAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, CacheMonthFolder folder, string prefix, CancellationToken cancellationToken)
+        private async Task<IndexedVersion> FindVersionAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            CacheMonthFolder folder,
+            string prefix,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -443,11 +462,19 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         /// <returns>The file's indexes, or <c>null</c> for a file that cannot be read, or was found so a moment ago and is unchanged since</returns>
         /// <exception cref="FileNotFoundException">The file was retired while it was being read</exception>
-        private async Task<IndexedArchiveFile> TryReadIndexAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> dayFileFormat, string directory, string prefix, string path, FileStamp stamp, CancellationToken cancellationToken)
+        private async Task<IndexedArchiveFile> TryReadIndexAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            string directory,
+            string prefix,
+            string path,
+            FileStamp stamp,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            if(this.unreadableFiles.TryGetValue(path, out UnreadableFile unreadable) && unreadable.Stamp == stamp && this.clock.GetUtcNow().UtcDateTime - unreadable.FoundUtc < UnreadableRecheckInterval)
+            if(this.unreadableFiles.TryGetValue(path, out UnreadableFile unreadable)
+                && unreadable.Stamp == stamp
+                && this.clock.GetUtcNow().UtcDateTime - unreadable.FoundUtc < UnreadableRecheckInterval)
             {
                 return null;
             }
@@ -508,9 +535,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Keeps a version in place of the one kept for its prefix, and drops the least recently used while the versions kept take more than
-        /// the memory budget, though never the one stored, which the read storing it is about to use. Dropping a version's indexes closes none
-        /// of its files.
+        /// Keeps a version in place of the one kept for its prefix, and drops the least recently used while the versions kept take more than the memory budget, though never the one stored,
+        /// which the read storing it is about to use.
+        /// Dropping a version's indexes closes none of its files.
         /// </summary>
         /// <returns>The paths of the replaced version's files that the new one does not have, whose open files to let go of</returns>
         private List<string> Store(string key, IndexedVersion version)
@@ -533,7 +560,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 while(heldMemoryBytes > this.memoryBudgetBytes && this.versionsByPrefix.Count > 1)
                 {
                     // the version just stored is left out by its key: reads of other versions in the meantime may have used them since
-                    KeyValuePair<string, IndexedVersion> oldest = this.versionsByPrefix.Where(entry => !string.Equals(entry.Key, key, StringComparison.Ordinal)).MinBy(entry => entry.Value.LastUseSequence);
+                    KeyValuePair<string, IndexedVersion> oldest = this.versionsByPrefix.Where(entry => !string.Equals(entry.Key, key, StringComparison.Ordinal))
+                        .MinBy(entry => entry.Value.LastUseSequence);
                     this.versionsByPrefix.TryRemove(oldest);
                     heldMemoryBytes -= oldest.Value.EstimatedMemoryBytes;
                 }
@@ -543,8 +571,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Forgets the version kept for a prefix when it holds the file, lets go of the file, and remembers it as unreadable, reporting it once
-        /// a day per file as it stood when it failed
+        /// Forgets the version kept for a prefix when it holds the file, lets go of the file, and remembers it as unreadable, reporting it once a day per file as it stood when it failed
         /// </summary>
         private async ValueTask MarkUnreadableAsync(string directory, string prefix, string path, FileStamp stamp, Exception ex)
         {
@@ -596,8 +623,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         private readonly record struct UnreadableFile(FileStamp Stamp, DateTime ReportedOn, DateTime FoundUtc);
 
         /// <summary>
-        /// An archive file's path and stamp, and its indexes as read when it was opened; the file itself is kept open apart, in
-        /// <see cref="OpenArchiveFiles"/>
+        /// An archive file's path and stamp, and its indexes as read when it was opened; the file itself is kept open apart, in <see cref="OpenArchiveFiles"/>
         /// </summary>
         private sealed class IndexedArchiveFile
         {

@@ -14,21 +14,21 @@ using Parquet;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// Writes and opens archive files. A file holds the symbol-days of one dataset, schema, group and month as Parquet rows in symbol
-    /// then day order, with the <see cref="ArchiveIndex"/> in the file's metadata.
+    /// Writes and opens archive files.
+    /// A file holds the symbol-days of one dataset, schema, group and month as Parquet rows in symbol then day order, with the <see cref="ArchiveIndex"/> in the file's metadata.
     /// </summary>
     internal static class ArchiveFile
     {
         /// <summary>
-        /// Rows per row group. A read of one symbol-day decodes the row groups its rows sit in, unless the read before it decoded them,
-        /// so this bounds that work. Fewer, larger row groups keep a smaller footer in memory while the file is open: 8,192 rows keep half
-        /// the footer 4,096 do, and on the benchmark's options a read of a day read before took 1.6 ms instead of 1.0 to 1.2 ms.
+        /// Rows per row group.
+        /// A read of one symbol-day decodes the row groups its rows sit in, unless the read before it decoded them, so this bounds that work.
+        /// Fewer, larger row groups keep a smaller footer in memory while the file is open: 8,192 rows keep half the footer 4,096 do,
+        /// and on the benchmark's options a read of a day read before took 1.6 ms instead of 1.0 to 1.2 ms.
         /// </summary>
         public const int DefaultRowGroupSize = 8192;
 
         /// <summary>
-        /// Heap an open file keeps for each column of each row group, its footer entry as Parquet.Net parses it, as measured on months of
-        /// options
+        /// Heap an open file keeps for each column of each row group, its footer entry as Parquet.Net parses it, as measured on months of options
         /// </summary>
         public const int BytesPerColumnChunk = 700;
 
@@ -67,7 +67,12 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="symbolDays">Symbol-days, any order; each of the identity's group and month, none twice</param>
         /// <param name="rowGroupSize">Rows per row group</param>
         /// <returns>The index written into the file</returns>
-        public static async Task<ArchiveIndex> WriteAsync<TSource, TRecord>(Stream parquetStream, ArchiveRecordSchema<TSource, TRecord> schema, ArchiveFileIdentity identity, IEnumerable<ArchiveSymbolDay<TSource>> symbolDays, int rowGroupSize = DefaultRowGroupSize)
+        public static async Task<ArchiveIndex> WriteAsync<TSource, TRecord>(
+            Stream parquetStream,
+            ArchiveRecordSchema<TSource, TRecord> schema,
+            ArchiveFileIdentity identity,
+            IEnumerable<ArchiveSymbolDay<TSource>> symbolDays,
+            int rowGroupSize = DefaultRowGroupSize)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -96,8 +101,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Writes symbol-days that arrive in index order, raw symbol (ordinal) then day, holding one symbol-day and one row group in
-        /// memory at a time, so a month too large to load at once can be written. A symbol-day out of order fails the write.
+        /// Writes symbol-days that arrive in index order, raw symbol (ordinal) then day, holding one symbol-day and one row group in memory at a time,
+        /// so a month too large to load at once can be written.
+        /// A symbol-day out of order fails the write.
         /// </summary>
         /// <typeparam name="TSource">Record interface, which the JSON and DBN records both implement</typeparam>
         /// <typeparam name="TRecord">Record type a read returns</typeparam>
@@ -107,7 +113,12 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="symbolDays">Symbol-days in index order; each of the identity's group and month</param>
         /// <param name="rowGroupSize">Rows per row group</param>
         /// <returns>The index written into the file</returns>
-        public static async Task<ArchiveIndex> WriteInOrderAsync<TSource, TRecord>(Stream parquetStream, ArchiveRecordSchema<TSource, TRecord> schema, ArchiveFileIdentity identity, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, int rowGroupSize = DefaultRowGroupSize)
+        public static async Task<ArchiveIndex> WriteInOrderAsync<TSource, TRecord>(
+            Stream parquetStream,
+            ArchiveRecordSchema<TSource, TRecord> schema,
+            ArchiveFileIdentity identity,
+            IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays,
+            int rowGroupSize = DefaultRowGroupSize)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -131,8 +142,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Writes symbol-days that arrive in index order as plain Parquet, the archive's columns with no archive index, for readers other
-        /// than this package. Holds one symbol-day and one row group in memory at a time; a symbol-day out of order fails the write.
+        /// Writes symbol-days that arrive in index order as plain Parquet, the archive's columns with no archive index, for readers other than this package.
+        /// Holds one symbol-day and one row group in memory at a time; a symbol-day out of order fails the write.
         /// </summary>
         /// <typeparam name="TSource">Record interface, which the JSON and DBN records both implement</typeparam>
         /// <typeparam name="TRecord">Record type a read returns</typeparam>
@@ -141,7 +152,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="symbolDays">Symbol-days in index order, raw symbol (ordinal) then day</param>
         /// <param name="settings">Rows per row group and the columns' compression</param>
         /// <returns>The number of rows written</returns>
-        public static async Task<long> WritePlainAsync<TSource, TRecord>(Stream parquetStream, ArchiveRecordSchema<TSource, TRecord> schema, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, ExportParquetSettings settings)
+        public static async Task<long> WritePlainAsync<TSource, TRecord>(
+            Stream parquetStream,
+            ArchiveRecordSchema<TSource, TRecord> schema,
+            IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays,
+            ExportParquetSettings settings)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -152,18 +167,26 @@ namespace Databento.CSharpApiClient.Caching.Archive
             ThrowIfBadRowGroupSize(settings.RowGroupSize);
 
             long rowsWritten = 0;
-            await WriteRowsAsync(parquetStream, schema, symbolDays, settings.RowGroupSize, settings.ToParquetOptions(), symbolDay => ValidateRecordTypes(schema, symbolDay, nameof(symbolDays), null), entries =>
-            {
-                rowsWritten = entries.Sum(entry => (long)entry.RecordCount);
-                return null;
-            }).ConfigureAwait(false);
+            await WriteRowsAsync(
+                parquetStream,
+                schema,
+                symbolDays,
+                settings.RowGroupSize,
+                settings.ToParquetOptions(),
+                symbolDay => ValidateRecordTypes(schema, symbolDay, nameof(symbolDays), null),
+                entries =>
+                {
+                    rowsWritten = entries.Sum(entry => (long)entry.RecordCount);
+                    return null;
+                }).ConfigureAwait(false);
 
             return rowsWritten;
         }
 
         /// <summary>
-        /// Opens an archive file on disk. The file can be deleted while it is open, so retiring an old version never waits for
-        /// its readers. A file whose name is not the version its index describes is refused.
+        /// Opens an archive file on disk.
+        /// The file can be deleted while it is open, so retiring an old version never waits for its readers.
+        /// A file whose name is not the version its index describes is refused.
         /// </summary>
         /// <typeparam name="TSource">Record interface</typeparam>
         /// <typeparam name="TRecord">Record type a read returns</typeparam>
@@ -226,7 +249,12 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="rawSymbols">Each row's raw symbol</param>
         /// <param name="days">Each row's UTC day</param>
         /// <param name="records">Each row's record</param>
-        internal static async Task WriteRowGroupAsync<TSource, TRecord>(ParquetWriter writer, ArchiveRecordSchema<TSource, TRecord> schema, string[] rawSymbols, DateOnly[] days, IReadOnlyList<TSource> records)
+        internal static async Task WriteRowGroupAsync<TSource, TRecord>(
+            ParquetWriter writer,
+            ArchiveRecordSchema<TSource, TRecord> schema,
+            string[] rawSymbols,
+            DateOnly[] days,
+            IReadOnlyList<TSource> records)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -285,7 +313,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
             {
                 if(record.RecordType != schema.RecordType)
                 {
-                    throw new InvalidDataException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} has a record of type {record.RecordType}, where {schemaName ?? "the schema"} holds {schema.RecordType}."));
+                    throw new InvalidDataException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} has a record of type {record.RecordType}, ")
+                        + Invariant($"where {schemaName ?? "the schema"} holds {schema.RecordType}."));
                 }
             }
         }
@@ -300,7 +329,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="options">The writer's options</param>
         /// <param name="validate">Checks each symbol-day before its rows are written</param>
         /// <param name="createMetadata">Gives the footer's key-value metadata from the symbol-days written, or <c>null</c> for none</param>
-        private static async Task WriteRowsAsync<TSource, TRecord>(Stream parquetStream, ArchiveRecordSchema<TSource, TRecord> schema, IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays, int rowGroupSize, ParquetOptions options, Action<ArchiveSymbolDay<TSource>> validate, Func<List<ArchiveIndexEntry>, Dictionary<string, string>> createMetadata)
+        private static async Task WriteRowsAsync<TSource, TRecord>(
+            Stream parquetStream,
+            ArchiveRecordSchema<TSource, TRecord> schema,
+            IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays,
+            int rowGroupSize,
+            ParquetOptions options,
+            Action<ArchiveSymbolDay<TSource>> validate,
+            Func<List<ArchiveIndexEntry>, Dictionary<string, string>> createMetadata)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -316,7 +352,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     validate(symbolDay);
                     if(previous != null && !IsAfter(symbolDay, previous))
                     {
-                        throw new ArgumentException(Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} comes after {previous.Symbol} {previous.Date:yyyy-MM-dd}, out of index order."), nameof(symbolDays));
+                        throw new ArgumentException(
+                            Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} comes after {previous.Symbol} {previous.Date:yyyy-MM-dd}, out of index order."),
+                            nameof(symbolDays));
                     }
 
                     DateOnly day = DateOnly.FromDateTime(symbolDay.Date);
@@ -393,7 +431,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
                 if(!reader.Schema.Equals(schema.ParquetSchema))
                 {
-                    throw new InvalidDataException(Invariant($"The file's columns are not those of {index.Identity.Schema}: {reader.Schema.GetNotEqualsMessage(schema.ParquetSchema, "file", "schema")}"));
+                    string differences = reader.Schema.GetNotEqualsMessage(schema.ParquetSchema, "file", "schema");
+                    throw new InvalidDataException(Invariant($"The file's columns are not those of {index.Identity.Schema}: {differences}"));
                 }
 
                 long[] rowGroupStarts = new long[reader.RowGroupCount];

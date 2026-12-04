@@ -19,8 +19,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// <see cref="ICachedDatabentoClient"/> and its extensions offer every call of <see cref="CachedDatabentoClient"/>, each asking for its
-    /// schema with the cache mode it is given, and the client's own <see cref="IDatabentoTimeseriesClient"/> calls read the cache.
+    /// <see cref="ICachedDatabentoClient"/> and its extensions offer every call of <see cref="CachedDatabentoClient"/>, each asking for its schema with the cache mode it is given,
+    /// and the client's own <see cref="IDatabentoTimeseriesClient"/> calls read the cache.
     /// </summary>
     [TestClass]
     public sealed class CachedClientInterfaceTests
@@ -50,10 +50,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             List<MethodInfo> offered = OfferedCachedCalls().Concat(otherCalls).ToList();
 
             List<string> missing = calls.Where(call => !offered.Any(member => member.Name == call.Name && OwnParameters(member).SequenceEqual(Parameters(call)))).Select(Signature).ToList();
-            List<string> extra = offered.Where(member => !calls.Any(call => call.Name == member.Name && OwnParameters(member).SequenceEqual(Parameters(call))) && !IsSyncFormOfAClassCall(member, calls))
+            List<string> extra = offered.Where(
+                member => !calls.Any(call => call.Name == member.Name && OwnParameters(member).SequenceEqual(Parameters(call))) && !IsSyncFormOfAClassCall(member, calls))
                 .Select(Signature).ToList();
 
-            Assert.AreEqual(64, calls.Count, "44 time-series calls and the batch calls, async and sync, EnsureCachedAsync, the 3 async calls with a progress, and 12 metadata and symbology calls, async");
+            Assert.AreEqual(
+                64,
+                calls.Count,
+                "44 time-series calls and the batch calls, async and sync, EnsureCachedAsync, the 3 async calls with a progress, and 12 metadata and symbology calls, async");
             Assert.AreEqual(0, missing.Count, "Not offered: " + string.Join("; ", missing));
             Assert.AreEqual(0, extra.Count, "Not on the client: " + string.Join("; ", extra));
         }
@@ -77,7 +81,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     if(afterUse != 1 || requests.Count != 2
                         || requests.Any(request => request.Fields["schema"] != SchemaOf(call) || !request.Symbols.OrderBy(symbol => symbol).SequenceEqual(symbols.OrderBy(symbol => symbol))))
                     {
-                        wrong.Add(Signature(call) + ": " + string.Join(", ", requests.Select(request => request.Fields["schema"] + " " + string.Join("+", request.Symbols))) + " (after Use: " + afterUse + ")");
+                        wrong.Add(
+                            Signature(call) + ": " + string.Join(
+                                ", ",
+                                requests.Select(request => request.Fields["schema"] + " " + string.Join("+", request.Symbols))) + " (after Use: " + afterUse + ")");
                     }
                 }
             }
@@ -244,8 +251,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         /// <summary>
-        /// Tells an extension that is the synchronous form of an async call on the class: a call added from 1.3.0 on has its sync form
-        /// only there
+        /// Tells an extension that is the synchronous form of an async call on the class: a call added from 1.3.0 on has its sync form only there
         /// </summary>
         private static bool IsSyncFormOfAClassCall(MethodInfo member, IEnumerable<MethodInfo> calls)
         {
