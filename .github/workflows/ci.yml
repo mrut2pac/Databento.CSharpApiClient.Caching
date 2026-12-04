@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'release/**' ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, 'release/**' ]
 
 jobs:
   build-and-test:
@@ -38,3 +38,16 @@ jobs:
           dotnet test tests/Databento.CSharpApiClient.Caching.Benchmarks.UnitTests/Databento.CSharpApiClient.Caching.Benchmarks.UnitTests.csproj \
             -c Debug --no-build --no-restore --nologo \
             --logger "console;verbosity=normal"
+
+      # the package's README and release notes link the docs and CHANGELOG at the version's tag, not at main
+      - name: Package links name the version's tag
+        run: |
+          dotnet pack src/Databento.CSharpApiClient.Caching/Databento.CSharpApiClient.Caching.csproj \
+            -c Release --no-build --no-restore --nologo -o pack
+          unzip -q -o pack/*.nupkg README.md '*.nuspec' -d pack/contents
+          if grep -nE '/(blob|tree|raw)/main/|githubusercontent\.com/[^ )]*/main/' pack/contents/README.md pack/contents/*.nuspec; then
+            echo "::error::the package links main, not its version's tag"
+            exit 1
+          fi
+          grep -q 'blob/v' pack/contents/README.md
+          grep -q 'blob/v' pack/contents/*.nuspec

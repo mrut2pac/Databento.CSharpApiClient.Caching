@@ -88,6 +88,16 @@ Measure a change that should make the cache faster or slower with the express A/
    ```
 5. `publish.yml` builds Release, packs the `.nupkg` and `.snupkg`, and pushes them to NuGet.org through NuGet Trusted Publishing: no API key is stored, but nuget.org needs a Trusted Publishing policy for this repository and `publish.yml`. `--skip-duplicate` makes a tag for a version already on NuGet.org a no-op.
 
+**A package links its own tag.** Its release notes and its README, the package's NuGet page, link the CHANGELOG and the docs at `blob/v<version>/`, not `blob/main/`, which moves on after the release: the csproj names the tag in `<PackageReleaseNotes>`, and pack writes the README with its `blob/main/` links rewritten, leaving the repository's README as it is. CI packs the package and fails if it still links main. A manual `publish.yml` run names a version whose `v` tag must already exist, or the package links a tag that is not there.
+
+**Tags are the releases.** A `v*` tag is never deleted or moved: the packages link it, and a patch starts from it. No branch is kept for a released version.
+
+**Patching a released version** that main has moved past, such as 1.9 once 1.10 is out:
+1. Branch `release/X.Y` from the version's latest tag only when a fix is needed, and push it: `git switch -c release/1.9 v1.9.1`, `git push -u origin release/1.9`. CI runs on `release/**` as on `main`. A line released before packages linked their tag (1.9 and earlier) first gets that change cherry-picked onto the branch, so the patch does not link main.
+2. Fix it there in a PR against `release/X.Y`. Then release it as steps 1 to 5 above say, with `release/X.Y` in place of `main`: the live-tests decision from the diff to the line's last tag, the docs sweep for this version, a `chore:` bump PR with its `<PackageReleaseNotes>` entry and CHANGELOG section, and the tag (`v1.9.2`) on the branch's merged commit; `publish.yml` publishes it.
+3. Bring the fix to main if main has the bug too, and add the patch's CHANGELOG section to main's CHANGELOG, so main's history lists every release.
+4. Delete the branch: the tag keeps the patch, and the next fix of the line starts from it.
+
 ---
 
 ## Market data
