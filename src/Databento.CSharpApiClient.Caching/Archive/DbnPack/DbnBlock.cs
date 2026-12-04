@@ -247,8 +247,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Decodes a block after bytes given, into a buffer rented from the shared pool up to <see cref="MaxPooledBufferSize"/>, so a read of a day's block takes no fresh memory
-        /// the size of the day: a block of 85,000 bytes or more decoded into an array of its own would go on the large-object heap, which only a full collection frees.
+        /// Decodes a block after bytes given, into a buffer rented from the shared pool up to <see cref="MaxPooledBufferSize"/>, so a read of a day's block whose zstd frame states its
+        /// size, as every block this library writes does, takes no fresh memory the size of the day: decoded into an array of its own, a block of 85,000 bytes or more would go on the
+        /// large-object heap, which only a full collection frees.
         /// </summary>
         /// <param name="block">The block</param>
         /// <param name="prefix">The bytes to put before the decoded ones, such as a day's DBN header before its records</param>
@@ -822,7 +823,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// or a different number of bytes than the size it states.
         /// </summary>
         /// <param name="frame">The zstd frame</param>
-        /// <param name="allowPooledBuffer">Whether the bytes may go into a buffer rented from the shared pool, rather than an array of exactly their length</param>
+        /// <param name="allowPooledBuffer">Whether the bytes may go into a buffer longer than they are, rented from the shared pool when they fit one, not an array of their length</param>
         /// <param name="decompressedLength">How many bytes of the returned buffer hold the decompressed bytes</param>
         /// <param name="decompressedBufferRented">Whether the returned buffer was rented from the shared pool, for the caller to return</param>
         /// <exception cref="InvalidDataException">The bytes are no zstd</exception>

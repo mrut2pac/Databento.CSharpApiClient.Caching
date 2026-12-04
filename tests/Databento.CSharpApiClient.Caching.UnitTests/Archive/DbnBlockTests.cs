@@ -229,6 +229,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             byte[] block = new byte[] { (byte)encoding }.Concat(frame).ToArray();
 
             CollectionAssert.AreEqual(dbn, DbnBlock.Decode(block));
+            byte[] buffer = DbnBlock.DecodeAfter(block, new byte[] { 1, 2, 3 }, out int length, out bool rented);
+            CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }.Concat(dbn).ToArray(), buffer.AsSpan(0, length).ToArray());
+            if(rented)
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
 
         [TestMethod]
