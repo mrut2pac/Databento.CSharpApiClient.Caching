@@ -45,12 +45,12 @@ namespace Databento.CSharpApiClient.Caching
             ArgumentOutOfRangeException.ThrowIfNegative(this.options.MinDayAgeDays, nameof(options));
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(this.options.RetireAttempts, nameof(options));
             ArgumentOutOfRangeException.ThrowIfLessThan(this.options.RetireRetryDelay, TimeSpan.Zero, nameof(options));
-            if(this.options.DbnPackCompressionLevel < DbnBlock.MinCompressionLevel || this.options.DbnPackCompressionLevel > DbnBlock.MaxCompressionLevel)
+            if(this.options.DbnBlockCompressionLevel < DbnBlock.MinCompressionLevel || this.options.DbnBlockCompressionLevel > DbnBlock.MaxCompressionLevel)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(options),
-                    this.options.DbnPackCompressionLevel,
-                    Invariant($"DbnPackCompressionLevel is a zstd level from {DbnBlock.MinCompressionLevel} to {DbnBlock.MaxCompressionLevel}."));
+                    this.options.DbnBlockCompressionLevel,
+                    Invariant($"DbnBlockCompressionLevel is a zstd level from {DbnBlock.MinCompressionLevel} to {DbnBlock.MaxCompressionLevel}."));
             }
 
             if(this.options.Clock == null || this.options.DayChecks == null || this.options.DayChecks.Any(check => check == null))
@@ -112,7 +112,7 @@ namespace Databento.CSharpApiClient.Caching
                 CompactionMode = options.CompactionMode,
                 ArchiveFormat = options.ArchiveFormat,
                 DbnBlockOrder = options.DbnBlockOrder,
-                DbnPackCompressionLevel = options.DbnPackCompressionLevel,
+                DbnBlockCompressionLevel = options.DbnBlockCompressionLevel,
                 MaxDeltaGeneration = options.MaxDeltaGeneration,
                 MaxDeltaSizePercent = options.MaxDeltaSizePercent,
                 MinDayAgeDays = options.MinDayAgeDays,

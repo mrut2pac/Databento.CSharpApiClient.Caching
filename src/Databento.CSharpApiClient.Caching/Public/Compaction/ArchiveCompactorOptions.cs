@@ -45,7 +45,7 @@ namespace Databento.CSharpApiClient.Caching
         /// at about 1.5 to 4 and 20 to 30 times the encoding time. Reads take the same time at any level. A day a run keeps is copied as its blocks, at the level it was written at;
         /// a <see cref="CompactionMode.Rebuild"/> run encodes every day again, at this level.
         /// </summary>
-        public int DbnPackCompressionLevel { get; set; } = 3;
+        public int DbnBlockCompressionLevel { get; set; } = 3;
 
         /// <summary>
         /// Gets or sets the delta generation <see cref="CompactionMode.Auto"/> never writes, rebuilding the full file instead; 1 or more.

@@ -203,7 +203,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             string[] atDefaultLevel = await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), Call, 16);
             this.clock.Advance(TimeSpan.FromHours(1));
 
-            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Rebuild, options => options.DbnPackCompressionLevel = 19);
+            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Rebuild, options => options.DbnBlockCompressionLevel = 19);
 
             Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
             CollectionAssert.AreEqual(new[] { LaterFile }, this.cache.CbboArchiveFileNames());
@@ -222,7 +222,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.clock.Advance(TimeSpan.FromHours(1));
             this.cache.SaveCbbo(Put, October16, 12.5);
 
-            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Auto, options => options.DbnPackCompressionLevel = 19);
+            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Auto, options => options.DbnBlockCompressionLevel = 19);
 
             Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
             string laterPath = Path.Combine(this.cache.CbboDirectory, LaterFile);
