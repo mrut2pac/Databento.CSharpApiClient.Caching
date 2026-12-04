@@ -78,6 +78,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                             Console.WriteLine(Invariant($"  {(set.Schema == null ? string.Empty : set.Schema + " ")}{order,-10} readers {readers,2} {(repeat ? "repeat" : "first "),-6}: ")
                                 + Invariant($"mean {pass.MeanMs,7:N2} ms, p50 {pass.P50Ms,7:N2}, p95 {pass.P95Ms,7:N2}, p99 {pass.P99Ms,7:N2}, {pass.QueriesPerSecond,8:N0} reads/s,")
                                 + Invariant($" {pass.RecordsPerSecond / 1e6,6:N2} M records/s, {pass.AllocatedBytesPerRead / 1024,6:N0} KB allocated a read, {pass.RetainedHeapMB,5:N0} MB heap kept,")
+                                + Invariant($" GCs {pass.Gen0Collections}/{pass.Gen1Collections}/{pass.Gen2Collections} paused {pass.GcPauseMs,6:N1} ms,")
                                 + Invariant($" peak {pass.PeakWorkingSetMB,5:N0} MB working set, {pass.PeakPrivateMemoryMB,5:N0} MB committed"));
                         }
 
@@ -172,6 +173,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             long records = 0;
             long mismatches = 0;
             long allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
+            int[] collectionsBefore = [GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)];
+            TimeSpan pausedBefore = GC.GetTotalPauseDuration();
             using ResourceSampler sampler = new();
             Stopwatch wall = Stopwatch.StartNew();
             ParallelOptions options = new() { MaxDegreeOfParallelism = readers, CancellationToken = cancellationToken };
@@ -197,6 +200,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             }).ConfigureAwait(false);
             wall.Stop();
             double allocatedPerRead = (GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore) / (double)queries.Count;
+
+            // read before the full collections below, so they count only what the reads caused
+            double pausedMs = (GC.GetTotalPauseDuration() - pausedBefore).TotalMilliseconds;
+            // a collection of a generation counts in every younger one too, so each generation keeps only the collections that went no further
+            int[] reached = [GC.CollectionCount(0) - collectionsBefore[0], GC.CollectionCount(1) - collectionsBefore[1], GC.CollectionCount(2) - collectionsBefore[2]];
+            int[] collections = [reached[0] - reached[1], reached[1] - reached[2], reached[2]];
             ResourceUse use = sampler.Stop();
             GC.Collect();
             GC.WaitForPendingFinalizers();
@@ -216,6 +225,10 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 QueriesPerSecond = queries.Count / wall.Elapsed.TotalSeconds,
                 RecordsPerSecond = records / wall.Elapsed.TotalSeconds,
                 AllocatedBytesPerRead = allocatedPerRead,
+                Gen0Collections = collections[0],
+                Gen1Collections = collections[1],
+                Gen2Collections = collections[2],
+                GcPauseMs = pausedMs,
                 RetainedHeapMB = retainedHeapMB,
                 PeakPrivateMemoryMB = use.PeakPrivateMemoryMB,
                 PeakWorkingSetMB = use.PeakWorkingSetMB,

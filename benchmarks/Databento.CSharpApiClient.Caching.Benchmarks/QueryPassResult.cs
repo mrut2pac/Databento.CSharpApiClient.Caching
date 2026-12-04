@@ -80,6 +80,26 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public double AllocatedBytesPerRead { get; set; }
 
         /// <summary>
+        /// Gets or sets the generation 0 collections during the pass that went no further, or <c>null</c> for a run that did not count them.
+        /// </summary>
+        public int? Gen0Collections { get; set; }
+
+        /// <summary>
+        /// Gets or sets the generation 1 collections during the pass that went no further, or <c>null</c> for a run that did not count them.
+        /// </summary>
+        public int? Gen1Collections { get; set; }
+
+        /// <summary>
+        /// Gets or sets the generation 2 collections during the pass, the full ones that also free the large-object heap, or <c>null</c> for a run that did not count them.
+        /// </summary>
+        public int? Gen2Collections { get; set; }
+
+        /// <summary>
+        /// Gets or sets the time the collector paused the readers during the pass, milliseconds, or <c>null</c> for a run that did not measure it.
+        /// </summary>
+        public double? GcPauseMs { get; set; }
+
+        /// <summary>
         /// Gets or sets the managed heap after the pass and a full collection, with the client still open, MB: what the client keeps.
         /// </summary>
         public double RetainedHeapMB { get; set; }
