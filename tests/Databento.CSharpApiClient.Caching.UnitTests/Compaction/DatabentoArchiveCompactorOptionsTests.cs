@@ -104,6 +104,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [DataRow("MinDayAgeDays")]
         [DataRow("RetireAttempts")]
         [DataRow("RetireRetryDelay")]
+        [DataRow("DbnPackCompressionLevel below 1")]
+        [DataRow("DbnPackCompressionLevel above 19")]
         public void Constructor_SettingOutOfRange_Throws(string setting)
         {
             ArchiveCompactorOptions options = this.cache.CreateOptions(this.clock);
@@ -123,6 +125,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                     break;
                 case "RetireAttempts":
                     options.RetireAttempts = 0;
+                    break;
+                case "DbnPackCompressionLevel below 1":
+                    options.DbnPackCompressionLevel = 0;
+                    break;
+                case "DbnPackCompressionLevel above 19":
+                    options.DbnPackCompressionLevel = 20;
                     break;
                 default:
                     options.RetireRetryDelay = TimeSpan.FromTicks(-1);

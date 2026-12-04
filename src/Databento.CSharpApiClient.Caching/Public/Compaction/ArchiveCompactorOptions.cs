@@ -40,6 +40,14 @@ namespace Databento.CSharpApiClient.Caching
         public DbnBlockOrder DbnBlockOrder { get; set; } = DbnBlockOrder.BySymbolThenDay;
 
         /// <summary>
+        /// Gets or sets the zstd level a <see cref="Caching.ArchiveFormat.DbnPack"/> file's blocks are written at, from 1 to 19; 3 by default, the level day files are written at.
+        /// A higher level makes a smaller file for more compaction time: on real days, 1-second data came to 60.6 % of its <c>.dbn.zst</c> day files at 3, 58.0 % at 9 and 53.6 % at 19,
+        /// at about 1.5 to 4 and 20 to 30 times the encoding time. Reads take the same time at any level. A day a run keeps is copied as its blocks, at the level it was written at;
+        /// a <see cref="CompactionMode.Rebuild"/> run encodes every day again, at this level.
+        /// </summary>
+        public int DbnPackCompressionLevel { get; set; } = 3;
+
+        /// <summary>
         /// Gets or sets the delta generation <see cref="CompactionMode.Auto"/> never writes, rebuilding the full file instead; 1 or more.
         /// </summary>
         public int MaxDeltaGeneration { get; set; } = 9;

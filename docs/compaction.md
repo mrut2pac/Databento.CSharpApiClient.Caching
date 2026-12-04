@@ -26,6 +26,16 @@ A DbnPack month has no delta: it is rebuilt whole, with its new days in their pl
 - **`Parquet`**, the default: a column per field, for analytics with DuckDB, pandas or any Parquet reader, and for the client.
 - **`DbnPack`**: each symbol-day's DBN recoded into blocks, its records transformed word by word and shuffled before zstd, that decode back to the exact DBN bytes, with an index that finds a day in one positional read, for a cache read by contract-day. A 1-second schema's day is kept in 15-minute slices, so a read of part of it reads only those slices. A month is one `.dbnpack` file, written as `DBNPK02`; a `DBNPK01` file from 1.8 or 1.9 is still read, and rewritten as `DBNPK02` when its month is compacted again. `DbnBlockOrder` keeps a file's symbol-days by symbol then day (the default, which suits reading one contract over consecutive days) or by day then symbol. The format is described in [dbnpack-format.md](dbnpack-format.md).
 
+`DbnPackCompressionLevel` sets the zstd level a DbnPack file's blocks are written at, from 1 to 19, 3 by default, the level day files are written at. A higher level trades compaction time for disk; reads take the same time at any level, and nothing in a file records the level, as a zstd frame decodes the same whatever level wrote it. zstd's levels above 19 are left out: on a whole-day block of a large schema each compressor would take hundreds of MB. On real days of the cache, with the per-word encoding:
+
+| Level | 1-second data, 15-minute slices | 1-minute data | Encoding time |
+|--:|--:|--:|--:|
+| 3 | 60.6 % | 58.2 % | 1× |
+| 9 | 58.0 % | 56.7 % | about 1.5–4× |
+| 19 | 53.6 % | 54.7 % | about 20–30× |
+
+The sizes are a share of the same days' `.dbn.zst` day files. A run copies the days a file keeps as their blocks, so they keep the level they were written at, and only the days it encodes take the new level; a `CompactionMode.Rebuild` run encodes every day again, at the level set.
+
 The format is recorded in `metadata.json` when a run that is no dry run starts with another format than the one recorded, so later runs keep it with the option left unset. A run set to the other format converts each group-month it reaches, with or without new day files, and the client reads both formats meanwhile. Unpacking, export, backup and restore handle both. Recording Parquet makes the cache format version 3. Recording DbnPack makes it version 4, which 1.8 and 1.9 refuse; the first run on a version 3 DbnPack cache marks it version 4 too, before it writes a `DBNPK02` file, and a cache converted back to Parquet stays version 4 ([format versions](cache-files.md#format-versions-and-earlier-caches)). Stop hosts of 1.8 or 1.9 before the first compaction by 1.10 of a DbnPack cache: one already open does not read the version again, and would take the days of each `DBNPK02` file it cannot read for missing.
 
 ## Progress

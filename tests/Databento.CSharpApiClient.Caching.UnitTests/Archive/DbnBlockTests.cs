@@ -333,6 +333,42 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
+        [DataRow(DbnBlock.MinCompressionLevel)]
+        [DataRow(DbnBlock.CompressionLevel)]
+        [DataRow(9)]
+        [DataRow(DbnBlock.MaxCompressionLevel)]
+        public void FromRecords_AnyLevel_DecodesToTheExactRecords(int level)
+        {
+            byte[] recordBytes = Records(80, 2000, Pattern.Extreme).SelectMany(record => record).ToArray();
+
+            byte[] block = DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms, level);
+
+            CollectionAssert.AreEqual(recordBytes, DbnBlock.Decode(block));
+        }
+
+        [TestMethod]
+        public void FromRecords_HigherLevel_WritesASmallerBlock()
+        {
+            byte[] recordBytes = Records(80, 2000, Pattern.Extreme).SelectMany(record => record).ToArray();
+
+            byte[] fastest = DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms, DbnBlock.MinCompressionLevel);
+            byte[] smallest = DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms, 19);
+
+            Assert.IsTrue(smallest.Length < fastest.Length, Invariant($"level 19 wrote {smallest.Length} bytes, level 1 {fastest.Length}"));
+        }
+
+        [TestMethod]
+        [DataRow(DbnBlock.MinCompressionLevel - 1)]
+        [DataRow(DbnBlock.MaxCompressionLevel + 1)]
+        public void FromRecordsAndFromBytesAsTheyAre_LevelOutOfRange_Throw(int level)
+        {
+            byte[] recordBytes = Records(80, 4, Pattern.Rising).SelectMany(record => record).ToArray();
+
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms, level));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => DbnBlock.FromBytesAsTheyAre(recordBytes, level));
+        }
+
+        [TestMethod]
         public void FromRecords_RecordRunningPastTheBytes_Throws()
         {
             byte[] recordBytes = Record(16, 1, 2).Concat(Record(16, 3, 4)[..8]).ToArray();
