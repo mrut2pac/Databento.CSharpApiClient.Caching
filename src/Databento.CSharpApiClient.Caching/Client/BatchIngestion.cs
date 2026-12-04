@@ -88,10 +88,10 @@ namespace Databento.CSharpApiClient.Caching.Client
                 Stream recordStream = BatchFolder.IsZstd(path) ? new DecompressionStream(dataFileStream) : dataFileStream;
                 try
                 {
-                    Func<Stream, CancellationToken, IAsyncEnumerable<TRecord>> readRecords = BatchFolder.IsDbn(path) ? schema.ReadDbn : schema.ReadJson;
+                    Func<Stream, CancellationToken, IAsyncEnumerable<TRecord>> readRecords = BatchFolder.IsDbn(path) ? schema.Format.ReadDbn : schema.Format.ReadJsonAsync;
                     await foreach(TRecord record in readRecords(recordStream, cancellationToken).ConfigureAwait(false))
                     {
-                        DateTime? filterTime = schema.GetFilterTime(record);
+                        DateTime? filterTime = schema.Format.GetFilterTime(record);
                         if(!filterTime.HasValue)
                         {
                             continue;

@@ -296,7 +296,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             // OrderBy is stable, so records of the same time keep the order of the symbols given
             return records
-                .Select(record => new TimedRecord<TSource>(record, schema.GetFilterTime(record)))
+                .Select(record => new TimedRecord<TSource>(record, schema.Format.GetFilterTime(record)))
                 .Where(timed => timed.Time.HasValue && timed.Time.Value >= startUtc && timed.Time.Value < endUtc)
                 .OrderBy(timed => timed.Time.Value)
                 .Select(timed => timed.Record)
@@ -599,7 +599,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             {
                 // the clients set every record's symbol: from the request for one symbol, from the answer's mapping for several
                 string symbol = record.Symbol;
-                DateTime? filterTime = schema.GetFilterTime(record);
+                DateTime? filterTime = schema.Format.GetFilterTime(record);
                 if(symbol == null || !requested.Contains(symbol) || !filterTime.HasValue)
                 {
                     continue;

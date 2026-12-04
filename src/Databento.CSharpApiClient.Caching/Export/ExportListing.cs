@@ -73,7 +73,7 @@ namespace Databento.CSharpApiClient.Caching.Export
                 }
 
                 IReadOnlyList<ListedFile> versionFiles = version == null ? Array.Empty<ListedFile>() : version.Paths.Select(path => ListedFile.Of(new FileInfo(path))).ToList();
-                yield return new ExportGroupMonth(handler, dataset, group, year, monthNumber, dayFiles, versionFiles, version?.Format, firstDay, lastDay);
+                yield return new ExportGroupMonth(handler, dataset, group, year, monthNumber, dayFiles, versionFiles, firstDay, lastDay);
             }
         }
     }
