@@ -10,11 +10,11 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 {
     /// <summary>
-    /// Writes DbnPack files, archives of DBN: each symbol-day's DBN (one symbol's records of one UTC day) stored as blocks (see
-    /// <see cref="DbnBlock"/>), one after another, then an index of where each sits and a fixed trailer that finds the index. A slice is a
-    /// stretch of the day from 00:00 UTC, of the file's <see cref="DbnPackSliceLength"/>, whose records form a block of their own. A <c>DBNPK02</c> file keeps a day's DBN header in a
-    /// block of its own and its records in a block per time slice that has records, so a read of part of a day decodes only its slices; a
-    /// <c>DBNPK01</c> file keeps each day whole in one block.
+    /// Writes DbnPack files, archives of DBN: each symbol-day's DBN (one symbol's records of one UTC day) stored as blocks (see <see cref="DbnBlock"/>), one after another,
+    /// then an index of where each sits and a fixed trailer that finds the index.
+    /// A slice is a stretch of the day from 00:00 UTC, of the file's <see cref="DbnPackSliceLength"/>, whose records form a block of their own.
+    /// A <c>DBNPK02</c> file keeps a day's DBN header in a block of its own and its records in a block per time slice that has records, so a read of part of a day decodes only its slices;
+    /// a <c>DBNPK01</c> file keeps each day whole in one block.
     /// </summary>
     internal static class DbnPackFile
     {
@@ -34,14 +34,13 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         public const int TrailerLength = sizeof(long) + sizeof(int) + MagicLength;
 
         /// <summary>
-        /// The slice number that marks a day's header block, past every real slice number; in a <c>DBNPK01</c> index the day's one block,
-        /// header and records, takes it too
+        /// The slice number that marks a day's header block, past every real slice number; in a <c>DBNPK01</c> index the day's one block, header and records, takes it too
         /// </summary>
         public const byte HeaderSlice = 127;
 
         /// <summary>
-        /// Bytes of one block's entry in a <c>DBNPK02</c> index: a u16 of the day in bits 0-4, the slice number in bits 5-11 and the
-        /// earlier-records flag in bit 12, the rest zero; then the block length and the record count, u32 each
+        /// Bytes of one block's entry in a <c>DBNPK02</c> index: a u16 of the day in bits 0-4, the slice number in bits 5-11 and the earlier-records flag in bit 12, the rest zero;
+        /// then the block length and the record count, u32 each
         /// </summary>
         public const int Entry02Length = sizeof(ushort) + sizeof(uint) + sizeof(uint);
 
@@ -59,15 +58,14 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// Writes a <c>DBNPK02</c> file: each day's header block and slice blocks, then the index and the trailer
         /// </summary>
         /// <param name="dbnPackStream">Writable stream, positioned where the file starts; left open</param>
-        /// <param name="metadata">What the file is, in the writer's words, kept in the index for its reader: the cache keeps the file's
-        /// identity there, so a renamed or copied file still says what it holds</param>
+        /// <param name="metadata">What the file is, in the writer's words, kept in the index for its reader: the cache keeps the file's identity there,
+        /// so a renamed or copied file still says what it holds</param>
         /// <param name="order">The order the symbol-days come in, which the index records so a reader finds each block</param>
         /// <param name="sliceLength">How much of a day each slice block holds</param>
         /// <param name="symbolDays">Each symbol-day's blocks, in <paramref name="order"/>, none twice</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The index written</returns>
-        /// <exception cref="ArgumentException">A day comes out of order or twice, its day is not 1 to 31, or its slices are out of order,
-        /// past the day's last slice, or empty</exception>
+        /// <exception cref="ArgumentException">A day comes out of order or twice, its day is not 1 to 31, or its slices are out of order, past the day's last slice, or empty</exception>
         public static async Task<DbnPackIndex> WriteAsync(
             Stream dbnPackStream,
             string metadata,
@@ -127,8 +125,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Writes a <c>DBNPK01</c> file, as releases before <c>DBNPK02</c> did: each symbol-day's whole DBN as one block, then the index
-        /// and the trailer. The cache writes <c>DBNPK02</c>; this stays so that tests can make files of the older version for it to read.
+        /// Writes a <c>DBNPK01</c> file, as releases before <c>DBNPK02</c> did: each symbol-day's whole DBN as one block, then the index and the trailer.
+        /// The cache writes <c>DBNPK02</c>; this stays so that tests can make files of the older version for it to read.
         /// </summary>
         /// <param name="dbnPackStream">Writable stream, positioned where the file starts; left open</param>
         /// <param name="metadata">What the file is, in the writer's words</param>
@@ -219,9 +217,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
     /// </summary>
     /// <param name="SliceNumber">Slice number, from 0 at 00:00 UTC</param>
     /// <param name="RecordCount">Records the slice holds, at least one</param>
-    /// <param name="HoldsEarlierRecords">Whether the slice holds a record whose filter time belongs to an earlier slice. A record never goes
-    /// into an earlier slice than the record before it, so one that comes after a later record stays in that record's slice; a read of a
-    /// range that ends before this slice still reads it, so as not to miss the record.</param>
+    /// <param name="HoldsEarlierRecords">Whether the slice holds a record whose filter time belongs to an earlier slice.
+    /// A record never goes into an earlier slice than the record before it, so one that comes after a later record stays in that record's slice;
+    /// a read of a range that ends before this slice still reads it, so as not to miss the record.</param>
     /// <param name="Block">The slice's records, as <see cref="DbnBlock.FromRecords"/> encodes them</param>
     internal sealed record DbnPackSlice(int SliceNumber, int RecordCount, bool HoldsEarlierRecords, ReadOnlyMemory<byte> Block);
 
@@ -271,8 +269,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
     internal sealed record DbnPackIndexDay(string Symbol, byte Day, long BlockOffset, DbnPackBlock[] Blocks);
 
     /// <summary>
-    /// The index of a DbnPack file: its symbols sorted, for each its days with where their blocks sit, in arrays, so an open file keeps
-    /// about 40 bytes per symbol-day, 12 per block and a string per symbol
+    /// The index of a DbnPack file: its symbols sorted, for each its days with where their blocks sit, in arrays,
+    /// so an open file keeps about 40 bytes per symbol-day, 12 per block and a string per symbol
     /// </summary>
     internal sealed class DbnPackIndex
     {
@@ -459,8 +457,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Encodes the index in the layout of the file's version: the metadata and order, a <c>DBNPK02</c> file's slice length, then each
-        /// symbol with its days, in order
+        /// Encodes the index in the layout of the file's version: the metadata and order, a <c>DBNPK02</c> file's slice length, then each symbol with its days, in order
         /// </summary>
         /// <exception cref="ArgumentException">A symbol is longer than an index holds</exception>
         public byte[] Encode()
@@ -542,8 +539,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Reads a <c>DBNPK02</c> index's symbols and their blocks: each day a header block of no records, then its slices in order, none
-        /// empty, days in order
+        /// Reads a <c>DBNPK02</c> index's symbols and their blocks: each day a header block of no records, then its slices in order, none empty, days in order
         /// </summary>
         /// <exception cref="InvalidDataException">An entry is out of place or holds a value no entry has</exception>
         private static List<DbnPackIndexDay> DecodeDays02(ReadOnlySpan<byte> indexBytes, ref int at, DbnPackSliceLength sliceLength)

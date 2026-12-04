@@ -11,9 +11,9 @@ using Databento.CSharpApiClient.DataModel.Metadata;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Tells which UTC days of a dataset are final, and so may be saved: before the schema's available end, and with Databento's dataset
-    /// condition <c>available</c>, or no condition at all (a day the dataset has no data for). Both calls are free; a final day is kept in
-    /// memory and never asked about again.
+    /// Tells which UTC days of a dataset are final, and so may be saved: before the schema's available end, and with Databento's dataset condition <c>available</c>,
+    /// or no condition at all (a day the dataset has no data for).
+    /// Both calls are free; a final day is kept in memory and never asked about again.
     /// </summary>
     internal sealed class DatasetAvailability
     {
@@ -27,8 +27,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         private readonly ConcurrentDictionary<string, ConcurrentDictionary<DateTime, bool>> finalDays = new(StringComparer.Ordinal);
 
         /// <summary>
-        /// Reads the available end of a dataset's schema from Databento's dataset range: the schema's own end where the range has one, else
-        /// the dataset's
+        /// Reads the available end of a dataset's schema from Databento's dataset range: the schema's own end where the range has one, else the dataset's
         /// </summary>
         /// <param name="client">Client the metadata call goes through</param>
         /// <param name="dataset">Databento dataset</param>
@@ -75,16 +74,15 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Finds which of a dataset's UTC days are not final by Databento's condition, with no dataset range read: the days not yet known
-        /// final are asked about in one call, from the first of them up to Databento's latest listed day. A day the answer omits is final
-        /// only when the answer lists a later day, so a day Databento has not published yet is neither saved nor kept as final.
+        /// Finds which of a dataset's UTC days are not final by Databento's condition, with no dataset range read: the days not yet known final are asked about in one call,
+        /// from the first of them up to Databento's latest listed day.
+        /// A day the answer omits is final only when the answer lists a later day, so a day Databento has not published yet is neither saved nor kept as final.
         /// </summary>
         /// <param name="client">Client the metadata call goes through</param>
         /// <param name="dataset">Databento dataset</param>
         /// <param name="days">UTC days</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        /// <returns>The condition of each day that is not final, <c>null</c> for one omitted with no later day listed; a day not in it is
-        /// final</returns>
+        /// <returns>The condition of each day that is not final, <c>null</c> for one omitted with no later day listed; a day not in it is final</returns>
         public async Task<IReadOnlyDictionary<DateTime, string>> GetNotFinalAsync(DatabentoJsonClient client, string dataset, IEnumerable<DateTime> days, CancellationToken cancellationToken)
         {
             ConcurrentDictionary<DateTime, bool> finalDaysOfDataset = this.finalDays.GetOrAdd(dataset, _ => new ConcurrentDictionary<DateTime, bool>());
@@ -93,9 +91,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Reads the conditions of days not yet known final, in one call from the first to the last (to the latest listed when
-        /// <paramref name="omittedNeedsLaterDay"/>), and keeps the final ones: those <c>available</c>, or with no condition listed (and,
-        /// when <paramref name="omittedNeedsLaterDay"/>, a later day listed)
+        /// Reads the conditions of days not yet known final, in one call from the first to the last (to the latest listed when <paramref name="omittedNeedsLaterDay"/>), and keeps the final ones:
+        /// those <c>available</c>, or with no condition listed (and, when <paramref name="omittedNeedsLaterDay"/>, a later day listed)
         /// </summary>
         /// <returns>The condition of each of the days that is not final, <c>null</c> for one omitted with no later day listed</returns>
         private static async Task<Dictionary<DateTime, string>> ReadConditionsAsync(

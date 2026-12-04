@@ -1,8 +1,8 @@
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// The order a <see cref="ArchiveFormat.DbnPack"/> file holds its symbol-days in. A read finds its day through the index whatever the
-    /// order, so the order only decides which days sit next to each other on disk, and so what the operating system reads ahead with a day.
+    /// The order a <see cref="ArchiveFormat.DbnPack"/> file holds its symbol-days in.
+    /// A read finds its day through the index whatever the order, so the order only decides which days sit next to each other on disk, and so what the operating system reads ahead with a day.
     /// </summary>
     public enum DbnBlockOrder
     {

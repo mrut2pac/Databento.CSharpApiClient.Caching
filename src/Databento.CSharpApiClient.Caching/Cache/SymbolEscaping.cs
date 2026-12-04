@@ -5,10 +5,9 @@ using System.Text;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// Writes a symbol into a file name and reads it back exactly. ASCII capital letters, digits, <c>.</c> and <c>-</c> stay as they are;
-    /// every other character's UTF-8 bytes are written as <c>%XX</c> (OPRA symbols pad their root with spaces). So an escaped symbol never
-    /// holds the <c>_</c> that separates the parts of a cache file name, and two symbols that differ only in case never share a name on
-    /// a file system that ignores case.
+    /// Writes a symbol into a file name and reads it back exactly.
+    /// ASCII capital letters, digits, <c>.</c> and <c>-</c> stay as they are; every other character's UTF-8 bytes are written as <c>%XX</c> (OPRA symbols pad their root with spaces).
+    /// So an escaped symbol never holds the <c>_</c> that separates the parts of a cache file name, and two symbols that differ only in case never share a name on a file system that ignores case.
     /// </summary>
     internal static class SymbolEscaping
     {

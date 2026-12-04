@@ -12,9 +12,9 @@ using Databento.CSharpApiClient.DataModel.Symbology;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// The one-symbol and synchronous forms of the <see cref="ICachedDatabentoClient"/> calls. A call without a <see cref="CacheMode"/>
-    /// is the client's own, from <see cref="DatabentoTimeseriesClientExtensions"/> in the <c>Databento.CSharpApiClient</c> namespace,
-    /// and reads the cache; on <see cref="CachedDatabentoClient"/> its own methods are called instead of these.
+    /// The one-symbol and synchronous forms of the <see cref="ICachedDatabentoClient"/> calls.
+    /// A call without a <see cref="CacheMode"/> is the client's own, from <see cref="DatabentoTimeseriesClientExtensions"/> in the <c>Databento.CSharpApiClient</c> namespace, and reads the cache;
+    /// on <see cref="CachedDatabentoClient"/> its own methods are called instead of these.
     /// </summary>
     public static class CachedDatabentoClientExtensions
     {
@@ -630,8 +630,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Saves the symbol-days a range lacks through Databento batch jobs, synchronously; see
-        /// <see cref="ICachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/>
+        /// Saves the symbol-days a range lacks through Databento batch jobs, synchronously;
+        /// see <see cref="ICachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/>
         /// </summary>
         /// <param name="client">The cached client</param>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
@@ -655,8 +655,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Saves the symbol-days a range lacks through Databento batch jobs, synchronously, telling where it is; see
-        /// <see cref="ICachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, IProgress{BatchProgress}, CancellationToken)"/>
+        /// Saves the symbol-days a range lacks through Databento batch jobs, synchronously, telling where it is;
+        /// see <see cref="ICachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, IProgress{BatchProgress}, CancellationToken)"/>
         /// </summary>
         /// <param name="client">The cached client</param>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
@@ -682,8 +682,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Makes sure the cache holds a range's symbol-days, returning no records, synchronously; see
-        /// <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, CancellationToken)"/>
+        /// Makes sure the cache holds a range's symbol-days, returning no records, synchronously;
+        /// see <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, CancellationToken)"/>
         /// </summary>
         /// <param name="client">The cached client</param>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
@@ -699,8 +699,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Makes sure the cache holds a range's symbol-days, returning no records, synchronously, telling where it is; see
-        /// <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, IProgress{EnsureCachedProgress}, CancellationToken)"/>
+        /// Makes sure the cache holds a range's symbol-days, returning no records, synchronously, telling where it is;
+        /// see <see cref="ICachedDatabentoClient.EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, IProgress{EnsureCachedProgress}, CancellationToken)"/>
         /// </summary>
         /// <param name="client">The cached client</param>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
@@ -724,8 +724,7 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Saves a Databento batch download folder made by any tool as day files, synchronously; see
-        /// <see cref="ICachedDatabentoClient.IngestBatchFolderAsync(string, CancellationToken)"/>
+        /// Saves a Databento batch download folder made by any tool as day files, synchronously; see <see cref="ICachedDatabentoClient.IngestBatchFolderAsync(string, CancellationToken)"/>
         /// </summary>
         /// <param name="client">The cached client</param>
         /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
@@ -737,8 +736,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Saves a Databento batch download folder made by any tool as day files, synchronously, telling where it is; see
-        /// <see cref="ICachedDatabentoClient.IngestBatchFolderAsync(string, IProgress{BatchProgress}, CancellationToken)"/>
+        /// Saves a Databento batch download folder made by any tool as day files, synchronously, telling where it is;
+        /// see <see cref="ICachedDatabentoClient.IngestBatchFolderAsync(string, IProgress{BatchProgress}, CancellationToken)"/>
         /// </summary>
         /// <param name="client">The cached client</param>
         /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
@@ -809,8 +808,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Gets a dataset's data-quality condition on one day, or <c>null</c> when the dataset has no entry for it. Without a date it is the latest day's, which downloads the dataset's whole daily
-        /// history: Databento's own answer, not cached, synchronously
+        /// Gets a dataset's data-quality condition on one day, or <c>null</c> when the dataset has no entry for it.
+        /// Without a date it is the latest day's, which downloads the dataset's whole daily history: Databento's own answer, not cached, synchronously
         /// </summary>
         /// <param name="client">The cached client</param>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>

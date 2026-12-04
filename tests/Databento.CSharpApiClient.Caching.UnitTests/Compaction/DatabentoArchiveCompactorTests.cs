@@ -20,8 +20,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// Day files folded, by the compaction mode, into a verified and published full file or next delta generation that serves what the day
-    /// files held, and every failure leaving the cache as it was
+    /// Day files folded, by the compaction mode, into a verified and published full file or next delta generation that serves what the day files held, and every failure leaving the cache as it was
     /// </summary>
     [TestClass]
     public class DatabentoArchiveCompactorTests

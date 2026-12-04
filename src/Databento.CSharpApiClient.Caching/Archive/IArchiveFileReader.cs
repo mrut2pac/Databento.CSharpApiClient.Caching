@@ -5,9 +5,9 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// Reads symbol-days from an open archive file, whatever its format: what the catalog, compaction and unpacking need of one. Concurrent
-    /// callers can share a reader; dispose it once no read is under way. Reading days in the order of <see cref="ArchiveIndex.Entries"/> is
-    /// the fastest, as unpacking and compaction read them.
+    /// Reads symbol-days from an open archive file, whatever its format: what the catalog, compaction and unpacking need of one.
+    /// Concurrent callers can share a reader; dispose it once no read is under way.
+    /// Reading days in the order of <see cref="ArchiveIndex.Entries"/> is the fastest, as unpacking and compaction read them.
     /// </summary>
     /// <typeparam name="TRecord">Record type a read returns</typeparam>
     internal interface IArchiveFileReader<TRecord> : IArchiveFileResource
@@ -23,11 +23,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// </summary>
         /// <param name="symbol">Databento raw symbol</param>
         /// <param name="date">UTC day, in the file's month</param>
-        /// <param name="range">The time range wanted, by the schema's filter time, or <c>null</c> for the whole day. A file read in slices
-        /// reads only the slices the range covers; the records returned then include every record of the day inside the range, and may
-        /// include others, which the caller trims.</param>
-        /// <returns>The day's records, each carrying <paramref name="symbol"/>; empty for a day cached as empty (saved, holding no records),
-        /// or <c>null</c> when the file does not hold the day</returns>
+        /// <param name="range">The time range wanted, by the schema's filter time, or <c>null</c> for the whole day.
+        /// A file read in slices reads only the slices the range covers; the records returned then include every record of the day inside the range,
+        /// and may include others, which the caller trims.</param>
+        /// <returns>The day's records, each carrying <paramref name="symbol"/>;
+        /// empty for a day cached as empty (saved, holding no records), or <c>null</c> when the file does not hold the day</returns>
         /// <exception cref="InvalidDataException">What the index points at does not hold the day's records</exception>
         /// <exception cref="ObjectDisposedException">The reader is disposed</exception>
         Task<TRecord[]> ReadSymbolDayAsync(string symbol, DateTime date, ArchiveTimeRange? range = null);

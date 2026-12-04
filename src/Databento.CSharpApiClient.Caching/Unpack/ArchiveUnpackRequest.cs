@@ -74,8 +74,7 @@ namespace Databento.CSharpApiClient.Caching.Unpack
         public ArchiveVersion Version { get; }
 
         /// <summary>
-        /// Gets the group's full files and deltas outside the current version, as the month folder's listing found them: what a stopped
-        /// or failed compaction left.
+        /// Gets the group's full files and deltas outside the current version, as the month folder's listing found them: what a stopped or failed compaction left.
         /// </summary>
         public IReadOnlyList<string> OtherFiles { get; }
 

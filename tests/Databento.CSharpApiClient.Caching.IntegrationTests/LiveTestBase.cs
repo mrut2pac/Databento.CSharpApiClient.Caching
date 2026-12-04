@@ -12,8 +12,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.IntegrationTests
 {
     /// <summary>
-    /// Base of the live tests: reads the API key from <c>DATABENTO_API_KEY</c> and leaves a test inconclusive without one, gives each
-    /// test its own cache roots under the temp folder and deletes them afterwards, and opens cached clients whose requests are counted.
+    /// Base of the live tests: reads the API key from <c>DATABENTO_API_KEY</c> and leaves a test inconclusive without one,
+    /// gives each test its own cache roots under the temp folder and deletes them afterwards, and opens cached clients whose requests are counted.
     /// </summary>
     public abstract class LiveTestBase
     {
@@ -112,8 +112,8 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         }
 
         /// <summary>
-        /// Gets records as text through their record interface, to compare records the cache served from different places: a day file
-        /// serves the JSON record classes, the archive the DBN ones, and a missing price is null in one and NaN in the other.
+        /// Gets records as text through their record interface, to compare records the cache served from different places: a day file serves the JSON record classes, the archive the DBN ones,
+        /// and a missing price is null in one and NaN in the other.
         /// </summary>
         protected static string[] AsText(IEnumerable<IRecord> records)
         {

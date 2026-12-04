@@ -19,11 +19,11 @@ using Databento.CSharpApiClient.Caching.Progress;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Exports a range of a cache to a folder as a Parquet dataset in Hive partition folders, which DuckDB, Spark and pandas read as a
-    /// partitioned table. Each export is fresh and whole: it takes a snapshot of the cache when it starts and reads every symbol-day as the
-    /// cached client serves it, from day files and archive files of either format. It takes no lock, so the cached client, compaction and
-    /// backup carry on, and it never changes the cache. It deletes only files it can prove an export wrote. The cached client never reads
-    /// an export.
+    /// Exports a range of a cache to a folder as a Parquet dataset in Hive partition folders, which DuckDB, Spark and pandas read as a partitioned table.
+    /// Each export is fresh and whole: it takes a snapshot of the cache when it starts and reads every symbol-day as the cached client serves it, from day files and archive files of either format.
+    /// It takes no lock, so the cached client, compaction and backup carry on, and it never changes the cache.
+    /// It deletes only files it can prove an export wrote.
+    /// The cached client never reads an export.
     /// </summary>
     public sealed class DatabentoCacheExport
     {
@@ -71,19 +71,18 @@ namespace Databento.CSharpApiClient.Caching
         internal Action OnGroupMonthExported { get; set; }
 
         /// <summary>
-        /// Exports the range into a folder of <see cref="CacheExportOptions.ParentDirectory"/> chosen by
-        /// <see cref="CacheExportOptions.OutputDirectoryMode"/>. A file whose cache files are gone, changed since the start or unreadable is
-        /// left out, named in the report and the manifest, and the rest is published. A failed or canceled export deletes the files it wrote.
+        /// Exports the range into a folder of <see cref="CacheExportOptions.ParentDirectory"/> chosen by <see cref="CacheExportOptions.OutputDirectoryMode"/>.
+        /// A file whose cache files are gone, changed since the start or unreadable is left out, named in the report and the manifest, and the rest is published.
+        /// A failed or canceled export deletes the files it wrote.
         /// </summary>
         /// <param name="cancellationToken">Cancellation token; checked between symbol-days</param>
         /// <returns>What the export wrote and left out, and where</returns>
         /// <exception cref="DirectoryNotFoundException">The cache root, or <see cref="CacheExportOptions.ParentDirectory"/>, does not exist</exception>
         /// <exception cref="ArgumentException">The export's folder would be the cache root, hold it or sit inside it</exception>
-        /// <exception cref="InvalidOperationException">A restore of the cache is in progress, was stopped before it finished, or started
-        /// during the export; the root holds files but no <c>metadata.json</c>; or a <see cref="OutputDirectoryMode.Fixed"/> folder holds a
-        /// file no export of this version wrote</exception>
-        /// <exception cref="IOException">Another export is writing the <see cref="OutputDirectoryMode.Fixed"/> folder, or a file of its
-        /// previous export cannot be deleted, such as one held open; its manifest is kept, so a later run finishes the cleanup</exception>
+        /// <exception cref="InvalidOperationException">A restore of the cache is in progress, was stopped before it finished, or started during the export;
+        /// the root holds files but no <c>metadata.json</c>; or a <see cref="OutputDirectoryMode.Fixed"/> folder holds a file no export of this version wrote</exception>
+        /// <exception cref="IOException">Another export is writing the <see cref="OutputDirectoryMode.Fixed"/> folder, or a file of its previous export cannot be deleted, such as one held open;
+        /// its manifest is kept, so a later run finishes the cleanup</exception>
         /// <exception cref="InvalidDataException">The root's <c>metadata.json</c> is not one this package accepts</exception>
         public async Task<CacheExportReport> ExportAsync(CancellationToken cancellationToken = default)
         {
@@ -153,11 +152,9 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Reads a previous export's manifest and checks it is the one an export wrote: it matches the SHA-256 beside it, is of this format
-        /// version, and lists only files inside the folder
+        /// Reads a previous export's manifest and checks it is the one an export wrote: it matches the SHA-256 beside it, is of this format version, and lists only files inside the folder
         /// </summary>
-        /// <returns>The files it lists, or <c>null</c> with why when there is a manifest that is not to be trusted; none when there is no
-        /// manifest</returns>
+        /// <returns>The files it lists, or <c>null</c> with why when there is a manifest that is not to be trusted; none when there is no manifest</returns>
         private static IReadOnlyList<ExportManifestFile> ReadPreviousManifest(string folder, out string distrustReason)
         {
             distrustReason = null;
@@ -197,8 +194,7 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Creates this run's folder, <c>&lt;Label&gt;_&lt;start&gt;</c>, a second later while the name is taken, and takes it with a new
-        /// journal, which only one run can create
+        /// Creates this run's folder, <c>&lt;Label&gt;_&lt;start&gt;</c>, a second later while the name is taken, and takes it with a new journal, which only one run can create
         /// </summary>
         private static ExportJournal ClaimTimestampedFolder(string directory, string label, DateTime startUtc)
         {
@@ -341,11 +337,11 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Takes <c>&lt;Directory&gt;\&lt;Label&gt;</c> for this run, its previous export set aside and deleted first, when the folder holds that
-        /// export exactly as its manifest says: the manifest matches its SHA-256, every file it lists is there with its size and last write
-        /// time, and nothing else is in the folder, not a file, a folder or a link. Anything off stops the run before anything is deleted.
-        /// The folder is renamed to <c>&lt;Label&gt;.deleting</c> before any delete, which fails at once, changing nothing, while a file in
-        /// it is held open; a run stopped while it deletes leaves that folder, with the list in its journal, for the next run to finish.
+        /// Takes <c>&lt;Directory&gt;\&lt;Label&gt;</c> for this run, its previous export set aside and deleted first, when the folder holds that export exactly as its manifest says:
+        /// the manifest matches its SHA-256, every file it lists is there with its size and last write time, and nothing else is in the folder, not a file, a folder or a link.
+        /// Anything off stops the run before anything is deleted.
+        /// The folder is renamed to <c>&lt;Label&gt;.deleting</c> before any delete, which fails at once, changing nothing, while a file in it is held open;
+        /// a run stopped while it deletes leaves that folder, with the list in its journal, for the next run to finish.
         /// </summary>
         private ExportJournal ClaimFixedFolder(LoggedRefusal refusal, string directory)
         {
@@ -461,8 +457,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Deletes a previous export set aside as <c>&lt;Label&gt;.deleting</c>: the files its journal lists, then the folders they leave
-        /// empty, then the folder. A folder that also holds anything else stops the run, naming it, once the export's own files are gone.
+        /// Deletes a previous export set aside as <c>&lt;Label&gt;.deleting</c>: the files its journal lists, then the folders they leave empty, then the folder.
+        /// A folder that also holds anything else stops the run, naming it, once the export's own files are gone.
         /// </summary>
         /// <exception cref="IOException">Another run is deleting it, or a file in it cannot be deleted</exception>
         /// <exception cref="InvalidOperationException">It holds something no export wrote</exception>
@@ -491,10 +487,9 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Deletes the incomplete exports earlier runs left in the directory: a folder named as a <see cref="OutputDirectoryMode.Timestamped"/>
-        /// export is, of any label, with a journal and no manifest, whose journal no running export holds. Only the files its journal lists
-        /// are deleted, then the folders they leave empty; a folder that also holds anything else, or whose journal lists a path outside it,
-        /// is kept and reported.
+        /// Deletes the incomplete exports earlier runs left in the directory: a folder named as a <see cref="OutputDirectoryMode.Timestamped"/> export is, of any label,
+        /// with a journal and no manifest, whose journal no running export holds.
+        /// Only the files its journal lists are deleted, then the folders they leave empty; a folder that also holds anything else, or whose journal lists a path outside it, is kept and reported.
         /// </summary>
         private void CleanIncompleteExports(string directory, CacheExportReport report)
         {
@@ -553,8 +548,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Refuses an export folder that would be the cache root, hold it or sit inside it, so an export never writes into the cache: the
-        /// directory must not be or sit inside the root, and a <see cref="OutputDirectoryMode.Fixed"/> folder must not be or hold it
+        /// Refuses an export folder that would be the cache root, hold it or sit inside it, so an export never writes into the cache: the directory must not be or sit inside the root,
+        /// and a <see cref="OutputDirectoryMode.Fixed"/> folder must not be or hold it
         /// </summary>
         private void ThrowIfOverlapsTheCache(LoggedRefusal refusal, string directory)
         {

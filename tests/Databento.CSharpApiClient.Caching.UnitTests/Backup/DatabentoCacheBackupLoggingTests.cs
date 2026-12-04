@@ -12,8 +12,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// What a backup tells its logger: each step at Information, a refusal, a left staging tar and a retention that cannot delete as
-    /// warnings, and a failure as an error
+    /// What a backup tells its logger: each step at Information, a refusal, a left staging tar and a retention that cannot delete as warnings, and a failure as an error
     /// </summary>
     [TestClass]
     public class DatabentoCacheBackupLoggingTests

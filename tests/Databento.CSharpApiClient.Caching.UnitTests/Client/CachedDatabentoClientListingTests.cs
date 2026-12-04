@@ -14,9 +14,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// A read opens a day file by its name and lists a month folder's archive files only when the archive is needed, so the time a read takes
-    /// does not grow with the number of day files in its folder. The listing is kept across calls and taken again once the folder's
-    /// last-write time moves, as a compaction or an unpack moves it, or while a change could still share the listing's timestamp.
+    /// A read opens a day file by its name and lists a month folder's archive files only when the archive is needed, so the time a read takes does not grow with the number of day files in its folder.
+    /// The listing is kept across calls and taken again once the folder's last-write time moves, as a compaction or an unpack moves it, or while a change could still share the listing's timestamp.
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientListingTests

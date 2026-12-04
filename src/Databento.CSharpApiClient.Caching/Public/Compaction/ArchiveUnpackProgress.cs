@@ -3,9 +3,8 @@ using System;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Where an unpack is as it starts a group-month, told through <see cref="ArchiveUnpackerOptions.Progress"/>. Group-months differ in
-    /// size by orders of magnitude, so <see cref="PercentDone"/> and <see cref="EstimatedRemaining"/> go by the bytes of the archive files
-    /// unpacked, not by group-months.
+    /// Where an unpack is as it starts a group-month, told through <see cref="ArchiveUnpackerOptions.Progress"/>.
+    /// Group-months differ in size by orders of magnitude, so <see cref="PercentDone"/> and <see cref="EstimatedRemaining"/> go by the bytes of the archive files unpacked, not by group-months.
     /// </summary>
     public sealed class ArchiveUnpackProgress
     {
@@ -56,8 +55,7 @@ namespace Databento.CSharpApiClient.Caching
         public int PlannedGroups { get; }
 
         /// <summary>
-        /// Gets the group-months finished so far, unpacked or failed alike: <see cref="GroupNumber"/> less one, or fewer while other
-        /// group-months are unpacked at once.
+        /// Gets the group-months finished so far, unpacked or failed alike: <see cref="GroupNumber"/> less one, or fewer while other group-months are unpacked at once.
         /// </summary>
         public int GroupsFinished { get; }
 
@@ -72,8 +70,8 @@ namespace Databento.CSharpApiClient.Caching
         public long PlannedBytes { get; }
 
         /// <summary>
-        /// Gets how much of the run is done, from 0 to 100, which only the last group's finish reaches: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>, or the
-        /// group-months finished against those planned when no bytes were planned.
+        /// Gets how much of the run is done, from 0 to 100, which only the last group's finish reaches: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>,
+        /// or the group-months finished against those planned when no bytes were planned.
         /// </summary>
         public double PercentDone { get; }
 
@@ -89,9 +87,9 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan? EstimatedRemaining { get; }
 
         /// <summary>
-        /// Gets whether the report is told as the group-month finishes, unpacked or failed, rather than as it starts. A run tells both, so it
-        /// reports while every group-month of a run with fewer of them than <see cref="ArchiveUnpackerOptions.MaxParallelGroups"/> is
-        /// running, and the last one's finish is told at 100.
+        /// Gets whether the report is told as the group-month finishes, unpacked or failed, rather than as it starts.
+        /// A run tells both, so it reports while every group-month of a run with fewer of them than <see cref="ArchiveUnpackerOptions.MaxParallelGroups"/> is running,
+        /// and the last one's finish is told at 100.
         /// </summary>
         public bool GroupEnded { get; }
     }

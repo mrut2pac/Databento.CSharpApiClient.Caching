@@ -4,10 +4,11 @@ using System.Collections.Generic;
 namespace Databento.CSharpApiClient.Caching.Progress
 {
     /// <summary>
-    /// The groups of a run that are running, credited with the work they have probably done so far: the time each has run at the pace of
-    /// the groups that finished, at most <see cref="MaxCreditedFraction"/> of it. Groups run at once each hold part of the run's work until they
-    /// end, so a pace that counts only finished groups is short of the work in flight and its estimate runs long. A group just started
-    /// is credited nothing, so a run of one group at a time is told as before. Not thread-safe: its caller holds its own lock.
+    /// The groups of a run that are running, credited with the work they have probably done so far: the time each has run at the pace of the groups that finished,
+    /// at most <see cref="MaxCreditedFraction"/> of it.
+    /// Groups run at once each hold part of the run's work until they end, so a pace that counts only finished groups is short of the work in flight and its estimate runs long.
+    /// A group just started is credited nothing, so a run of one group at a time is told as before.
+    /// Not thread-safe: its caller holds its own lock.
     /// </summary>
     internal sealed class RunningGroups
     {

@@ -18,8 +18,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// EnsureCachedAsync finds the cached symbol-days by day file name and archive index, reading no record, downloads the others in as
-    /// few requests as the time-series calls would, saves them under the same rules, and reports what it found, saved and left out
+    /// EnsureCachedAsync finds the cached symbol-days by day file name and archive index, reading no record, downloads the others in as few requests as the time-series calls would,
+    /// saves them under the same rules, and reports what it found, saved and left out
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientEnsureCachedTests

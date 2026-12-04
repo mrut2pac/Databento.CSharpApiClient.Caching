@@ -15,11 +15,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
     /// Reads symbol-days from an open archive file (see <see cref="ArchiveFile.OpenAsync{TSource, TRecord}(string, ArchiveRecordSchema{TSource, TRecord})"/>).
-    /// A read checks every row it returns is of the day asked for; it does not decode the symbol column, as a compaction's default
-    /// verification compares every record of a Parquet file read back with its source, which rows of another symbol fail (a file compacted with
-    /// <see cref="ArchiveVerification.CountsOnly"/> or <see cref="ArchiveVerification.None"/> has no such check). Reads take turns on the one
-    /// file handle, so concurrent callers can share a reader; the last row group decoded is kept, in arrays rented from the pool, so
-    /// reading days in index order decodes each once.
+    /// A read checks every row it returns is of the day asked for; it does not decode the symbol column,
+    /// as a compaction's default verification compares every record of a Parquet file read back with its source,
+    /// which rows of another symbol fail (a file compacted with <see cref="ArchiveVerification.CountsOnly"/> or <see cref="ArchiveVerification.None"/> has no such check).
+    /// Reads take turns on the one file handle, so concurrent callers can share a reader;
+    /// the last row group decoded is kept, in arrays rented from the pool, so reading days in index order decodes each once.
     /// </summary>
     /// <typeparam name="TSource">Record interface the file was written from</typeparam>
     /// <typeparam name="TRecord">Record type a read returns</typeparam>
@@ -65,8 +65,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         public ArchiveIndex Index { get; }
 
         /// <summary>
-        /// Gets about how many bytes of heap the open file keeps: its Parquet footer, one entry per column of each row group, its index, and
-        /// the row group the last read decoded, counted as its largest.
+        /// Gets about how many bytes of heap the open file keeps: its Parquet footer, one entry per column of each row group, its index,
+        /// and the row group the last read decoded, counted as its largest.
         /// </summary>
         public long EstimatedMemoryBytes { get; }
 

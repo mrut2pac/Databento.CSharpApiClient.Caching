@@ -18,8 +18,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 {
     /// <summary>
-    /// The cache's DbnPack files: written from symbol-days with the file's identity in their index, read back as the records written, and
-    /// refused when they hold another schema or disagree with their index.
+    /// The cache's DbnPack files: written from symbol-days with the file's identity in their index, read back as the records written,
+    /// and refused when they hold another schema or disagree with their index.
     /// </summary>
     [TestClass]
     public sealed class DbnPackArchiveTests
@@ -33,8 +33,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         private static readonly DateTime October16 = new(2026, 10, 16);
 
         /// <summary>
-        /// Seconds into the day of the records of a 1-second day: two in slice 0, one at the start of slice 1, 13:30 then 13:29 in slice 54,
-        /// and the day's last second
+        /// Seconds into the day of the records of a 1-second day: two in slice 0, one at the start of slice 1, 13:30 then 13:29 in slice 54, and the day's last second
         /// </summary>
         private static readonly int[] DaySeconds = { 5, (14 * 60) + 59, 15 * 60, (13 * 3600) + (30 * 60), (13 * 3600) + (29 * 60), (24 * 3600) - 1 };
 

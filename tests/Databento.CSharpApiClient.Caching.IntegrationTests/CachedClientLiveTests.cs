@@ -18,8 +18,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.IntegrationTests
 {
     /// <summary>
-    /// Live checks of the cached client beyond one day of one schema: a range across UTC midnight, empty days, batch jobs, the parent
-    /// symbols the archive groups by, and a cache that goes through compaction, backup and restore
+    /// Live checks of the cached client beyond one day of one schema: a range across UTC midnight, empty days, batch jobs, the parent symbols the archive groups by,
+    /// and a cache that goes through compaction, backup and restore
     /// </summary>
     [TestClass]
     public sealed class CachedClientLiveTests : LiveTestBase

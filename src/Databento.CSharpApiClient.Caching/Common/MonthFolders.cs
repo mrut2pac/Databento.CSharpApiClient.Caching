@@ -12,8 +12,7 @@ namespace Databento.CSharpApiClient.Caching.Common
     internal static class MonthFolders
     {
         /// <summary>
-        /// Enumerates the month folders of every dataset's archived schemas, in dataset, schema and month order (ordinal), as they are
-        /// asked for
+        /// Enumerates the month folders of every dataset's archived schemas, in dataset, schema and month order (ordinal), as they are asked for
         /// </summary>
         /// <param name="cacheRoot">The cache root</param>
         /// <param name="keepDataset">Tells whether a dataset's folders are walked</param>
@@ -72,8 +71,7 @@ namespace Databento.CSharpApiClient.Caching.Common
         }
 
         /// <summary>
-        /// Whether a folder name can be a Databento dataset's, e.g. <c>OPRA.PILLAR</c>: ASCII capitals, digits, <c>.</c> and <c>-</c>, as
-        /// Databento names its datasets
+        /// Whether a folder name can be a Databento dataset's, e.g. <c>OPRA.PILLAR</c>: ASCII capitals, digits, <c>.</c> and <c>-</c>, as Databento names its datasets
         /// </summary>
         public static bool IsDatasetName(string name)
         {

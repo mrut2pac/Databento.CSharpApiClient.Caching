@@ -8,8 +8,8 @@ using Databento.CSharpApiClient.Caching.Archive;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// A month folder's archive files as last listed, kept for as long as the folder's last-write time shows no change since. Compaction and
-    /// unpack publish and retire archive files by creating, renaming or deleting them in the folder, each of which moves that time.
+    /// A month folder's archive files as last listed, kept for as long as the folder's last-write time shows no change since.
+    /// Compaction and unpack publish and retire archive files by creating, renaming or deleting them in the folder, each of which moves that time.
     /// </summary>
     internal sealed class MonthFolderListing
     {
@@ -30,8 +30,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         private DateTime listedWriteTimeUtc;
 
         /// <summary>
-        /// When the last listing was taken, by the system clock rather than the options' time provider, since it is held against the file
-        /// system's timestamps
+        /// When the last listing was taken, by the system clock rather than the options' time provider, since it is held against the file system's timestamps
         /// </summary>
         private DateTime listedAtUtc;
 
@@ -90,8 +89,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Drops the listing when the folder may have changed since it was taken: its last-write time has moved, or the listing was taken so
-        /// soon after its last change that another change could share its timestamp
+        /// Drops the listing when the folder may have changed since it was taken: its last-write time has moved,
+        /// or the listing was taken so soon after its last change that another change could share its timestamp
         /// </summary>
         /// <returns><c>true</c> when the next look lists the archive files again, as it does when there is no listing</returns>
         public bool DropIfChanged()

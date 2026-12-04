@@ -3,8 +3,8 @@ using System;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Tells a batch call's progress, when a handler is set: each job's waits, its downloads, about a hundred times over their bytes, and
-    /// the files its saving reads. A handler that throws loses its report.
+    /// Tells a batch call's progress, when a handler is set: each job's waits, its downloads, about a hundred times over their bytes, and the files its saving reads.
+    /// A handler that throws loses its report.
     /// </summary>
     internal sealed class BatchProgressTeller
     {

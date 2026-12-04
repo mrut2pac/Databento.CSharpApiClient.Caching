@@ -8,8 +8,8 @@ using System.Text.Json;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// A Databento batch download folder: the query its <c>metadata.json</c> records, the dataset conditions of its <c>condition.json</c>,
-    /// and its data files, DBN or JSON, zstd-compressed or not, split by day, week, month or none, by symbol, or by size
+    /// A Databento batch download folder: the query its <c>metadata.json</c> records, the dataset conditions of its <c>condition.json</c>, and its data files, DBN or JSON, zstd-compressed or not,
+    /// split by day, week, month or none, by symbol, or by size
     /// </summary>
     internal sealed class BatchFolder
     {
@@ -79,8 +79,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <param name="path">The folder</param>
         /// <returns>The folder</returns>
         /// <exception cref="DirectoryNotFoundException">There is no such folder</exception>
-        /// <exception cref="InvalidDataException">The folder is no batch download this cache takes: no <c>metadata.json</c> or <c>condition.json</c>,
-        /// a query of other than raw symbols, CSV files, or data files that are not the query's encoding</exception>
+        /// <exception cref="InvalidDataException">The folder is no batch download this cache takes: no <c>metadata.json</c> or <c>condition.json</c>, a query of other than raw symbols, CSV files,
+        /// or data files that are not the query's encoding</exception>
         public static BatchFolder Read(string path)
         {
             ArgumentException.ThrowIfNullOrEmpty(path);
@@ -153,8 +153,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Gets the UTC days the job's range holds whole, and of those the ones whose condition makes them final: <c>available</c>, or no
-        /// condition at all (a day the dataset has no data for)
+        /// Gets the UTC days the job's range holds whole, and of those the ones whose condition makes them final: <c>available</c>, or no condition at all (a day the dataset has no data for)
         /// </summary>
         /// <param name="leftOut">The days the range touches that are not final, or not whole</param>
         /// <returns>The final whole days</returns>
@@ -174,8 +173,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Checks every data file <c>manifest.json</c> lists is in the folder at its listed size, so a folder copied in part is refused rather
-        /// than its missing days saved as empty
+        /// Checks every data file <c>manifest.json</c> lists is in the folder at its listed size, so a folder copied in part is refused rather than its missing days saved as empty
         /// </summary>
         /// <exception cref="InvalidDataException">A listed data file is missing or of another size</exception>
         private static void ThrowIfFilesMissing(string path)

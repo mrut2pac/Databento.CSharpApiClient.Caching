@@ -11,8 +11,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 {
     /// <summary>
-    /// What an export logs: its start and end at information, a file left out, a refusal and an incomplete export kept as warnings, an
-    /// incomplete export deleted at information, and a failure as an error; a logger that throws changes nothing
+    /// What an export logs: its start and end at information, a file left out, a refusal and an incomplete export kept as warnings, an incomplete export deleted at information,
+    /// and a failure as an error; a logger that throws changes nothing
     /// </summary>
     [TestClass]
     public class DatabentoCacheExportLoggingTests

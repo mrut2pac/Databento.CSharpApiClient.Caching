@@ -53,14 +53,13 @@ namespace Databento.CSharpApiClient.Caching
         public string RestoredFolder { get; }
 
         /// <summary>
-        /// Gets the number of the cache's files deleted, or that a real restore would delete: its archive and temporary files with
-        /// <see cref="ExistingCacheFiles.Keep"/>, every file with <see cref="ExistingCacheFiles.Delete"/>.
+        /// Gets the number of the cache's files deleted, or that a real restore would delete: its archive and temporary files with <see cref="ExistingCacheFiles.Keep"/>,
+        /// every file with <see cref="ExistingCacheFiles.Delete"/>.
         /// </summary>
         public int FilesDeleted { get; }
 
         /// <summary>
-        /// Gets the number of day files the cache already held and kept in place of the backup's copies, which only
-        /// <see cref="ExistingCacheFiles.Keep"/> does; they are served ahead of the archive.
+        /// Gets the number of day files the cache already held and kept in place of the backup's copies, which only <see cref="ExistingCacheFiles.Keep"/> does; they are served ahead of the archive.
         /// </summary>
         public int DayFilesKept { get; }
 
@@ -70,8 +69,7 @@ namespace Databento.CSharpApiClient.Caching
         public int FilesMovedAside { get; }
 
         /// <summary>
-        /// Gets the folder the cache's files were moved into with <see cref="ExistingCacheFiles.MoveAside"/>, or would be for a dry run;
-        /// <c>null</c> otherwise.
+        /// Gets the folder the cache's files were moved into with <see cref="ExistingCacheFiles.MoveAside"/>, or would be for a dry run; <c>null</c> otherwise.
         /// </summary>
         public string MovedAsideFolder { get; }
     }

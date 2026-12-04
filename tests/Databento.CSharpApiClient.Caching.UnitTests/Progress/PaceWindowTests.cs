@@ -8,8 +8,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Progress
 {
     /// <summary>
-    /// The time left by a run's recent pace, its last 200 samples, rather than its average since the start, which a run whose early steps
-    /// were quick keeps far too short to its end
+    /// The time left by a run's recent pace, its last 200 samples, rather than its average since the start, which a run whose early steps were quick keeps far too short to its end
     /// </summary>
     [TestClass]
     public class PaceWindowTests

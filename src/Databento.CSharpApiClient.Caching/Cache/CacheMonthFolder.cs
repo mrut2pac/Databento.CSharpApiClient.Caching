@@ -3,11 +3,11 @@ using System.Collections.Generic;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// One schema's month folder as a request finds it. Its archive files are looked at the first time they are asked for, so a request served
-    /// from day files alone never touches the folder, and a request reading many of its days looks once. The look reuses the folder's
-    /// listing kept from earlier requests while the folder's last-write time shows no change since, and lists it otherwise; the request then
-    /// keeps that listing until it finds it stale, whatever other requests list meanwhile. Day files are not listed: a read opens its day
-    /// file by name.
+    /// One schema's month folder as a request finds it.
+    /// Its archive files are looked at the first time they are asked for, so a request served from day files alone never touches the folder, and a request reading many of its days looks once.
+    /// The look reuses the folder's listing kept from earlier requests while the folder's last-write time shows no change since, and lists it otherwise;
+    /// the request then keeps that listing until it finds it stale, whatever other requests list meanwhile.
+    /// Day files are not listed: a read opens its day file by name.
     /// </summary>
     internal sealed class CacheMonthFolder
     {
@@ -82,9 +82,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public string DirectoryPath => this.listing.DirectoryPath;
 
         /// <summary>
-        /// Gets the full paths of the folder's archive files as this request listed them; its first look lists them again when the folder may
-        /// have changed since the kept listing. Empty while the folder does not exist. A folder that cannot be listed throws, as any other I/O
-        /// failure does.
+        /// Gets the full paths of the folder's archive files as this request listed them; its first look lists them again when the folder may have changed since the kept listing.
+        /// Empty while the folder does not exist.
+        /// A folder that cannot be listed throws, as any other I/O failure does.
         /// </summary>
         public IReadOnlyList<string> ArchiveFiles
         {
@@ -109,9 +109,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Lists the archive files again on the next look when the folder may have changed since this request's listing: another request has
-        /// listed it since, its last-write time has moved, or the listing was taken so soon after its last change that another change could
-        /// share its timestamp
+        /// Lists the archive files again on the next look when the folder may have changed since this request's listing: another request has listed it since, its last-write time has moved,
+        /// or the listing was taken so soon after its last change that another change could share its timestamp
         /// </summary>
         /// <returns><c>true</c> when the next look takes another listing; <c>false</c> before the request first looked</returns>
         public bool DropListingIfChanged()
@@ -134,8 +133,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Lists the archive files again on the next look, for a file of this request's listing found gone; a newer listing another request
-        /// took is used as it is
+        /// Lists the archive files again on the next look, for a file of this request's listing found gone; a newer listing another request took is used as it is
         /// </summary>
         public void DropListing()
         {

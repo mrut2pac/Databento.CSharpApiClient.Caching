@@ -16,9 +16,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 {
     /// <summary>
-    /// Builds Databento records for the archive tests and compares them the way the archive promises to keep them: every value of the
-    /// record interface. Every property of a record is filled by reflection, so a field a client upgrade adds to the interface and the
-    /// archive does not store fails the round trip instead of being dropped.
+    /// Builds Databento records for the archive tests and compares them the way the archive promises to keep them: every value of the record interface.
+    /// Every property of a record is filled by reflection, so a field a client upgrade adds to the interface and the archive does not store fails the round trip instead of being dropped.
     /// </summary>
     internal static class ArchiveTestRecords
     {

@@ -20,10 +20,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <typeparam name="TRecord">Record type a read returns</typeparam>
         /// <param name="path">Full path of the file</param>
         /// <param name="dayFileFormat">The schema's day files, which say how its records are read in each format</param>
-        /// <param name="maxSliceDecodesPerRead">How many of a day's slices one read of a DbnPack file decodes at once; <c>null</c> for the
-        /// client's default</param>
-        /// <param name="clock">The clock the waits go by while another handle holds the file (<see cref="HeldFileRetry"/>); <c>null</c>
-        /// for the system's</param>
+        /// <param name="maxSliceDecodesPerRead">How many of a day's slices one read of a DbnPack file decodes at once; <c>null</c> for the client's default</param>
+        /// <param name="clock">The clock the waits go by while another handle holds the file (<see cref="HeldFileRetry"/>); <c>null</c> for the system's</param>
         /// <param name="cancellationToken">Cancellation token, which ends such a wait</param>
         /// <returns>The open file</returns>
         /// <exception cref="FileNotFoundException">The file is gone</exception>

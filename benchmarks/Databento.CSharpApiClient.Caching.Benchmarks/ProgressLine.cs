@@ -35,8 +35,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     }
 
     /// <summary>
-    /// Keeps a package run's latest progress report, told on the run's threads, and prints it every 10 seconds, so a long step shows where
-    /// it is without a line per report
+    /// Keeps a package run's latest progress report, told on the run's threads, and prints it every 10 seconds, so a long step shows where it is without a line per report
     /// </summary>
     /// <typeparam name="T">The run's progress report</typeparam>
     internal sealed class ProgressWatch<T> : IProgress<T>, IDisposable

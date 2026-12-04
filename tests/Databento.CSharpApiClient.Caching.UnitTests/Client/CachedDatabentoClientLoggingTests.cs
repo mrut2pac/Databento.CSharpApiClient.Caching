@@ -22,8 +22,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// What the cached client tells its logger: downloads at Information, cache reads and saves at Debug, refusals and unreadable day files
-    /// as warnings, an unreadable archive file as an error, and nothing formatted below the logger's level
+    /// What the cached client tells its logger: downloads at Information, cache reads and saves at Debug, refusals and unreadable day files as warnings, an unreadable archive file as an error,
+    /// and nothing formatted below the logger's level
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientLoggingTests

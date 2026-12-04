@@ -6,9 +6,9 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// Passes a legacy day file's JSON through from its <c>[</c> on, as it is read: the whitespace before it goes, and data that starts with
-    /// anything else is refused with <see cref="InvalidDataException"/>. The client's record reader takes only data starting with
-    /// <c>[</c> as an array and reads it one record at a time; read as JSON lines, nothing would be an empty day and lines would be records.
+    /// Passes a legacy day file's JSON through from its <c>[</c> on, as it is read: the whitespace before it goes,
+    /// and data that starts with anything else is refused with <see cref="InvalidDataException"/>.
+    /// The client's record reader takes only data starting with <c>[</c> as an array and reads it one record at a time; read as JSON lines, nothing would be an empty day and lines would be records.
     /// </summary>
     internal sealed class JsonArrayStartStream : Stream
     {

@@ -11,8 +11,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 {
     /// <summary>
-    /// A day file's JSON must reach the record reader from its array on, as written, however the reads cut it, and nothing but an
-    /// array may
+    /// A day file's JSON must reach the record reader from its array on, as written, however the reads cut it, and nothing but an array may
     /// </summary>
     [TestClass]
     public class JsonArrayStartStreamTests

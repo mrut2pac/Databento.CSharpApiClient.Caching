@@ -21,8 +21,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// A cache set to <see cref="ArchiveFormat.DbnPack"/> compacts its day files into DbnPack files, rebuilt whole by each run that adds
-    /// days, read by the client and unpacked like Parquet files; a cache converts between the formats group by group, keeping every day.
+    /// A cache set to <see cref="ArchiveFormat.DbnPack"/> compacts its day files into DbnPack files, rebuilt whole by each run that adds days, read by the client and unpacked like Parquet files;
+    /// a cache converts between the formats group by group, keeping every day.
     /// </summary>
     [TestClass]
     public class DbnPackCompactionTests
@@ -787,8 +787,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Rewrites a <c>DBNPK02</c> file with each day's blocks changed, keeping its metadata, order and days, and its slice length unless
-        /// another is given
+        /// Rewrites a <c>DBNPK02</c> file with each day's blocks changed, keeping its metadata, order and days, and its slice length unless another is given
         /// </summary>
         private static async Task RewriteDaysAsync(string path, Func<DbnPackDay, DbnPackDay> change, DbnPackSliceLength? sliceLength = null)
         {
@@ -813,8 +812,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Encodes a day's slices again with no transform on any word: blocks that read the same, but that compaction never writes from
-        /// the schema's table, so a copy of them is told from a new encoding
+        /// Encodes a day's slices again with no transform on any word: blocks that read the same, but that compaction never writes from the schema's table,
+        /// so a copy of them is told from a new encoding
         /// </summary>
         private static DbnPackDay WithUntransformedSlices(DbnPackDay day)
         {

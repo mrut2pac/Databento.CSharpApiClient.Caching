@@ -16,8 +16,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// The compactor's day checks: shown the days of the schemas they judge, summarizing each day the new file holds, and their suspect
-    /// day-file days reported and archived all the same
+    /// The compactor's day checks: shown the days of the schemas they judge, summarizing each day the new file holds, and their suspect day-file days reported and archived all the same
     /// </summary>
     [TestClass]
     public class DatabentoArchiveCompactorDayCheckTests
@@ -398,9 +397,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Writes a version and day files of strikes 6601 (A) to 6605 (E): the full file holds A of 5 records and B of 5, its delta B of 4
-        /// and C of 3; the day files hold C of 1, D of 2 and E of none. Returns a check that keeps a symbol-and-count summary of each day of
-        /// more than one record.
+        /// Writes a version and day files of strikes 6601 (A) to 6605 (E): the full file holds A of 5 records and B of 5, its delta B of 4 and C of 3; the day files hold C of 1, D of 2 and E of none.
+        /// Returns a check that keeps a symbol-and-count summary of each day of more than one record.
         /// </summary>
         private FakeArchiveDayCheck SaveVersionAndDayFiles()
         {

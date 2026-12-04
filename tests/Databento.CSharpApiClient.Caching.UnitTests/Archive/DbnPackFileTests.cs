@@ -19,9 +19,8 @@ using ZstdSharp;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 {
     /// <summary>
-    /// A DbnPack file holds each symbol-day as blocks, found through its index: a <c>DBNPK02</c> file a header block and a block per slice
-    /// with records, a <c>DBNPK01</c> file one block a day. A read returns the exact DBN of the day file the blocks were made from, a read of
-    /// slices only those slices, and the index keeps the writer's metadata, block order and slice length.
+    /// A DbnPack file holds each symbol-day as blocks, found through its index: a <c>DBNPK02</c> file a header block and a block per slice with records, a <c>DBNPK01</c> file one block a day.
+    /// A read returns the exact DBN of the day file the blocks were made from, a read of slices only those slices, and the index keeps the writer's metadata, block order and slice length.
     /// </summary>
     [TestClass]
     public sealed class DbnPackFileTests

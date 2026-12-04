@@ -3,14 +3,13 @@ using System;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// What a <see cref="CacheRole.Reader"/> or <see cref="CacheRole.Offline"/> client refuses: the calls that download or save days,
-    /// which only the cache's owner makes
+    /// What a <see cref="CacheRole.Reader"/> or <see cref="CacheRole.Offline"/> client refuses: the calls that download or save days, which only the cache's owner makes
     /// </summary>
     internal static class NonOwnerRefusals
     {
         /// <summary>
-        /// Gets the cache mode a time-series call reads with: its own for an owner; for a reader <see cref="CacheMode.CacheOnly"/>, which
-        /// downloads nothing, so a day the cache lacks throws <see cref="NotCachedException"/>
+        /// Gets the cache mode a time-series call reads with: its own for an owner;
+        /// for a reader <see cref="CacheMode.CacheOnly"/>, which downloads nothing, so a day the cache lacks throws <see cref="NotCachedException"/>
         /// </summary>
         /// <exception cref="InvalidOperationException">A reader is asked to bypass the cache</exception>
         public static CacheMode GetReadMode(CachedDatabentoClientOptions options, CacheMode cacheMode)

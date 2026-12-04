@@ -17,11 +17,11 @@ using Microsoft.Extensions.Logging;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// The compactor's inverse: writes a cache's archive back as DBN day files in their day folders, for a cache read mostly by
-    /// contract-day, which day files serve far faster. For each group-month in scope it writes every symbol-day its current version serves,
-    /// empty days included, checks each read back, and only then retires the version, so a stop or a failure leaves both and a rerun keeps
-    /// the day files already written. A day file or legacy day file already there is kept, being what the cache serves. A run holds the
-    /// cache root's lock, so a compaction, backup or restore of the root is refused while it goes on.
+    /// The compactor's inverse: writes a cache's archive back as DBN day files in their day folders, for a cache read mostly by contract-day, which day files serve far faster.
+    /// For each group-month in scope it writes every symbol-day its current version serves, empty days included, checks each read back, and only then retires the version,
+    /// so a stop or a failure leaves both and a rerun keeps the day files already written.
+    /// A day file or legacy day file already there is kept, being what the cache serves.
+    /// A run holds the cache root's lock, so a compaction, backup or restore of the root is refused while it goes on.
     /// </summary>
     public sealed class DatabentoArchiveUnpacker
     {
@@ -75,16 +75,17 @@ namespace Databento.CSharpApiClient.Caching
         internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 
         /// <summary>
-        /// Unpacks the group-months in scope, holding the root's lock file <c>cache.lock</c> while it does. An existing root with nothing
-        /// in it has nothing to unpack. A canceled run returns what it did until then, with <see cref="ArchiveUnpackReport.Canceled"/> set.
+        /// Unpacks the group-months in scope, holding the root's lock file <c>cache.lock</c> while it does.
+        /// An existing root with nothing in it has nothing to unpack.
+        /// A canceled run returns what it did until then, with <see cref="ArchiveUnpackReport.Canceled"/> set.
         /// </summary>
         /// <param name="cancellationToken">Cancellation token; checked between symbol-days, in every group-month in flight</param>
         /// <returns>What the run did</returns>
         /// <exception cref="DirectoryNotFoundException">The cache root does not exist</exception>
-        /// <exception cref="InvalidOperationException">A restore of the cache is in progress, or was stopped before it finished; another
-        /// compaction, backup, restore or unpack holds the root's lock; or the root holds files but no <c>metadata.json</c>. No cached
-        /// client should run meanwhile: one reads a day being unpacked from its new day file, but a day it already looked for in the day
-        /// files and found in the archive just then may miss both.</exception>
+        /// <exception cref="InvalidOperationException">A restore of the cache is in progress, or was stopped before it finished; another compaction, backup, restore or unpack holds the root's lock;
+        /// or the root holds files but no <c>metadata.json</c>.
+        /// No cached client should run meanwhile: one reads a day being unpacked from its new day file,
+        /// but a day it already looked for in the day files and found in the archive just then may miss both.</exception>
         /// <exception cref="InvalidDataException">The root's <c>metadata.json</c> is not one this package accepts</exception>
         /// <exception cref="IOException">A version 1 cache's <c>metadata.json</c> cannot be marked version 2, so no day file is written into it</exception>
         public async Task<ArchiveUnpackReport> UnpackAsync(CancellationToken cancellationToken = default)

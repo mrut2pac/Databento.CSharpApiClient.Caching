@@ -11,8 +11,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
     /// The list of symbol-days an archive file holds, kept in the Parquet footer's key-value metadata: per day its first row and record count.
-    /// A day listed with 0 records is cached as empty and final; a day not listed is not cached. Rows sit in symbol (ordinal)
-    /// then day order, and a stored first row that does not match that layout is refused on load.
+    /// A day listed with 0 records is cached as empty and final; a day not listed is not cached.
+    /// Rows sit in symbol (ordinal) then day order, and a stored first row that does not match that layout is refused on load.
     /// </summary>
     internal sealed class ArchiveIndex
     {

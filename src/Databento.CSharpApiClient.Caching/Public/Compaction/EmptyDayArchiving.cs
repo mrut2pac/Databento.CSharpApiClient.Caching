@@ -11,8 +11,7 @@ namespace Databento.CSharpApiClient.Caching
         Archive,
 
         /// <summary>
-        /// Left out of every file the run writes, and its day file deleted, so the day is asked for again; a day the archive already holds
-        /// with records is then served from that copy
+        /// Left out of every file the run writes, and its day file deleted, so the day is asked for again; a day the archive already holds with records is then served from that copy
         /// </summary>
         Drop,
     }

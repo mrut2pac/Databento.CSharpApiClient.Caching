@@ -11,8 +11,7 @@ using Databento.CSharpApiClient.DataModel;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// The symbol-days of a cache of day files, listed from their names, by dataset and schema: what a run on a real cache picks its queries
-    /// from, and the day files each read is checked against
+    /// The symbol-days of a cache of day files, listed from their names, by dataset and schema: what a run on a real cache picks its queries from, and the day files each read is checked against
     /// </summary>
     internal sealed class RealCache
     {
@@ -40,8 +39,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public int SymbolDayCount => this.paths.Count;
 
         /// <summary>
-        /// Lists the day files of a cache root, of every schema the cached client serves; any other file, an archive file or a day file outside
-        /// the folder its name puts it in included, is left out
+        /// Lists the day files of a cache root, of every schema the cached client serves; any other file, an archive file or a day file outside the folder its name puts it in included, is left out
         /// </summary>
         /// <exception cref="InvalidDataException">The folder holds no cache: it has no metadata</exception>
         public static RealCache List(string root)
@@ -122,8 +120,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Picks runs of up to <see cref="SequentialRunLength"/> neighboring symbol-days, each from a symbol-day picked at random through the
-        /// symbols after it that day, in the list's order, the same ones for the same seed
+        /// Picks runs of up to <see cref="SequentialRunLength"/> neighboring symbol-days, each from a symbol-day picked at random through the symbols after it that day,
+        /// in the list's order, the same ones for the same seed
         /// </summary>
         /// <param name="symbolDays">The symbol-days, by day then symbol, as <see cref="SchemaGroup.SymbolDays"/> lists them</param>
         /// <param name="count">How many to pick</param>

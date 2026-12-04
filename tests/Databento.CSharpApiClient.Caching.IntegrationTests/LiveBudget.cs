@@ -9,8 +9,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.IntegrationTests
 {
     /// <summary>
-    /// Keeps a run of the live tests under a spending cap. Before a test buys data it asks Databento's free cost endpoint what the
-    /// whole UTC days it is about to download cost, and fails without buying them when the run would pass the cap.
+    /// Keeps a run of the live tests under a spending cap.
+    /// Before a test buys data it asks Databento's free cost endpoint what the whole UTC days it is about to download cost, and fails without buying them when the run would pass the cap.
     /// </summary>
     internal static class LiveBudget
     {

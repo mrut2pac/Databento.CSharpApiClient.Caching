@@ -15,8 +15,8 @@ using Databento.CSharpApiClient.DataModel.Json;
 namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 {
     /// <summary>
-    /// A cache of invented day files in a folder of its own under the temporary folder: OPRA 1-minute CBBO and CME 1-minute BBO, written
-    /// as the cache saves a download. Every price, size and time is made up from the symbol and the day.
+    /// A cache of invented day files in a folder of its own under the temporary folder: OPRA 1-minute CBBO and CME 1-minute BBO, written as the cache saves a download.
+    /// Every price, size and time is made up from the symbol and the day.
     /// </summary>
     internal sealed class TestCache : IDisposable
     {

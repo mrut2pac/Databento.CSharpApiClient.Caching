@@ -7,14 +7,15 @@ using Microsoft.Extensions.Logging;
 namespace Databento.CSharpApiClient.Caching.Logging
 {
     /// <summary>
-    /// Every line the package logs, written through the <see cref="LoggerMessageAttribute"/> source generator, so nothing is formatted
-    /// while its level is off. Event ids: 1000s the cached client, 2000s its batch jobs, 3000s the compactor, 4000s the backup, 5000s the
-    /// restore, 6000s the unpacker, 7000s the export. Market data values (prices, sizes) are never logged.
+    /// Every line the package logs, written through the <see cref="LoggerMessageAttribute"/> source generator, so nothing is formatted while its level is off.
+    /// Event ids: 1000s the cached client, 2000s its batch jobs, 3000s the compactor, 4000s the backup, 5000s the restore, 6000s the unpacker, 7000s the export.
+    /// Market data values (prices, sizes) are never logged.
     /// </summary>
     /// <remarks>
-    /// Each method keeps at most 6 template arguments, in the order the template names them, so the generator writes it with
-    /// <see cref="LoggerMessage.Define{T1, T2, T3, T4, T5, T6}(LogLevel, EventId, string)"/>, which renders the message with the invariant
-    /// culture; past 6 it formats with the current one. <c>CacheLogTests</c> fails when a line renders differently in another culture.
+    /// Each method keeps at most 6 template arguments, in the order the template names them,
+    /// so the generator writes it with <see cref="LoggerMessage.Define{T1, T2, T3, T4, T5, T6}(LogLevel, EventId, string)"/>,
+    /// which renders the message with the invariant culture; past 6 it formats with the current one.
+    /// <c>CacheLogTests</c> fails when a line renders differently in another culture.
     /// Structured sinks get the raw values.
     /// </remarks>
     internal static partial class CacheLog
@@ -618,8 +619,7 @@ namespace Databento.CSharpApiClient.Caching.Logging
         }
 
         /// <summary>
-        /// Gets a store's location, or its type when the location cannot be read, so logging never fails a backup or restore the store
-        /// would serve
+        /// Gets a store's location, or its type when the location cannot be read, so logging never fails a backup or restore the store would serve
         /// </summary>
         private static string DescribeStore(IBackupStore store)
         {

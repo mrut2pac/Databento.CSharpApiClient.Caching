@@ -606,8 +606,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         /// <summary>
-        /// Archives one record of the day in a DbnPack file, then asks for the day with a bypass while another handle locks the day's blocks:
-        /// the file's index opens, and every read of the day fails on the disk
+        /// Archives one record of the day in a DbnPack file, then asks for the day with a bypass while another handle locks the day's blocks: the file's index opens,
+        /// and every read of the day fails on the disk
         /// </summary>
         [SupportedOSPlatform("windows")]
         private static async Task<ICbboRecord[]> BypassWithTheArchivedDayUnreadableAsync(CachedClientFixture fixture, CachedDatabentoClient client)

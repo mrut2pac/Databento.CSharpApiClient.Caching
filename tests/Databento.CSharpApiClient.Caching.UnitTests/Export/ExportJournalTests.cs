@@ -10,8 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 {
     /// <summary>
-    /// The journal's own guards, each on its own: a delete never leaves the export folder, by an entry or through a link, and a link in
-    /// the folder is never taken for the export's
+    /// The journal's own guards, each on its own: a delete never leaves the export folder, by an entry or through a link, and a link in the folder is never taken for the export's
     /// </summary>
     [TestClass]
     public class ExportJournalTests

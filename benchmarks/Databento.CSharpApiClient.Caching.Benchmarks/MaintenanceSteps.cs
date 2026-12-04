@@ -123,8 +123,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Exports the cache to Parquet three times, each into a folder of its own under <see cref="BenchmarkSettings.ExportFolder"/>: the
-        /// whole cache by month, the whole cache by day, and its first month alone by month
+        /// Exports the cache to Parquet three times, each into a folder of its own under <see cref="BenchmarkSettings.ExportFolder"/>: the whole cache by month,
+        /// the whole cache by day, and its first month alone by month
         /// </summary>
         /// <param name="settings">The settings of the run</param>
         /// <param name="firstMonth">The first day of the first month of the data</param>

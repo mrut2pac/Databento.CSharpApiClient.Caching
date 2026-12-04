@@ -6,8 +6,9 @@ using System.Threading;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Thrown by <see cref="CachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/>
-    /// when Databento prices the jobs it would submit above the caller's ceiling. Nothing was submitted, so nothing was billed.
+    /// Thrown by <see cref="CachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/> when Databento prices the jobs
+    /// it would submit above the caller's ceiling.
+    /// Nothing was submitted, so nothing was billed.
     /// </summary>
     public sealed class BatchJobTooExpensiveException : Exception
     {

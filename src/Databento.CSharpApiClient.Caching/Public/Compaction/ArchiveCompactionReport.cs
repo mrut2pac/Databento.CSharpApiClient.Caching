@@ -37,8 +37,7 @@ namespace Databento.CSharpApiClient.Caching
         public bool DryRun { get; }
 
         /// <summary>
-        /// Gets whether the run was canceled before it was done: the report then tells what it did until then, and the groups it did not
-        /// finish were left as they were.
+        /// Gets whether the run was canceled before it was done: the report then tells what it did until then, and the groups it did not finish were left as they were.
         /// </summary>
         public bool Canceled { get; private set; }
 
@@ -98,14 +97,13 @@ namespace Databento.CSharpApiClient.Caching
         public long DayFilesTooRecent { get; private set; }
 
         /// <summary>
-        /// Gets the number of absorbed day files, and legacy day files they superseded, kept because they changed, or were gone, by the
-        /// time the run would delete them; a day downloaded again is absorbed by the next run.
+        /// Gets the number of absorbed day files, and legacy day files they superseded, kept because they changed, or were gone, by the time the run would delete them;
+        /// a day downloaded again is absorbed by the next run.
         /// </summary>
         public long DayFilesChangedDuringRun { get; private set; }
 
         /// <summary>
-        /// Gets the number of day files left out of a delta because they held exactly what the archive already served for their day;
-        /// deleted like the absorbed ones, unless a dry run.
+        /// Gets the number of day files left out of a delta because they held exactly what the archive already served for their day; deleted like the absorbed ones, unless a dry run.
         /// </summary>
         public long DayFilesMatchingArchive { get; private set; }
 
@@ -130,15 +128,13 @@ namespace Databento.CSharpApiClient.Caching
         public IReadOnlyList<string> FilesLeft => this.Snapshot(this.filesLeft);
 
         /// <summary>
-        /// Gets each archive file outside the current version that lists a day with records the version does not, or cannot be opened,
-        /// under the cache root. It may hold a day's only copy, so it is left for a person to look at, and reported by every real run; a
-        /// dry run, which deletes nothing, reports none.
+        /// Gets each archive file outside the current version that lists a day with records the version does not, or cannot be opened, under the cache root.
+        /// It may hold a day's only copy, so it is left for a person to look at, and reported by every real run; a dry run, which deletes nothing, reports none.
         /// </summary>
         public IReadOnlyList<string> OrphanFiles => this.Snapshot(this.orphanFiles);
 
         /// <summary>
-        /// Gets each folder the run skipped, under the cache root: a dataset folder whose name no dataset has, or a schema folder of a
-        /// schema the archive has no columns for.
+        /// Gets each folder the run skipped, under the cache root: a dataset folder whose name no dataset has, or a schema folder of a schema the archive has no columns for.
         /// </summary>
         public IReadOnlyList<string> FoldersSkipped => this.Snapshot(this.foldersSkipped);
 

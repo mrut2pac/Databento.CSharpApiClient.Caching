@@ -7,8 +7,7 @@ using System.Text.Json;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// A batch job <see cref="FakeDatabento"/> holds: its query, the states its details go through one call at a time, and the sample
-    /// folder its files come from
+    /// A batch job <see cref="FakeDatabento"/> holds: its query, the states its details go through one call at a time, and the sample folder its files come from
     /// </summary>
     internal sealed class FakeBatchJob
     {

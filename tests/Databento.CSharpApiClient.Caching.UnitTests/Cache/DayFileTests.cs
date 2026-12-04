@@ -26,8 +26,8 @@ using ZstdSharp;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 {
     /// <summary>
-    /// A day file must give back every value of the records written into it, for every schema the archive holds, as zstd-compressed DBN
-    /// that Databento's tools read; a legacy day file, gzipped JSON, must still be read, as the same DBN records
+    /// A day file must give back every value of the records written into it, for every schema the archive holds, as zstd-compressed DBN that Databento's tools read;
+    /// a legacy day file, gzipped JSON, must still be read, as the same DBN records
     /// </summary>
     [TestClass]
     public class DayFileTests
@@ -785,8 +785,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         /// <summary>
-        /// Writes JSON records as a day file and reads them back, then as a legacy day file and reads that back: both give DBN records of
-        /// every archived value, under the day file's symbol
+        /// Writes JSON records as a day file and reads them back, then as a legacy day file and reads that back: both give DBN records of every archived value, under the day file's symbol
         /// </summary>
         private async Task AssertRoundTripsAsync<TSource, TRecord, TJson>(DayFileFormat<TSource, TRecord> format, string dataset, string symbol, TJson[] records)
             where TSource : class, IRecord

@@ -19,11 +19,10 @@ using Microsoft.Extensions.Logging;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Serves a time-series request from the cache: each UTC day the range touches, per symbol, from its day file, else the archive, else
-    /// downloaded whole, split by symbol and day, saved once settled (its UTC day ended plus
-    /// <see cref="CachedDatabentoClientOptions.SettleDelay"/>), and trimmed to the range when served. An empty day, or a bypass replacing a
-    /// cached day, is saved only when Databento's condition for it is <c>available</c>, and days past the available end are served empty
-    /// by default (<see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/>).
+    /// Serves a time-series request from the cache: each UTC day the range touches, per symbol, from its day file, else the archive, else downloaded whole, split by symbol and day,
+    /// saved once settled (its UTC day ended plus <see cref="CachedDatabentoClientOptions.SettleDelay"/>), and trimmed to the range when served.
+    /// An empty day, or a bypass replacing a cached day, is saved only when Databento's condition for it is <c>available</c>,
+    /// and days past the available end are served empty by default (<see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/>).
     /// </summary>
     internal sealed class CachedTimeseries
     {
@@ -202,9 +201,10 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Downloads the pending symbol-days, each claimed so one request at a time downloads it; a day another request was downloading is
-        /// looked for in the cache once that request is done, and asked for again when it was not saved. With no <c>served</c>, no record is
-        /// kept once saved. With an <c>onSymbolDaysDone</c>, it is told the symbol-days each download, or wait for another request's, has done.
+        /// Downloads the pending symbol-days, each claimed so one request at a time downloads it;
+        /// a day another request was downloading is looked for in the cache once that request is done, and asked for again when it was not saved.
+        /// With no <c>served</c>, no record is kept once saved.
+        /// With an <c>onSymbolDaysDone</c>, it is told the symbol-days each download, or wait for another request's, has done.
         /// </summary>
         /// <returns>The earliest available end a download was cut at, or <c>null</c> when none was cut</returns>
         private async Task<DateTime?> DownloadPendingAsync<TSource, TRecord>(
@@ -344,9 +344,9 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Reads the pending symbol-days the cache holds into <paramref name="served"/>, listing each month folder's archive files once (again only when one was
-        /// retired or the folder changed under a miss), and takes them out of the pending ones. With a range, an archive file kept in time slices reads only the
-        /// slices the range covers, so a day's records served may be only those of its slices.
+        /// Reads the pending symbol-days the cache holds into <paramref name="served"/>,
+        /// listing each month folder's archive files once (again only when one was retired or the folder changed under a miss), and takes them out of the pending ones.
+        /// With a range, an archive file kept in time slices reads only the slices the range covers, so a day's records served may be only those of its slices.
         /// </summary>
         private async Task ReadCachedAsync<TSource, TRecord>(
             CachedSchema<TSource, TRecord> schema,
@@ -375,8 +375,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Finds the pending symbol-days the cache holds, by their day files and the archive index, reading no record, and takes them out of the pending ones; each
-        /// month folder's archive files are listed as <see cref="ReadCachedAsync"/> lists them
+        /// Finds the pending symbol-days the cache holds, by their day files and the archive index, reading no record, and takes them out of the pending ones;
+        /// each month folder's archive files are listed as <see cref="ReadCachedAsync"/> lists them
         /// </summary>
         private async Task FindCachedAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, string dataset, HashSet<SymbolDay> pending, CancellationToken cancellationToken)
             where TSource : class, IRecord
@@ -408,11 +408,10 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Downloads claimed symbol-days and serves them: symbols missing the same span of days go in one request per chunk of
-        /// <see cref="CachedDatabentoClientOptions.MaxSymbolsPerRequest"/>, over that span's whole days, cut at the available end when one
-        /// is known. By default it is known only after Databento refused a request past it: the end is then read and remembered, and the
-        /// request cut and sent once more. The days a cut leaves out are served empty, or the refusal thrown once the other days are saved,
-        /// as <see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/> says.
+        /// Downloads claimed symbol-days and serves them: symbols missing the same span of days go in one request per chunk of <see cref="CachedDatabentoClientOptions.MaxSymbolsPerRequest"/>,
+        /// over that span's whole days, cut at the available end when one is known.
+        /// By default it is known only after Databento refused a request past it: the end is then read and remembered, and the request cut and sent once more.
+        /// The days a cut leaves out are served empty, or the refusal thrown once the other days are saved, as <see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/> says.
         /// </summary>
         /// <returns>The earliest available end a chunk was cut at, or <c>null</c> when none was cut</returns>
         private async Task<DateTime?> DownloadClaimedAsync<TSource, TRecord>(
@@ -490,9 +489,9 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Downloads a chunk up to the end it was cut at, unless that leaves nothing. Without
-        /// <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/>, a refusal past the available end reads the end, remembers it, and sends the
-        /// request once more cut at it; a second refusal, or a read that fails, throws.
+        /// Downloads a chunk up to the end it was cut at, unless that leaves nothing.
+        /// Without <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/>, a refusal past the available end reads the end, remembers it, and sends the request once more cut at it;
+        /// a second refusal, or a read that fails, throws.
         /// </summary>
         /// <returns>The answer, or <c>null</c> when nothing of the span is available; the end the request was sent with; and the refusal that cut it, if any</returns>
         private async Task<CutChunk<TRecord>> DownloadCutChunkAsync<TSource, TRecord>(
@@ -580,9 +579,9 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Downloads a chunk's records, split by symbol and day. A symbology refusal of the chunk is looked up, and the request sent again with
-        /// only the symbols listed in the span; the not-found symbols are then confirmed not listed. With <c>pastEndHandled</c> a refusal
-        /// past the available end is not logged as a failed download, as the caller cuts the request and sends it once more.
+        /// Downloads a chunk's records, split by symbol and day.
+        /// A symbology refusal of the chunk is looked up, and the request sent again with only the symbols listed in the span; the not-found symbols are then confirmed not listed.
+        /// With <c>pastEndHandled</c> a refusal past the available end is not logged as a failed download, as the caller cuts the request and sends it once more.
         /// </summary>
         /// <exception cref="DatabentoHttpException">Databento refused the request, or refused it again with only the listed symbols</exception>
         private async Task<ChunkAnswer<TRecord>> DownloadChunkAsync<TSource, TRecord>(
@@ -687,10 +686,10 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Serves a chunk's claimed symbol-days and saves the final ones: a day with records always, an empty day as the policies say. The
-        /// two suspect saves, an empty day and a bypass replacing a cached day, are made only for a day whose Databento condition is
-        /// <c>available</c>: the conditions are read once for the chunk, and only when there is such a save to make. With
-        /// <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/> a final day was already found available, so none is read.
+        /// Serves a chunk's claimed symbol-days and saves the final ones: a day with records always, an empty day as the policies say.
+        /// The two suspect saves, an empty day and a bypass replacing a cached day, are made only for a day whose Databento condition is <c>available</c>: the conditions are read once for the chunk,
+        /// and only when there is such a save to make.
+        /// With <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/> a final day was already found available, so none is read.
         /// </summary>
         private async Task ServeChunkAsync<TSource, TRecord>(
             CachedSchema<TSource, TRecord> schema,
@@ -795,9 +794,9 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Makes the suspect saves of a chunk whose day's Databento condition is <c>available</c>, reading the conditions of their days in
-        /// one call; the others are left unsaved, the cached day of a bypass kept, and what was downloaded still served. A failed read
-        /// saves none of them and never throws over the answer served.
+        /// Makes the suspect saves of a chunk whose day's Databento condition is <c>available</c>, reading the conditions of their days in one call;
+        /// the others are left unsaved, the cached day of a bypass kept, and what was downloaded still served.
+        /// A failed read saves none of them and never throws over the answer served.
         /// </summary>
         private async Task SaveIfAvailableAsync<TSource, TRecord>(
             DayFileFormat<TSource, TRecord> format,
@@ -881,8 +880,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Gets the empty symbol-days the symbology lookup confirms were not listed, so they may be saved as empty; a failed lookup confirms
-        /// none
+        /// Gets the empty symbol-days the symbology lookup confirms were not listed, so they may be saved as empty; a failed lookup confirms none
         /// </summary>
         private async Task<List<SymbolDay>> ConfirmNotListedAsync(string dataset, string schema, List<SymbolDay> emptyDays, CancellationToken cancellationToken)
         {
@@ -949,8 +947,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         private sealed record ChunkAnswer<TRecord>(Dictionary<SymbolDay, List<TRecord>> Records, HashSet<string> NotListed);
 
         /// <summary>
-        /// A chunk's download cut at an available end: its answer, or <c>null</c> when nothing of the span was available, the end the request was sent with, and
-        /// the refusal past the available end that made it be sent once more, if one did
+        /// A chunk's download cut at an available end: its answer, or <c>null</c> when nothing of the span was available, the end the request was sent with,
+        /// and the refusal past the available end that made it be sent once more, if one did
         /// </summary>
         private sealed record CutChunk<TRecord>(ChunkAnswer<TRecord> Answer, DateTime EndUtc, DatabentoHttpException Refusal);
 
@@ -964,8 +962,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         private sealed record GuardedSave<TRecord>(SymbolDay SymbolDay, List<TRecord> Records, string EmptyReason, int? CachedCount);
 
         /// <summary>
-        /// Which downloaded days may be saved: those <see cref="CachedTimeseries.IsSettled"/> finds settled that end by the request's end and, when
-        /// availability was checked first, that Databento also found final
+        /// Which downloaded days may be saved: those <see cref="CachedTimeseries.IsSettled"/> finds settled that end by the request's end and,
+        /// when availability was checked first, that Databento also found final
         /// </summary>
         /// <param name="NowUtc">The time of the download</param>
         /// <param name="SettleDelay">How long after its end a day is first saved</param>

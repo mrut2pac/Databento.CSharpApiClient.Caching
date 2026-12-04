@@ -18,10 +18,11 @@ using Microsoft.Extensions.Logging;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Runs Databento batch jobs for the symbol-days a range lacks and saves their files as day files. Only final days are asked for, each
-    /// run of consecutive ones apart. A job submitted before whose symbols and range cover a query, and not expired, is downloaded again
-    /// rather than paid for twice; the new jobs are priced first and refused together above the caller's ceiling. Runs on one cache root
-    /// take turns within the process.
+    /// Runs Databento batch jobs for the symbol-days a range lacks and saves their files as day files.
+    /// Only final days are asked for, each run of consecutive ones apart.
+    /// A job submitted before whose symbols and range cover a query, and not expired, is downloaded again rather than paid for twice;
+    /// the new jobs are priced first and refused together above the caller's ceiling.
+    /// Runs on one cache root take turns within the process.
     /// </summary>
     internal sealed class BatchJobs
     {
@@ -293,8 +294,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Downloads every job, the reused ones first, into the cache; every job is downloaded even when one fails, so no paid job is left behind, and then one failure
-        /// is thrown as it is, several together
+        /// Downloads every job, the reused ones first, into the cache; every job is downloaded even when one fails, so no paid job is left behind,
+        /// and then one failure is thrown as it is, several together
         /// </summary>
         /// <returns>What the new jobs cost</returns>
         private async Task<decimal> DownloadAllAsync(
@@ -361,8 +362,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Tells whether a job submitted before holds a query's data: the same dataset and schema, raw symbols including the query's, a
-        /// range covering its days, no record limit, and files the cache reads (DBN or JSON, any compression or split)
+        /// Tells whether a job submitted before holds a query's data: the same dataset and schema, raw symbols including the query's, a range covering its days, no record limit,
+        /// and files the cache reads (DBN or JSON, any compression or split)
         /// </summary>
         private static bool Covers(BatchJob job, BatchJobRequest query)
         {

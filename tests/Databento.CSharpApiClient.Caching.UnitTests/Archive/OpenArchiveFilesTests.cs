@@ -10,8 +10,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 {
     /// <summary>
-    /// The pool holds one open file per path, shared by every read of it. It holds a reference of its own and each read one more, and a
-    /// file closes once the count reaches 0, so a file the pool drops while a read uses it closes only when that read is done.
+    /// The pool holds one open file per path, shared by every read of it.
+    /// It holds a reference of its own and each read one more, and a file closes once the count reaches 0, so a file the pool drops while a read uses it closes only when that read is done.
     /// </summary>
     [TestClass]
     public sealed class OpenArchiveFilesTests

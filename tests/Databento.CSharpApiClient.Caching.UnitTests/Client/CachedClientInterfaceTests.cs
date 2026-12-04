@@ -19,8 +19,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// <see cref="ICachedDatabentoClient"/> and its extensions offer every call of <see cref="CachedDatabentoClient"/>, each asking for its
-    /// schema with the cache mode it is given, and the client's own <see cref="IDatabentoTimeseriesClient"/> calls read the cache.
+    /// <see cref="ICachedDatabentoClient"/> and its extensions offer every call of <see cref="CachedDatabentoClient"/>, each asking for its schema with the cache mode it is given,
+    /// and the client's own <see cref="IDatabentoTimeseriesClient"/> calls read the cache.
     /// </summary>
     [TestClass]
     public sealed class CachedClientInterfaceTests
@@ -251,8 +251,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         /// <summary>
-        /// Tells an extension that is the synchronous form of an async call on the class: a call added from 1.3.0 on has its sync form
-        /// only there
+        /// Tells an extension that is the synchronous form of an async call on the class: a call added from 1.3.0 on has its sync form only there
         /// </summary>
         private static bool IsSyncFormOfAClassCall(MethodInfo member, IEnumerable<MethodInfo> calls)
         {

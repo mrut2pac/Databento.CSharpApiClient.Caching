@@ -4,9 +4,8 @@ using System.Linq;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// Gets the group an archive file holds a symbol under: the parent symbol of an OPRA option (<c>SPXW.OPT</c>) or a CME Globex
-    /// contract month (<c>MNQ.FUT</c>), else the symbol itself. The rule is fixed, so every reader and writer of a cache files a
-    /// symbol under the same group.
+    /// Gets the group an archive file holds a symbol under: the parent symbol of an OPRA option (<c>SPXW.OPT</c>) or a CME Globex contract month (<c>MNQ.FUT</c>), else the symbol itself.
+    /// The rule is fixed, so every reader and writer of a cache files a symbol under the same group.
     /// </summary>
     internal static class ArchiveGroup
     {

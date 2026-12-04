@@ -22,8 +22,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 {
     /// <summary>
-    /// One group-month exported to its partition files: every symbol-day as the cached client serves it, or the file left out, whole, when
-    /// a file of the snapshot is gone, changed or unreadable
+    /// One group-month exported to its partition files: every symbol-day as the cached client serves it, or the file left out, whole, when a file of the snapshot is gone, changed or unreadable
     /// </summary>
     [TestClass]
     public class ArchiveGroupExportTests

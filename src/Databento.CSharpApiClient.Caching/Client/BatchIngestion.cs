@@ -14,9 +14,10 @@ using ZstdSharp;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Saves a batch folder as day files: its records split by symbol and by the UTC day the schema's filter timestamp falls on, for the
-    /// final days its range holds whole, then its symbol-days without records as <see cref="EmptyDayPolicy"/> says. A symbol-day the cache
-    /// already holds is left as it is. Each data file is read whole before its days are saved, all files together when split by size.
+    /// Saves a batch folder as day files: its records split by symbol and by the UTC day the schema's filter timestamp falls on, for the final days its range holds whole,
+    /// then its symbol-days without records as <see cref="EmptyDayPolicy"/> says.
+    /// A symbol-day the cache already holds is left as it is.
+    /// Each data file is read whole before its days are saved, all files together when split by size.
     /// </summary>
     internal sealed class BatchIngestion
     {
@@ -75,8 +76,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Reads a data file's records into the buckets of the final days, each under its symbol: the record's own, else the one the
-        /// symbology lookup gives its instrument id that day
+        /// Reads a data file's records into the buckets of the final days, each under its symbol: the record's own, else the one the symbology lookup gives its instrument id that day
         /// </summary>
         private async Task ReadFileAsync<TSource, TRecord>(
             CachedSchema<TSource, TRecord> schema,
@@ -147,8 +147,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Saves a symbol-day unless the cache already holds it. Its records are paid for, so an archive file another handle holds counts
-        /// as not holding it: the day file saved is served ahead of the archive.
+        /// Saves a symbol-day unless the cache already holds it.
+        /// Its records are paid for, so an archive file another handle holds counts as not holding it: the day file saved is served ahead of the archive.
         /// </summary>
         /// <returns><c>true</c> when it was saved</returns>
         private async Task<bool> SaveNewAsync<TSource, TRecord>(
@@ -179,9 +179,9 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Saves as empty, as <see cref="EmptyDayPolicy"/> says, the final symbol-days the folder holds no records for and the cache does not
-        /// hold; under <see cref="EmptyDayPolicy.CacheWhenNotListed"/> only those the symbology lookup confirms were not listed. A day whose
-        /// archive file another handle holds is left: an empty day file would be served ahead of any records the archive holds for it.
+        /// Saves as empty, as <see cref="EmptyDayPolicy"/> says, the final symbol-days the folder holds no records for and the cache does not hold;
+        /// under <see cref="EmptyDayPolicy.CacheWhenNotListed"/> only those the symbology lookup confirms were not listed.
+        /// A day whose archive file another handle holds is left: an empty day file would be served ahead of any records the archive holds for it.
         /// </summary>
         private async Task SaveEmptyDaysAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, SymbolDayRun run, BatchCounts counts, CancellationToken cancellationToken)
             where TSource : class, IRecord
@@ -281,8 +281,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// What one folder's ingestion keeps as it goes: its final days and symbols, the symbol-days it has handled, the month folders it
-        /// has looked in, and the symbology lookup once made
+        /// What one folder's ingestion keeps as it goes: its final days and symbols, the symbol-days it has handled, the month folders it has looked in, and the symbology lookup once made
         /// </summary>
         private sealed class SymbolDayRun
         {

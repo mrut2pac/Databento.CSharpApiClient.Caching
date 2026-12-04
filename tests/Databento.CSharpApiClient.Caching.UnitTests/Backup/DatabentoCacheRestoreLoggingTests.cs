@@ -13,8 +13,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// What a restore tells its logger: each step and a dry run's outcome at Information, a refusal and a left restore folder as warnings,
-    /// and a failure as an error
+    /// What a restore tells its logger: each step and a dry run's outcome at Information, a refusal and a left restore folder as warnings, and a failure as an error
     /// </summary>
     [TestClass]
     public class DatabentoCacheRestoreLoggingTests

@@ -640,8 +640,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Writes a full file holding the other call's day of a record and the call's empty October 15, and its delta holding the put's
-        /// empty October 16 and its October 15 of two records
+        /// Writes a full file holding the other call's day of a record and the call's empty October 15, and its delta holding the put's empty October 16 and its October 15 of two records
         /// </summary>
         private void WriteVersionWithEmptyDays()
         {

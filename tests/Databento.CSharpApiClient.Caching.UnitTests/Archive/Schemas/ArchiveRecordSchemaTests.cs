@@ -15,8 +15,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
 {
     /// <summary>
-    /// Every dataset's records must come back from an archive file with every value of the record interface they went in with,
-    /// whether they were written from the JSON or the DBN records
+    /// Every dataset's records must come back from an archive file with every value of the record interface they went in with, whether they were written from the JSON or the DBN records
     /// </summary>
     [TestClass]
     public class ArchiveRecordSchemaTests

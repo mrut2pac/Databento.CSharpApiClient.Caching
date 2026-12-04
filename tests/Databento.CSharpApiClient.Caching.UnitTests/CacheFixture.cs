@@ -25,9 +25,9 @@ using Parquet;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// A cache root with its metadata, in a folder of its own under the temporary folder, for the compactor tests: saves day files as the
-    /// cache does, writes archive files, and reads back what the archive serves for a symbol-day. The cache's OPRA 1-minute CBBO folder
-    /// of October 2026 is the one most tests use.
+    /// A cache root with its metadata, in a folder of its own under the temporary folder, for the compactor tests: saves day files as the cache does, writes archive files,
+    /// and reads back what the archive serves for a symbol-day.
+    /// The cache's OPRA 1-minute CBBO folder of October 2026 is the one most tests use.
     /// </summary>
     internal sealed class CacheFixture : IDisposable
     {
@@ -185,8 +185,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Saves a legacy CBBO day file of one record at 6600.5, changed by <paramref name="change"/>, such as into a record no DBN day
-        /// file can hold
+        /// Saves a legacy CBBO day file of one record at 6600.5, changed by <paramref name="change"/>, such as into a record no DBN day file can hold
         /// </summary>
         public string SaveChangedLegacyCbbo(string rawSymbol, DateTime date, Action<CbboRecordJson> change)
         {
@@ -318,8 +317,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Reads what the archive serves for a symbol-day, whatever the format of its current version: the version's delta when that lists
-        /// the day, else its full file
+        /// Reads what the archive serves for a symbol-day, whatever the format of its current version: the version's delta when that lists the day, else its full file
         /// </summary>
         /// <returns>The day's records, or <c>null</c> when the archive does not hold the day</returns>
         public async Task<TRecord[]> ReadServedAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string dataset, string rawSymbol, DateTime date)

@@ -15,8 +15,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// A <see cref="CacheMode.CacheOnly"/> call serves what the cache holds and never asks Databento anything, not even the free metadata
-    /// and symbology calls; a symbol-day the cache lacks fails the call with <see cref="NotCachedException"/>.
+    /// A <see cref="CacheMode.CacheOnly"/> call serves what the cache holds and never asks Databento anything, not even the free metadata and symbology calls;
+    /// a symbol-day the cache lacks fails the call with <see cref="NotCachedException"/>.
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientCacheOnlyTests

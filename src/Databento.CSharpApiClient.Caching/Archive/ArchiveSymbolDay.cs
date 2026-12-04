@@ -5,8 +5,8 @@ using Databento.CSharpApiClient.DataModel;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// One symbol-day handed to <see cref="ArchiveFile"/>: what a day file holds. A record that names its symbol must name this one;
-    /// one that names none, as a record without <c>map_symbols</c> does, belongs to it too.
+    /// One symbol-day handed to <see cref="ArchiveFile"/>: what a day file holds.
+    /// A record that names its symbol must name this one; one that names none, as a record without <c>map_symbols</c> does, belongs to it too.
     /// </summary>
     /// <typeparam name="TSource">Record interface</typeparam>
     internal sealed class ArchiveSymbolDay<TSource>

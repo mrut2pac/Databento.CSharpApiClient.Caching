@@ -10,8 +10,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
     internal static class CacheFolders
     {
         /// <summary>
-        /// Throws unless a dry run's folder is given and neither holds nor is inside any of the folders: a reader of the cache would pick up
-        /// what a dry run wrote into it, and a dry run replacing its own output would delete a folder it held
+        /// Throws unless a dry run's folder is given and neither holds nor is inside any of the folders: a reader of the cache would pick up what a dry run wrote into it,
+        /// and a dry run replacing its own output would delete a folder it held
         /// </summary>
         /// <param name="dryRunFolder">The dry run's folder</param>
         /// <param name="folders">The folders the run works in, such as the cache root; an empty one is skipped</param>

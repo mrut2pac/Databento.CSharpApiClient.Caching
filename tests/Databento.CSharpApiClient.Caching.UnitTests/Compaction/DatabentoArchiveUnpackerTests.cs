@@ -18,9 +18,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// A compacted archive unpacked back into day files: every symbol-day its current version serves written as a DBN day file in its day
-    /// folder, empty days included, and only then the version retired; a day file already there kept; a stop leaving both, and a rerun
-    /// finishing
+    /// A compacted archive unpacked back into day files: every symbol-day its current version serves written as a DBN day file in its day folder, empty days included,
+    /// and only then the version retired; a day file already there kept; a stop leaving both, and a rerun finishing
     /// </summary>
     [TestClass]
     public class DatabentoArchiveUnpackerTests

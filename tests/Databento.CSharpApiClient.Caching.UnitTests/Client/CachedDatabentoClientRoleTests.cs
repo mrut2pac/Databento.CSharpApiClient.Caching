@@ -15,8 +15,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// A <see cref="CacheRole.Reader"/> serves what the cache holds and never downloads, writes or marks it, whichever way it is called; an
-    /// owner holds <c>owner.lock</c> in the cache root while it lives, so a second owner of the root fails when it opens.
+    /// A <see cref="CacheRole.Reader"/> serves what the cache holds and never downloads, writes or marks it, whichever way it is called;
+    /// an owner holds <c>owner.lock</c> in the cache root while it lives, so a second owner of the root fails when it opens.
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientRoleTests

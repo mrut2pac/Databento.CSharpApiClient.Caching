@@ -5,9 +5,8 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// An archive file held open by <see cref="OpenArchiveFiles"/>, closed once its reference count reaches 0. The pool holds one reference
-    /// and each read one more while it runs, so a file the pool lets go of stays open for the reads under way, and a file whose count
-    /// reached 0 is never rented again.
+    /// An archive file held open by <see cref="OpenArchiveFiles"/>, closed once its reference count reaches 0. The pool holds one reference and each read one more while it runs,
+    /// so a file the pool lets go of stays open for the reads under way, and a file whose count reached 0 is never rented again.
     /// </summary>
     internal sealed class OpenArchiveFile
     {

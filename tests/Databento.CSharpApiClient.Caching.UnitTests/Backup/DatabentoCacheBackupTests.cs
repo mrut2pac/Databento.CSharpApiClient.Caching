@@ -16,8 +16,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// The whole cache in one tar checked against its manifest, put into the store and restorable, the backups the retention does not keep
-    /// deleted, a failure thrown with nothing left in the store, and a cache being restored, locked, or holding too many day files refused
+    /// The whole cache in one tar checked against its manifest, put into the store and restorable, the backups the retention does not keep deleted, a failure thrown with nothing left in the store,
+    /// and a cache being restored, locked, or holding too many day files refused
     /// </summary>
     [TestClass]
     public class DatabentoCacheBackupTests

@@ -13,8 +13,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Logging
 {
     /// <summary>
-    /// Every line of <see cref="CacheLog"/> rendered the same whatever the current culture, and a logger that throws never reaching the
-    /// package's code
+    /// Every line of <see cref="CacheLog"/> rendered the same whatever the current culture, and a logger that throws never reaching the package's code
     /// </summary>
     [TestClass]
     public sealed class CacheLogTests

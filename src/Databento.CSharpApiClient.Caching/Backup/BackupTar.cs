@@ -13,8 +13,8 @@ using Databento.CSharpApiClient.Caching.Cache;
 namespace Databento.CSharpApiClient.Caching.Backup
 {
     /// <summary>
-    /// Writes and reads a backup tar: an uncompressed PAX tar of a cache root's files under their relative paths, with <c>manifest.json</c>
-    /// (each file's path, size and SHA-256) as its last entry, since the hashes are taken from the bytes as they go into the tar.
+    /// Writes and reads a backup tar: an uncompressed PAX tar of a cache root's files under their relative paths, with <c>manifest.json</c> (each file's path, size and SHA-256) as its last entry,
+    /// since the hashes are taken from the bytes as they go into the tar.
     /// </summary>
     internal static class BackupTar
     {
@@ -44,8 +44,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
         };
 
         /// <summary>
-        /// Writes every file under the cache root into a new tar, then its manifest. Temporary files, the root's lock and a restore's
-        /// marker are left out, and a file deleted between the listing and the copy is skipped.
+        /// Writes every file under the cache root into a new tar, then its manifest.
+        /// Temporary files, the root's lock and a restore's marker are left out, and a file deleted between the listing and the copy is skipped.
         /// </summary>
         /// <param name="cacheRoot">The cache root to back up</param>
         /// <param name="tarPath">The tar to create; one already there is not overwritten</param>
@@ -109,8 +109,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
         }
 
         /// <summary>
-        /// Gets the bytes of the cache root's files <see cref="WriteAsync"/> would write, for the run's progress; a file gone meanwhile counts
-        /// for nothing
+        /// Gets the bytes of the cache root's files <see cref="WriteAsync"/> would write, for the run's progress; a file gone meanwhile counts for nothing
         /// </summary>
         public static long MeasureBytes(string cacheRoot)
         {
@@ -137,8 +136,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
         }
 
         /// <summary>
-        /// Reads a backup tar front to back and checks it holds exactly the files its manifest lists, each of the listed size and SHA-256,
-        /// under paths that stay inside the cache root, and nothing else; the stream is read to its end.
+        /// Reads a backup tar front to back and checks it holds exactly the files its manifest lists, each of the listed size and SHA-256, under paths that stay inside the cache root,
+        /// and nothing else; the stream is read to its end.
         /// </summary>
         /// <param name="tarStream">The tar's bytes</param>
         /// <param name="extractFolder">The folder the files are written into under their relative paths, or <c>null</c> to only check them</param>
@@ -297,8 +296,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
         }
 
         /// <summary>
-        /// Turns an entry's name into a path below the cache root: <c>/</c>-separated names, none empty, <c>.</c>, <c>..</c> or holding a
-        /// character a file name cannot, so no entry can be written outside the folder it is restored into
+        /// Turns an entry's name into a path below the cache root: <c>/</c>-separated names, none empty, <c>.</c>, <c>..</c> or holding a character a file name cannot,
+        /// so no entry can be written outside the folder it is restored into
         /// </summary>
         private static string ToRelativePath(string entryName)
         {

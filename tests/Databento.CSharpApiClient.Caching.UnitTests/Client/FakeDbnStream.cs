@@ -14,9 +14,9 @@ using Databento.CSharpApiClient.DataModel.Dbn;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// Writes a DBN v2 stream of a schema's records through the client's <see cref="DbnWriter"/>, as Databento answers a DBN request: its
-    /// metadata maps each requested raw symbol to an instrument id of its own over the request's days, and each record carries its
-    /// symbol's instrument id; a record of a symbol not asked for carries an id the metadata does not map
+    /// Writes a DBN v2 stream of a schema's records through the client's <see cref="DbnWriter"/>, as Databento answers a DBN request:
+    /// its metadata maps each requested raw symbol to an instrument id of its own over the request's days, and each record carries its symbol's instrument id;
+    /// a record of a symbol not asked for carries an id the metadata does not map
     /// </summary>
     internal static class FakeDbnStream
     {

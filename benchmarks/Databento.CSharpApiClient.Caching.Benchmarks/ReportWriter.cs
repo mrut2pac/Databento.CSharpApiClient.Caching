@@ -13,8 +13,7 @@ using Microsoft.Win32;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// Renders the saved step results as a Markdown report: the machine, the data set, a summary, each step's time and memory, the query
-    /// latencies and what to keep in mind reading them
+    /// Renders the saved step results as a Markdown report: the machine, the data set, a summary, each step's time and memory, the query latencies and what to keep in mind reading them
     /// </summary>
     internal static class ReportWriter
     {
@@ -252,8 +251,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Notes what the archive passes of one dataset and schema show, when they show it: random reads far slower than sequential ones,
-        /// more readers no faster
+        /// Notes what the archive passes of one dataset and schema show, when they show it: random reads far slower than sequential ones, more readers no faster
         /// </summary>
         private static void AppendArchiveCaveats(StringBuilder text, StepResult archive, StepResult compact, string dataset, string schema)
         {
@@ -379,8 +377,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Describes the volume a path is on: the mount whose root is the longest one the path starts with, as a Linux path's root is
-        /// always <c>/</c>; <c>null</c> when none can be read, as for a network share
+        /// Describes the volume a path is on: the mount whose root is the longest one the path starts with, as a Linux path's root is always <c>/</c>;
+        /// <c>null</c> when none can be read, as for a network share
         /// </summary>
         private static string DescribeVolume(string path)
         {

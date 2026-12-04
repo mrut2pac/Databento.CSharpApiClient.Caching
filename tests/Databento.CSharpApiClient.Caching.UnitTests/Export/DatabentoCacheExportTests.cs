@@ -15,8 +15,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Export
 {
     /// <summary>
-    /// A whole export: its folder by <see cref="OutputDirectoryMode"/>, the checks before it reads anything, the manifest, and what a failed,
-    /// canceled or interrupted run leaves; the export deletes nothing it cannot prove it wrote
+    /// A whole export: its folder by <see cref="OutputDirectoryMode"/>, the checks before it reads anything, the manifest, and what a failed, canceled or interrupted run leaves;
+    /// the export deletes nothing it cannot prove it wrote
     /// </summary>
     [TestClass]
     public class DatabentoCacheExportTests

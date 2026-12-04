@@ -64,8 +64,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Gets a dataset's data-quality condition on one day, or <c>null</c> when the dataset has no entry for it. Without a date it is the latest day's, which downloads the dataset's whole daily
-        /// history: Databento's own answer, not cached
+        /// Gets a dataset's data-quality condition on one day, or <c>null</c> when the dataset has no entry for it.
+        /// Without a date it is the latest day's, which downloads the dataset's whole daily history: Databento's own answer, not cached
         /// </summary>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
         /// <param name="dateStr">ISO-8601 date, e.g. <c>2026-01-15</c>; <c>null</c> for the latest day</param>

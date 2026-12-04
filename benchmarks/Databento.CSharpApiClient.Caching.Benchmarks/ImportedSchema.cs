@@ -3,8 +3,7 @@ using System;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// One dataset and schema an import listed in the reference, saved with the import's result so a report describes the data the run read,
-    /// whatever the reference holds by the time it is written
+    /// One dataset and schema an import listed in the reference, saved with the import's result so a report describes the data the run read, whatever the reference holds by the time it is written
     /// </summary>
     internal sealed class ImportedSchema
     {

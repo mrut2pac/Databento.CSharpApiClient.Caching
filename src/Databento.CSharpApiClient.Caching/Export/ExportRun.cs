@@ -58,8 +58,7 @@ namespace Databento.CSharpApiClient.Caching.Export
         public Action OnVersionOpened { get; init; }
 
         /// <summary>
-        /// Gets or sets what is told each file's path relative to the export folder, with forward slashes, before the file is created, so
-        /// the run's journal lists it.
+        /// Gets or sets what is told each file's path relative to the export folder, with forward slashes, before the file is created, so the run's journal lists it.
         /// </summary>
         public Action<string> OnFileStarting { get; init; }
 
