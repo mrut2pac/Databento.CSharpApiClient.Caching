@@ -54,7 +54,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 ", ",
                 queried.Where(step => step.Values.ContainsKey("ArchiveMemoryBudgetMiB")).Select(step => Invariant($"{step.Values["ArchiveMemoryBudgetMiB"]:N0} MiB")).Distinct(StringComparer.Ordinal));
             text.AppendLine(Invariant($"Package: Databento.CSharpApiClient.Caching {(versions.Length > 0 ? versions : "not recorded")}; the client's ")
-                + Invariant($"`ArchiveMemoryBudget` {(budgets.Length > 0 ? budgets : "not recorded")}, as the query steps ran."));
+                + Invariant($"`ArchiveIndexMemoryBudget` {(budgets.Length > 0 ? budgets : "not recorded")}, as the query steps ran."));
             text.AppendLine();
             if(settings.IsRealCache)
             {
@@ -265,9 +265,10 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             {
                 string files = compact != null && compact.Values.TryGetValue("FullFilesWritten", out double written) ? Invariant($"; the archive here has {written:N0} full files") : string.Empty;
                 text.AppendLine(Invariant($"- Random reads{of} over the archive took {random.MeanMs:N1} ms on average with 1 reader (p99 {random.P99Ms:N0} ms), sequential ")
-                    + Invariant($"ones {sequential.MeanMs:N1} ms. The client keeps the archive versions it reads open with their indexes, one for each dataset, schema, root and month, a full file ")
-                    + Invariant($"with its delta{files}, up to the `ArchiveMemoryBudget` above. A read beyond them closes the least recently used and opens its file again, parsing its footer, ")
-                    + Invariant($"while sequential reads stay in one file and reuse its index."));
+                    + Invariant($"ones {sequential.MeanMs:N1} ms. The client keeps the indexes of the archive versions it reads, one for each dataset, schema, root and month, a full file ")
+                    + Invariant($"with its delta{files}, up to the `ArchiveIndexMemoryBudget` above, and their files open up to `MaxOpenArchiveFiles` and `OpenParquetFileMemoryBudget`, ")
+                    + Invariant($"closing one no read used for one to two minutes. A read of a version it dropped or closed reads its index or opens its file again, while sequential reads ")
+                    + Invariant($"stay in one file and reuse its index."));
             }
 
             QueryPassResult sequentialMany = archive.Queries.Where(pass => pass.Dataset == dataset && pass.Schema == schema && pass.Order == "sequential" && !pass.Repeat && pass.Readers > 1)

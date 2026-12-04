@@ -4,6 +4,8 @@ What a server and a client would gain by sending historical data as [DbnBlocks](
 
 **In short:** for one symbol's 1-minute data, blocks are about a third smaller than DBN compressed at zstd level 3, and encode and decode as fast, so they deliver sooner at any bandwidth measured. For a whole options chain the saving is a fifth. For 1-second data blocks are still about 30% smaller but slower to encode and decode, so they deliver sooner only on slower links. They suit storing and serving historical requests of a day or more. They do not suit live streaming, and a block of 1-second data is slower to read part of than a day file.
 
+**Measured with 1.8 and 1.9,** whose DbnPack files (`DBNPK01`) hold each symbol-day as one block of encoding 1. Since 1.10 the cache writes `DBNPK02` files, of blocks of [encoding 2](dbnpack-format.md#encoding-2-per-word-transform--shuffle), with 1-second days cut into 15-minute slices, so a range read decodes only the slices it covers: [the DbnPack format](dbnpack-format.md) has their sizes.
+
 ## What was measured
 
 - **1-minute data:** 195,834 real symbol-days of OPRA cbbo-1m and GLBX bbo-1m, January to March 2025.
@@ -54,7 +56,7 @@ For 1-second data the size saving holds and the speed does not: a whole day of o
 
 ## Reading part of a day
 
-A window of a symbol's day, starting at a random time within its records, read from disk with one reader: a `.dbn.zst` day file is streamed and stopped past the window's end; a `.dbnblock` file and a DbnPack block must be decoded whole first. 1,000 symbol-days of each:
+A window of a symbol's day, starting at a random time within its records, read from disk with one reader: a `.dbn.zst` day file is streamed and stopped past the window's end; a `.dbnblock` file and a DbnPack day of 1.8 and 1.9, one block, must be decoded whole first. 1,000 symbol-days of each:
 
 | Window | 1-minute: `.dbn.zst` | `.dbnblock` | 1-second: `.dbn.zst` | `.dbnblock` | DbnPack, kept open |
 |---|--:|--:|--:|--:|--:|
@@ -73,7 +75,7 @@ Sent as a response of the window's records only, a block took this share of zstd
 | The whole day | 64.5% | 68.9% |
 
 - **A 1-minute day is small enough that a block is read and decoded whole in less time than a day file is streamed,** whatever the window.
-- **A 1-second day is not:** a block costs about 8 ms however small the window, against 2.7 ms to stream 15 minutes from a day file. [#67](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/67) measures cutting a 1-second day into blocks of an hour or less, so a window would read only the blocks it needs.
+- **A 1-second day is not:** a block costs about 8 ms however small the window, against 2.7 ms to stream 15 minutes from a day file. Since 1.10 a DbnPack file cuts a 1-second day into 15-minute slices ([#67](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/67)), so a window reads only the slices it covers.
 - **Few records leave less to save:** 15 minutes of 1-minute data is 14 records, and a block saves a tenth of the bytes there.
 
 ## Reading whole days
@@ -109,4 +111,4 @@ Not measured: which zstd level Databento uses, real network effects (TCP, latenc
 
 **Better for storing and serving historical data in units of a day or more:** one symbol over days or months, or every contract of a chain for a day. There blocks are a third to a fifth smaller than zstd level 3, at the same speed for 1-minute data; for 1-second data they are about 30% smaller and slower to encode and decode.
 
-**Not for live streaming, nor for less than a day of fine-grained data:** a block needs its whole slice before it is written, and must be decoded whole before any record of it is read. Slices shorter than a day, which [#67](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/67) measures, would narrow the second limit, not the first.
+**Not for live streaming, nor for less than a day of fine-grained data:** a block needs its whole slice before it is written, and must be decoded whole before any record of it is read. Slices shorter than a day, which DbnPack files hold for 1-second data since 1.10 ([#67](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/67)), narrow the second limit, not the first.

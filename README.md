@@ -77,6 +77,7 @@ A cache root holds a day file per symbol and UTC day, as zstd-compressed DBN tha
 ```
 <cache root>\
   metadata.json
+  owner.lock
   OPRA.PILLAR\cbbo-1m\2026\10\
     16\
       SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst
@@ -107,7 +108,7 @@ DatabentoArchiveCompactor compactor = new DatabentoArchiveCompactor(new ArchiveC
 ArchiveCompactionReport report = await compactor.CompactAsync(cancellationToken);
 ```
 
-Each new file is checked against its sources (record by record, by default) and published by a rename, so a reader always finds the previous version or the new one. `CompactionMode.Auto` adds a delta file and rebuilds the month once deltas pile up; `Rebuild` rewrites the whole archive with the current settings, for after an upgrade that changes how files are written. **Run the compactor with Server GC**, or more groups at once can end up slower, not faster.
+Each new file is checked against its sources (record by record by default, or byte by byte for a DbnPack day copied as its blocks) and published by a rename, so a reader always finds the previous version or the new one. `CompactionMode.Auto` adds a delta file and rebuilds the month once deltas pile up; `Rebuild` rewrites the whole archive with the current settings, for after an upgrade that changes how files are written. **Run the compactor with Server GC**, or more groups at once can end up slower, not faster.
 
 ### Archive formats
 

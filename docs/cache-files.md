@@ -5,6 +5,8 @@ What a cache root holds. The [README](../README.md#the-cache) has the overview.
 ```
 <cache root>\
   metadata.json                                         format version, day cutoff (UTC), archive format
+  owner.lock                                            held by the cache's owner while it is open
+  cache.lock                                            held while a compaction, unpack, backup or restore runs
   OPRA.PILLAR\cbbo-1m\2026\10\
     16\
       SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst  day file: one symbol, one UTC day

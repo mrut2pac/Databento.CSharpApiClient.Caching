@@ -28,9 +28,9 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets or sets the format the archive files are written in; <c>null</c>, the default, keeps the format the cache's <c>metadata.json</c> records, Parquet for a cache that records none.
         /// A run that is no dry run, set to another format than the one recorded, records it there as it starts, so later runs keep it, and converts each group as it reaches it;
-        /// the client reads either format meanwhile. A cache that records a format is format version 3, which versions before 1.8 do not open.
-        /// <see cref="CompactionMode"/>, <see cref="MaxDeltaGeneration"/> and <see cref="MaxDeltaSizePercent"/> apply to Parquet only: a DbnPack file is rebuilt whole by each run that changes it,
-        /// the days it keeps copied as their blocks, and by every <see cref="CompactionMode.Rebuild"/> run, which encodes every day again.
+        /// the client reads either format meanwhile. A cache that records a format is format version 3, which versions before 1.8 do not open, or 4 once set to DbnPack,
+        /// which versions before 1.10 do not open. <see cref="CompactionMode"/>, <see cref="MaxDeltaGeneration"/> and <see cref="MaxDeltaSizePercent"/> apply to Parquet only:
+        /// a DbnPack file is rebuilt whole by each run that changes it, the days it keeps copied as their blocks, and by every <see cref="CompactionMode.Rebuild"/> run, which encodes every day again.
         /// </summary>
         public ArchiveFormat? ArchiveFormat { get; set; }
 
