@@ -68,6 +68,24 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         }
 
         [TestMethod]
+        public void Write_PassWithCollections_ShowsItsCountsAndPause_AndAnOlderRunsPassShowsThemNotMeasured()
+        {
+            using TestCache source = new();
+            StepResult step = Queries(("GLBX.MDP3", "bbo-1m"));
+            step.Queries[0].Gen0Collections = 12;
+            step.Queries[0].Gen1Collections = 3;
+            step.Queries[0].Gen2Collections = 0;
+            step.Queries[0].GcPauseMs = 45.24;
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["query-archive"] = step });
+
+            StringAssert.Contains(report, "| 0 KB | 12 / 3 / 0 | 45.2 ms | 0 MB |");
+            StringAssert.Contains(report, "| 0 KB | \u2014 | \u2014 | 0 MB |");
+            StringAssert.Contains(report, "is a value the run behind this report did not measure");
+            AssertTablesAreSquare(report);
+        }
+
+        [TestMethod]
         public void Write_CompactStep_NamesTheFormatItRecorded()
         {
             using TestCache source = new();

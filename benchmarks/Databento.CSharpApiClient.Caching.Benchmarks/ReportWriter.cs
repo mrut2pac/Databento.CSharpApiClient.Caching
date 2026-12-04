@@ -125,23 +125,26 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine(settings.IsRealCache
                 ? Invariant($"One call per symbol-day, `CacheMode.CacheOnly`, the passes run for each dataset and schema of the cache. *Random* picks symbol-days anywhere in the schema's data; ")
                     + Invariant($"*sequential* reads runs of up to {RealCache.SequentialRunLength} symbols of one day in name order, which for options is root, expiration, call or put, then ")
-                    + Invariant($"strike. *First* is a new client; *repeat* is the same reads again on it. *Allocated a read* is the garbage each read leaves for the collector; *heap kept* is the ")
-                    + Invariant($"managed heap after the pass and a full collection, with the client still open.")
+                    + Invariant($"strike. *First* is a new client; *repeat* is the same reads again on it. *Allocated a read* is the garbage each read leaves for the collector; *GCs* counts the ")
+                    + Invariant($"collections of generations 0, 1 and 2 during the pass and *GC pause* the time they stopped the readers; *heap kept* is the managed heap after the pass and a ")
+                    + Invariant($"full collection, with the client still open.")
                 : "One call per symbol-day, `CacheMode.CacheOnly`. *Random* picks symbol-days anywhere in the data; *sequential* reads runs of up to 200 neighboring contracts of one day, calls and "
                     + "puts in strike order, expiration by expiration. *First* is a new client; *repeat* is the same reads again on it. *Allocated a read* is the garbage each read leaves for the "
-                    + "collector; *heap kept* is the managed heap after the pass and a full collection, with the client still open.");
+                    + "collector; *GCs* counts the collections of generations 0, 1 and 2 during the pass and *GC pause* the time they stopped the readers; *heap kept* is the managed heap "
+                    + "after the pass and a full collection, with the client still open.");
             text.AppendLine();
             int queriesTable = text.Length;
-            text.AppendLine(Invariant($"| Cache |{SchemaHeader(settings)} Order | Readers | Pass | Mean | p50 | p95 | p99 | Reads/s | Records/s | Allocated a read | Heap kept | Peak working set | ")
-                + Invariant($"Peak committed |"));
-            text.AppendLine(Invariant($"|---|{SchemaRule(settings)}---|--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|"));
+            text.AppendLine(Invariant($"| Cache |{SchemaHeader(settings)} Order | Readers | Pass | Mean | p50 | p95 | p99 | Reads/s | Records/s | Allocated a read | GCs | GC pause | Heap kept | ")
+                + Invariant($"Peak working set | Peak committed |"));
+            text.AppendLine(Invariant($"|---|{SchemaRule(settings)}---|--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|"));
             foreach(StepResult step in results.Values.Where(step => step.Name.StartsWith("query-", StringComparison.Ordinal)).OrderBy(step => step.FinishedUtc))
             {
                 foreach(QueryPassResult pass in step.Queries)
                 {
                     text.AppendLine(Invariant($"| {CacheName(step.Name.Substring(6))} |{SchemaCell(pass)} {pass.Order} | {pass.Readers} | {(pass.Repeat ? "repeat" : "first")} | {pass.MeanMs:N2} ms ")
                         + Invariant($"| {pass.P50Ms:N2} ms | {pass.P95Ms:N2} ms | {pass.P99Ms:N2} ms ")
-                        + Invariant($"| {pass.QueriesPerSecond:N0} | {Records(pass.RecordsPerSecond)} | {pass.AllocatedBytesPerRead / 1024:N0} KB | {pass.RetainedHeapMB:N0} MB ")
+                        + Invariant($"| {pass.QueriesPerSecond:N0} | {Records(pass.RecordsPerSecond)} | {pass.AllocatedBytesPerRead / 1024:N0} KB | {Collections(pass)} ")
+                        + Invariant($"| {(pass.GcPauseMs.HasValue ? Invariant($"{pass.GcPauseMs:N1} ms") : NotMeasured)} | {pass.RetainedHeapMB:N0} MB ")
                         + Invariant($"| {Megabytes(pass.PeakWorkingSetMB)} | {pass.PeakPrivateMemoryMB:N0} MB |"));
                 }
             }
@@ -339,6 +342,14 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 text.AppendLine();
                 text.AppendLine(Invariant($"\\* {NotMeasured} is a value the run behind this report did not measure; running the tool again measures it."));
             }
+        }
+
+        /// <summary>
+        /// The collections of generations 0, 1 and 2 a pass counted, as <c>0 / 1 / 2</c>, or the not-measured mark for a run that did not count them
+        /// </summary>
+        private static string Collections(QueryPassResult pass)
+        {
+            return pass.Gen0Collections.HasValue ? Invariant($"{pass.Gen0Collections} / {pass.Gen1Collections} / {pass.Gen2Collections}") : NotMeasured;
         }
 
         private static string CacheName(string cache)
