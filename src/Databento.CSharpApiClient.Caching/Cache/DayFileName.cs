@@ -6,8 +6,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
     /// Names the day files of the cache, one per symbol and UTC day: <c>&lt;symbol&gt;_&lt;yyyy-MM-dd&gt;.&lt;cutoff&gt;.dbn.zst</c>, the symbol escaped (see <see cref="SymbolEscaping"/>),
-    /// in the folder <c>&lt;root&gt;\&lt;dataset&gt;\&lt;schema&gt;\&lt;yyyy&gt;\&lt;MM&gt;\&lt;dd&gt;</c> of its day.
-    /// Legacy day files, gzipped JSON written before format version 2, end in <c>.json.gz</c> instead and sit in the month folder.
+    /// in the folder <c>&lt;root&gt;\&lt;dataset&gt;\&lt;schema&gt;\&lt;yyyy&gt;\&lt;MM&gt;\&lt;dd&gt;</c> of its day. Legacy day files, gzipped JSON written before format version 2,
+    /// end in <c>.json.gz</c> instead and sit in the month folder.
     /// </summary>
     internal static class DayFileName
     {

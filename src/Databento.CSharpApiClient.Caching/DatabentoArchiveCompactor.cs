@@ -19,9 +19,8 @@ namespace Databento.CSharpApiClient.Caching
     /// <summary>
     /// Folds a cache's day files into Parquet archive files, one per dataset, schema, group and UTC month: a full file and at most one delta, by <see cref="ArchiveCompactorOptions.CompactionMode"/>.
     /// Each new file is checked by <see cref="ArchiveCompactorOptions.Verification"/> before it is published, and only then are the files it replaces and its day files deleted,
-    /// so a reader always finds either the previous version or the new one.
-    /// A group that fails is reported and left as it was while the run goes on.
-    /// A run holds the cache root's lock, so a second compaction, backup or restore of the root is refused while it goes on.
+    /// so a reader always finds either the previous version or the new one. A group that fails is reported and left as it was while the run goes on. A run holds the cache root's lock,
+    /// so a second compaction, backup or restore of the root is refused while it goes on.
     /// </summary>
     public sealed class DatabentoArchiveCompactor
     {
@@ -73,8 +72,7 @@ namespace Databento.CSharpApiClient.Caching
         internal Action<string> DeleteFile { get; set; }
 
         /// <summary>
-        /// Runs the compaction over the whole cache, holding the root's lock file <c>cache.lock</c> while it does.
-        /// An existing root with nothing in it has nothing to compact.
+        /// Runs the compaction over the whole cache, holding the root's lock file <c>cache.lock</c> while it does. An existing root with nothing in it has nothing to compact.
         /// A canceled run returns what it did until then, with <see cref="ArchiveCompactionReport.Canceled"/> set.
         /// </summary>
         /// <param name="cancellationToken">Cancellation token; checked between groups and symbol-days, in every group in flight</param>
@@ -269,8 +267,7 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Counts the groups and day files the run will compact, so its progress can be told.
-        /// Only listed here; a month folder that cannot be listed is reported when it is compacted.
+        /// Counts the groups and day files the run will compact, so its progress can be told. Only listed here; a month folder that cannot be listed is reported when it is compacted.
         /// </summary>
         private CompactionProgress PlanRun(List<MonthFolder> monthFolders, CompactionRun run)
         {
@@ -300,12 +297,11 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Lists a month folder's day files, those in its day folders and the legacy ones in the folder itself, and groups them by the archive file they go into,
-        /// adding the groups with no day files that still have work (<see cref="HasWorkWithoutDayFiles"/>).
-        /// Each group keeps its archive and temporary files as listed, so its run lists nothing again.
+        /// Lists a month folder's day files, those in its day folders and the legacy ones in the folder itself, and groups them by the archive file they go into, adding the groups with no day files
+        /// that still have work (<see cref="HasWorkWithoutDayFiles"/>). Each group keeps its archive and temporary files as listed, so its run lists nothing again.
         /// A file whose name is no day file of the cache's cutoff and of the folder's month and day, or that is not where the cache writes its kind, is left as it is,
-        /// and so is a day file younger than <see cref="ArchiveCompactorOptions.MinDayAgeDays"/>.
-        /// A legacy day file of a symbol-day that also has a day file is superseded by it: the day file is compacted, and the legacy one retired with it.
+        /// and so is a day file younger than <see cref="ArchiveCompactorOptions.MinDayAgeDays"/>. A legacy day file of a symbol-day that also has a day file is superseded by it:
+        /// the day file is compacted, and the legacy one retired with it.
         /// </summary>
         private List<ArchiveGroupRequest> FindGroups(MonthFolder monthFolder, CompactionRun run, ArchiveCompactionReport report)
         {
@@ -350,8 +346,8 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Gets whether a group with no day files is worth compacting: to convert its version to the run's archive format, in <see cref="CompactionMode.Rebuild"/> to rewrite its version,
-        /// in <see cref="CompactionMode.Full"/> to fold its delta into a rebuild,
-        /// and in a real run to clear what a killed run or a locked delete left (a temporary file, an older generation or version, an orphan delta)
+        /// in <see cref="CompactionMode.Full"/> to fold its delta into a rebuild, and in a real run to clear what a killed run or a locked delete left
+        /// (a temporary file, an older generation or version, an orphan delta)
         /// </summary>
         /// <param name="monthFolder">The group's month folder</param>
         /// <param name="group">The group</param>

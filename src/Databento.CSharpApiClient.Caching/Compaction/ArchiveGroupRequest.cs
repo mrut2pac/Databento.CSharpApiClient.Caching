@@ -76,8 +76,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         public IReadOnlyList<FoundDayFile> DayFiles { get; }
 
         /// <summary>
-        /// Gets the full paths of the group's full files, deltas and temporary files, as the listing of the month folder found them.
-        /// Only a run holding the cache root's lock writes archive files, so they are still what the folder holds.
+        /// Gets the full paths of the group's full files, deltas and temporary files, as the listing of the month folder found them. Only a run holding the cache root's lock writes archive files,
+        /// so they are still what the folder holds.
         /// </summary>
         public IReadOnlyList<string> ArchiveFiles { get; }
 

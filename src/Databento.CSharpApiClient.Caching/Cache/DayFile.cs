@@ -18,10 +18,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
     /// Reads and writes day files: one symbol's records of one UTC day as zstd-compressed DBN, which Databento's own tools read too, its metadata naming the dataset, schema, day and symbol.
-    /// A file of no records is a day cached as empty and final.
-    /// A day file is written as one zstd frame that states its size, so a read decompresses it into a buffer of that size;
-    /// a frame that states none, as 1.9.0 and earlier wrote them, is read as a stream.
-    /// Legacy day files, a gzipped JSON array of Databento's JSON records, are read and never written.
+    /// A file of no records is a day cached as empty and final. A day file is written as one zstd frame that states its size, so a read decompresses it into a buffer of that size;
+    /// a frame that states none, as 1.9.0 and earlier wrote them, is read as a stream. Legacy day files, a gzipped JSON array of Databento's JSON records, are read and never written.
     /// </summary>
     internal static class DayFile
     {
@@ -46,8 +44,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         private const int MaxPooledBufferSize = 16 << 20;
 
         /// <summary>
-        /// Compressors and decompressors, taken by a write or read and given back after it, since one serves one call at a time;
-        /// each pool keeps at most one a processor, however many calls ran at once
+        /// Compressors and decompressors, taken by a write or read and given back after it, since one serves one call at a time; each pool keeps at most one a processor,
+        /// however many calls ran at once
         /// </summary>
         private static readonly ZstdContextPool<Compressor> Compressors = new(() => new Compressor(ZstdLevel), Environment.ProcessorCount);
 
@@ -59,8 +57,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <param name="path">File path</param>
         /// <param name="format">The schema's day files</param>
         /// <param name="cancellationToken">Cancellation token</param>
-        /// <param name="clock">The clock the waits go by while another handle holds the file (<see cref="HeldFileRetry"/>),
-        /// the open and read tried again from the start; <c>null</c> for the system's</param>
+        /// <param name="clock">The clock the waits go by while another handle holds the file (<see cref="HeldFileRetry"/>), the open and read tried again from the start;
+        /// <c>null</c> for the system's</param>
         /// <returns>The records, in the order they were written</returns>
         /// <exception cref="InvalidDataException">The file is not zstd-compressed DBN of the schema (or, for a legacy file, gzip holding a JSON array of the schema's records)</exception>
         /// <exception cref="System.Text.Json.JsonException">A legacy file's JSON is malformed</exception>
@@ -250,8 +248,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Creates the folder, then the temporary file in it.
-        /// A compaction deletes a day folder it emptied, so the folder may be gone between the two: it is created once more.
+        /// Creates the folder, then the temporary file in it. A compaction deletes a day folder it emptied, so the folder may be gone between the two: it is created once more.
         /// Once the temporary file is in it, the folder is never empty, so no compaction deletes it.
         /// </summary>
         private static FileStream CreateTemporaryFile(string temporaryPath, Action<string> onDirectoryCreated)

@@ -71,8 +71,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.Columns
         internal abstract bool HasSameValue(TSource expected, TSource actual);
 
         /// <summary>
-        /// Checks the record gives its value, and one the column can store, which a write would otherwise fail on halfway through a file.
-        /// Some JSON models' interface getters do checked casts, so a value out of the interface's range throws <see cref="OverflowException"/>.
+        /// Checks the record gives its value, and one the column can store, which a write would otherwise fail on halfway through a file. Some JSON models' interface getters do checked casts,
+        /// so a value out of the interface's range throws <see cref="OverflowException"/>.
         /// </summary>
         /// <param name="record">Record to be written</param>
         /// <returns>What is wrong with the value, or <c>null</c> when it can be stored</returns>

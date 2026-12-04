@@ -7,10 +7,10 @@ using System.Text.Json;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// The cache root's <c>metadata.json</c>: the format version of its files and the day cutoff they are cut by.
-    /// It is written when the first file is saved into an empty root, and a root whose metadata this build does not accept is refused by everything that opens it.
-    /// Version 2 adds DBN day files in day folders to the legacy JSON day files of version 1, so a version 1 cache is marked version 2 when it is opened, with no file rewritten,
-    /// and a build that reads version 1 only refuses it from then on rather than taking its DBN day files for missing days.
+    /// The cache root's <c>metadata.json</c>: the format version of its files and the day cutoff they are cut by. It is written when the first file is saved into an empty root,
+    /// and a root whose metadata this build does not accept is refused by everything that opens it. Version 2 adds DBN day files in day folders to the legacy JSON day files of version 1,
+    /// so a version 1 cache is marked version 2 when it is opened, with no file rewritten, and a build that reads version 1 only refuses it from then on rather than taking its DBN
+    /// day files for missing days.
     /// </summary>
     internal sealed class CacheMetadata
     {
@@ -25,8 +25,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public const int CurrentFormatVersion = 2;
 
         /// <summary>
-        /// The format version of a cache that records its archive format, Parquet: 1.8 and 1.9 wrote it for either format.
-        /// A build before 1.8 refuses the cache rather than take its archive files' days for missing and download them again.
+        /// The format version of a cache that records its archive format, Parquet: 1.8 and 1.9 wrote it for either format. A build before 1.8 refuses the cache rather than take its archive files'
+        /// days for missing and download them again.
         /// </summary>
         public const int ArchiveFormatVersion = 3;
 
@@ -83,8 +83,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public ArchiveFormat ArchiveFormat { get; }
 
         /// <summary>
-        /// Reads a cache root's metadata, a version 1 cache as version 2. Unless told not to, it marks a version 1 cache version 2 on disk;
-        /// when the mark cannot be written, as on a read-only copy, the cache is read all the same, and <see cref="EnsureCreated"/> refuses to save into it.
+        /// Reads a cache root's metadata, a version 1 cache as version 2. Unless told not to, it marks a version 1 cache version 2 on disk; when the mark cannot be written, as on a read-only copy,
+        /// the cache is read all the same, and <see cref="EnsureCreated"/> refuses to save into it.
         /// </summary>
         /// <param name="cacheRoot">Cache root</param>
         /// <param name="markLegacyAsCurrent">Whether a version 1 cache is marked version 2 on disk; not for a run that must change nothing, such as a dry run</param>
@@ -133,9 +133,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Reads a cache root's metadata, writing it first when the root has none, so the first file saved into an empty root finds it there,
-        /// and marking a version 1 cache version 2 before anything is saved into it.
-        /// Of two writers at once, the first rename wins and the other reads its file.
+        /// Reads a cache root's metadata, writing it first when the root has none, so the first file saved into an empty root finds it there, and marking a version 1 cache version 2 before anything
+        /// is saved into it. Of two writers at once, the first rename wins and the other reads its file.
         /// </summary>
         /// <param name="cacheRoot">Cache root, created when missing</param>
         /// <returns>The metadata</returns>

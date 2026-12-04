@@ -13,8 +13,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         private readonly Process process = Process.GetCurrentProcess();
 
         /// <summary>
-        /// Lets one thread at a time refresh <see cref="process"/> and read it: the sampling timer, progress lines and <see cref="Stop"/> share it,
-        /// and <see cref="Process"/> is not safe to use from several threads at once
+        /// Lets one thread at a time refresh <see cref="process"/> and read it: the sampling timer, progress lines and <see cref="Stop"/> share it, and <see cref="Process"/> is not safe to use
+        /// from several threads at once
         /// </summary>
         private readonly object gate = new();
 
@@ -152,8 +152,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Reads the process's private bytes and working set.
-        /// On Windows it asks for this process's counters alone: <see cref="Process.Refresh"/> takes a snapshot of every process on the machine,
+        /// Reads the process's private bytes and working set. On Windows it asks for this process's counters alone: <see cref="Process.Refresh"/> takes a snapshot of every process on the machine,
         /// which a profile showed costing about a tenth of the app's CPU time at one sample every half second.
         /// </summary>
         private (long PrivateBytes, long WorkingSetBytes) ReadMemory()

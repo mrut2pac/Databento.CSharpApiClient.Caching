@@ -53,8 +53,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Creates a logger that fails as a broken sink would: <paramref name="mode"/> 0 throws an <see cref="IOException"/> from <see cref="Log"/>,
-        /// 1 an <see cref="InvalidOperationException"/> from it, 2 an <see cref="InvalidOperationException"/> from <see cref="IsEnabled"/>
+        /// Creates a logger that fails as a broken sink would: <paramref name="mode"/> 0 throws an <see cref="IOException"/> from <see cref="Log"/>, 1 an <see cref="InvalidOperationException"/>
+        /// from it, 2 an <see cref="InvalidOperationException"/> from <see cref="IsEnabled"/>
         /// </summary>
         public static FakeLogger Failing(int mode)
         {

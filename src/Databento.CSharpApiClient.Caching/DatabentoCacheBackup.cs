@@ -63,8 +63,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Backs the cache root up into a new tar in the store, then deletes the older backups the retention does not keep.
-        /// A failure leaves nothing in the store and deletes no backup; an old backup that cannot be deleted is left for the next run.
+        /// Backs the cache root up into a new tar in the store, then deletes the older backups the retention does not keep. A failure leaves nothing in the store and deletes no backup;
+        /// an old backup that cannot be deleted is left for the next run.
         /// </summary>
         /// <param name="force">Backs the cache up however many day files it holds</param>
         /// <param name="cancellationToken">Cancellation token</param>
@@ -270,8 +270,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Deletes the backups the retention does not keep, never the one just written.
-        /// A store that fails to list or delete leaves the backups as they are for the next run: the new backup is in the store, so this never fails it.
+        /// Deletes the backups the retention does not keep, never the one just written. A store that fails to list or delete leaves the backups as they are for the next run:
+        /// the new backup is in the store, so this never fails it.
         /// </summary>
         /// <returns>The number of old backups deleted</returns>
         private async Task<int> DeleteOldBackupsAsync(string newBackup)

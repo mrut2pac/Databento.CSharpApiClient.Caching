@@ -16,9 +16,8 @@ namespace Databento.CSharpApiClient.Caching.Unpack
 {
     /// <summary>
     /// Unpacks one group-month: writes every symbol-day its current version serves (the delta's copy where the delta lists the day, else the full file's) as a day file in its day folder,
-    /// empty days included, each read back and checked column by column, then retires the group's archive files.
-    /// A symbol-day whose day file or legacy day file is already there and readable keeps it, since that is what the cache serves;
-    /// one that cannot be read is replaced by the archive's copy, as the cache would serve the archive's.
+    /// empty days included, each read back and checked column by column, then retires the group's archive files. A symbol-day whose day file or legacy day file is already there and readable keeps it,
+    /// since that is what the cache serves; one that cannot be read is replaced by the archive's copy, as the cache would serve the archive's.
     /// The archive is retired only once no file of the group holds a day without a day file: an older file holding one fails the group and keeps everything, so it never becomes the version served.
     /// A failure or a stop leaves the archive with the day files written so far, which a rerun keeps.
     /// </summary>

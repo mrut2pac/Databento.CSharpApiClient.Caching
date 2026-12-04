@@ -18,8 +18,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
     /// The condition guard on the two suspect saves of a download made without <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/>: an empty day is saved,
-    /// and a bypass replaces a cached day, only when Databento's condition for the day is <c>available</c>.
-    /// The conditions are read once per request, only when there is such a save to make.
+    /// and a bypass replaces a cached day, only when Databento's condition for the day is <c>available</c>. The conditions are read once per request, only when there is such a save to make.
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientConditionTests

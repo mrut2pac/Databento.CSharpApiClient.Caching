@@ -21,9 +21,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 {
     /// <summary>
-    /// The catalog keeps the indexes of the versions it reads, the least recently used dropped beyond the memory budget, and keeps each file open apart,
-    /// closed when a new full file or delta generation replaces it, when more files are open than the cap, when no read used it for an idle interval,
-    /// when it is found unreadable, or when the catalog is disposed.
+    /// The catalog keeps the indexes of the versions it reads, the least recently used dropped beyond the memory budget, and keeps each file open apart, closed when a new full file or delta
+    /// generation replaces it, when more files are open than the cap, when no read used it for an idle interval, when it is found unreadable, or when the catalog is disposed.
     /// Dropping an index closes no file.
     /// </summary>
     [TestClass]

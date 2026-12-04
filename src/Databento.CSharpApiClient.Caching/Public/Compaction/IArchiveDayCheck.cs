@@ -6,8 +6,8 @@ namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
     /// A check the compactor runs on a group-month's day-file days before it publishes their archive file, such as a record count far below the same symbol's other days.
-    /// A day it finds suspect is reported and archived all the same; downloading the day again replaces it.
-    /// One instance serves every group of a run, groups compacted at once included, so it keeps no state between calls.
+    /// A day it finds suspect is reported and archived all the same; downloading the day again replaces it. One instance serves every group of a run, groups compacted at once included,
+    /// so it keeps no state between calls.
     /// </summary>
     public interface IArchiveDayCheck
     {
@@ -24,8 +24,8 @@ namespace Databento.CSharpApiClient.Caching
         /// Called once for each day the new file holds.
         /// </summary>
         /// <param name="day">The day, with its record count</param>
-        /// <param name="records">The day's records, in Databento's order, as the schema's record interface (<see cref="ICbboRecord"/>, ...);
-        /// read-only, and a check must not change a record either, since they are what the file is written from</param>
+        /// <param name="records">The day's records, in Databento's order, as the schema's record interface (<see cref="ICbboRecord"/>, ...); read-only, and a check must not change a record either,
+        /// since they are what the file is written from</param>
         /// <returns>What the check keeps of the day, which <see cref="ArchiveGroupDays.SummaryOf"/> gives back; <c>null</c> for nothing</returns>
         object Summarize(ArchiveDay day, IReadOnlyList<IRecord> records);
 

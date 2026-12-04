@@ -6,8 +6,8 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Keeps the backups of a cache, one tar each with its SHA-256, under the backup's name (its start, UTC, <c>yyyyMMddTHHmmss</c>).
-    /// A backup is in the store whole or not at all: a reader never sees one half put or half deleted.
+    /// Keeps the backups of a cache, one tar each with its SHA-256, under the backup's name (its start, UTC, <c>yyyyMMddTHHmmss</c>). A backup is in the store whole or not at all:
+    /// a reader never sees one half put or half deleted.
     /// </summary>
     public interface IBackupStore
     {

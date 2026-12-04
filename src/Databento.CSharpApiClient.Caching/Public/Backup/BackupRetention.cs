@@ -7,8 +7,8 @@ using Databento.CSharpApiClient.Caching.Backup;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Which backups a <see cref="DatabentoCacheBackup"/> keeps once it has put a new one into the store: the last few, or one a month.
-    /// The backup just written is always kept, and the store's other backups are deleted by this rule.
+    /// Which backups a <see cref="DatabentoCacheBackup"/> keeps once it has put a new one into the store: the last few, or one a month. The backup just written is always kept,
+    /// and the store's other backups are deleted by this rule.
     /// </summary>
     public sealed class BackupRetention
     {

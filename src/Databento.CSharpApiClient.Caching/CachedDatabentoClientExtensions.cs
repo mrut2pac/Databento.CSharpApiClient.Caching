@@ -12,8 +12,8 @@ using Databento.CSharpApiClient.DataModel.Symbology;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// The one-symbol and synchronous forms of the <see cref="ICachedDatabentoClient"/> calls.
-    /// A call without a <see cref="CacheMode"/> is the client's own, from <see cref="DatabentoTimeseriesClientExtensions"/> in the <c>Databento.CSharpApiClient</c> namespace, and reads the cache;
+    /// The one-symbol and synchronous forms of the <see cref="ICachedDatabentoClient"/> calls. A call without a <see cref="CacheMode"/> is the client's own,
+    /// from <see cref="DatabentoTimeseriesClientExtensions"/> in the <c>Databento.CSharpApiClient</c> namespace, and reads the cache;
     /// on <see cref="CachedDatabentoClient"/> its own methods are called instead of these.
     /// </summary>
     public static class CachedDatabentoClientExtensions
@@ -808,8 +808,8 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Gets a dataset's data-quality condition on one day, or <c>null</c> when the dataset has no entry for it.
-        /// Without a date it is the latest day's, which downloads the dataset's whole daily history: Databento's own answer, not cached, synchronously
+        /// Gets a dataset's data-quality condition on one day, or <c>null</c> when the dataset has no entry for it. Without a date it is the latest day's,
+        /// which downloads the dataset's whole daily history: Databento's own answer, not cached, synchronously
         /// </summary>
         /// <param name="client">The cached client</param>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>

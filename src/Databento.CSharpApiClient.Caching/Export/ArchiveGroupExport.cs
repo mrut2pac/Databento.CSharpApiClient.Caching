@@ -14,9 +14,8 @@ using Databento.CSharpApiClient.DataModel;
 namespace Databento.CSharpApiClient.Caching.Export
 {
     /// <summary>
-    /// Exports one group-month of the snapshot to its partition files: each symbol-day as the cached client serves it, its day file if it has one,
-    /// else its archive version's copy, the delta's over the full file's.
-    /// A file whose sources are not all as listed is left out whole, and the cache is never changed.
+    /// Exports one group-month of the snapshot to its partition files: each symbol-day as the cached client serves it, its day file if it has one, else its archive version's copy,
+    /// the delta's over the full file's. A file whose sources are not all as listed is left out whole, and the cache is never changed.
     /// </summary>
     /// <typeparam name="TSource">Record interface</typeparam>
     /// <typeparam name="TRecord">Record type day files and archive reads give</typeparam>
@@ -132,8 +131,8 @@ namespace Databento.CSharpApiClient.Caching.Export
         }
 
         /// <summary>
-        /// Writes a file of symbol-days under a temporary name, then renames it into place;
-        /// a source not as listed leaves the file out, and removes the partition folders made for it that nothing else is in
+        /// Writes a file of symbol-days under a temporary name, then renames it into place; a source not as listed leaves the file out,
+        /// and removes the partition folders made for it that nothing else is in
         /// </summary>
         private async Task WriteFileAsync(string relativePath, List<KeyValuePair<SymbolDayKey, FoundDayFile>> sources, CancellationToken cancellationToken)
         {

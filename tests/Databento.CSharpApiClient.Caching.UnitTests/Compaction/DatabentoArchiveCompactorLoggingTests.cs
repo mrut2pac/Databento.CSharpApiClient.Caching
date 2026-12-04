@@ -15,8 +15,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
-    /// What a compaction run tells its logger: the run at Information, each group's files at Debug, retried and left deletes,
-    /// unreadable day files and suspect days as warnings, and a failed group as an error
+    /// What a compaction run tells its logger: the run at Information, each group's files at Debug, retried and left deletes, unreadable day files and suspect days as warnings,
+    /// and a failed group as an error
     /// </summary>
     [TestClass]
     public class DatabentoArchiveCompactorLoggingTests

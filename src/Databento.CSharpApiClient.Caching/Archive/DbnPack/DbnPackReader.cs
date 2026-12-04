@@ -10,9 +10,8 @@ using Microsoft.Win32.SafeHandles;
 namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 {
     /// <summary>
-    /// Reads symbol-days from an open DbnPack file of either version (see <see cref="DbnPackFile"/>).
-    /// Its index is read when it opens and kept, and each read is a positional read of a day's blocks, or of the blocks of the slices asked for, so concurrent reads share the handle and take no lock.
-    /// Dispose it once no read is under way.
+    /// Reads symbol-days from an open DbnPack file of either version (see <see cref="DbnPackFile"/>). Its index is read when it opens and kept, and each read is a positional read of a day's blocks,
+    /// or of the blocks of the slices asked for, so concurrent reads share the handle and take no lock. Dispose it once no read is under way.
     /// </summary>
     internal sealed class DbnPackReader : IDisposable
     {
@@ -183,8 +182,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         /// <param name="symbol">Raw symbol</param>
         /// <param name="day">Day of the month</param>
         /// <param name="firstSlice">The first slice asked for</param>
-        /// <param name="lastSlice">The last slice asked for.
-        /// Below <paramref name="firstSlice"/>, no slice is asked for, and the read returns the header block and any later slice that holds a record of an earlier slice.</param>
+        /// <param name="lastSlice">The last slice asked for. Below <paramref name="firstSlice"/>, no slice is asked for, and the read returns the header block and any later slice that holds a record
+        /// of an earlier slice.</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The blocks, or <c>null</c> when the file does not hold the day</returns>
         /// <exception cref="ObjectDisposedException">The reader is disposed</exception>

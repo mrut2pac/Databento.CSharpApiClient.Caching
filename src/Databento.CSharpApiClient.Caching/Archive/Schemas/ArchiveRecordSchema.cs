@@ -12,8 +12,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.Schemas
 {
     /// <summary>
     /// The Parquet columns of one Databento schema's archive files: each column's name and type, the value it takes from a record's interface when written,
-    /// and the property it sets on the record a read returns.
-    /// Every row also carries the raw symbol and UTC day it belongs to, so a query sees them and a read checks it got the rows it asked for.
+    /// and the property it sets on the record a read returns. Every row also carries the raw symbol and UTC day it belongs to, so a query sees them and a read checks it got the rows it asked for.
     /// </summary>
     /// <typeparam name="TSource">Record interface the archive is written from, which the JSON and DBN records both implement</typeparam>
     /// <typeparam name="TRecord">Record type a read returns</typeparam>

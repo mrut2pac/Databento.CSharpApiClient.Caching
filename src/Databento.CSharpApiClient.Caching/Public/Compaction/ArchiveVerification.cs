@@ -12,8 +12,8 @@ namespace Databento.CSharpApiClient.Caching
         EveryRecord,
 
         /// <summary>
-        /// The file's index is read back and compared with the index written: the same days, each with the same record count.
-        /// A DbnPack day copied as its blocks is not decoded, so a source block gone bad on disk is copied as it is.
+        /// The file's index is read back and compared with the index written: the same days, each with the same record count. A DbnPack day copied as its blocks is not decoded,
+        /// so a source block gone bad on disk is copied as it is.
         /// </summary>
         CountsOnly,
 

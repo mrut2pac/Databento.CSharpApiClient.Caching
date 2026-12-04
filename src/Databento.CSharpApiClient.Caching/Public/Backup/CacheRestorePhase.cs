@@ -11,8 +11,7 @@ namespace Databento.CSharpApiClient.Caching
         ReadingBackup,
 
         /// <summary>
-        /// The checked files are moved into the cache root, after its files are cleared as <see cref="CacheRestoreOptions.ExistingFiles"/> says.
-        /// A dry run has no such step.
+        /// The checked files are moved into the cache root, after its files are cleared as <see cref="CacheRestoreOptions.ExistingFiles"/> says. A dry run has no such step.
         /// </summary>
         SwappingIn,
     }

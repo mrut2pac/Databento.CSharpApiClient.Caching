@@ -11,10 +11,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
 {
     /// <summary>
     /// Writes DbnPack files, archives of DBN: each symbol-day's DBN (one symbol's records of one UTC day) stored as blocks (see <see cref="DbnBlock"/>), one after another,
-    /// then an index of where each sits and a fixed trailer that finds the index.
-    /// A slice is a stretch of the day from 00:00 UTC, of the file's <see cref="DbnPackSliceLength"/>, whose records form a block of their own.
-    /// A <c>DBNPK02</c> file keeps a day's DBN header in a block of its own and its records in a block per time slice that has records, so a read of part of a day decodes only its slices;
-    /// a <c>DBNPK01</c> file keeps each day whole in one block.
+    /// then an index of where each sits and a fixed trailer that finds the index. A slice is a stretch of the day from 00:00 UTC, of the file's <see cref="DbnPackSliceLength"/>,
+    /// whose records form a block of their own. A <c>DBNPK02</c> file keeps a day's DBN header in a block of its own and its records in a block per time slice that has records,
+    /// so a read of part of a day decodes only its slices; a <c>DBNPK01</c> file keeps each day whole in one block.
     /// </summary>
     internal static class DbnPackFile
     {
@@ -125,8 +124,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Writes a <c>DBNPK01</c> file, as releases before <c>DBNPK02</c> did: each symbol-day's whole DBN as one block, then the index and the trailer.
-        /// The cache writes <c>DBNPK02</c>; this stays so that tests can make files of the older version for it to read.
+        /// Writes a <c>DBNPK01</c> file, as releases before <c>DBNPK02</c> did: each symbol-day's whole DBN as one block, then the index and the trailer. The cache writes <c>DBNPK02</c>;
+        /// this stays so that tests can make files of the older version for it to read.
         /// </summary>
         /// <param name="dbnPackStream">Writable stream, positioned where the file starts; left open</param>
         /// <param name="metadata">What the file is, in the writer's words</param>
@@ -217,9 +216,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
     /// </summary>
     /// <param name="SliceNumber">Slice number, from 0 at 00:00 UTC</param>
     /// <param name="RecordCount">Records the slice holds, at least one</param>
-    /// <param name="HoldsEarlierRecords">Whether the slice holds a record whose filter time belongs to an earlier slice.
-    /// A record never goes into an earlier slice than the record before it, so one that comes after a later record stays in that record's slice;
-    /// a read of a range that ends before this slice still reads it, so as not to miss the record.</param>
+    /// <param name="HoldsEarlierRecords">Whether the slice holds a record whose filter time belongs to an earlier slice. A record never goes into an earlier slice than the record before it,
+    /// so one that comes after a later record stays in that record's slice; a read of a range that ends before this slice still reads it, so as not to miss the record.</param>
     /// <param name="Block">The slice's records, as <see cref="DbnBlock.FromRecords"/> encodes them</param>
     internal sealed record DbnPackSlice(int SliceNumber, int RecordCount, bool HoldsEarlierRecords, ReadOnlyMemory<byte> Block);
 
@@ -269,8 +267,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
     internal sealed record DbnPackIndexDay(string Symbol, byte Day, long BlockOffset, DbnPackBlock[] Blocks);
 
     /// <summary>
-    /// The index of a DbnPack file: its symbols sorted, for each its days with where their blocks sit, in arrays,
-    /// so an open file keeps about 40 bytes per symbol-day, 12 per block and a string per symbol
+    /// The index of a DbnPack file: its symbols sorted, for each its days with where their blocks sit, in arrays, so an open file keeps about 40 bytes per symbol-day,
+    /// 12 per block and a string per symbol
     /// </summary>
     internal sealed class DbnPackIndex
     {

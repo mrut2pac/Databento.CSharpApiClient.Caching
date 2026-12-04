@@ -8,8 +8,8 @@ namespace Databento.CSharpApiClient.Caching.Client
     internal static class NonOwnerRefusals
     {
         /// <summary>
-        /// Gets the cache mode a time-series call reads with: its own for an owner;
-        /// for a reader <see cref="CacheMode.CacheOnly"/>, which downloads nothing, so a day the cache lacks throws <see cref="NotCachedException"/>
+        /// Gets the cache mode a time-series call reads with: its own for an owner; for a reader <see cref="CacheMode.CacheOnly"/>, which downloads nothing,
+        /// so a day the cache lacks throws <see cref="NotCachedException"/>
         /// </summary>
         /// <exception cref="InvalidOperationException">A reader is asked to bypass the cache</exception>
         public static CacheMode GetReadMode(CachedDatabentoClientOptions options, CacheMode cacheMode)

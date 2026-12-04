@@ -26,8 +26,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 {
     /// <summary>
     /// A cache root with its metadata, in a folder of its own under the temporary folder, for the compactor tests: saves day files as the cache does, writes archive files,
-    /// and reads back what the archive serves for a symbol-day.
-    /// The cache's OPRA 1-minute CBBO folder of October 2026 is the one most tests use.
+    /// and reads back what the archive serves for a symbol-day. The cache's OPRA 1-minute CBBO folder of October 2026 is the one most tests use.
     /// </summary>
     internal sealed class CacheFixture : IDisposable
     {
@@ -196,8 +195,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Gets the bytes of a legacy day file that holds no JSON array, by what it holds instead: "an empty file", "an empty gzip payload",
-        /// "whitespace only" or "JSON lines" (a CBBO record on a line of its own)
+        /// Gets the bytes of a legacy day file that holds no JSON array, by what it holds instead: "an empty file", "an empty gzip payload", "whitespace only" or "JSON lines"
+        /// (a CBBO record on a line of its own)
         /// </summary>
         public static byte[] NoArrayDayFile(string holding)
         {

@@ -21,8 +21,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         /// <summary>
         /// Decides between a rebuild and the next delta generation: always a rebuild for a DbnPack file, which has no delta, and for a version the run rewrites (<see cref="Rewrites"/>);
-        /// else by the compaction mode, <see cref="CompactionMode.Auto"/> rebuilding once the next generation would reach <see cref="ArchiveCompactorOptions.MaxDeltaGeneration"/> or the
-        /// delta outgrew its share of the full file
+        /// else by the compaction mode, <see cref="CompactionMode.Auto"/> rebuilding once the next generation would reach <see cref="ArchiveCompactorOptions.MaxDeltaGeneration"/> or the delta outgrew
+        /// its share of the full file
         /// </summary>
         /// <returns><c>false</c> when there is no full file, so the run writes one of the day files</returns>
         public static bool ChoosesRebuild(ArchiveVersion version, CompactionRun run)
@@ -54,9 +54,8 @@ namespace Databento.CSharpApiClient.Caching.Compaction
         }
 
         /// <summary>
-        /// Gets whether the run folds a delta into a new full file even with no day file to add,
-        /// which only <see cref="CompactionMode.Full"/> does (<see cref="CompactionMode.Rebuild"/> rewrites every version anyway);
-        /// <see cref="CompactionMode.Auto"/> rebuilds only to take new day files
+        /// Gets whether the run folds a delta into a new full file even with no day file to add, which only <see cref="CompactionMode.Full"/> does
+        /// (<see cref="CompactionMode.Rebuild"/> rewrites every version anyway); <see cref="CompactionMode.Auto"/> rebuilds only to take new day files
         /// </summary>
         public static bool FoldsDelta(ArchiveVersion version, bool writesRebuild, CompactionRun run)
         {
@@ -65,9 +64,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         /// <summary>
         /// Gets the bytes a group's compaction reads: its day files, and, when it writes a file over a version, the version's files it takes in, the full file and its delta for a rebuild,
-        /// the previous delta for the next delta generation.
-        /// A group with nothing to write, only cleaned, reads nothing.
-        /// A file gone since it was listed counts for nothing, as the group then fails
+        /// the previous delta for the next delta generation. A group with nothing to write, only cleaned, reads nothing. A file gone since it was listed counts for nothing, as the group then fails
         /// </summary>
         public static long EstimateBytes(ArchiveGroupRequest request, CompactionRun run)
         {

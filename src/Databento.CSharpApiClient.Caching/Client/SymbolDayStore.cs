@@ -16,8 +16,8 @@ using Microsoft.Extensions.Logging;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// Reads symbol-days from the cache, the day file first and then the archive, and saves downloaded ones as day files.
-    /// A day file that cannot be parsed is deleted, so the day is downloaded again; the archive is only ever read.
+    /// Reads symbol-days from the cache, the day file first and then the archive, and saves downloaded ones as day files. A day file that cannot be parsed is deleted, so the day is downloaded again;
+    /// the archive is only ever read.
     /// </summary>
     internal sealed class SymbolDayStore
     {
@@ -203,8 +203,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Saves a symbol-day as a day file in its day folder, writing the root's metadata first when it has none.
-        /// A legacy day file of the day counts as one already there: kept when not overwriting, and deleted once the new day file replaces it.
+        /// Saves a symbol-day as a day file in its day folder, writing the root's metadata first when it has none. A legacy day file of the day counts as one already there: kept when not overwriting,
+        /// and deleted once the new day file replaces it.
         /// </summary>
         /// <param name="format">The schema's day files</param>
         /// <param name="dataset">Databento dataset</param>

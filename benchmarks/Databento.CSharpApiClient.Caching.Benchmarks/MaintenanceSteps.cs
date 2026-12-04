@@ -14,8 +14,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     internal static class MaintenanceSteps
     {
         /// <summary>
-        /// Compacts the cache in the mode given, its result saved under the step's name: <c>compact</c> in <see cref="CompactionMode.Auto"/>,
-        /// <c>rebuild</c> in <see cref="CompactionMode.Rebuild"/>, which rewrites every group-month
+        /// Compacts the cache in the mode given, its result saved under the step's name: <c>compact</c> in <see cref="CompactionMode.Auto"/>, <c>rebuild</c> in <see cref="CompactionMode.Rebuild"/>,
+        /// which rewrites every group-month
         /// </summary>
         public static async Task CompactAsync(BenchmarkSettings settings, string step, CompactionMode mode, CancellationToken cancellationToken)
         {
@@ -123,8 +123,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Exports the cache to Parquet three times, each into a folder of its own under <see cref="BenchmarkSettings.ExportFolder"/>: the whole cache by month,
-        /// the whole cache by day, and its first month alone by month
+        /// Exports the cache to Parquet three times, each into a folder of its own under <see cref="BenchmarkSettings.ExportFolder"/>: the whole cache by month, the whole cache by day,
+        /// and its first month alone by month
         /// </summary>
         /// <param name="settings">The settings of the run</param>
         /// <param name="firstMonth">The first day of the first month of the data</param>

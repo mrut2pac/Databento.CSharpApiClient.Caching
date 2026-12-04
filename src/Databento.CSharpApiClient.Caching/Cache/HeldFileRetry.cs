@@ -8,8 +8,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
     /// Opens and reads a cache file that another handle may hold without sharing it: an antivirus scan of a file just written, an indexer, a backup, a copy, or the library's own restore,
-    /// which probes each archive file with an open that shares nothing.
-    /// Such a hold is usually brief, so a refused open is tried again a few times, over 750 ms in all, and the refusal thrown once the tries run out, never taken for a broken or missing file.
+    /// which probes each archive file with an open that shares nothing. Such a hold is usually brief, so a refused open is tried again a few times, over 750 ms in all,
+    /// and the refusal thrown once the tries run out, never taken for a broken or missing file.
     /// </summary>
     internal static class HeldFileRetry
     {

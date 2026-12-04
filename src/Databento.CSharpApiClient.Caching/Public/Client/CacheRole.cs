@@ -12,8 +12,7 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Serves what the cache holds and writes nothing to it: every call reads as <see cref="CacheMode.CacheOnly"/> does, a <see cref="CacheMode.Bypass"/> call and the calls that save days throw.
-        /// Needs an API key, which serves only Databento's metadata and symbology calls.
-        /// Takes no lock, so it opens beside the owner and other readers.
+        /// Needs an API key, which serves only Databento's metadata and symbology calls. Takes no lock, so it opens beside the owner and other readers.
         /// </summary>
         Reader = 1,
 

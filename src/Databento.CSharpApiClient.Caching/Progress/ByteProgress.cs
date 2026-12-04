@@ -5,8 +5,7 @@ namespace Databento.CSharpApiClient.Caching.Progress
 {
     /// <summary>
     /// Counts the bytes a run step streams and tells when a report is due: each time the count crosses another thousandth of the bytes planned, or, with none planned,
-    /// another <see cref="UnplannedReportStepBytes"/> bytes, so a run of any size reports about a thousand times at most, never once per buffer.
-    /// Safe for reads on several threads.
+    /// another <see cref="UnplannedReportStepBytes"/> bytes, so a run of any size reports about a thousand times at most, never once per buffer. Safe for reads on several threads.
     /// </summary>
     internal sealed class ByteProgress
     {

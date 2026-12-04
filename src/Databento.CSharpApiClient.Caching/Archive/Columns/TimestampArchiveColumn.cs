@@ -10,8 +10,7 @@ using Parquet.Schema;
 namespace Databento.CSharpApiClient.Caching.Archive.Columns
 {
     /// <summary>
-    /// A column of UTC times stored as Parquet nanosecond timestamps, null allowed.
-    /// The default date, how a record holds an undefined time, is stored as null.
+    /// A column of UTC times stored as Parquet nanosecond timestamps, null allowed. The default date, how a record holds an undefined time, is stored as null.
     /// A time that is not UTC is refused, since it would come back marked UTC and shift by the machine's offset.
     /// </summary>
     internal sealed class TimestampArchiveColumn<TSource, TRecord> : ArchiveColumn<TSource, TRecord>

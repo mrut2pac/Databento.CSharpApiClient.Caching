@@ -9,8 +9,8 @@ using Databento.CSharpApiClient.DataModel.Dbn;
 namespace Databento.CSharpApiClient.Caching.Archive.Schemas
 {
     /// <summary>
-    /// Archive columns of statistics records (<c>statistics</c>), such as OPRA open interest.
-    /// A read gives an undefined quantity as <see cref="long.MaxValue"/>, also one written as DBN v1's <see cref="int.MaxValue"/>; the interface reads both as null.
+    /// Archive columns of statistics records (<c>statistics</c>), such as OPRA open interest. A read gives an undefined quantity as <see cref="long.MaxValue"/>,
+    /// also one written as DBN v1's <see cref="int.MaxValue"/>; the interface reads both as null.
     /// </summary>
     internal sealed class StatisticsArchiveSchema : ArchiveRecordSchema<IStatisticsRecord, StatisticsRecordDbn>
     {

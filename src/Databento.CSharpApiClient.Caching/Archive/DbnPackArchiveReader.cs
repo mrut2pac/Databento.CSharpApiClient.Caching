@@ -13,8 +13,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
     /// Reads symbol-days from an open <see cref="ArchiveFormat.DbnPack"/> archive file of the cache, of either version, its records parsed from each block's DBN as a day file's are:
-    /// a day's slices decoded and parsed in parallel, up to a cap per read, and a read of a range only the slices it covers.
-    /// Reads take no lock, so concurrent callers share one reader.
+    /// a day's slices decoded and parsed in parallel, up to a cap per read, and a read of a range only the slices it covers. Reads take no lock, so concurrent callers share one reader.
     /// </summary>
     /// <typeparam name="TSource">Record interface</typeparam>
     /// <typeparam name="TRecord">Record type a read returns</typeparam>

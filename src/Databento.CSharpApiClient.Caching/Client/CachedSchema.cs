@@ -10,8 +10,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
     /// A Databento schema as the cached client serves it: its day files, which also read batch files, the timestamp Databento filters a range on, which also decides a record's UTC day,
-    /// and its download calls in either transport.
-    /// Records are held as the client's DBN record type whichever transport brought them.
+    /// and its download calls in either transport. Records are held as the client's DBN record type whichever transport brought them.
     /// </summary>
     /// <typeparam name="TSource">Record interface the calls return</typeparam>
     /// <typeparam name="TRecord">DBN record type, which day files and archive reads give and downloads are turned into</typeparam>

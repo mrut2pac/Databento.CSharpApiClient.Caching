@@ -12,9 +12,9 @@ using Databento.CSharpApiClient.DataModel;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// Reads whole symbol-days through the cached client in <see cref="CacheMode.CacheOnly"/>, as a caller asks for a contract's day,
-    /// in random order and in runs of neighboring contracts, and times each read.
-    /// Every field of every record read is checked against the records the generator makes for it, or on a real cache against its imported day file, so a fast wrong answer cannot pass.
+    /// Reads whole symbol-days through the cached client in <see cref="CacheMode.CacheOnly"/>, as a caller asks for a contract's day, in random order and in runs of neighboring contracts,
+    /// and times each read. Every field of every record read is checked against the records the generator makes for it, or on a real cache against its imported day file,
+    /// so a fast wrong answer cannot pass.
     /// </summary>
     internal static class QueryStep
     {
@@ -29,8 +29,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         private static string firstMismatch;
 
         /// <summary>
-        /// Runs the query passes on a cache: on generated data, one set of passes over every instrument;
-        /// on a real cache, one set for each dataset and schema it holds, as a second's data reads far slower than a minute's
+        /// Runs the query passes on a cache: on generated data, one set of passes over every instrument; on a real cache, one set for each dataset and schema it holds,
+        /// as a second's data reads far slower than a minute's
         /// </summary>
         /// <param name="settings">The run's settings</param>
         /// <param name="market">The generated data, or <c>null</c> on a real cache</param>

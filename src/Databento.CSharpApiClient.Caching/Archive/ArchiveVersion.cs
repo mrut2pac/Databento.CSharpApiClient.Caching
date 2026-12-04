@@ -4,8 +4,8 @@ using System.Collections.Generic;
 namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
-    /// The files of an archive file's current version: the full file of the newest build and the highest generation of that build's delta.
-    /// An older generation, such as one a killed run left behind, is never part of the version.
+    /// The files of an archive file's current version: the full file of the newest build and the highest generation of that build's delta. An older generation, such as one a killed run left behind,
+    /// is never part of the version.
     /// </summary>
     internal sealed class ArchiveVersion
     {

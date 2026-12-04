@@ -8,8 +8,7 @@ using System.Text.Json.Serialization;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// What a benchmark run generates and measures, read from <c>benchmark.json</c>.
-    /// Every step reads the same file, so a later step finds the data an earlier one made.
+    /// What a benchmark run generates and measures, read from <c>benchmark.json</c>. Every step reads the same file, so a later step finds the data an earlier one made.
     /// </summary>
     internal sealed class BenchmarkSettings
     {
@@ -79,8 +78,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public List<InstrumentSettings> Instruments { get; set; } = new List<InstrumentSettings>();
 
         /// <summary>
-        /// Gets or sets an existing cache to measure on instead of generated data, day files or compacted; optional.
-        /// The run imports a copy of it and never changes it; <see cref="StartDate"/>, <see cref="EndDate"/> and <see cref="Instruments"/> are then left out.
+        /// Gets or sets an existing cache to measure on instead of generated data, day files or compacted; optional. The run imports a copy of it and never changes it;
+        /// <see cref="StartDate"/>, <see cref="EndDate"/> and <see cref="Instruments"/> are then left out.
         /// </summary>
         public string SourceCache { get; set; }
 

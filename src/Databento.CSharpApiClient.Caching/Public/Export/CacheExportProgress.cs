@@ -3,11 +3,9 @@ using System;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Where an export is as it starts a group-month, told through <see cref="CacheExportOptions.Progress"/>.
-    /// The export writes its group-months one after another, in the order it listed them.
+    /// Where an export is as it starts a group-month, told through <see cref="CacheExportOptions.Progress"/>. The export writes its group-months one after another, in the order it listed them.
     /// Group-months differ in size by orders of magnitude, so <see cref="PercentDone"/> and <see cref="EstimatedRemaining"/> go by the bytes the export reads (<see cref="PlannedBytes"/>),
-    /// not by group-months: each group-month's day files, and its archive files in proportion to the days of the month the export covers.
-    /// An export that reads no bytes goes by group-months finished.
+    /// not by group-months: each group-month's day files, and its archive files in proportion to the days of the month the export covers. An export that reads no bytes goes by group-months finished.
     /// </summary>
     public sealed class CacheExportProgress
     {
@@ -91,8 +89,8 @@ namespace Databento.CSharpApiClient.Caching
         public long PlannedBytes { get; }
 
         /// <summary>
-        /// Gets how much of the export is done, from 0 to under 100: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>,
-        /// or the group-months finished against those planned when no bytes were planned.
+        /// Gets how much of the export is done, from 0 to under 100: <see cref="BytesDone"/> against <see cref="PlannedBytes"/>, or the group-months finished against those planned
+        /// when no bytes were planned.
         /// </summary>
         public double PercentDone { get; }
 
