@@ -7,7 +7,7 @@ using System.Linq;
 
 using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Cache;
-using Databento.CSharpApiClient.Caching.Compaction;
+using Databento.CSharpApiClient.Caching.Common;
 using Databento.CSharpApiClient.Caching.Export;
 using Databento.CSharpApiClient.DataModel;
 

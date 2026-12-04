@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive.Columns;
 using Databento.CSharpApiClient.Caching.Archive.Schemas;
-using Databento.CSharpApiClient.Caching.Export;
 using Databento.CSharpApiClient.DataModel;
 
 using Parquet;

@@ -8,10 +8,11 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Cache;
+using Databento.CSharpApiClient.Caching.Common;
 using Databento.CSharpApiClient.Caching.Logging;
 using Databento.CSharpApiClient.DataModel;
 
-namespace Databento.CSharpApiClient.Caching.Compaction
+namespace Databento.CSharpApiClient.Caching.Unpack
 {
     /// <summary>
     /// Unpacks one group-month: writes every symbol-day its current version serves (the delta's copy where the delta lists the day, else

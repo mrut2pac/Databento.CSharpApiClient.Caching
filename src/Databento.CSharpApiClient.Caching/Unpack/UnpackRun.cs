@@ -1,6 +1,8 @@
 using System;
 
-namespace Databento.CSharpApiClient.Caching.Compaction
+using Databento.CSharpApiClient.Caching.Common;
+
+namespace Databento.CSharpApiClient.Caching.Unpack
 {
     /// <summary>
     /// What the group-months of one unpack run share: its settings, the cache's day cutoff, its report and its file operations

@@ -1,9 +1,9 @@
-using Databento.CSharpApiClient.Caching.Compaction;
+using Databento.CSharpApiClient.Caching.Common;
 using Databento.CSharpApiClient.DataModel;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace Databento.CSharpApiClient.Caching.UnitTests.Compaction
+namespace Databento.CSharpApiClient.Caching.UnitTests.Common
 {
     [TestClass]
     public class ArchiveSchemaHandlersTests

@@ -1,4 +1,4 @@
-namespace Databento.CSharpApiClient.Caching.Compaction
+namespace Databento.CSharpApiClient.Caching.Common
 {
     /// <summary>
     /// How a delete of a retired file ended

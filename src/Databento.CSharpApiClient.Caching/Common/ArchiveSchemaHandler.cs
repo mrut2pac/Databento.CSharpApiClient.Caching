@@ -3,10 +3,12 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive.Schemas;
 using Databento.CSharpApiClient.Caching.Cache;
+using Databento.CSharpApiClient.Caching.Compaction;
 using Databento.CSharpApiClient.Caching.Export;
+using Databento.CSharpApiClient.Caching.Unpack;
 using Databento.CSharpApiClient.DataModel;
 
-namespace Databento.CSharpApiClient.Caching.Compaction
+namespace Databento.CSharpApiClient.Caching.Common
 {
     /// <summary>
     /// A Databento schema as a compaction run sees it: its archive columns and its day files

@@ -7,9 +7,10 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Cache;
-using Databento.CSharpApiClient.Caching.Compaction;
+using Databento.CSharpApiClient.Caching.Common;
 using Databento.CSharpApiClient.Caching.Logging;
 using Databento.CSharpApiClient.Caching.Progress;
+using Databento.CSharpApiClient.Caching.Unpack;
 
 using Microsoft.Extensions.Logging;
 

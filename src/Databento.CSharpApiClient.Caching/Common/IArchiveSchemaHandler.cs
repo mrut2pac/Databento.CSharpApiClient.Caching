@@ -1,9 +1,11 @@
 using System.Threading;
 using System.Threading.Tasks;
 
+using Databento.CSharpApiClient.Caching.Compaction;
 using Databento.CSharpApiClient.Caching.Export;
+using Databento.CSharpApiClient.Caching.Unpack;
 
-namespace Databento.CSharpApiClient.Caching.Compaction
+namespace Databento.CSharpApiClient.Caching.Common
 {
     /// <summary>
     /// How a compaction run reads the day files of one Databento schema and writes its archive files, and an unpack run turns them back

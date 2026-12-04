@@ -1,6 +1,6 @@
 using System;
 
-namespace Databento.CSharpApiClient.Caching.Compaction
+namespace Databento.CSharpApiClient.Caching.Common
 {
     /// <summary>
     /// A day file as a compaction run found it. The size and write time are the snapshot the file is deleted against, so a day downloaded

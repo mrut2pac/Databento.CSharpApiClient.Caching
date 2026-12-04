@@ -7,7 +7,7 @@ using System.Linq;
 using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Cache;
 
-namespace Databento.CSharpApiClient.Caching.Compaction
+namespace Databento.CSharpApiClient.Caching.Common
 {
     /// <summary>
     /// The archive files and day files of one month folder, by group, as the compactor and the export list them: the archive files and
