@@ -5,7 +5,7 @@ using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.DataModel.Dbn;
 
-namespace Databento.CSharpApiClient.Caching.Compaction
+namespace Databento.CSharpApiClient.Caching.Common
 {
     /// <summary>
     /// The Databento schemas the archive has columns for, by name. Another schema is a contained addition: its record interface, archive

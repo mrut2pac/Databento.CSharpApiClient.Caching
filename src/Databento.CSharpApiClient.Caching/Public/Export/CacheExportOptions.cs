@@ -5,7 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 
-using Databento.CSharpApiClient.Caching.Compaction;
+using Databento.CSharpApiClient.Caching.Common;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 
 using Databento.CSharpApiClient.Caching.Archive;
+using Databento.CSharpApiClient.Caching.Common;
 
 namespace Databento.CSharpApiClient.Caching.Compaction
 {

@@ -3,7 +3,7 @@ using System.IO.Compression;
 
 using Parquet;
 
-namespace Databento.CSharpApiClient.Caching.Export
+namespace Databento.CSharpApiClient.Caching.Archive
 {
     /// <summary>
     /// How an export writes its Parquet files: rows per row group, and the columns' compression and its level

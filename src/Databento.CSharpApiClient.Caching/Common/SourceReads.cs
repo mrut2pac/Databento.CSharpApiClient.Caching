@@ -5,7 +5,7 @@ using System.Text.Json;
 
 using Databento.CSharpApiClient.Caching.Archive;
 
-namespace Databento.CSharpApiClient.Caching.Compaction
+namespace Databento.CSharpApiClient.Caching.Common
 {
     /// <summary>
     /// What a compaction and an export share in reading their sources: a group-month's day files and its current archive version

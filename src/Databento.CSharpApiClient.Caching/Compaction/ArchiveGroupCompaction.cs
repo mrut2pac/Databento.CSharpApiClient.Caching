@@ -10,6 +10,7 @@ using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Archive.Schemas;
 using Databento.CSharpApiClient.Caching.Cache;
+using Databento.CSharpApiClient.Caching.Common;
 using Databento.CSharpApiClient.Caching.Logging;
 using Databento.CSharpApiClient.DataModel;
 

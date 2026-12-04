@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 using Databento.CSharpApiClient.Caching.Archive;
 
-namespace Databento.CSharpApiClient.Caching.Compaction
+namespace Databento.CSharpApiClient.Caching.Unpack
 {
     /// <summary>
     /// One archive version to unpack: a group's current full file and delta in one month folder of a dataset's schema

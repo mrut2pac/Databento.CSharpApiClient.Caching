@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 
+using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Logging;
 
 using Microsoft.Extensions.Logging;

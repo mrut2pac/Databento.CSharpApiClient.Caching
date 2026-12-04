@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 
-namespace Databento.CSharpApiClient.Caching.Compaction
+namespace Databento.CSharpApiClient.Caching.Common
 {
     /// <summary>
     /// Walks the cache root's month folders, <c>dataset\schema\yyyy\MM</c>, for the compactor, the unpacker and the export

@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Logging;
 
-namespace Databento.CSharpApiClient.Caching.Compaction
+namespace Databento.CSharpApiClient.Caching.Common
 {
     /// <summary>
     /// The file operations of a compaction run: deleting a file that may be in use, retried with back-off
