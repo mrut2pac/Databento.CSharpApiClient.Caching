@@ -23,7 +23,7 @@ Set `WorkFolder` first: everything is written under it. With the shipped setting
 
 ### The mini suite
 
-`benchmark-mini.json` measures the same things in about 20 minutes, for a before-and-after of a change while it is worked on; the full suite is for the numbers a release states. It keeps the three instruments and the queries but covers 12 months, with SPXW on 60 strikes a side instead of 100: about 521,000 contract-days, a quarter of the full suite's. It has 36 group-months, all of which the default `ArchiveMemoryBudget` keeps open. With 1.7.0 it took 16 to 18 minutes on the machine in [its report](../results/1.7.0.md), and at its end the work folder held the compacted cache and the backup, 2.6 GB each, beside the unpacked copy, 4.6 GB of day files and more on disk.
+`benchmark-mini.json` measures the same things in about 20 minutes, for a before-and-after of a change while it is worked on; the full suite is for the numbers a release states. It keeps the three instruments and the queries but covers 12 months, with SPXW on 60 strikes a side instead of 100: about 521,000 contract-days, a quarter of the full suite's. It has 36 group-months, all of whose indexes the default `ArchiveIndexMemoryBudget` keeps. With 1.7.0 it took 16 to 18 minutes on the machine in [its report](../results/1.7.0.md), and at its end the work folder held the compacted cache and the backup, 2.6 GB each, beside the unpacked copy, 4.6 GB of day files and more on disk.
 
 ```bash
 ./Databento.CSharpApiClient.Caching.Benchmarks all --settings benchmark-mini.json
@@ -36,7 +36,7 @@ Its numbers compare with another run of the mini suite on the same machine, not 
 | Step | What it does |
 |---|---|
 | `seed` | Writes every contract-day as a day file, the way the cache saves a download. A day file already there is kept, so an interrupted seed resumes. |
-| `query` | Reads symbol-days through `CachedDatabentoClient` in `CacheMode.CacheOnly`, one call per contract-day: in random order, then in runs of up to 200 neighboring contracts of one day (calls and puts in strike order, expiration by expiration), with each of `QueryParallelism` concurrent readers. Run before `compact` it reads day files; run after, the archive. `ArchiveMemoryBudgetMiB`, when set, is the client's `ArchiveMemoryBudget`, in MiB. |
+| `query` | Reads symbol-days through `CachedDatabentoClient` in `CacheMode.CacheOnly`, one call per contract-day: in random order, then in runs of up to 200 neighboring contracts of one day (calls and puts in strike order, expiration by expiration), with each of `QueryParallelism` concurrent readers. Run before `compact` it reads day files; run after, the archive. `ArchiveMemoryBudgetMiB`, when set, is the client's `ArchiveIndexMemoryBudget`, in MiB. |
 | `compact` | Runs `DatabentoArchiveCompactor` with `MaxParallelGroups`. `ArchiveFormat`, when set (`Parquet` or `DbnPack`), is the compactor's `ArchiveFormat`; the shipped settings leave it unset, so the archive is Parquet. |
 | `rebuild` | Runs `DatabentoArchiveCompactor` in `CompactionMode.Rebuild` on the compacted cache, rewriting every group-month with the current settings, and reports the months rewritten and the size before and after. `ArchiveFormat`, when set, converts as it rebuilds. Not part of `all`. |
 | `backup` | Backs the cache up with `DatabentoCacheBackup` to `WorkFolder/backups`. |

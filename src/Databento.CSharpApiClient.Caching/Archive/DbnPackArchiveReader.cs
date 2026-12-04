@@ -238,8 +238,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Parses the records of a DBN made of a day's header and the records of one of its slices, or of the header block alone when it holds the whole day. The slice decodes after
-        /// the header into a buffer rented from the shared pool, given back once its records are parsed, so a read takes no fresh memory the size of the day.
+        /// Parses the records of a DBN made of a day's header and the records of one of its slices, or of the header block alone when it holds the whole day.
+        /// The slice decodes after the header into a buffer rented from the shared pool, given back once its records are parsed, so a read takes no fresh memory the size of the day.
         /// </summary>
         /// <param name="symbol">Raw symbol, for the message of a failure</param>
         /// <param name="date">The day, for the message of a failure</param>

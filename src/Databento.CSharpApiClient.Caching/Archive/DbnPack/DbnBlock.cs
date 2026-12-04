@@ -77,8 +77,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         public const int MinCompressionLevel = 1;
 
         /// <summary>
-        /// The highest zstd level a block may be written at: zstd's levels above it, which its own tool takes only with <c>--ultra</c>, take hundreds of MB a compressor on a whole-day block of
-        /// a large schema, and a level's compressors stay pooled while the process runs
+        /// The highest zstd level a block may be written at: zstd's levels above it, which its own tool takes only with <c>--ultra</c>, take hundreds of MB a compressor on a whole-day block
+        /// of a large schema, and a level's compressors stay pooled while the process runs
         /// </summary>
         public const int MaxCompressionLevel = 19;
 
@@ -247,9 +247,9 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Decodes a block after bytes given, into a buffer rented from the shared pool up to <see cref="MaxPooledBufferSize"/>, so a read of a day's block whose zstd frame states its
-        /// size, as every block this library writes does, takes no fresh memory the size of the day: decoded into an array of its own, a block of 85,000 bytes or more would go on the
-        /// large-object heap, which only a full collection frees.
+        /// Decodes a block after bytes given, into a buffer rented from the shared pool up to <see cref="MaxPooledBufferSize"/>, so a read of a day's block whose zstd frame states its size,
+        /// as every block this library writes does, takes no fresh memory the size of the day: decoded into an array of its own, a block of 85,000 bytes or more would go on the large-object heap,
+        /// which only a full collection frees.
         /// </summary>
         /// <param name="block">The block</param>
         /// <param name="prefix">The bytes to put before the decoded ones, such as a day's DBN header before its records</param>
