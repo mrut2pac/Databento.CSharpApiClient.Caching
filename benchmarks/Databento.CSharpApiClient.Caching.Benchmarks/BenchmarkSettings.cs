@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using Databento.CSharpApiClient.Caching.Archive.DbnPack;
+
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
@@ -66,6 +68,16 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// Gets or sets the seed every random choice derives from, so two runs with the same settings generate and query the same data.
         /// </summary>
         public int Seed { get; set; } = 1;
+
+        /// <summary>
+        /// Gets or sets the most responses of each shape the transport step sends for each dataset and schema; 1,000 by default.
+        /// </summary>
+        public int TransportResponses { get; set; } = 1000;
+
+        /// <summary>
+        /// Gets or sets the zstd levels the transport step compresses a response's stream at, distinct, from 1 to 19, and holding 3, the level its tables compare with; 3, 9 and 19 by default.
+        /// </summary>
+        public int[] TransportLevels { get; set; } = { 3, 9, 19 };
 
         /// <summary>
         /// Gets or sets a description of the disk <see cref="WorkFolder"/> is on, such as its make and kind, for the report; optional.
@@ -193,6 +205,16 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             if(settings.RandomQueries < 1 || settings.SequentialQueries < 1)
             {
                 throw new InvalidDataException("RandomQueries and SequentialQueries must be at least 1.");
+            }
+
+            if(settings.TransportResponses < 1
+                || settings.TransportLevels == null
+                || !settings.TransportLevels.Contains(DbnBlock.CompressionLevel)
+                || settings.TransportLevels.Any(level => level < DbnBlock.MinCompressionLevel || level > DbnBlock.MaxCompressionLevel)
+                || settings.TransportLevels.Distinct().Count() != settings.TransportLevels.Length)
+            {
+                throw new InvalidDataException(Invariant($"TransportResponses must be at least 1, and TransportLevels distinct zstd levels from {DbnBlock.MinCompressionLevel} to ")
+                    + Invariant($"{DbnBlock.MaxCompressionLevel} that hold {DbnBlock.CompressionLevel}, the level the transport tables compare with."));
             }
 
             if(settings.ArchiveMemoryBudgetMiB < 1)

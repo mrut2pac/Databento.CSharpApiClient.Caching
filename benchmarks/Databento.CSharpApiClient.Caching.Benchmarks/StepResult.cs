@@ -45,6 +45,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public List<ImportedSchema> Imported { get; set; }
 
         /// <summary>
+        /// Gets or sets each dataset, schema and shape of response the transport step measured, for that step; <c>null</c> for any other.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<TransportResult> Transport { get; set; }
+
+        /// <summary>
         /// Gets or sets the package version the step ran with, informational, so a build of unreleased code is told from a release.
         /// </summary>
         public string PackageVersion { get; set; }

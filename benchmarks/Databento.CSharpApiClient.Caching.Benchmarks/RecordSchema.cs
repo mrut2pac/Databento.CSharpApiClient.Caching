@@ -7,8 +7,11 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Databento.CSharpApiClient.Caching.Archive;
+using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
+
 
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
@@ -38,18 +41,22 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         private readonly Func<string, CancellationToken, Task<IRecord[]>> readDayFile;
 
+        private readonly Func<SymbolDay, string, CancellationToken, Task<TransportDay>> readTransportDay;
+
         private RecordSchema(
             string name,
             Type recordInterface,
             Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task> startCached,
             Func<Task, IRecord[]> recordsOf,
-            Func<string, CancellationToken, Task<IRecord[]>> readDayFile)
+            Func<string, CancellationToken, Task<IRecord[]>> readDayFile,
+            Func<SymbolDay, string, CancellationToken, Task<TransportDay>> readTransportDay)
         {
             this.Name = name;
             this.RecordInterface = recordInterface;
             this.startCached = startCached;
             this.recordsOf = recordsOf;
             this.readDayFile = readDayFile;
+            this.readTransportDay = readTransportDay;
 
             // every value of the schema's record interface but the symbol, which a day file of a download without map_symbols does not hold
             this.Fields = recordInterface.GetProperties()
@@ -128,6 +135,17 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             return this.readDayFile(path, cancellationToken);
         }
 
+        /// <summary>
+        /// Reads a day file of the schema directly, past the cached client, as the transport step sends it: its DBN's records, and how many of them each slice holds as compaction cuts them
+        /// </summary>
+        /// <param name="symbolDay">The symbol-day the day file holds</param>
+        /// <param name="path">The day file</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        public Task<TransportDay> ReadTransportDayAsync(SymbolDay symbolDay, string path, CancellationToken cancellationToken)
+        {
+            return this.readTransportDay(symbolDay, path, cancellationToken);
+        }
+
         private static RecordSchema Create<TSource, TRecord>(
             DayFileFormat<TSource, TRecord> format,
             Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task<TSource[]>> read)
@@ -139,7 +157,24 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 typeof(TSource),
                 (client, dataset, symbols, start, end, ct) => read(client, dataset, symbols, start, end, ct),
                 completedRead => ((Task<TSource[]>)completedRead).Result,
-                async (path, ct) => await DayFile.ReadAsync(path, format, ct).ConfigureAwait(false));
+                async (path, ct) => await DayFile.ReadAsync(path, format, ct).ConfigureAwait(false),
+                (symbolDay, path, ct) => ReadTransportDayAsync(format, symbolDay, path, ct));
+        }
+
+        private static async Task<TransportDay> ReadTransportDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, SymbolDay symbolDay, string path, CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            // the DBN compaction encodes, from the records, whatever form or DBN version the day file was written in
+            TRecord[] records = await DayFile.ReadAsync(path, format, cancellationToken).ConfigureAwait(false);
+            byte[] dbnBytes = await DayFile.EncodeDbnAsync(format, symbolDay.Dataset, symbolDay.Symbol, symbolDay.Day, records, cancellationToken).ConfigureAwait(false);
+
+            // a schema kept in whole-day blocks has one slice of every record, so only a shorter slice needs the cut
+            DbnPackSliceLength sliceLength = DbnPackArchive.GetSliceLength(format.Schema);
+            int[] sliceRecordCounts = sliceLength == DbnPackSliceLength.Day
+                ? (records.Length == 0 ? Array.Empty<int>() : new[] { records.Length })
+                : DbnPackArchive.SliceDay(format, symbolDay.Symbol, symbolDay.Day, records, dbnBytes, sliceLength).Slices.Select(slice => slice.RecordCount).ToArray();
+            return new TransportDay(dbnBytes, DbnBlock.FindRecordsOffset(dbnBytes), sliceRecordCounts);
         }
     }
 }
