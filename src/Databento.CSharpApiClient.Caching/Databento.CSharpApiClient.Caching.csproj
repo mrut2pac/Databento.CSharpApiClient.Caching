@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>1.9.0</Version>
+    <Version>1.10.0</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query or into DbnPack, built for reading a contract's day, an export of the cache as Hive-partitioned Parquet, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;dbn;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,66 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v1.10.0 - 2026-12-05
+
+Upgrading: stop every host of 1.8 or 1.9 on a cache set to DbnPack before its first compaction by this release. The
+compaction marks the cache format version 4, which those versions refuse when they open it, but one already open does
+not read the version again, and would take the days of each DBNPK02 file it cannot read for missing and download them
+again. Otherwise nothing to do for a host with one cached client per cache root, which it disposes before opening the
+next. Three cases need a change, since the owner, the default role, now holds owner.lock in the cache root: open a
+second client on the same root with Role = CacheRole.Reader, dispose each client, and open a root the host cannot write
+as a Reader or Offline; both refuse a version 1 cache, so have its owner open it once first. A time-series call that
+meets a cache file another process still holds after 750 ms now throws IOException, where it read the day as not
+cached; so does a CacheMode.Bypass call whose cached copy cannot be read.
+
+Added
+- ArchiveCompactorOptions.DbnBlockCompressionLevel: the zstd level of a DbnPack file's blocks, 1 to 19, 3 by default.
+- ArchiveIndexMemoryBudget, OpenParquetFileMemoryBudget and MaxOpenArchiveFiles, in place of ArchiveMemoryBudget: the
+  archive indexes and the open archive files are kept apart, and a file no read used for one to two minutes is closed.
+- ArchiveVerification.RecordsOrBlocks, the new default: a DbnPack day copied as its blocks is compared byte by byte.
+- CachedDatabentoClientOptions.MaxSliceDecodesPerRead: how many slices of a symbol-day one read decodes at once.
+- CachedDatabentoClientOptions.Role: Owner, Reader or Offline. A reader serves only what the cache holds and writes
+  nothing to it; Offline needs no API key.
+- The benchmark app runs on a copy of an existing cache (SourceCache), and counts each read pass's garbage collections.
+
+Changed
+- DbnPack files are written as DBNPK02: a symbol-day's header is a block of its own and its records are cut into
+  slices, 15 minutes for 1-second schemas and a day for the others, so a range read decodes only the slices it covers.
+  Blocks are written in a new per-word encoding: cbbo-1s days came to 60.6 % of their .dbn.zst size, from 71.3 %, and
+  cbbo-1m days to 58.2 %, from 65.6 %. DBNPK01 files are still read; a compaction rewrites one when it next rebuilds
+  its month. A cache set to DbnPack is format version 4.
+- Compacting a DbnPack month that already has a file copies the blocks of the days it keeps and encodes only new days.
+- Faster reads: Databento.CSharpApiClient 2.9.1 parses DBN records in place; DbnPack blocks are encoded and decoded 8
+  records at a time; a day file is one zstd frame that states its size, decompressed into a pooled buffer; a DbnPack
+  read decodes into a pooled buffer, so whole-day reads of bbo-1m with 8 readers set off no full collections; the
+  client keeps each month folder's archive listing across requests.
+- The owner holds owner.lock in the cache root while it is open, so a second owner of the root fails when it opens.
+- An export estimates the time it has left by its pace once two group-months have finished.
+
+Fixed
+- The package's release notes and README link the CHANGELOG and the docs at its own version's tag, not main.
+- The fixes of 1.9.1 for #105, made on the open files above.
+- A cache file another process holds open without sharing it is no longer read as not cached (#103): the open is tried
+  again over 750 ms, then fails the call with the IOException, without marking the file or downloading anything.
+
+Deprecated
+- Nineteen properties renamed for clearer names, the old names removed in 2.0.0 (#97), among them
+  CachedDatabentoClientOptions.ArchiveMemoryBudget, now ArchiveIndexMemoryBudget; see the CHANGELOG for the list.
+- TimeProvider on the options classes is obsolete and hidden from IntelliSense, removed in 2.0.0 (#97).
+
+v1.9.1 - 2026-12-03
+
+Upgrading: a read of an archived day that fails on the disk, twice, now throws the IOException rather than answering the
+day as not cached, which in CacheMode.Use downloaded it again. A CacheMode.Bypass still serves its download when the
+cached copy cannot be read, and leaves the cache as it is.
+
+Fixed
+- A DbnPack read no longer loses its file to another read, which then marked a good file unreadable (#105): each read
+  holds a reference to the file's handle, closed once the last read gives it back. Affects 1.8.0 and later with
+  ArchiveFormat.DbnPack, read from more than one thread.
+- A day's read from an open archive file that fails on the disk no longer marks the file unreadable: the file is opened
+  again and the read tried once more, and a second failure throws.
+
 v1.9.0 - 2026-11-30
 
 Upgrading: nothing to do. Every long-running job now reports progress through an optional IProgress&lt;T&gt;; without one,
