@@ -30,7 +30,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             string report = ReportWriter.Write(settings, null, new Dictionary<string, StepResult> { ["transport"] = saved });
 
             CollectionAssert.AreEqual(
-                new[] { "GLBX.MDP3 bbo-1m day", "GLBX.MDP3 bbo-1m month", "OPRA.PILLAR cbbo-1m day", "OPRA.PILLAR cbbo-1m month", "OPRA.PILLAR cbbo-1m chain" },
+                new[]
+                {
+                    "GLBX.MDP3 bbo-1m hour", "GLBX.MDP3 bbo-1m day", "GLBX.MDP3 bbo-1m month",
+                    "OPRA.PILLAR cbbo-1m hour", "OPRA.PILLAR cbbo-1m day", "OPRA.PILLAR cbbo-1m month", "OPRA.PILLAR cbbo-1m chain",
+                },
                 saved.Transport.Select(result => Invariant($"{result.Dataset} {result.Schema} {result.Shape}")).ToArray());
             TransportResult chain = saved.Transport.Single(result => result.Shape == "chain");
             Assert.AreEqual(2, chain.Responses);
@@ -38,7 +42,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             Assert.AreEqual(2, chain.MaxSymbolDays);
             Assert.AreEqual(90, chain.Records);
             StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, a whole options chain, one day: 2 responses of 1 to 2 contracts");
-            Assert.AreEqual(5, report.Split('\n').Count(line => line.StartsWith("| Encoding |", StringComparison.Ordinal)));
+            Assert.AreEqual(7, report.Split('\n').Count(line => line.StartsWith("| Encoding |", StringComparison.Ordinal)));
         }
 
         private static BenchmarkSettings Settings(TestCache source)

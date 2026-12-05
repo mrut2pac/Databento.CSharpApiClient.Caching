@@ -178,15 +178,16 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine();
             text.AppendLine("## Sending responses");
             text.AppendLine();
-            text.AppendLine("Historical responses sent two ways, from the reference's day files, on one core: *zstd* is the response's records in time order compressed whole at that "
-                + "level; *DbnBlock* is each symbol-day's records cut and encoded into blocks as compaction writes them, at level 3, a block a day, or one for each 15 minutes of a "
-                + "1-second schema; its encode includes the plain zstd frame compaction also writes, to keep the smaller. Only records are compared, not the metadata. *Encode* is the "
-                + "server's time, *decode* the client's back to DBN records; *delivered* adds both to the bytes' time over the link, response after response. Every response was decoded "
-                + "and checked to hold exactly its records.");
+            text.AppendLine("Historical responses sent two ways, from the reference's day files, on one core: *zstd* is the response's records in time order compressed whole at that level, an "
+                + "hour's being the records of one whole UTC hour of a symbol-day; *DbnBlock* is each symbol-day's records cut and encoded into blocks as compaction writes them, at level 3, a block "
+                + "a day, or one for each 15 minutes of a 1-second schema; its encode includes the plain zstd frame compaction also writes, to keep the smaller. Only records are compared, not the "
+                + "metadata. *Encode* is the server's time, *decode* the client's back to DBN records; *delivered* adds both to the bytes' time over the link, response after response. Every "
+                + "response was decoded and checked to hold exactly its records.");
             foreach(TransportResult measured in step.Transport)
             {
                 string shape = measured.Shape switch
                 {
+                    "hour" => "one symbol, one hour",
                     "day" => "one symbol, one day",
                     "month" => "one symbol, a month",
                     "chain" => "a whole options chain, one day",

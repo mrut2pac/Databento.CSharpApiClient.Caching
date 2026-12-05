@@ -9,7 +9,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     /// <summary>
     /// A kind of historical request the transport step sends, and the responses picked for it, each the symbol-days it holds
     /// </summary>
-    /// <param name="Name"><c>day</c>, one symbol's day; <c>month</c>, one symbol's days of a month; or <c>chain</c>, every contract of an option root on a day</param>
+    /// <param name="Name"><c>hour</c>, one whole UTC hour of a symbol's day; <c>day</c>, one symbol's day; <c>month</c>, one symbol's days of a month;
+    /// or <c>chain</c>, every contract of an option root on a day</param>
     /// <param name="Responses">The responses, each its symbol-days: in day order for a month, in symbol order for a chain</param>
     internal sealed record TransportShape(string Name, IReadOnlyList<IReadOnlyList<SymbolDay>> Responses);
 
@@ -48,7 +49,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         };
 
         /// <summary>
-        /// Picks up to <paramref name="count"/> responses of each shape: a symbol's day, a symbol's month, and, for options of a schema of a minute or longer, a root's chain on a day
+        /// Picks up to <paramref name="count"/> responses of each shape: a symbol's hour, read as one whole UTC hour of a symbol-day (see <see cref="RecordSchema.ReadTransportHourAsync"/>),
+        /// a symbol's day, a symbol's month, and, for options of a schema of a minute or longer, a root's chain on a day
         /// </summary>
         /// <param name="group">The dataset and schema</param>
         /// <param name="count">The most responses of each shape</param>
@@ -58,6 +60,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             ArgumentNullException.ThrowIfNull(group);
             List<TransportShape> shapes = new()
             {
+                new TransportShape("hour", PickSome(group.SymbolDays.Select(symbolDay => new[] { symbolDay }).ToArray(), count, seed + 3)),
                 new TransportShape("day", PickSome(group.SymbolDays.Select(symbolDay => new[] { symbolDay }).ToArray(), count, seed)),
                 new TransportShape(
                     "month",

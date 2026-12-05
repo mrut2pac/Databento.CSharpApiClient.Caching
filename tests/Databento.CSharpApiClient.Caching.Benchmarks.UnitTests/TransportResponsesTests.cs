@@ -16,13 +16,13 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         private static readonly DateTime April1 = new(2025, 4, 1, 0, 0, 0, DateTimeKind.Utc);
 
         [TestMethod]
-        public void Pick_OptionsOfOneMinute_GivesADayAMonthAndAChainShape()
+        public void Pick_OptionsOfOneMinute_GivesAnHourADayAMonthAndAChainShape()
         {
             SchemaGroup group = Group("cbbo-1m", ("SPXW  250306C05000000", March3), ("SPXW  250306P05000000", March3), ("SPY   250306C00500000", March3), ("SPXW  250306C05000000", March4));
 
             IReadOnlyList<TransportShape> shapes = TransportResponses.Pick(group, 10, 1);
 
-            CollectionAssert.AreEqual(new[] { "day", "month", "chain" }, shapes.Select(shape => shape.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "hour", "day", "month", "chain" }, shapes.Select(shape => shape.Name).ToArray());
         }
 
         [TestMethod]
@@ -35,6 +35,18 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             Assert.AreEqual(3, day.Responses.Count);
             Assert.IsTrue(day.Responses.All(response => response.Count == 1));
             Assert.AreEqual(3, day.Responses.Select(response => response[0]).Distinct().Count());
+        }
+
+        [TestMethod]
+        public void Pick_OneSecondData_GivesAnHourADayAndAMonth()
+        {
+            SchemaGroup group = Group("cbbo-1s", ("SPXW  250306C05000000", March3), ("SPXW  250306C05000000", March4));
+
+            IReadOnlyList<TransportShape> shapes = TransportResponses.Pick(group, 10, 1);
+
+            CollectionAssert.AreEqual(new[] { "hour", "day", "month" }, shapes.Select(shape => shape.Name).ToArray());
+            Assert.IsTrue(shapes[0].Responses.All(response => response.Count == 1));
+            Assert.AreEqual(2, shapes[0].Responses.Count);
         }
 
         [TestMethod]

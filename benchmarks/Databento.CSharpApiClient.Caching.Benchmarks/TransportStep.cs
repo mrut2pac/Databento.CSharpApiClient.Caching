@@ -10,8 +10,8 @@ using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// Measures what a server and a client would gain by sending historical responses as DbnBlocks instead of DBN compressed with zstd, on a real cache's reference day files:
-    /// for each dataset and schema, responses of a symbol's day, a symbol's month and an option root's chain on a day, each sent both ways on one core (see <see cref="TransportMeasurer"/>)
+    /// Measures what a server and a client would gain by sending historical responses as DbnBlocks instead of DBN compressed with zstd, on a real cache's reference day files: for each
+    /// dataset and schema, responses of a symbol's hour, a symbol's day, a symbol's month and an option root's chain on a day, each sent both ways on one core (see <see cref="TransportMeasurer"/>)
     /// </summary>
     internal static class TransportStep
     {
@@ -43,7 +43,10 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                         TransportDay[] days = new TransportDay[response.Count];
                         for(int day = 0; day < days.Length; ++day)
                         {
-                            days[day] = await schema.ReadTransportDayAsync(response[day], reference.PathOf(response[day]), cancellationToken).ConfigureAwait(false);
+                            string path = reference.PathOf(response[day]);
+                            days[day] = shape.Name == "hour"
+                                ? await schema.ReadTransportHourAsync(response[day], path, unchecked((settings.Seed * 397) ^ sent), cancellationToken).ConfigureAwait(false)
+                                : await schema.ReadTransportDayAsync(response[day], path, cancellationToken).ConfigureAwait(false);
                         }
 
                         // the first response is sent once untimed, so no level's first timed encode pays for compiling its code

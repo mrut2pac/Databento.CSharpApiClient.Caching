@@ -45,6 +45,45 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         }
 
         [TestMethod]
+        public async Task ReadHourAsync_OneSecondDay_IsTheRecordsOfOneWholeUtcHour_CutIntoItsSlices()
+        {
+            using TestCache cache = new();
+
+            // 16 records from 13:30 every 7.5 minutes, the last at 15:22:30: 4 in hour 13, 8 in hour 14 and 4 in hour 15, two in each 15 minutes
+            string path = cache.WriteCbbo1Sec("SPXW  250306C05000000", Day, records: 16, TimeSpan.FromMinutes(7.5));
+            SymbolDay symbolDay = new(TestCache.Opra, "cbbo-1s", "SPXW  250306C05000000", Day);
+
+            for(int seed = 0; seed < 10; ++seed)
+            {
+                TransportDay hour = await RecordSchema.Get("cbbo-1s").ReadTransportHourAsync(symbolDay, path, seed, CancellationToken.None);
+                TransportDay again = await RecordSchema.Get("cbbo-1s").ReadTransportHourAsync(symbolDay, path, seed, CancellationToken.None);
+
+                ulong[] times = Enumerable.Range(0, hour.Records.Length / CbboRecordSize)
+                    .Select(index => BinaryPrimitives.ReadUInt64LittleEndian(hour.Records.Span.Slice((index * CbboRecordSize) + 8)))
+                    .ToArray();
+                Assert.AreEqual(1, times.Select(time => time / 3_600_000_000_000UL).Distinct().Count(), "one UTC hour");
+                CollectionAssert.Contains(new[] { 4, 8 }, times.Length);
+                Assert.IsTrue(hour.SliceRecordCounts.All(count => count == 2));
+                Assert.AreEqual(times.Length, hour.RecordCount);
+                CollectionAssert.AreEqual(hour.Records.ToArray(), again.Records.ToArray(), "the same seed, the same hour");
+            }
+        }
+
+        [TestMethod]
+        public async Task ReadHourAsync_OneMinuteDay_IsOneBlockOfTheHour()
+        {
+            using TestCache cache = new();
+            string path = cache.WriteCbbo("SPXW  250306C05000000", Day, records: 90);
+            SymbolDay symbolDay = new(TestCache.Opra, "cbbo-1m", "SPXW  250306C05000000", Day);
+
+            TransportDay hour = await RecordSchema.Get("cbbo-1m").ReadTransportHourAsync(symbolDay, path, 1, CancellationToken.None);
+
+            // 13:30 to 14:59: 30 records in hour 13, 60 in hour 14
+            CollectionAssert.Contains(new[] { 30, 60 }, hour.RecordCount);
+            CollectionAssert.AreEqual(new[] { hour.RecordCount }, hour.SliceRecordCounts.ToArray());
+        }
+
+        [TestMethod]
         public async Task MergeByTime_TwoContractsOfADay_InterleavesThemByTime_EachInItsOwnOrder()
         {
             using TestCache cache = new();

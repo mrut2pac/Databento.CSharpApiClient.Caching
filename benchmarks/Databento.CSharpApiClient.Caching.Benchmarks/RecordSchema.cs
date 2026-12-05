@@ -41,7 +41,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         private readonly Func<string, CancellationToken, Task<IRecord[]>> readDayFile;
 
-        private readonly Func<SymbolDay, string, CancellationToken, Task<TransportDay>> readTransportDay;
+        private readonly Func<SymbolDay, string, int?, CancellationToken, Task<TransportDay>> readTransportDay;
 
         private RecordSchema(
             string name,
@@ -49,7 +49,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task> startCached,
             Func<Task, IRecord[]> recordsOf,
             Func<string, CancellationToken, Task<IRecord[]>> readDayFile,
-            Func<SymbolDay, string, CancellationToken, Task<TransportDay>> readTransportDay)
+            Func<SymbolDay, string, int?, CancellationToken, Task<TransportDay>> readTransportDay)
         {
             this.Name = name;
             this.RecordInterface = recordInterface;
@@ -143,7 +143,20 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// <param name="cancellationToken">Cancellation token</param>
         public Task<TransportDay> ReadTransportDayAsync(SymbolDay symbolDay, string path, CancellationToken cancellationToken)
         {
-            return this.readTransportDay(symbolDay, path, cancellationToken);
+            return this.readTransportDay(symbolDay, path, null, cancellationToken);
+        }
+
+        /// <summary>
+        /// Reads one whole UTC hour of a day file of the schema, as <see cref="ReadTransportDayAsync"/> reads its day: the records whose filter time falls in an hour picked at random
+        /// among the hours that have any, the same one for the same seed, cut into slices as compaction would cut them
+        /// </summary>
+        /// <param name="symbolDay">The symbol-day the day file holds</param>
+        /// <param name="path">The day file</param>
+        /// <param name="seed">The seed of the hour's choice</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        public Task<TransportDay> ReadTransportHourAsync(SymbolDay symbolDay, string path, int seed, CancellationToken cancellationToken)
+        {
+            return this.readTransportDay(symbolDay, path, seed, cancellationToken);
         }
 
         private static RecordSchema Create<TSource, TRecord>(
@@ -158,15 +171,33 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 (client, dataset, symbols, start, end, ct) => read(client, dataset, symbols, start, end, ct),
                 completedRead => ((Task<TSource[]>)completedRead).Result,
                 async (path, ct) => await DayFile.ReadAsync(path, format, ct).ConfigureAwait(false),
-                (symbolDay, path, ct) => ReadTransportDayAsync(format, symbolDay, path, ct));
+                (symbolDay, path, hourSeed, ct) => ReadTransportDayAsync(format, symbolDay, path, hourSeed, ct));
         }
 
-        private static async Task<TransportDay> ReadTransportDayAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, SymbolDay symbolDay, string path, CancellationToken cancellationToken)
+        /// <param name="hourSeed">The seed of the hour to keep, or <c>null</c> for the whole day</param>
+        private static async Task<TransportDay> ReadTransportDayAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            SymbolDay symbolDay,
+            string path,
+            int? hourSeed,
+            CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            // the DBN compaction encodes, from the records, whatever form or DBN version the day file was written in
             TRecord[] records = await DayFile.ReadAsync(path, format, cancellationToken).ConfigureAwait(false);
+            if(hourSeed.HasValue)
+            {
+                DateTime[] hours = records.Select(record => format.GetFilterTime(record))
+                    .Where(time => time.HasValue)
+                    .Select(time => new DateTime(time.Value.Ticks - (time.Value.Ticks % TimeSpan.TicksPerHour), DateTimeKind.Utc))
+                    .Distinct()
+                    .Order()
+                    .ToArray();
+                DateTime? hour = hours.Length == 0 ? null : hours[new Random(hourSeed.Value).Next(hours.Length)];
+                records = records.Where(record => format.GetFilterTime(record) is DateTime time && time >= hour && time < hour.Value.AddHours(1)).ToArray();
+            }
+
+            // the DBN compaction encodes, from the records, whatever form or DBN version the day file was written in
             byte[] dbnBytes = await DayFile.EncodeDbnAsync(format, symbolDay.Dataset, symbolDay.Symbol, symbolDay.Day, records, cancellationToken).ConfigureAwait(false);
 
             // a schema kept in whole-day blocks has one slice of every record, so only a shorter slice needs the cut

@@ -7,7 +7,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
-- The benchmark app's `transport` step, on a real cache and not part of `all`, measures sending historical responses as DbnBlocks instead of DBN compressed with zstd ([#142](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/142)). For each dataset and schema it sends responses of a symbol's day, a symbol's month and an option root's chain on a day from the reference's day files, as one stream at each of `TransportLevels` and as blocks cut and encoded as compaction writes them, times each encode and decode on one core, and checks every response decodes to exactly its records. `TransportResponses` caps the responses of each shape. The report's *Sending responses* section gives each shape its bytes, times and the time to deliver them at 100 Mb/s and 1 Gb/s.
+- The benchmark app's `transport` step, on a real cache and not part of `all`, measures sending historical responses as DbnBlocks instead of DBN compressed with zstd ([#142](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/142)). For each dataset and schema it sends responses of one whole UTC hour of a symbol's day, a symbol's day, a symbol's month and an option root's chain on a day from the reference's day files, as one stream at each of `TransportLevels` and as blocks cut and encoded as compaction writes them, times each encode and decode on one core, and checks every response decodes to exactly its records. `TransportResponses` caps the responses of each shape. The report's *Sending responses* section gives each shape its bytes, times and the time to deliver them at 100 Mb/s and 1 Gb/s.
 
 ## [1.10.0] - 2026-12-05
 

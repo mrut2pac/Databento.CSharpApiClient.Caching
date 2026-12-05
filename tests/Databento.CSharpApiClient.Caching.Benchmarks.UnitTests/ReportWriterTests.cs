@@ -199,6 +199,17 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         }
 
         [TestMethod]
+        public void Write_TransportHour_NamesItsShape()
+        {
+            using TestCache source = new();
+            StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { Transported("hour", ("zstd 3", 1_000, 1, 1)) } };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
+
+            StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, one symbol, one hour: 2,000 responses,");
+        }
+
+        [TestMethod]
         public void Write_NoTransportStep_HasNoSendingSection()
         {
             using TestCache source = new();
