@@ -70,7 +70,7 @@ Measure a change that should make the cache faster or slower with the express A/
 
 - **Never trust one run of each build.** Read times move 10 % or more between runs.
 - **Run it only on an idle machine,** and only after the machine's owner agrees.
-- **The run folders hold results of real data and stay on the machine.** Changelog entries and PRs quote only medians and percent changes from them.
+- **The run folders hold results of real data and stay on the machine.** Changelog entries and PRs quote only medians and percent changes from them. A release's own benchmark on a copy of a real cache is the exception: its reports, timings and counts only, go into `benchmarks/results/<version>-real.md` and `<version>-real-dbnpack.md`, and the docs show them above the synthetic ones.
 
 ---
 

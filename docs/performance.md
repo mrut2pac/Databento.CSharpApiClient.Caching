@@ -1,10 +1,34 @@
 # Performance
 
-Every release is measured with the benchmark app in [`benchmarks/`](../benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md) on the same machine and the same synthetic data: 740 trading days of SPXW and SPY options (cbbo-1m) and MES futures (bbo-1m), 2,074,220 contract-days and 811 million records. The machine is an AMD Ryzen 9 3900X (24 logical cores) with 64 GB RAM and a Corsair MP600 PRO LPX NVMe SSD, on Windows 10, .NET 8 and Server GC. The app generates its data from a seed and never calls Databento; run it to get the same report for your machine.
+Every release is measured with the benchmark app in [`benchmarks/`](../benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md) on the same machine. Since 1.10.0 it reads a copy of a cache of real Databento data first; every release also runs on the same synthetic data: 740 trading days of SPXW and SPY options (cbbo-1m) and MES futures (bbo-1m), 2,074,220 contract-days and 811 million records. The machine is an AMD Ryzen 9 3900X (24 logical cores) with 64 GB RAM and a Corsair MP600 PRO LPX NVMe SSD, on Windows 10, .NET 8 and Server GC. The app generates the synthetic data from a seed, reads real data only from a copy of an existing cache, and never calls Databento; run it to get the same report for your machine.
 
 This page shows the current release and compares it with 1.8.0, the last release measured before it. Since 1.8.0 the suite runs twice, once for each archive format the compactor writes, Parquet and DbnPack, on the same day files. Each release's full reports, with every pass, repeat passes, allocations, garbage collections and committed memory, are [listed at the end](#full-reports).
 
-## 1.10.0, the current release
+## 1.10.0 on real data
+
+A copy of a cache of real Databento data: 238 symbol-days of OPRA cbbo-1s over 22 days in July 2026, 18,309 of OPRA cbbo-1m over 5 days in March 2025 and 167 of CME bbo-1m over 75 days in the first quarter of 2025, 18,714 symbol-days and 0.23 GB of day files. The suite ran twice on it, with each archive format. Reading one contract's day in random order, first pass on a new client, the mean read and the reads a second:
+
+| Schema | Readers | Day files | Parquet archive | DbnPack archive |
+|---|--:|--:|--:|--:|
+| OPRA cbbo-1s | 1 | 8.1 ms, 124/s | 10.6 ms, 95/s | 5.4 ms, 185/s |
+| OPRA cbbo-1s | 8 | 19.0 ms, 420/s | 56.5 ms, 141/s | 16.7 ms, 479/s |
+| OPRA cbbo-1m | 1 | 0.3 ms, 3,616/s | 1.6 ms, 617/s | 0.5 ms, 2,031/s |
+| OPRA cbbo-1m | 8 | 0.7 ms, 12,197/s | 8.0 ms, 1,002/s | 0.9 ms, 9,104/s |
+| CME bbo-1m | 1 | 0.6 ms, 1,646/s | 1.6 ms, 627/s | 0.6 ms, 1,549/s |
+| CME bbo-1m | 8 | 0.8 ms, 9,395/s | 4.0 ms, 1,997/s | 0.9 ms, 8,450/s |
+
+| Step | Parquet | DbnPack |
+|---|--:|--:|
+| Compact 18,714 day files, 0.23 GB, into 77 archive files | 0:21, to 0.15 GB | 0:21, to 0.14 GB |
+| Unpack it back into day files | 0:29 | 0:29 |
+
+The day file rows are from the Parquet run. Every read was checked against the source cache's day files, or, for the months it held only as archive files, the day files the unpacker wrote from them: none differed, 24,000 reads from the restored copy alone in each run.
+
+- **For 1-second data the DbnPack archive is the fastest form,** 5.4 ms a day against 8.1 ms from day files with one reader.
+- **For 1-minute data day files are the fastest,** with DbnPack as fast on CME futures; on OPRA options DbnPack served 2,031 reads a second against 3,616 with one reader, and 9,104 against 12,197 with eight.
+- **Parquet is the slowest at both resolutions,** most of all with eight readers, who take turns on a file's single open reader.
+
+## 1.10.0 on synthetic data
 
 Reading one contract's day, first pass on a new client:
 
@@ -62,7 +86,7 @@ Since 1.8.0, day files are written as one zstd frame that states its size and re
 
 ## Full reports
 
-- [1.10.0, Parquet archive](../benchmarks/results/1.10.0.md) and [1.10.0, DbnPack archive](../benchmarks/results/1.10.0-dbnpack.md), the current release
+- 1.10.0, the current release: on real data, [Parquet archive](../benchmarks/results/1.10.0-real.md) and [DbnPack archive](../benchmarks/results/1.10.0-real-dbnpack.md); on synthetic data, [Parquet archive](../benchmarks/results/1.10.0.md) and [DbnPack archive](../benchmarks/results/1.10.0-dbnpack.md)
 - [1.8.0, Parquet archive](../benchmarks/results/1.8.0.md) and [1.8.0, DbnPack archive](../benchmarks/results/1.8.0-dbnpack.md)
 - [1.7.0](../benchmarks/results/1.7.0.md)
 - [1.6.2](../benchmarks/results/1.6.2.md)

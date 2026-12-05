@@ -12,7 +12,7 @@ A disk cache and archive for [Databento.CSharpApiClient](https://github.com/mrut
 - **Archive:** a compactor folds the day files into Parquet that DuckDB, pandas or any Parquet reader can query, or into [DbnPack](#archive-formats), each symbol-day's DBN recoded into compact blocks, a 1-second day in 15-minute slices, that a client read finds in one positional read and decodes back to the exact DBN, reading only the slices a range covers. An unpacker turns the archive back into day files.
 - **Export:** the whole cache or a part of it, chosen by dataset, schema, group and date range, written fresh as Hive-partitioned Parquet by month or by day, for DuckDB, Spark or pandas; it reads a snapshot of the cache, so no compaction is needed first.
 - **Backup and restore:** the whole cache as one checked tar.
-- **Performance:** about 0.7 ms to read a contract's day from day files and 1.9 ms from a DbnPack archive, and over 1,400 reads a second from the archive with 8 readers; [measured](#performance) on 2 million synthetic contract-days, for day files and both archive formats.
+- **Performance:** on a cache of real Databento data, about 0.3 ms to read a contract's day of 1-minute OPRA quotes from day files and 0.5 ms from a DbnPack archive, and 5.4 ms for a day of 1-second quotes from DbnPack; [measured](#performance) for day files and both archive formats, on real data and on 2 million synthetic contract-days.
 
 See [CHANGELOG.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/CHANGELOG.md) for the version history.
 
@@ -181,9 +181,26 @@ A backup is one tar of the whole cache with every file's SHA-256, read back befo
 
 ## Performance
 
-Measured with the benchmark app in [`benchmarks/`](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md) on synthetic data: 740 trading days of SPXW and SPY options (cbbo-1m) and MES futures (bbo-1m), 2,074,220 contract-days and 811 million records, on an AMD Ryzen 9 3900X with an NVMe SSD, Windows 10, .NET 8 and Server GC. The app never calls Databento; run it to get the same report for your machine.
+Measured with version 1.10.0 and the benchmark app in [`benchmarks/`](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md), on an AMD Ryzen 9 3900X with an NVMe SSD, Windows 10, .NET 8 and Server GC. The app never calls Databento; run it on your own cache, or on generated data, to get the same report for your machine.
 
-Reading one contract's day in random order, first pass on a new client, with version 1.10.0:
+### On real data
+
+A copy of a cache of real Databento data: 238 symbol-days of OPRA cbbo-1s over 22 days, 18,309 of OPRA cbbo-1m over 5 days and 167 of CME bbo-1m over 75 days, 0.23 GB of day files, compacted to 0.15 GB of Parquet or 0.14 GB of DbnPack. Reading one contract's day in random order, first pass on a new client, the mean read and the reads a second:
+
+| Schema | Readers | Day files | Parquet archive | DbnPack archive |
+|---|--:|--:|--:|--:|
+| OPRA cbbo-1s | 1 | 8.1 ms, 124/s | 10.6 ms, 95/s | 5.4 ms, 185/s |
+| OPRA cbbo-1s | 8 | 19.0 ms, 420/s | 56.5 ms, 141/s | 16.7 ms, 479/s |
+| OPRA cbbo-1m | 1 | 0.3 ms, 3,616/s | 1.6 ms, 617/s | 0.5 ms, 2,031/s |
+| OPRA cbbo-1m | 8 | 0.7 ms, 12,197/s | 8.0 ms, 1,002/s | 0.9 ms, 9,104/s |
+| CME bbo-1m | 1 | 0.6 ms, 1,646/s | 1.6 ms, 627/s | 0.6 ms, 1,549/s |
+| CME bbo-1m | 8 | 0.8 ms, 9,395/s | 4.0 ms, 1,997/s | 0.9 ms, 8,450/s |
+
+Every read was checked against the source cache's day files, or, for the months it held only as archive files, the day files the unpacker wrote from them, after the restore and the unpack too: none differed. The full reports: [Parquet](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/results/1.10.0-real.md), [DbnPack](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/results/1.10.0-real-dbnpack.md).
+
+### On synthetic data
+
+740 trading days of generated SPXW and SPY options (cbbo-1m) and MES futures (bbo-1m), 2,074,220 contract-days and 811 million records. Reading one contract's day in random order, first pass on a new client:
 
 | Cache | Readers | Mean | p99 | Reads/s |
 |---|--:|--:|--:|--:|
