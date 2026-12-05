@@ -32,7 +32,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine();
             text.AppendLine(settings.IsRealCache
                 ? "Made by the benchmark app in this repository's `benchmarks/` folder, on a copy of an existing cache that `SourceCache` in its settings names: the data is the cache owner's own, "
-                    + "so this report stays with them. Databento is never called."
+                    + "and this report holds the run's timings and counts and the cache's datasets, schemas and date ranges, none of its records. Databento is never called."
                 : "Made by the benchmark app in this repository's `benchmarks/` folder, on synthetic data it generates from `benchmark.json`: no market data is downloaded and Databento is never "
                     + "called. Run it to get this report for your own machine and settings.");
             text.AppendLine();
@@ -56,6 +56,14 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine(Invariant($"Package: Databento.CSharpApiClient.Caching {(versions.Length > 0 ? versions : "not recorded")}; the client's ")
                 + Invariant($"`ArchiveIndexMemoryBudget` {(budgets.Length > 0 ? budgets : "not recorded")}, as the query steps ran."));
             text.AppendLine();
+            // the last step to write the archive decides its format, as a rebuild set to another format converts it
+            StepResult archived = results.Values.Where(step => step.Name is "compact" or "rebuild").OrderBy(step => step.FinishedUtc).LastOrDefault();
+            if(archived != null)
+            {
+                text.AppendLine(Invariant($"Archive format: {CompactedFormat(settings, archived)}, as the {archived.Name} step wrote it."));
+                text.AppendLine();
+            }
+
             if(settings.IsRealCache)
             {
                 AppendRealData(text, settings, results);
