@@ -184,7 +184,7 @@ Why it compresses: within one symbol's slice most fields are constant (record ty
 
 ## A worked example
 
-Four records of two 8-byte fields, `ts_event` and `bid_px`, one minute apart from 2025-03-06 14:31 UTC, the bid going 5.10, 5.10, 5.15, 5.10 (DBN prices are integers in units of 1e-9), in encoding 1.
+Four records of two 8-byte fields, `ts_event` and `bid_px`, one minute apart from 2025-03-06 14:31 UTC, the bid going 5.10, 5.10, 5.15, 5.10 (DBN prices are integers in units of 1e-9). A real record starts with its length byte and has more fields; these two stand in for a whole record. They are written first in encoding 2, as the cache writes a slice today, then in encoding 1, as 1.8 and 1.9 wrote a day.
 
 Raw records, little-endian, `ts_event | bid_px`:
 
@@ -195,7 +195,37 @@ Raw records, little-endian, `ts_event | bid_px`:
 5.10 14:34  00 70 a9 b7 54 3d 2a 18 | 00 d3 fb 2f 01 00 00 00
 ```
 
-After the delta, each record minus the one before it:
+### In encoding 2
+
+The cache's tables give these two words their usual transforms: delta on `ts_event`, a timestamp, and zigzag delta on `bid_px`, a price. The block starts `02 04 09`: encoding 2, a record of 4 units of 4 bytes (a real record's length byte gives this), and the transforms byte, word 0's delta (binary `01`) in its low two bits and word 1's zigzag delta (binary `10`) in the next two.
+
+**The per-word transform.** Each word is replaced by its difference from the same word of the record before, the first record's from 0. `ts_event` keeps that difference as it is. `bid_px` zigzags it: a difference *d* of 0 or more is stored as 2*d*, and a negative one as -2*d* - 1, so 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4 and a fall costs the same bytes as a rise of the same size:
+
+```
+record 0    00 68 d3 ce 2a 3d 2a 18 | 00 a6 f7 5f 02 00 00 00   the time; 5.10 from 0, zigzagged to 10,200,000,000
+minus 0     00 58 47 f8 0d 00 00 00 | 00 00 00 00 00 00 00 00   one minute; an unchanged bid
+minus 1     00 58 47 f8 0d 00 00 00 | 00 e1 f5 05 00 00 00 00   one minute; +0.05, +50,000,000 zigzagged to 100,000,000
+minus 2     00 58 47 f8 0d 00 00 00 | ff e0 f5 05 00 00 00 00   one minute; -0.05, -50,000,000 zigzagged to 99,999,999
+```
+
+**The shuffle.** Plane *j* holds byte *j* of every record, so `ts byte j` is plane *j* and `px byte j` plane 8 + *j*:
+
+```
+ts byte 0   00 00 00 00        px byte 0   00 00 00 ff
+ts byte 1   68 58 58 58        px byte 1   a6 00 e1 e0
+ts byte 2   d3 47 47 47        px byte 2   f7 00 f5 f5
+ts byte 3   ce f8 f8 f8        px byte 3   5f 00 05 05
+ts byte 4   2a 0d 0d 0d        px byte 4   02 00 00 00
+ts byte 5   3d 00 00 00        px byte 5   00 00 00 00
+ts byte 6   2a 00 00 00        px byte 6   00 00 00 00
+ts byte 7   18 00 00 00        px byte 7   00 00 00 00
+```
+
+After the first record, all eight `ts_event` planes are a run of one byte: `00` in the high bytes, and the one-minute step, `58 47 f8 0d`, in the low ones. The `bid_px` moves fill only bytes 0 to 3, the rise and the fall alike, and bytes 4 to 7 are `00` after the first record. A real day has 390 to 1,380 records, so each plane is that long, and a run compresses to a few bytes. Reading undoes it: unshuffle, unzigzag each `bid_px` value (`(v >> 1) ^ (0 - (v & 1))`, unsigned 64-bit, wrapping), and add each difference to the word before, from the first record on.
+
+### In encoding 1
+
+Encoding 1 takes every word's plain difference from the record before:
 
 ```
 record 0    00 68 d3 ce 2a 3d 2a 18 | 00 d3 fb 2f 01 00 00 00
@@ -204,7 +234,7 @@ minus 1     00 58 47 f8 0d 00 00 00 | 80 f0 fa 02 00 00 00 00   one minute, +0.0
 minus 2     00 58 47 f8 0d 00 00 00 | 80 0f 05 fd ff ff ff ff   one minute, -0.05, wrapped
 ```
 
-After the shuffle, plane *j* holding byte *j* of every record:
+Shuffled:
 
 ```
 ts byte 0   00 00 00 00        px byte 0   00 00 80 80
@@ -217,7 +247,7 @@ ts byte 6   2a 00 00 00        px byte 6   00 00 00 ff
 ts byte 7   18 00 00 00        px byte 7   00 00 00 ff
 ```
 
-After the first record, all eight `ts_event` planes are a run of one byte: `00` in the high bytes, and the one-minute step, `58 47 f8 0d`, in the low ones. The `bid_px` planes hold the two moves and are mostly `00`: a bid that does not move at all is a run in every plane. A real day has 390 to 1,380 records, so each plane is that long, and a run compresses to a few bytes. Encoding 2's zigzag delta on `bid_px` stores the fall as `ff e0 f5 05 00 00 00 00`, -50,000,000 zigzagged to 99,999,999, leaving `px` bytes 4 to 7 all `00`.
+The `ts_event` planes are the same as in encoding 2. The fall wraps around to `ff` in all of `bid_px`'s high bytes, so a bid that moves both ways breaks the runs of `00` in planes 4 to 7, where encoding 2's zigzag keeps them. This is why encoding 2 takes cbbo-1m days to 58.2 % of their `.dbn.zst` size where encoding 1 took 65.6 %; the CBBO table also leaves sizes, flags and ids untransformed, since their repeats are runs already.
 
 ## Reading and writing
 
