@@ -203,7 +203,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 string range = parts == null || measured.Responses == 0 ? string.Empty
                     : measured.MinSymbolDays == measured.MaxSymbolDays ? Invariant($" of {measured.MinSymbolDays:N0}{parts}")
                     : Invariant($" of {measured.MinSymbolDays:N0} to {measured.MaxSymbolDays:N0}{parts}");
-                string blocks = DbnPackArchive.GetSliceLength(measured.Schema) == DbnPackSliceLength.Day ? "a block a day" : "a block each 15 minutes";
+                bool wholeDays = DbnPackArchive.GetSliceLength(measured.Schema) == DbnPackSliceLength.Day;
+                string blocks = wholeDays ? (measured.Shape == "hour" ? "the hour as one block" : "a block a day") : "a block each 15 minutes";
                 text.AppendLine(Invariant($"{measured.Dataset} {measured.Schema}, {shape}: {measured.Responses:N0} responses{range}, {measured.RecordBytes / 1e6:N1} MB of records; ")
                     + Invariant($"DbnBlock sends {(measured.Shape == "chain" ? "a block per contract" : blocks)}."));
                 text.AppendLine();
