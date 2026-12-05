@@ -46,7 +46,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         /// </summary>
         public string WriteCbbo(string symbol, DateTime day, int records = 5)
         {
-            return WriteAsync(this.Root, DayFileFormats.Cbbo1Min, Opra, symbol, day, CreateCbbo(symbol, day, records)).GetAwaiter().GetResult();
+            return WriteAsync(this.Root, DayFileFormats.Cbbo1Min, Opra, symbol, day, CreateCbbo(symbol, day, records, RType.Cbbo1M, TimeSpan.FromMinutes(1))).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Writes an option's day of 1-second CBBO, a record every <paramref name="step"/> from 13:30 UTC, and returns its path
+        /// </summary>
+        public string WriteCbbo1Sec(string symbol, DateTime day, int records, TimeSpan step)
+        {
+            return WriteAsync(this.Root, DayFileFormats.Cbbo1Sec, Opra, symbol, day, CreateCbbo(symbol, day, records, RType.Cbbo1S, step)).GetAwaiter().GetResult();
         }
 
         /// <summary>
@@ -101,15 +109,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             return path;
         }
 
-        private static IEnumerable<ICbboRecord> CreateCbbo(string symbol, DateTime day, int count)
+        private static IEnumerable<ICbboRecord> CreateCbbo(string symbol, DateTime day, int count, RType recordType, TimeSpan step)
         {
             int start = symbol.Sum(character => character) % 100;
             for(int index = 0; index < count; ++index)
             {
-                DateTime minute = day.AddMinutes(810 + index);
+                DateTime minute = day.AddMinutes(810) + (step * index);
                 yield return new CbboRecordJson
                 {
-                    Header = new RecordHeaderJson { RecordType = RType.Cbbo1M, PublisherId = 30, InstrumentId = 1000 + (uint)start, TsEventUtc = minute },
+                    Header = new RecordHeaderJson { RecordType = recordType, PublisherId = 30, InstrumentId = 1000 + (uint)start, TsEventUtc = minute },
                     TsReceivedUtc = minute,
                     Side = TradeAggressor.None,
                     Price = null,

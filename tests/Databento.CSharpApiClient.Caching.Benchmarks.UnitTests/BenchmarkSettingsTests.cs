@@ -52,6 +52,28 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         }
 
         [TestMethod]
+        public void Read_NoTransportSettings_MeasuresAThousandResponsesAShapeAtLevels3_9And19()
+        {
+            BenchmarkSettings settings = ReadJson("""{ "WorkFolder": "w", "SourceCache": "s" }""");
+
+            Assert.AreEqual(1000, settings.TransportResponses);
+            CollectionAssert.AreEqual(new[] { 3, 9, 19 }, settings.TransportLevels);
+        }
+
+        [TestMethod]
+        [DataRow("""{ "WorkFolder": "w", "SourceCache": "s", "TransportResponses": 0 }""")]
+        [DataRow("""{ "WorkFolder": "w", "SourceCache": "s", "TransportLevels": [] }""")]
+        [DataRow("""{ "WorkFolder": "w", "SourceCache": "s", "TransportLevels": [ 9, 19 ] }""")]
+        [DataRow("""{ "WorkFolder": "w", "SourceCache": "s", "TransportLevels": [ 3, 20 ] }""")]
+        [DataRow("""{ "WorkFolder": "w", "SourceCache": "s", "TransportLevels": [ 0, 3 ] }""")]
+        [DataRow("""{ "WorkFolder": "w", "SourceCache": "s", "TransportLevels": [ 3, 3 ] }""")]
+        public void Read_TransportSettingsOutOfRange_Throws(string json)
+        {
+            // every table compares with zstd level 3, so the levels must hold it
+            Assert.ThrowsException<InvalidDataException>(() => ReadJson(json));
+        }
+
+        [TestMethod]
         public void Read_SyntheticWithoutDates_StillThrows()
         {
             Assert.ThrowsException<InvalidDataException>(() => ReadJson("""{ "WorkFolder": "w", "Instruments": [ { "Root": "SPY", "Kind": "Option" } ] }"""));
