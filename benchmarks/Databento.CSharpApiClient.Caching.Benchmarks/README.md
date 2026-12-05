@@ -88,7 +88,7 @@ The other steps run as on generated data, with two differences:
 - **Each schema has its own passes.** A second's data reads far slower than a minute's, so the query passes run once for each dataset and schema of the cache, and the report gives each its rows. A random pass picks symbol-days anywhere in the schema's data; a sequential one reads runs of up to 200 symbols of one day in name order, which for options is root, expiration, call or put, then strike.
 - **Reads are checked against the reference.** Every record read is compared, value by value, with the symbol-day's day file in `reference`, read directly rather than through the cache. Where the source held archive files, those day files are what the unpacker wrote from them.
 
-The report describes the cache by dataset and schema: its symbol-days, days, first and last day. The work folder holds the cache twice, as the reference and as the cache measured, both day files, beside the backup and the restored copy. The settings, the work folder and the report stay on your machine: the data is yours, and so are reports of it.
+The report describes the cache by dataset and schema: its symbol-days, days, first and last day. The work folder holds the cache twice, as the reference and as the cache measured, both day files, beside the backup and the restored copy. The settings and the work folder stay on your machine: the data is yours. The report holds none of its records, only the run's timings and counts and the cache's datasets, schemas and date ranges, so it can be shared if you choose.
 
 `seed` refuses settings with `SourceCache`, and `import` settings without it.
 

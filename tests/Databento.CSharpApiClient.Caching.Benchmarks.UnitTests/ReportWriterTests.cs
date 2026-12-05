@@ -89,17 +89,84 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         public void Write_CompactStep_NamesTheFormatItRecorded()
         {
             using TestCache source = new();
-            StepResult compact = new() { Name = "compact", Resources = new ResourceUse() };
-            foreach(string key in new[] { "DayFilesAbsorbed", "FullFilesWritten", "BytesBefore", "BytesAfter", "DayFilesPerSecond", "RowsPerSecond" })
-            {
-                compact.Values[key] = 1;
-            }
 
-            compact.Values["ArchiveFormat"] = (int)ArchiveFormat.DbnPack;
-
-            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["compact"] = compact });
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["compact"] = Archived("compact", ArchiveFormat.DbnPack, DateTime.UtcNow) });
 
             StringAssert.Contains(report, "DbnPack files");
+        }
+
+        [TestMethod]
+        [DataRow(ArchiveFormat.Parquet, true)]
+        [DataRow(ArchiveFormat.DbnPack, true)]
+        [DataRow(ArchiveFormat.DbnPack, false)]
+        public void Write_CompactStep_StatesTheArchiveFormatInTheHeaderAfterThePackage(ArchiveFormat format, bool real)
+        {
+            using TestCache source = new();
+            BenchmarkSettings settings = Settings(source, real);
+            Dictionary<string, StepResult> results = new() { ["compact"] = Archived("compact", format, DateTime.UtcNow), ["query-archive"] = Queries(real ? ("GLBX.MDP3", "bbo-1m") : (null, null)) };
+
+            string report = ReportWriter.Write(settings, real ? null : new SyntheticMarket(settings), results);
+
+            int at = report.IndexOf(Invariant($"Archive format: {format}, as the compact step wrote it."), StringComparison.Ordinal);
+            int package = report.IndexOf("Package: ", StringComparison.Ordinal);
+            int summary = report.IndexOf("## Summary", StringComparison.Ordinal);
+            Assert.IsTrue(at >= 0 && package >= 0 && summary >= 0, report);
+            Assert.IsTrue(at > package, "the format follows the package line");
+            Assert.IsTrue(at < summary, "the format is in the header, before the summary");
+        }
+
+        [TestMethod]
+        public void Write_RebuildAfterCompact_StatesTheFormatTheRebuildWrote()
+        {
+            using TestCache source = new();
+            DateTime compacted = new(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc);
+            Dictionary<string, StepResult> results = new()
+            {
+                ["compact"] = Archived("compact", ArchiveFormat.Parquet, compacted),
+                ["rebuild"] = Archived("rebuild", ArchiveFormat.DbnPack, compacted.AddMinutes(5)),
+            };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, results);
+
+            StringAssert.Contains(report, "Archive format: DbnPack, as the rebuild step wrote it.");
+            Assert.IsFalse(report.Contains("Archive format: Parquet", StringComparison.Ordinal), "the compact step's format was converted by the rebuild after it");
+        }
+
+        [TestMethod]
+        public void Write_NoCompactStep_StatesNoArchiveFormat()
+        {
+            using TestCache source = new();
+            Dictionary<string, StepResult> results = new() { ["query-dayfiles"] = Queries(("GLBX.MDP3", "bbo-1m")) };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, results);
+
+            Assert.IsFalse(report.Contains("Archive format:", StringComparison.Ordinal), "a run that compacted nothing has no archive to name");
+        }
+
+        [TestMethod]
+        public void Write_RealCache_SaysWhatTheReportHoldsAndThatItHoldsNoRecords()
+        {
+            using TestCache source = new();
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult>());
+
+            StringAssert.Contains(report, "this report holds the run's timings and counts and the cache's datasets, schemas and date ranges, none of its records.");
+            Assert.IsFalse(report.Contains("stays with them", StringComparison.Ordinal), "the report no longer tells its owner to keep it");
+        }
+
+        /// <summary>
+        /// A compact or rebuild step's results, recording the format it wrote and when it finished
+        /// </summary>
+        private static StepResult Archived(string name, ArchiveFormat format, DateTime finishedUtc)
+        {
+            StepResult step = new() { Name = name, FinishedUtc = finishedUtc, Resources = new ResourceUse() };
+            foreach(string key in new[] { "DayFilesAbsorbed", "FullFilesWritten", "GroupsCompacted", "BytesBefore", "BytesAfter", "DayFilesPerSecond", "RowsPerSecond" })
+            {
+                step.Values[key] = 1;
+            }
+
+            step.Values["ArchiveFormat"] = (int)format;
+            return step;
         }
 
         /// <summary>
