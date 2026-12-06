@@ -41,8 +41,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             Assert.AreEqual(1, chain.MinSymbolDays);
             Assert.AreEqual(2, chain.MaxSymbolDays);
             Assert.AreEqual(90, chain.Records);
-            StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, a whole options chain, one day: 2 responses of 1 to 2 contracts");
-            Assert.AreEqual(7, report.Split('\n').Count(line => line.StartsWith("| Encoding |", StringComparison.Ordinal)));
+            StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, a whole options chain, one day: 2 responses sampled, of 1 to 2 contracts and");
+            Assert.AreEqual(7, report.Split('\n').Count(line => line.StartsWith("| Encoding | Bytes |", StringComparison.Ordinal)));
+            Assert.AreEqual(7, report.Split('\n').Count(line => line.StartsWith("| Encoding | At 100 Mb/s |", StringComparison.Ordinal)), "each shape's delivered table");
         }
 
         [TestMethod]

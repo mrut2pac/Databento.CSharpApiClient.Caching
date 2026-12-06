@@ -156,7 +156,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         }
 
         [TestMethod]
-        public void Write_TransportStep_GivesEachShapeATableOfItsEncodings_PerResponse()
+        public void Write_TransportStep_GivesEachShapeATableOfItsEncodings_AndOfDelivery_PerResponse()
         {
             using TestCache source = new();
             StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { Transported("day", ("zstd 3", 13_080_000, 240, 126), ("DbnBlock Smallest", 8_420_000, 180, 128)) } };
@@ -164,15 +164,18 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
             StringAssert.Contains(report, "## Sending responses");
-            StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, one symbol, one day: 2,000 responses, 66.3 MB of records in all; DbnBlock encodes a block a day.");
-            StringAssert.Contains(report, "| Encoding | Bytes | Of zstd 3 | Encode | Decode | Delivered at 100 Mb/s | At 1 Gb/s |");
+            StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, one symbol, one day: 2,000 responses sampled, of 33.2 KB of records each on average. DbnBlock encodes a block a day.");
+            StringAssert.Contains(report, "| Encoding | Bytes | Of zstd 3 | Encode | Decode | Send at 100 Mb/s | Send at 1 Gb/s |");
+            StringAssert.Contains(report, "Delivered, encode, send and decode one after another:\n\n| Encoding | At 100 Mb/s | At 1 Gb/s |".ReplaceLineEndings());
             StringAssert.Contains(report, "*No figure includes reading the records from disk, which every row needs and the query steps measure");
             StringAssert.Contains(report, "A real request also adds its protocol's: a connection, a TLS handshake, HTTP headers");
             StringAssert.Contains(report, "bury the saving on a small response such as one symbol's 1-minute day");
 
             // a response's mean: 13,080,000 bytes, 240 ms and 126 ms over 2,000 responses, and its 6,540 bytes over the link
-            StringAssert.Contains(report, "| zstd 3 | 6.54 KB | 100% | 0.120 ms | 0.063 ms | 0.706 ms | 0.235 ms |");
-            StringAssert.Contains(report, "| DbnBlock Smallest | 4.21 KB | 64.4% | 0.090 ms | 0.064 ms | 0.491 ms | 0.188 ms |");
+            StringAssert.Contains(report, "| zstd 3 | 6.54 KB | 100% | 0.120 ms | 0.063 ms | 0.523 ms | 0.052 ms |");
+            StringAssert.Contains(report, "| zstd 3 | 0.706 ms | 0.235 ms |");
+            StringAssert.Contains(report, "| DbnBlock Smallest | 4.21 KB | 64.4% | 0.090 ms | 0.064 ms | 0.337 ms | 0.034 ms |");
+            StringAssert.Contains(report, "| DbnBlock Smallest | 0.491 ms | 0.188 ms |");
             AssertTablesAreSquare(report);
         }
 
@@ -191,10 +194,13 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
-            StringAssert.Contains(report, "| zstd 3 | 492 KB | 100% | 8.80 ms | 2.67 ms | 50.8 ms | 15.4 ms |");
-            StringAssert.Contains(report, "| zstd 19 | 355 KB | 72.2% | 1,449 ms | 2.34 ms | 1,480 ms | 1,454 ms |");
+            StringAssert.Contains(report, "| zstd 3 | 492 KB | 100% | 8.80 ms | 2.67 ms | 39.3 ms | 3.93 ms |");
+            StringAssert.Contains(report, "| zstd 3 | 50.8 ms | 15.4 ms |");
+            StringAssert.Contains(report, "| zstd 19 | 355 KB | 72.2% | 1,449 ms | 2.34 ms | 28.4 ms | 2.84 ms |");
+            StringAssert.Contains(report, "| zstd 19 | 1,480 ms | 1,454 ms |");
 
-            StringAssert.Contains(report, "| zstd 9 | 0.001 KB | 0.0% | 100 ms | 0.001 ms | 100 ms | 100 ms |", "99.96 ms rounds to whole milliseconds");
+            StringAssert.Contains(report, "| zstd 9 | 0.001 KB | 0.0% | 100 ms | 0.001 ms | 0.000 ms | 0.000 ms |", "99.96 ms rounds to whole milliseconds");
+            StringAssert.Contains(report, "| zstd 9 | 100 ms | 100 ms |");
 
             // 0.9997 ms and 9.9996 ms round up into the next number of decimals, not to 1.000 and 10.00
             Assert.AreEqual("1.00 ms | 10.0 ms", Regex.Match(report, @"\| DbnBlock ZstdOnly \| [^|]+\| [^|]+\| ([^|]+\| [^|]+)\|").Groups[1].Value.Trim());
@@ -214,13 +220,29 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
             // zstd 3 over all 2,000 responses, the stored blocks over the 1,000 they sent, and the share of the two means
-            StringAssert.Contains(report, "| zstd 3 | 0.500 KB | 100% | 0.010 ms | 0.003 ms | 0.053 ms | 0.017 ms |");
-            StringAssert.Contains(report, "| DbnBlock stored | 3.00 KB | 600.0% | 0 ms | 0.030 ms | 0.270 ms | 0.054 ms |");
+            StringAssert.Contains(report, "| zstd 3 | 0.500 KB | 100% | 0.010 ms | 0.003 ms | 0.040 ms | 0.004 ms |");
+            StringAssert.Contains(report, "| zstd 3 | 0.053 ms | 0.017 ms |");
+            StringAssert.Contains(report, "| DbnBlock stored | 3.00 KB | 600.0% | 0 ms | 0.030 ms | 0.240 ms | 0.024 ms |");
+            StringAssert.Contains(report, "| DbnBlock stored | 0.270 ms | 0.054 ms |");
             StringAssert.Contains(report, "The server's read of them from the cache's files took 0.040 ms a response");
 
             // the records dropped are a share of the records the sent responses decoded, not of every response's
             StringAssert.Contains(report, "75.0% of the records decoded were outside it and dropped.");
             StringAssert.Contains(report, "*DbnBlock stored* left out 1,000 responses, a symbol-day of each in no DbnPack file of the cache, so its figures are of the others");
+            AssertTablesAreSquare(report);
+        }
+
+        [TestMethod]
+        public void Write_TransportShapeWithNoResponse_SaysNoneWasSampled()
+        {
+            using TestCache source = new();
+            TransportResult chain = Transported("chain", ("zstd 3", 0, 0, 0));
+            chain.Responses = 0;
+            StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { chain } };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
+
+            StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, a whole options chain, one day: no response sampled. DbnBlock encodes a block per contract.");
             AssertTablesAreSquare(report);
         }
 
@@ -235,6 +257,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
             StringAssert.Contains(report, "| DbnBlock stored | \u2014 | \u2014 | \u2014 | \u2014 | \u2014 | \u2014 |");
+            StringAssert.Contains(report, "| DbnBlock stored | \u2014 | \u2014 |");
             StringAssert.Contains(report, "*DbnBlock stored* left out 2,000 responses");
             AssertTablesAreSquare(report);
         }
@@ -285,7 +308,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
-            StringAssert.Contains(report, "a whole options chain, one day: 8 responses of 642 to 2,333 contracts, 66.3 MB of records in all; DbnBlock encodes a block per contract.");
+            StringAssert.Contains(
+                report,
+                "a whole options chain, one day: 8 responses sampled, of 642 to 2,333 contracts and 8.30 MB of records each on average. DbnBlock encodes a block per contract.");
         }
 
         [TestMethod]
@@ -320,7 +345,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
-            StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, one symbol, one hour: 2,000 responses,");
+            StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, one symbol, one hour: 2,000 responses sampled,");
         }
 
         [TestMethod]
@@ -342,7 +367,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
                 Shape = shape,
                 Responses = 2000,
                 Records = 828_750,
-                RecordBytes = 66_300_000,
+                RecordBytes = 66_400_000,
                 Encodings = encodings.Select(encoding => new TransportEncodingResult
                     {
                         Encoding = encoding.Encoding,
