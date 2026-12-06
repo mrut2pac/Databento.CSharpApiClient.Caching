@@ -178,12 +178,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine();
             text.AppendLine("## Sending responses");
             text.AppendLine();
-            text.AppendLine("Historical responses sent two ways, from the reference's day files, on one core: *zstd* is the response's records in time order compressed whole at that level, an "
-                + "hour's being the records of one whole UTC hour of a symbol-day; *DbnBlock* is each symbol-day's records cut and encoded into blocks as compaction writes them, at level 3, a block "
-                + "a day, or one for each 15 minutes of a 1-second schema, under each choice of encoding: *WordTransformShuffleZstd*, the default but for statistics, in encoding 2, its words "
-                + "transformed and shuffled, *Smallest* both ways keeping the smaller, *ZstdOnly* in plain zstd. Only records are compared, not the metadata. *Encode* is the server's time, *decode* "
-                + "the client's back to DBN records; *delivered* adds both to the bytes' time over the link, response after response. Every response was decoded and checked to hold exactly its "
-                + "records.");
+            text.AppendLine("Historical responses sent from the reference's day files, on one core, as a stream and as blocks, and as the blocks compaction stored when the run compacted the cache "
+                + "to DbnPack: *zstd* is the response's records in time order compressed whole at that level, an hour's being the records of one whole UTC hour of a symbol-day; *DbnBlock* is each "
+                + "symbol-day's records cut and encoded into blocks as compaction writes them, at level 3, a block a day, or one for each 15 minutes of a 1-second schema, under each choice of "
+                + "encoding: *WordTransformShuffleZstd*, the default but for statistics, in encoding 2, its words transformed and shuffled, *Smallest* both ways keeping the smaller, *ZstdOnly* in "
+                + "plain zstd. Only records are compared, not the metadata. *Encode* is the server's time, *decode* the client's back to DBN records; *delivered* adds both to the bytes' time over "
+                + "the link, response after response. Every response was decoded and checked to hold exactly its records.");
             foreach(TransportResult measured in step.Transport)
             {
                 string shape = measured.Shape switch
@@ -207,7 +207,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 bool wholeDays = DbnPackArchive.GetSliceLength(measured.Schema) == DbnPackSliceLength.Day;
                 string blocks = wholeDays ? (measured.Shape == "hour" ? "the hour as one block" : "a block a day") : "a block each 15 minutes";
                 text.AppendLine(Invariant($"{measured.Dataset} {measured.Schema}, {shape}: {measured.Responses:N0} responses{range}, {measured.RecordBytes / 1e6:N1} MB of records; ")
-                    + Invariant($"DbnBlock sends {(measured.Shape == "chain" ? "a block per contract" : blocks)}."));
+                    + Invariant($"DbnBlock encodes {(measured.Shape == "chain" ? "a block per contract" : blocks)}."));
                 text.AppendLine();
                 text.AppendLine("| Encoding | Bytes | Of zstd 3 | Encode | Decode | Delivered at 100 Mb/s | At 1 Gb/s |");
                 text.AppendLine("|---|--:|--:|--:|--:|--:|--:|");
@@ -226,6 +226,22 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     text.AppendLine();
                     text.AppendLine(Invariant($"Under Smallest, {smallest.ZstdBlocks:N0} of {smallest.Blocks:N0} blocks ({100.0 * smallest.ZstdBlocks / smallest.Blocks:N1}%) ")
                         + "were kept in plain zstd.");
+                }
+
+                TransportEncodingResult stored = measured.Encodings.FirstOrDefault(encoding => encoding.Encoding == TransportMeasurer.Stored);
+                if(stored?.Blocks > 0)
+                {
+                    long decoded = measured.RecordBytes + stored.ExcessRecordBytes;
+                    text.AppendLine();
+                    text.AppendLine(Invariant($"*DbnBlock stored* sends the {stored.Blocks:N0} blocks compaction stored as they are: its encode is the server's read of them from the cache's files, ")
+                        + "much of it from the operating system's file cache, as compaction had just written them; its decode the client's, finding the records in the window asked for; "
+                        + Invariant($"{100.0 * stored.ExcessRecordBytes / Math.Max(1, decoded):N1}% of the records decoded were outside it and dropped."));
+                }
+
+                if(stored?.SkippedResponses > 0)
+                {
+                    text.AppendLine();
+                    text.AppendLine(Invariant($"*DbnBlock stored* left out {stored.SkippedResponses:N0} responses, a symbol-day of each in no DbnPack file of the cache."));
                 }
             }
         }

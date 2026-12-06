@@ -163,7 +163,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
             StringAssert.Contains(report, "## Sending responses");
-            StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, one symbol, one day: 2,000 responses, 66.3 MB of records; DbnBlock sends a block a day.");
+            StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, one symbol, one day: 2,000 responses, 66.3 MB of records; DbnBlock encodes a block a day.");
             StringAssert.Contains(report, "| Encoding | Bytes | Of zstd 3 | Encode | Decode | Delivered at 100 Mb/s | At 1 Gb/s |");
             StringAssert.Contains(report, "| zstd 3 | 13.07 MB | 100% | 238 ms | 126 ms | 1.41 s | 0.47 s |");
             StringAssert.Contains(report, "| DbnBlock Smallest | 8.43 MB | 64.5% | 179 ms | 128 ms | 0.98 s | 0.37 s |");
@@ -188,6 +188,22 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         }
 
         [TestMethod]
+        public void Write_TransportStoredBlocks_SaysTheyAreReadAndHowMuchTheClientDropped()
+        {
+            using TestCache source = new();
+            TransportResult hour = Transported("hour", ("zstd 3", 1_000_000, 20, 5), ("DbnBlock stored", 3_000_000, 40, 30));
+            hour.Encodings[1].Blocks = 1_000;
+            hour.Encodings[1].ExcessRecordBytes = 3L * hour.RecordBytes;
+            StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { hour } };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
+
+            StringAssert.Contains(report, "*DbnBlock stored* sends the 1,000 blocks compaction stored as they are");
+            StringAssert.Contains(report, "75.0% of the records decoded were outside it and dropped.");
+            AssertTablesAreSquare(report);
+        }
+
+        [TestMethod]
         public void Write_TransportChain_GivesItsRangeOfContracts_AndABlockPerContract()
         {
             using TestCache source = new();
@@ -199,7 +215,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
-            StringAssert.Contains(report, "a whole options chain, one day: 8 responses of 642 to 2,333 contracts, 66.3 MB of records; DbnBlock sends a block per contract.");
+            StringAssert.Contains(report, "a whole options chain, one day: 8 responses of 642 to 2,333 contracts, 66.3 MB of records; DbnBlock encodes a block per contract.");
         }
 
         [TestMethod]
@@ -212,7 +228,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
-            StringAssert.Contains(report, "DbnBlock sends a block each 15 minutes.");
+            StringAssert.Contains(report, "DbnBlock encodes a block each 15 minutes.");
         }
 
         [TestMethod]
@@ -223,7 +239,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
-            StringAssert.Contains(report, "DbnBlock sends the hour as one block.");
+            StringAssert.Contains(report, "DbnBlock encodes the hour as one block.");
         }
 
         [TestMethod]

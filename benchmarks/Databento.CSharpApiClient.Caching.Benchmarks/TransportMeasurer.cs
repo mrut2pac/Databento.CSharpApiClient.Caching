@@ -25,6 +25,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// </summary>
         private const int EventTimeOffset = 8;
 
+        /// <summary>
+        /// The name of the blocks compaction wrote, sent as they are
+        /// </summary>
+        public const string Stored = "DbnBlock stored";
+
         private static readonly DbnBlockEncodingChoice[] BlockChoices = Enum.GetValues<DbnBlockEncodingChoice>();
 
         private readonly int[] levels;
@@ -48,6 +53,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         private readonly long[] zstdBlocks;
 
+        private readonly long[] excessRecordBytes;
+
+        private bool sentStored;
+
+        private int skippedStored;
+
         private int responses;
 
         private int minSymbolDays;
@@ -65,12 +76,13 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             this.levels = levels.Order().ToArray();
             this.compressors = this.levels.Select(level => new Compressor(level)).ToArray();
             this.wordTransforms = wordTransforms;
-            int encodings = this.levels.Length + BlockChoices.Length;
+            int encodings = this.levels.Length + BlockChoices.Length + 1;
             this.bytes = new long[encodings];
             this.encodeTicks = new long[encodings];
             this.decodeTicks = new long[encodings];
             this.blocks = new long[encodings];
             this.zstdBlocks = new long[encodings];
+            this.excessRecordBytes = new long[encodings];
         }
 
         /// <summary>
@@ -147,20 +159,85 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 Records = this.records,
                 RecordBytes = this.recordBytes,
             };
-            for(int index = 0; index < this.bytes.Length; ++index)
+            int stored = this.levels.Length + BlockChoices.Length;
+            for(int index = 0; index < (this.sentStored || this.skippedStored > 0 ? this.bytes.Length : stored); ++index)
             {
                 result.Encodings.Add(new TransportEncodingResult
                 {
-                    Encoding = index < this.levels.Length ? Invariant($"zstd {this.levels[index]}") : Invariant($"DbnBlock {BlockChoices[index - this.levels.Length]}"),
+                    Encoding = index < this.levels.Length ? Invariant($"zstd {this.levels[index]}")
+                        : index < stored ? Invariant($"DbnBlock {BlockChoices[index - this.levels.Length]}")
+                        : Stored,
                     Bytes = this.bytes[index],
                     EncodeMs = this.encodeTicks[index] * 1000.0 / Stopwatch.Frequency,
                     DecodeMs = this.decodeTicks[index] * 1000.0 / Stopwatch.Frequency,
                     Blocks = this.blocks[index],
                     ZstdBlocks = this.zstdBlocks[index],
+                    ExcessRecordBytes = this.excessRecordBytes[index],
+                    SkippedResponses = index == stored ? this.skippedStored : 0,
                 });
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Counts a response sent as the blocks compaction stored, as they are: the server's time to read them, which the caller timed, and the client's to decode them and find
+        /// the records in the window asked for, each symbol-day's then checked to be exactly its records, outside the time. Called after <see cref="Add"/> for the same response,
+        /// which counts the response itself.
+        /// </summary>
+        /// <param name="response">The response's symbol-days</param>
+        /// <param name="reads">The blocks read for each symbol-day, in the same order</param>
+        /// <param name="readTicks">The <see cref="Stopwatch"/> ticks the reads took</param>
+        /// <param name="count">Whether to count the response, <c>false</c> for a warm-up</param>
+        /// <exception cref="InvalidDataException">A day's kept records are not exactly its records</exception>
+        public void AddStored(IReadOnlyList<TransportDay> response, IReadOnlyList<StoredRead> reads, long readTicks, bool count = true)
+        {
+            byte[][][] decoded = new byte[response.Count][][];
+            bool[][][] inWindow = new bool[response.Count][][];
+            long start = Stopwatch.GetTimestamp();
+            for(int day = 0; day < response.Count; ++day)
+            {
+                decoded[day] = new byte[reads[day].SliceBlocks.Count][];
+                for(int block = 0; block < decoded[day].Length; ++block)
+                {
+                    decoded[day][block] = DbnBlock.Decode(reads[day].SliceBlocks[block].Span);
+                }
+
+                inWindow[day] = FindWindow(response[day], reads[day], decoded[day]);
+            }
+
+            long end = Stopwatch.GetTimestamp();
+            long decodedBytes = 0;
+            long keptBytes = 0;
+            for(int day = 0; day < response.Count; ++day)
+            {
+                byte[] kept = Keep(response[day].RecordSize, decoded[day], inWindow[day]);
+                if(!kept.AsSpan().SequenceEqual(response[day].Records.Span))
+                {
+                    throw new InvalidDataException(Invariant($"{response[day].SymbolDay?.Symbol}'s stored blocks did not give back its {response[day].Records.Length:N0} bytes of records."));
+                }
+
+                decodedBytes += decoded[day].Sum(records => (long)records.Length);
+                keptBytes += kept.Length;
+            }
+
+            if(count)
+            {
+                int encoding = this.levels.Length + BlockChoices.Length;
+                this.sentStored = true;
+                this.Count(encoding, reads.Sum(read => read.SliceBlocks.Sum(block => (long)block.Length)), readTicks, end - start);
+                this.blocks[encoding] += reads.Sum(read => read.SliceBlocks.Count);
+                this.zstdBlocks[encoding] += reads.Sum(read => read.SliceBlocks.Count(block => block.Span[0] == (byte)DbnBlockEncoding.Zstd));
+                this.excessRecordBytes[encoding] += decodedBytes - keptBytes;
+            }
+        }
+
+        /// <summary>
+        /// Counts a response whose stored blocks could not be sent, as a symbol-day of it is in no DbnPack file of the cache
+        /// </summary>
+        public void SkipStored()
+        {
+            this.skippedStored++;
         }
 
         public void Dispose()
@@ -171,6 +248,66 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             }
 
             this.decompressor.Dispose();
+        }
+
+        /// <summary>
+        /// Finds which of a day's decoded records fall in the window asked for, as a client does with what a server sent: <c>null</c> for a whole day, all of them; for an hour
+        /// those whose filter time is in it, read from <see cref="TransportDay.DayFilterTicks"/> by each record's place in the day
+        /// </summary>
+        /// <exception cref="InvalidDataException">A block holds more records than the day</exception>
+        private static bool[][] FindWindow(TransportDay day, StoredRead read, byte[][] decoded)
+        {
+            if(!day.HourStart.HasValue)
+            {
+                return null;
+            }
+
+            long hourStart = day.HourStart.Value.Ticks;
+            long hourEnd = hourStart + TimeSpan.TicksPerHour;
+            int recordSize = Math.Max(1, day.RecordSize);
+            bool[][] inWindow = new bool[decoded.Length][];
+            for(int block = 0; block < decoded.Length; ++block)
+            {
+                int records = decoded[block].Length / recordSize;
+                if(read.FirstRecords[block] + records > day.DayFilterTicks.Count)
+                {
+                    throw new InvalidDataException(Invariant($"{day.SymbolDay?.Symbol}'s block {block} holds records past the day's {day.DayFilterTicks.Count:N0}."));
+                }
+
+                inWindow[block] = new bool[records];
+                for(int record = 0; record < records; ++record)
+                {
+                    long filterTicks = day.DayFilterTicks[read.FirstRecords[block] + record];
+                    inWindow[block][record] = filterTicks >= hourStart && filterTicks < hourEnd;
+                }
+            }
+
+            return inWindow;
+        }
+
+        /// <summary>
+        /// Puts the records found in the window one after another, the bytes the client keeps
+        /// </summary>
+        private static byte[] Keep(int recordSize, byte[][] decoded, bool[][] inWindow)
+        {
+            if(inWindow == null)
+            {
+                return decoded.Length == 1 ? decoded[0] : decoded.SelectMany(records => records).ToArray();
+            }
+
+            List<byte> kept = new();
+            for(int block = 0; block < decoded.Length; ++block)
+            {
+                for(int record = 0; record < inWindow[block].Length; ++record)
+                {
+                    if(inWindow[block][record])
+                    {
+                        kept.AddRange(decoded[block].AsSpan(record * recordSize, recordSize));
+                    }
+                }
+            }
+
+            return kept.ToArray();
         }
 
         private static ulong EventTime(ReadOnlySpan<byte> records, int recordStart)

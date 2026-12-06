@@ -59,7 +59,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     internal sealed class TransportEncodingResult
     {
         /// <summary>
-        /// Gets or sets the encoding: <c>zstd 3</c> for a stream at that level, or <c>DbnBlock ZstdOnly</c> for blocks under that <see cref="DbnBlockEncodingChoice"/>.
+        /// Gets or sets the encoding: <c>zstd 3</c> for a stream at that level, <c>DbnBlock ZstdOnly</c> for blocks under that <see cref="DbnBlockEncodingChoice"/>,
+        /// or <c>DbnBlock stored</c> for the blocks compaction wrote, sent as they are; their <see cref="EncodeMs"/> is the server's time to read them from disk.
         /// </summary>
         public string Encoding { get; set; }
 
@@ -87,5 +88,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// Gets or sets how many of those blocks were in plain zstd, encoding 0.
         /// </summary>
         public long ZstdBlocks { get; set; }
+
+        /// <summary>
+        /// Gets or sets the bytes of the records the client decoded and dropped as outside the window asked for; 0 but for stored blocks.
+        /// </summary>
+        public long ExcessRecordBytes { get; set; }
+
+        /// <summary>
+        /// Gets or sets the responses this encoding could not send, left out of its figures; for stored blocks, a response a symbol-day of which is in no DbnPack file of the cache.
+        /// </summary>
+        public int SkippedResponses { get; set; }
     }
 }
