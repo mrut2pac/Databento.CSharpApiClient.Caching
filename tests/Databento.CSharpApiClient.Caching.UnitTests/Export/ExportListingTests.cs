@@ -7,7 +7,6 @@ using System.Linq;
 
 using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Cache;
-using Databento.CSharpApiClient.Caching.Common;
 using Databento.CSharpApiClient.Caching.Export;
 using Databento.CSharpApiClient.DataModel;
 
@@ -80,15 +79,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         }
 
         [TestMethod]
-        public void ListGroupMonths_LegacyDayFileWithADayFile_TheDayFileSupersedesIt()
+        public void ListGroupMonths_JsonDayFileOfBefore1_7_IsNotListed()
         {
-            string legacy = this.cache.SaveLegacyCbbo(Call, October16, 6600.5);
-            string dayFile = this.cache.SaveCbbo(Call, October16, 6601.5);
+            string dayFile = this.cache.SaveCbbo(Call, October15, 6600.5);
+            this.cache.WriteJsonDayFile(Put, October15);
 
-            FoundDayFile found = this.List().Single().DayFiles.Single();
-
-            Assert.AreEqual(dayFile, found.FilePath);
-            Assert.AreEqual(legacy, found.Superseded.FilePath);
+            CollectionAssert.AreEqual(new[] { dayFile }, this.List().Single().DayFiles.Select(found => found.FilePath).ToArray());
         }
 
         [TestMethod]

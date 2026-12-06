@@ -815,7 +815,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
         /// <summary>
         /// Retires the files outside the current version whose days it lists (the files the published one replaces, and what a killed run left) and the day files the version now holds
-        /// (absorbed, or matching what it served) or that were dropped, with the legacy day files they superseded, each day file only while still as the run found it. The published file was checked;
+        /// (absorbed, or matching what it served) or that were dropped, each day file only while still as the run found it. The published file was checked;
         /// until a backup holds it, it is the only copy of the absorbed day files, as they were before the run.
         /// </summary>
         /// <param name="outsideFiles">The full files and deltas outside the version as it stands after the run</param>
@@ -846,7 +846,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                 }
             }
 
-            foreach(FoundDayFile dayFile in dayFiles.SelectMany(dayFile => dayFile.Superseded == null ? new[] { dayFile } : new[] { dayFile, dayFile.Superseded }))
+            foreach(FoundDayFile dayFile in dayFiles)
             {
                 // checked before every attempt: a day downloaded again during a retry's wait is the next run's to absorb
                 switch(await this.run.FileOperations.DeleteAsync(dayFile.FilePath, () => IsAsFound(dayFile), cancellationToken).ConfigureAwait(false))

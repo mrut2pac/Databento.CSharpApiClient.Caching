@@ -60,7 +60,7 @@ namespace Databento.CSharpApiClient.Caching
         public long DayFilesWritten { get; private set; }
 
         /// <summary>
-        /// Gets the number of symbol-days whose day file or legacy day file was already there and kept, being what the cache serves.
+        /// Gets the number of symbol-days whose day file was already there and kept, being what the cache serves.
         /// </summary>
         public long DayFilesKept { get; private set; }
 

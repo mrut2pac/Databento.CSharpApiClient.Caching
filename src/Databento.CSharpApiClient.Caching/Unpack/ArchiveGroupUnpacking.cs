@@ -16,7 +16,7 @@ namespace Databento.CSharpApiClient.Caching.Unpack
 {
     /// <summary>
     /// Unpacks one group-month: writes every symbol-day its current version serves (the delta's copy where the delta lists the day, else the full file's) as a day file in its day folder,
-    /// empty days included, each read back and checked column by column, then retires the group's archive files. A symbol-day whose day file or legacy day file is already there and readable keeps it,
+    /// empty days included, each read back and checked column by column, then retires the group's archive files. A symbol-day whose day file is already there and readable keeps it,
     /// since that is what the cache serves; one that cannot be read is replaced by the archive's copy, as the cache would serve the archive's.
     /// The archive is retired only once no file of the group holds a day without a day file: an older file holding one fails the group and keeps everything, so it never becomes the version served.
     /// A failure or a stop leaves the archive with the day files written so far, which a rerun keeps.
@@ -134,17 +134,15 @@ namespace Databento.CSharpApiClient.Caching.Unpack
         }
 
         /// <summary>
-        /// Writes one symbol-day as a day file, unless a readable day file or legacy day file of it is already there
+        /// Writes one symbol-day as a day file, unless a readable day file of it is already there
         /// </summary>
         /// <returns><c>true</c> when written, or for a dry run measured; <c>false</c> when one already there was kept</returns>
         private async Task<bool> UnpackDayAsync(IArchiveFileReader<TRecord> reader, ArchiveIndexEntry entry, CancellationToken cancellationToken)
         {
             DateTime date = new(this.request.Year, this.request.Month, entry.Day);
             string path = DayFileName.GetPath(this.request.DirectoryPath, entry.Symbol, date, this.run.Cutoff);
-            string legacyPath = DayFileName.GetLegacyPath(this.request.DirectoryPath, entry.Symbol, date, this.run.Cutoff);
             bool dayFileThere = File.Exists(path);
-            string existingDayFilePath = dayFileThere ? path : File.Exists(legacyPath) ? legacyPath : null;
-            if(existingDayFilePath != null && await this.IsReadableAsync(existingDayFilePath, cancellationToken).ConfigureAwait(false))
+            if(dayFileThere && await this.IsReadableAsync(path, cancellationToken).ConfigureAwait(false))
             {
                 this.run.Report.DayFileKept();
                 return false;
@@ -157,7 +155,7 @@ namespace Databento.CSharpApiClient.Caching.Unpack
                 return true;
             }
 
-            // an unreadable day file is replaced; an unreadable legacy one stays, the day file being read before it
+            // an unreadable day file is replaced
             if(!await DayFile.WriteAsync(path, this.handler.DayFileFormat, this.request.Dataset, entry.Symbol, date, records, overwrite: dayFileThere, cancellationToken).ConfigureAwait(false))
             {
                 // saved by a client just now
@@ -262,8 +260,7 @@ namespace Databento.CSharpApiClient.Caching.Unpack
         private bool HasDayFile(ArchiveIndexEntry entry)
         {
             DateTime date = new(this.request.Year, this.request.Month, entry.Day);
-            return File.Exists(DayFileName.GetPath(this.request.DirectoryPath, entry.Symbol, date, this.run.Cutoff))
-                || File.Exists(DayFileName.GetLegacyPath(this.request.DirectoryPath, entry.Symbol, date, this.run.Cutoff));
+            return File.Exists(DayFileName.GetPath(this.request.DirectoryPath, entry.Symbol, date, this.run.Cutoff));
         }
     }
 }

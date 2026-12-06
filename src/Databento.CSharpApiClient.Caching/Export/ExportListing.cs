@@ -48,8 +48,7 @@ namespace Databento.CSharpApiClient.Caching.Export
         }
 
         /// <summary>
-        /// Lists a month folder's groups: the day files of the covered days, in the day folders and the legacy ones in the month folder, and each group's current archive version.
-        /// A legacy day file of a symbol-day that also has a day file is superseded by it, as the cached client reads the day file first.
+        /// Lists a month folder's groups: the day files of the covered days, in the day folders, and each group's current archive version.
         /// </summary>
         private static IEnumerable<ExportGroupMonth> ListMonth(
             CacheExportOptions options,

@@ -32,7 +32,7 @@ A cache has one owner: the process that downloads into it. Other processes may r
   - **Every call reads as `CacheOnly` does**, `Use` (the default argument) and the `IDatabentoTimeseriesClient` calls included. A missing symbol-day throws `NotCachedException`, and nothing is downloaded. `Use` cannot be refused here: it is every call's default argument and the mode the interface calls pass, so a call written without a mode would fail.
   - **`CacheMode.Bypass` throws** `InvalidOperationException`, since it always downloads.
   - **The calls that save days throw** `InvalidOperationException`: `EnsureCachedAsync`, `RunBatchJobAsync` and `IngestBatchFolderAsync`, in every form.
-  - **It never writes `metadata.json`.** An owner marks an older (version 1) cache with the current format version when it opens it. A reader instead refuses such a cache when it opens, until its owner has opened it once.
+  - **It never writes `metadata.json`.**
   - **A day file that cannot be parsed is kept**, where an owner deletes it and downloads the day again.
   - **It needs an API key**, as the owner does, and fails when it opens without one. The key serves only the metadata and symbology pass-throughs, which touch no cache data; a reader creates no download client.
   - **It takes no lock**, so any number of readers open beside the owner and beside each other.

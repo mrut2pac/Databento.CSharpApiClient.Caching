@@ -3,9 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
-using System.Text.Json;
 using System.Threading;
 
 using Databento.CSharpApiClient.Caching.Cache;
@@ -15,8 +13,7 @@ using Databento.CSharpApiClient.DataModel.Dbn;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 {
     /// <summary>
-    /// Writes and reads day files of any schema by its name: DBN day files as the cache saves them, from records of either type, and legacy day files as format version 1 wrote
-    /// them, a gzipped JSON array
+    /// Writes and reads day files of any schema by its name: DBN day files as the cache saves them, from records of either type
     /// </summary>
     internal static class TestDayFiles
     {
@@ -30,24 +27,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         /// <summary>
-        /// Reads a day file, DBN or legacy by its extension
+        /// Reads a day file
         /// </summary>
         public static IRecord[] Read(string path, string schema)
         {
             return Of(schema).Read(path);
-        }
-
-        /// <summary>
-        /// Writes a legacy day file: the records as a JSON array, gzip-compressed
-        /// </summary>
-        public static void WriteLegacy<TJson>(string path, IReadOnlyList<TJson> records)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            using(FileStream file = File.Create(path))
-            using(GZipStream json = new(file, CompressionLevel.Optimal))
-            {
-                JsonSerializer.Serialize(json, records);
-            }
         }
 
         private static IFormat Of(string schema)

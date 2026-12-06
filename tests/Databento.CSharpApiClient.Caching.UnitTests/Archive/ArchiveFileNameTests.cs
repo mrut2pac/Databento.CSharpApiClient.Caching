@@ -252,8 +252,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
-        [DataRow("SPXW%20%20261016C06600000_2026-10-16.UTC.json.gz", DisplayName = "a day file")]
-        [DataRow("SPXW%20%20261016C06600000_2026-10-16.UTC.json.gz.0123456789abcdef0123456789abcdef.tmp", DisplayName = "a day file's temporary file")]
+        [DataRow("SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst", DisplayName = "a day file")]
+        [DataRow("SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst.0123456789abcdef0123456789abcdef.tmp", DisplayName = "a day file's temporary file")]
         [DataRow("OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-11.UTC_20261118T021500.full.parquet", DisplayName = "another month")]
         [DataRow("OPRA.PILLAR_cbbo-1s_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet", DisplayName = "another schema")]
         [DataRow("XNAS.ITCH_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet", DisplayName = "another dataset")]

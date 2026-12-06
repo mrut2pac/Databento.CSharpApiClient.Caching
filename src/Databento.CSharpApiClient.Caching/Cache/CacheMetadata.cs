@@ -8,9 +8,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
     /// The cache root's <c>metadata.json</c>: the format version of its files and the day cutoff they are cut by. It is written when the first file is saved into an empty root,
-    /// and a root whose metadata this build does not accept is refused by everything that opens it. Version 2 adds DBN day files in day folders to the legacy JSON day files of version 1,
-    /// so a version 1 cache is marked version 2 when it is opened, with no file rewritten, and a build that reads version 1 only refuses it from then on rather than taking its DBN
-    /// day files for missing days.
+    /// and a root whose metadata this build does not accept is refused by everything that opens it. Version 1, a cache of gzipped JSON day files only, is refused: 1.x marks it version 2
+    /// when it opens it, and its compaction absorbs the JSON day files, which this build neither reads nor lists.
     /// </summary>
     internal sealed class CacheMetadata
     {
@@ -37,9 +36,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public const int DbnPack02FormatVersion = 4;
 
         /// <summary>
-        /// The format version of caches of legacy JSON day files only, which this build reads and marks <see cref="CurrentFormatVersion"/>
+        /// The format version of caches of gzipped JSON day files only, written before 1.7, which this build refuses
         /// </summary>
-        public const int LegacyFormatVersion = 1;
+        public const int JsonDayFileFormatVersion = 1;
 
         /// <summary>
         /// The day cutoff of a cache whose days are UTC calendar days, as Databento cuts its data; the only one for now
@@ -83,82 +82,39 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public ArchiveFormat ArchiveFormat { get; }
 
         /// <summary>
-        /// Reads a cache root's metadata, a version 1 cache as version 2. Unless told not to, it marks a version 1 cache version 2 on disk; when the mark cannot be written, as on a read-only copy,
-        /// the cache is read all the same, and <see cref="EnsureCreated"/> refuses to save into it.
+        /// Reads a cache root's metadata
         /// </summary>
         /// <param name="cacheRoot">Cache root</param>
-        /// <param name="markLegacyAsCurrent">Whether a version 1 cache is marked version 2 on disk; not for a run that must change nothing, such as a dry run</param>
         /// <returns>The metadata, or <c>null</c> when the root has none</returns>
         /// <exception cref="InvalidDataException">The file is not metadata this build accepts: malformed, or of another format version or cutoff</exception>
-        public static CacheMetadata Read(string cacheRoot, bool markLegacyAsCurrent = true)
+        public static CacheMetadata Read(string cacheRoot)
         {
-            CacheMetadata onDisk = ReadOnDisk(cacheRoot, out string path);
-            if(onDisk?.FormatVersion != LegacyFormatVersion)
+            ArgumentException.ThrowIfNullOrEmpty(cacheRoot);
+
+            string path = Path.Combine(cacheRoot, FileName);
+            string json;
+            try
             {
-                return onDisk;
+                json = File.ReadAllText(path, Encoding.UTF8);
+            }
+            catch(Exception ex) when(ex is FileNotFoundException || ex is DirectoryNotFoundException)
+            {
+                return null;
             }
 
-            if(markLegacyAsCurrent)
-            {
-                try
-                {
-                    Write(path, CurrentFormatVersion, onDisk.DayCutoff, ArchiveFormat.Parquet, overwrite: true);
-                }
-                catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
-                {
-                    // read as it is; saving into it waits until it can be marked
-                }
-            }
-
-            return new CacheMetadata(CurrentFormatVersion, onDisk.DayCutoff, ArchiveFormat.Parquet);
+            return Parse(json, path);
         }
 
         /// <summary>
-        /// Reads a cache root's metadata for a reader of the cache, which writes nothing to it
-        /// </summary>
-        /// <param name="cacheRoot">Cache root</param>
-        /// <returns>The metadata, or <c>null</c> when the root has none</returns>
-        /// <exception cref="InvalidDataException">The file is not metadata this build accepts</exception>
-        /// <exception cref="InvalidOperationException">The cache is version 1, which only its owner marks version 2</exception>
-        public static CacheMetadata ReadUnmarked(string cacheRoot)
-        {
-            CacheMetadata onDisk = ReadOnDisk(cacheRoot, out string path);
-            if(onDisk?.FormatVersion == LegacyFormatVersion)
-            {
-                throw new InvalidOperationException(Invariant($"{path} says format version {LegacyFormatVersion}, which the cache's owner marks version {CurrentFormatVersion} when it opens it, and ")
-                    + Invariant($"a reader writes nothing; open the cache once as its owner, then read it."));
-            }
-
-            return onDisk;
-        }
-
-        /// <summary>
-        /// Reads a cache root's metadata, writing it first when the root has none, so the first file saved into an empty root finds it there, and marking a version 1 cache version 2 before anything
-        /// is saved into it. Of two writers at once, the first rename wins and the other reads its file.
+        /// Reads a cache root's metadata, writing it first when the root has none, so the first file saved into an empty root finds it there.
+        /// Of two writers at once, the first rename wins and the other reads its file.
         /// </summary>
         /// <param name="cacheRoot">Cache root, created when missing</param>
         /// <returns>The metadata</returns>
         /// <exception cref="InvalidDataException">The root's file is not metadata this build accepts</exception>
-        /// <exception cref="IOException">A version 1 cache cannot be marked version 2, so a DBN day file saved into it would be taken for a missing day by an older build</exception>
         public static CacheMetadata EnsureCreated(string cacheRoot)
         {
-            CacheMetadata existing = ReadOnDisk(cacheRoot, out string existingPath);
-            if(existing?.FormatVersion == LegacyFormatVersion)
-            {
-                try
-                {
-                    Write(existingPath, CurrentFormatVersion, existing.DayCutoff, ArchiveFormat.Parquet, overwrite: true);
-                }
-                catch(UnauthorizedAccessException ex)
-                {
-                    throw new IOException(
-                        Invariant($"{existingPath} says format version {LegacyFormatVersion} and cannot be marked version {CurrentFormatVersion}, so nothing is saved into the cache: {ex.Message}"),
-                        ex);
-                }
-
-                return new CacheMetadata(CurrentFormatVersion, existing.DayCutoff, ArchiveFormat.Parquet);
-            }
-
+            CacheMetadata existing = Read(cacheRoot);
             if(existing != null)
             {
                 return existing;
@@ -197,7 +153,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <exception cref="InvalidDataException">The root holds no metadata this build accepts</exception>
         public static CacheMetadata SetArchiveFormat(string cacheRoot, ArchiveFormat archiveFormat)
         {
-            CacheMetadata existing = Read(cacheRoot, markLegacyAsCurrent: true) ?? throw new InvalidDataException(Invariant($"{Path.Combine(cacheRoot, FileName)} is missing."));
+            CacheMetadata existing = Read(cacheRoot) ?? throw new InvalidDataException(Invariant($"{Path.Combine(cacheRoot, FileName)} is missing."));
             int formatVersion = Math.Max(existing.FormatVersion, archiveFormat == ArchiveFormat.DbnPack ? DbnPack02FormatVersion : ArchiveFormatVersion);
             if(existing.FormatVersion == formatVersion && existing.ArchiveFormat == archiveFormat)
             {
@@ -225,28 +181,6 @@ namespace Databento.CSharpApiClient.Caching.Cache
             }
         }
 
-        /// <summary>
-        /// Reads the metadata as the file says it
-        /// </summary>
-        /// <returns>The metadata, or <c>null</c> when the root has none</returns>
-        private static CacheMetadata ReadOnDisk(string cacheRoot, out string path)
-        {
-            ArgumentException.ThrowIfNullOrEmpty(cacheRoot);
-
-            path = Path.Combine(cacheRoot, FileName);
-            string json;
-            try
-            {
-                json = File.ReadAllText(path, Encoding.UTF8);
-            }
-            catch(Exception ex) when(ex is FileNotFoundException || ex is DirectoryNotFoundException)
-            {
-                return null;
-            }
-
-            return Parse(json, path);
-        }
-
         private static CacheMetadata Parse(string json, string path)
         {
             int formatVersion;
@@ -272,10 +206,17 @@ namespace Databento.CSharpApiClient.Caching.Cache
             if(formatVersion > DbnPack02FormatVersion)
             {
                 throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, so a newer version of {PackageName} wrote this cache; this build reads ")
-                    + Invariant($"versions {LegacyFormatVersion} to {DbnPack02FormatVersion}. {UpgradeAdvice}"));
+                    + Invariant($"versions {CurrentFormatVersion} to {DbnPack02FormatVersion}. {UpgradeAdvice}"));
             }
 
-            if(formatVersion < LegacyFormatVersion)
+            if(formatVersion == JsonDayFileFormatVersion)
+            {
+                throw new InvalidDataException(Invariant($"{path} says format version {JsonDayFileFormatVersion}, a cache of gzipped JSON day files, which {PackageName} 2.0 and later do not read. ")
+                    + "Compact the cache with version 1.11, restoring it first with 1.11 if this is a backup, which moves its JSON day files into the archive; "
+                    + "check that no .json.gz file is left, then use it with this version.");
+            }
+
+            if(formatVersion < JsonDayFileFormatVersion)
             {
                 throw new InvalidDataException(Invariant($"{path} says format version {formatVersion}, which no version of {PackageName} writes, ")
                     + "so it is not the metadata of a cache this package wrote.");

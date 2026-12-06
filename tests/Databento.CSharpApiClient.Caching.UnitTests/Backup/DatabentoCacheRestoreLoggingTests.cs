@@ -24,7 +24,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             BackupTarTestFiles.Metadata,
             BackupTarTestFiles.Entry("OPRA.PILLAR/cbbo-1m/2026/10/SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet", 1, 2, 3),
-            BackupTarTestFiles.Entry("OPRA.PILLAR/cbbo-1m/2026/10/SPXW%20%20261016C06600000_2026-10-16.UTC.json.gz", 4),
+            BackupTarTestFiles.Entry("OPRA.PILLAR/cbbo-1m/2026/10/16/SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst", 4),
         };
 
         private CacheFixture cache;

@@ -4,9 +4,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -26,8 +24,7 @@ using ZstdSharp;
 namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 {
     /// <summary>
-    /// A day file must give back every value of the records written into it, for every schema the archive holds, as zstd-compressed DBN that Databento's tools read;
-    /// a legacy day file, gzipped JSON, must still be read, as the same DBN records
+    /// A day file must give back every value of the records written into it, for every schema the archive holds, as zstd-compressed DBN that Databento's tools read
     /// </summary>
     [TestClass]
     public class DayFileTests
@@ -41,8 +38,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         private string directory;
 
         private string DbnPath => Path.Combine(this.directory, "day.dbn.zst");
-
-        private string LegacyPath => Path.Combine(this.directory, "day.json.gz");
 
         [TestInitialize]
         public void TestInitialize()
@@ -527,125 +522,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         public async Task Read_MissingFile_Throws()
         {
             await Assert.ThrowsExceptionAsync<FileNotFoundException>(() => DayFile.ReadAsync(this.DbnPath, DayFileFormats.Cbbo1Min, CancellationToken.None));
-            await Assert.ThrowsExceptionAsync<FileNotFoundException>(() => DayFile.ReadAsync(this.LegacyPath, DayFileFormats.Cbbo1Min, CancellationToken.None));
-        }
-
-        [TestMethod]
-        public async Task Read_LegacyFile_GivesTheDbnRecordsOfItsJsonRecords()
-        {
-            CbboRecordJson[] records = CbboRecords();
-            TestDayFiles.WriteLegacy(this.LegacyPath, records);
-
-            CbboRecordDbn[] read = await DayFile.ReadAsync(this.LegacyPath, DayFileFormats.Cbbo1Min, CancellationToken.None);
-
-            AssertSameArchivedValues(DayFileFormats.Cbbo1Min.RecordSchema, records, read);
-        }
-
-        [TestMethod]
-        public async Task Read_LegacyEmptyArray_IsAnEmptyDay()
-        {
-            WriteGzip(this.LegacyPath, " \n[]");
-
-            Assert.AreEqual(0, (await DayFile.ReadAsync(this.LegacyPath, DayFileFormats.Cbbo1Min, CancellationToken.None)).Length);
-        }
-
-        [TestMethod]
-        public async Task Read_LegacyFileThatIsNotGzip_Throws()
-        {
-            File.WriteAllBytes(this.LegacyPath, new byte[] { 1, 2, 3 });
-
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DayFile.ReadAsync(this.LegacyPath, DayFileFormats.Cbbo1Min, CancellationToken.None));
-        }
-
-        [TestMethod]
-        public async Task Read_LegacyGzipOfSomethingElseThanJsonRecords_Throws()
-        {
-            WriteGzip(this.LegacyPath, "not json");
-
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DayFile.ReadAsync(this.LegacyPath, DayFileFormats.Cbbo1Min, CancellationToken.None));
-        }
-
-        [TestMethod]
-        [DataRow("an empty file")]
-        [DataRow("an empty gzip payload")]
-        [DataRow("whitespace only")]
-        [DataRow("text before an array")]
-        [DataRow("JSON lines")]
-        public async Task Read_LegacyFileHoldingNoJsonArray_Throws(string holding)
-        {
-            // an empty array is a day cached as empty and final, so a file holding no array must not read as one, nor as records
-            File.WriteAllBytes(this.LegacyPath, CacheFixture.NoArrayDayFile(holding));
-
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DayFile.ReadAsync(this.LegacyPath, DayFileFormats.Cbbo1Min, CancellationToken.None));
-        }
-
-        [TestMethod]
-        public async Task Read_LegacyFile_HandsTheReaderTheArrayAsItIsDecompressed()
-        {
-            // handed over as it is decompressed, from the array's start on, rather than as the whole day decompressed into memory
-            WriteGzip(this.LegacyPath, " \r\n" + JsonSerializer.Serialize(new[] { CbboJson(4.05), CbboJson(4.10), CbboJson(4.15) }));
-            List<string> seen = new();
-            DayFileFormat<ICbboRecord, CbboRecordDbn> noting = new(
-                Schema.ConsolidatedBBO1Min,
-                DbnSchema.Cbbo1M,
-                new CbboArchiveSchema(RType.Cbbo1M),
-                DayFileFormats.Cbbo1Min.GetFilterTime,
-                (stream, cancellationToken) => NoteStreamThenReadRecords(stream, seen, cancellationToken),
-                DbnReader.ReadCbboAsync,
-                DbnWriter.WriteCbboAsync);
-
-            CbboRecordDbn[] read = await DayFile.ReadAsync(this.LegacyPath, noting, CancellationToken.None);
-
-            Assert.AreEqual(3, read.Length);
-            Assert.AreEqual(4.15, read[2].Price);
-            CollectionAssert.AreEqual(new[] { "forward only", "starts with [" }, seen);
-        }
-
-        [TestMethod]
-        public async Task Read_LegacyArrayWrittenByHand_IsReadAsWritten()
-        {
-            // indented over many lines, with strings holding brackets, commas, quotes, a backslash and a newline, as the serializer escapes them
-            const string odd = "SPXW  ],{\"x\\\"}\n[";
-            CbboRecordJson first = CbboJson(4.05);
-            first.Symbol = odd;
-            CbboRecordJson second = CbboJson(4.10);
-            second.Symbol = "QQQ";
-            WriteGzip(this.LegacyPath, "\r\n  " + JsonSerializer.Serialize(new[] { first, second }, new JsonSerializerOptions { WriteIndented = true }).Replace("\n", "\r\n") + " \r\n");
-
-            CbboRecordDbn[] read = await DayFile.ReadAsync(this.LegacyPath, DayFileFormats.Cbbo1Min, CancellationToken.None);
-
-            Assert.AreEqual(2, read.Length);
-            Assert.AreEqual(odd, read[0].Symbol);
-            Assert.AreEqual(4.05, read[0].Price);
-            Assert.AreEqual("QQQ", read[1].Symbol);
-            Assert.AreEqual(4.10, read[1].Price);
-        }
-
-        [TestMethod]
-        [DataRow("[", DisplayName = "an array not closed")]
-        [DataRow("[{record}", DisplayName = "a record and no end")]
-        [DataRow("[{record}] x", DisplayName = "text after the array")]
-        [DataRow("[{record}][]", DisplayName = "a second array")]
-        [DataRow("[,]", DisplayName = "a comma alone")]
-        [DataRow("[{record},]", DisplayName = "a trailing comma")]
-        [DataRow("[{record},,{record}]", DisplayName = "two commas")]
-        [DataRow("[[{record}]]", DisplayName = "an array of arrays")]
-        [DataRow("[null]", DisplayName = "a null")]
-        [DataRow("[{record}{record}]", DisplayName = "records without a comma")]
-        public async Task Read_LegacyArrayThatIsNotOneOfRecords_Throws(string json)
-        {
-            WriteGzip(this.LegacyPath, json.Replace("{record}", JsonSerializer.Serialize(CbboJson(4.05))));
-
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DayFile.ReadAsync(this.LegacyPath, DayFileFormats.Cbbo1Min, CancellationToken.None));
-        }
-
-        [TestMethod]
-        public async Task Read_LegacyRecordsOfAnotherSchema_Throws()
-        {
-            // a TCBBO day file read as CBBO: the record type tells them apart
-            TestDayFiles.WriteLegacy(this.LegacyPath, new[] { new TcbboRecordJson { Header = Header(RType.Tcbbo, 0), Price = 4.05, Side = TradeAggressor.Buyer } });
-
-            await Assert.ThrowsExceptionAsync<InvalidDataException>(() => DayFile.ReadAsync(this.LegacyPath, DayFileFormats.Cbbo1Min, CancellationToken.None));
         }
 
         private static RecordHeaderJson Header(RType recordType, int minute)
@@ -723,28 +599,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             }
         }
 
-        /// <summary>
-        /// Notes whether the stream a legacy day file hands its reader can seek and where it starts, then reads it as CBBO records
-        /// </summary>
-        private static async IAsyncEnumerable<CbboRecordJson> NoteStreamThenReadRecords(Stream stream, List<string> seen, [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            seen.Add(stream.CanSeek ? "seekable" : "forward only");
-            byte[] first = new byte[1];
-            int read = await stream.ReadAsync(first, cancellationToken);
-            seen.Add(read == 1 && first[0] == '[' ? "starts with [" : "starts elsewhere");
-
-            using(MemoryStream rest = new())
-            {
-                rest.Write(first, 0, read);
-                await stream.CopyToAsync(rest, cancellationToken);
-                rest.Position = 0;
-                await foreach(CbboRecordJson record in JsonRecordReader.ReadCbboAsync(rest, cancellationToken))
-                {
-                    yield return record;
-                }
-            }
-        }
-
         private static DbnMetadata ReadMetadata(string path)
         {
             using(MemoryStream dbn = new(ReadDecompressed(path)))
@@ -774,18 +628,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             }
         }
 
-        private static void WriteGzip(string path, string text)
-        {
-            using(FileStream file = File.Create(path))
-            using(GZipStream json = new(file, CompressionLevel.Optimal))
-            {
-                byte[] bytes = Encoding.UTF8.GetBytes(text);
-                json.Write(bytes, 0, bytes.Length);
-            }
-        }
-
         /// <summary>
-        /// Writes JSON records as a day file and reads them back, then as a legacy day file and reads that back: both give DBN records of every archived value, under the day file's symbol
+        /// Writes JSON records as a day file and reads them back, then reads them as a JSON batch file: both give DBN records of every archived value, under the day file's symbol
         /// </summary>
         private async Task AssertRoundTripsAsync<TSource, TRecord, TJson>(DayFileFormat<TSource, TRecord> format, string dataset, string symbol, TJson[] records)
             where TSource : class, IRecord
@@ -795,8 +639,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             Assert.IsTrue(await DayFile.WriteAsync(this.DbnPath, format, dataset, symbol, Day, ToDbn<TSource, TRecord>(format, records), overwrite: true, CancellationToken.None));
             AssertSameArchivedValues(format.RecordSchema, records, await DayFile.ReadAsync(this.DbnPath, format, CancellationToken.None));
 
-            TestDayFiles.WriteLegacy(this.LegacyPath, records);
-            AssertSameArchivedValues(format.RecordSchema, records, await DayFile.ReadAsync(this.LegacyPath, format, CancellationToken.None));
+            // the same records as a JSON batch file gives them
+            List<TRecord> fromJson = new();
+            using(MemoryStream json = new(JsonSerializer.SerializeToUtf8Bytes(records)))
+            {
+                await foreach(TRecord record in format.ReadJsonAsync(json, CancellationToken.None))
+                {
+                    fromJson.Add(record);
+                }
+            }
+
+            AssertSameArchivedValues(format.RecordSchema, records, fromJson.ToArray());
         }
 
         /// <summary>

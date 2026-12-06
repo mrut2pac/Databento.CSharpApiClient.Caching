@@ -84,7 +84,7 @@ A cache root holds a day file per symbol and UTC day, as zstd-compressed DBN tha
     OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet
 ```
 
-Caches written by earlier versions are read as they are. The [cache files reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/cache-files.md) describes every file and format version.
+Caches written by 1.x are read as they are, except the gzipped JSON day files of versions before 1.7.0: [Upgrading from 1.x](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/cache-files.md#upgrading-from-1x) says how to keep those days. The [cache files reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/cache-files.md) describes every file and format version.
 
 ## Compaction
 

@@ -49,7 +49,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 throw new InvalidDataException(Invariant($"{root} is no cache: it has no {CacheMetadata.FileName}."));
             }
 
-            string cutoff = CacheMetadata.ReadUnmarked(root).DayCutoff;
+            string cutoff = CacheMetadata.Read(root).DayCutoff;
             Dictionary<SymbolDay, string> paths = new();
             List<SchemaGroup> groups = new();
             foreach(string datasetFolder in Directory.EnumerateDirectories(root).Order(StringComparer.Ordinal))
@@ -67,31 +67,22 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     foreach(string path in Directory.EnumerateFiles(schemaFolder, "*", SearchOption.AllDirectories))
                     {
                         string name = Path.GetFileName(path);
-                        bool current = DayFileName.TryParse(name, cutoff, out string symbol, out DateTime day);
-                        if(!current && !DayFileName.TryParseLegacy(name, cutoff, out symbol, out day))
+                        if(!DayFileName.TryParse(name, cutoff, out string symbol, out DateTime day))
                         {
                             continue;
                         }
 
                         // the cache reads a day file only from the folder its name puts it in, so one anywhere else is not part of what it serves
                         string monthFolder = DayFileName.GetMonthDirectory(root, dataset, schema, day.Year, day.Month);
-                        string expected = current ? DayFileName.GetPath(monthFolder, symbol, day, cutoff) : DayFileName.GetLegacyPath(monthFolder, symbol, day, cutoff);
+                        string expected = DayFileName.GetPath(monthFolder, symbol, day, cutoff);
                         if(!string.Equals(Path.GetFullPath(expected), Path.GetFullPath(path), StringComparison.Ordinal))
                         {
                             continue;
                         }
 
                         SymbolDay symbolDay = new(dataset, schema, symbol, DateTime.SpecifyKind(day, DateTimeKind.Utc));
-
-                        // a day saved both ways is read from its current day file, as the cache reads it
-                        if(paths.TryAdd(symbolDay, path))
-                        {
-                            symbolDays.Add(symbolDay);
-                        }
-                        else if(current)
-                        {
-                            paths[symbolDay] = path;
-                        }
+                        paths.Add(symbolDay, path);
+                        symbolDays.Add(symbolDay);
                     }
 
                     if(symbolDays.Count > 0)

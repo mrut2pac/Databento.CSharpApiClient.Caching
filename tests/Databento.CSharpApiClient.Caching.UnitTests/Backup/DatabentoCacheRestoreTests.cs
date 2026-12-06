@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -24,16 +25,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private const string FullFile = "OPRA.PILLAR/cbbo-1m/2026/10/SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet";
 
-        private const string DayFile = "OPRA.PILLAR/cbbo-1m/2026/10/SPXW%20%20261016C06600000_2026-10-16.UTC.json.gz";
+        private const string DayFile = "OPRA.PILLAR/cbbo-1m/2026/10/16/SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst";
 
-        private const string LaterDayFile = "OPRA.PILLAR/tcbbo/2026/11/SPXW%20%20261120C06600000_2026-11-20.UTC.json.gz";
+        private const string LaterDayFile = "OPRA.PILLAR/tcbbo/2026/11/20/SPXW%20%20261120C06600000_2026-11-20.UTC.dbn.zst";
 
         private static readonly KeyValuePair<string, byte[]>[] BackupFiles =
         {
             BackupTarTestFiles.Metadata,
             BackupTarTestFiles.Entry(FullFile, 1, 2, 3),
             BackupTarTestFiles.Entry(DayFile, 4),
-            BackupTarTestFiles.Entry("XNAS.ITCH/ohlcv-1d/2026/10/SPY_2026-10-16.UTC.json.gz", 5),
+            BackupTarTestFiles.Entry("XNAS.ITCH/ohlcv-1d/2026/10/16/SPY_2026-10-16.UTC.dbn.zst", 5),
         };
 
         private CacheFixture cache;
@@ -117,31 +118,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task Restore_DbnDayFileInTheCacheAndTheBackup_KeepsTheCachesCopy()
+        public async Task Restore_BackupOfAVersion1Cache_IsRefusedAndLeavesTheCacheAsItWas()
         {
-            const string DbnDayFile = "OPRA.PILLAR/cbbo-1m/2026/10/16/SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst";
-            this.WriteCacheFile(DbnDayFile, 6, 6);
-            this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles.Append(BackupTarTestFiles.Entry(DbnDayFile, 4))));
+            // a backup taken before 1.7 holds gzipped JSON day files, which this version does not read
+            KeyValuePair<string, byte[]> version1 = BackupTarTestFiles.Entry(CacheMetadata.FileName, Encoding.UTF8.GetBytes("{ \"format_version\": 1, \"day_cutoff\": \"UTC\" }"));
+            this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles.Skip(1).Prepend(version1)));
+            Dictionary<string, byte[]> before = this.CacheContents();
 
-            CacheRestoreReport report = await this.CreateRestore().RestoreAsync(Name);
+            InvalidDataException exception = await Assert.ThrowsExceptionAsync<InvalidDataException>(() => this.CreateRestore().RestoreAsync(Name));
 
-            Assert.AreEqual(1, report.DayFilesKept);
-            CollectionAssert.AreEqual(new byte[] { 6, 6 }, File.ReadAllBytes(this.CachePath(DbnDayFile)));
-        }
-
-        [TestMethod]
-        public async Task Restore_Version1Backup_RestoresItsLegacyDayFilesAndIsMarkedVersion2()
-        {
-            // a backup an older build took: its legacy day files land in their month folders, where they are read from
-            KeyValuePair<string, byte[]>[] version1 = BackupFiles.Skip(1).Prepend(BackupTarTestFiles.Version1Metadata).ToArray();
-            this.PutBackup(BackupTarTestFiles.CreateTar(version1));
-
-            CacheRestoreReport report = await this.CreateRestore().RestoreAsync(Name);
-
-            Assert.AreEqual(4, report.FileCount);
-            CollectionAssert.AreEqual(new byte[] { 4 }, File.ReadAllBytes(this.CachePath(DayFile)));
-            // the file read before anything else opens the cache, which would mark it itself
-            StringAssert.Contains(File.ReadAllText(this.CachePath(CacheMetadata.FileName)), "\"format_version\": 2");
+            StringAssert.Contains(exception.Message, "1.11");
+            this.AssertCacheIs(before);
         }
 
         [TestMethod]

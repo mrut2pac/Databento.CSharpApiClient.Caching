@@ -71,7 +71,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Logging
             FakeLogger logger = FakeLogger.Failing(mode);
 
             ILogger wrapped = NonThrowingLogger.Wrap(logger);
-            wrapped.ServedFromDayFile("SPY", new DateTime(2026, 10, 16), "ohlcv-1d", "a.json.gz", 1);
+            wrapped.ServedFromDayFile("SPY", new DateTime(2026, 10, 16), "ohlcv-1d", "a.dbn.zst", 1);
 
             Assert.AreEqual(mode == 2 ? 0 : 1, logger.Entries.Count, "a line is handed over unless IsEnabled fails, which reads as off");
             Assert.AreEqual(mode != 2, wrapped.IsEnabled(LogLevel.Information));

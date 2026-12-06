@@ -64,7 +64,7 @@ namespace Databento.CSharpApiClient.Caching.Export
         public int Month { get; }
 
         /// <summary>
-        /// Gets the day files of the range's days, a legacy one superseded by the day file of its symbol-day.
+        /// Gets the day files of the range's days.
         /// </summary>
         public IReadOnlyList<FoundDayFile> DayFiles { get; }
 

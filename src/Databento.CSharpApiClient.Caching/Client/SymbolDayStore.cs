@@ -2,7 +2,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -95,7 +94,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Reads a symbol-day: its day file in the day folder, else a legacy day file in the month folder, each opened by name, else the archive
+        /// Reads a symbol-day: its day file in the day folder, opened by name, else the archive
         /// </summary>
         /// <param name="schema">Schema served</param>
         /// <param name="folder">Month folder of the day</param>
@@ -119,7 +118,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            TRecord[] dayFileRecords = await this.TryReadDayFilesAsync(schema.Format, folder, symbol, day, logServed, cancellationToken).ConfigureAwait(false);
+            TRecord[] dayFileRecords = await this.TryServeDayFileAsync(schema.Format, folder, symbol, day, logServed, cancellationToken).ConfigureAwait(false);
             if(dayFileRecords != null)
             {
                 return dayFileRecords;
@@ -130,7 +129,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             if(records == null && folder.DropListingIfChanged())
             {
                 // a compaction since the listing may have absorbed the day file and deleted it, or an unpack written it and retired the archive
-                records = await this.TryReadDayFilesAsync(schema.Format, folder, symbol, day, logServed, cancellationToken).ConfigureAwait(false)
+                records = await this.TryServeDayFileAsync(schema.Format, folder, symbol, day, logServed, cancellationToken).ConfigureAwait(false)
                     ?? await this.ReadArchiveAsync(schema.Format, folder, symbol, day, logServed, range, cancellationToken).ConfigureAwait(false);
             }
 
@@ -143,7 +142,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Tells whether the cache holds a symbol-day, from its day file or legacy day file being there, readable or not, or the archive's index, reading no records
+        /// Tells whether the cache holds a symbol-day, from its day file being there, readable or not, or the archive's index, reading no records
         /// </summary>
         /// <param name="schema">Schema served</param>
         /// <param name="folder">Month folder of the day</param>
@@ -155,14 +154,15 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            if(this.DayFilesExist(folder, symbol, day) || await this.ArchiveContainsAsync(schema.Format, folder, symbol, day, strict).ConfigureAwait(false))
+            string dayFilePath = DayFileName.GetPath(folder.DirectoryPath, symbol, day, this.Cutoff);
+            if(DayFileExists(dayFilePath) || await this.ArchiveContainsAsync(schema.Format, folder, symbol, day, strict).ConfigureAwait(false))
             {
                 return true;
             }
 
             // a compaction since the listing may have absorbed the day file and deleted it, or an unpack written it and retired the archive
             return folder.DropListingIfChanged()
-                && (this.DayFilesExist(folder, symbol, day) || await this.ArchiveContainsAsync(schema.Format, folder, symbol, day, strict).ConfigureAwait(false));
+                && (DayFileExists(dayFilePath) || await this.ArchiveContainsAsync(schema.Format, folder, symbol, day, strict).ConfigureAwait(false));
         }
 
         /// <summary>
@@ -195,16 +195,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Tells whether a day file of a symbol-day exists under either of its names
-        /// </summary>
-        private bool DayFilesExist(CacheMonthFolder folder, string symbol, DateTime day)
-        {
-            return DayFileExists(DayFileName.GetPath(folder.DirectoryPath, symbol, day, this.Cutoff)) || DayFileExists(DayFileName.GetLegacyPath(folder.DirectoryPath, symbol, day, this.Cutoff));
-        }
-
-        /// <summary>
-        /// Saves a symbol-day as a day file in its day folder, writing the root's metadata first when it has none. A legacy day file of the day counts as one already there: kept when not overwriting,
-        /// and deleted once the new day file replaces it.
+        /// Saves a symbol-day as a day file in its day folder, writing the root's metadata first when it has none.
         /// </summary>
         /// <param name="format">The schema's day files</param>
         /// <param name="dataset">Databento dataset</param>
@@ -234,13 +225,6 @@ namespace Databento.CSharpApiClient.Caching.Client
             }
 
             string monthDirectory = DayFileName.GetMonthDirectory(this.cacheRoot, dataset, format.Schema, day.Year, day.Month);
-            string legacyPath = DayFileName.GetLegacyPath(monthDirectory, symbol, day, this.Cutoff);
-            if(!overwrite && DayFileExists(legacyPath))
-            {
-                this.logger.DayFileKept(Path.GetFileName(legacyPath), records.Count, symbol, day, format.Schema);
-                return false;
-            }
-
             string path = DayFileName.GetPath(monthDirectory, symbol, day, this.Cutoff);
             bool saved;
             try
@@ -253,12 +237,6 @@ namespace Databento.CSharpApiClient.Caching.Client
                 this.logger.DayNotWritable(symbol, day, format.Schema, ex.Message);
                 return false;
             }
-            if(saved && overwrite)
-            {
-                // the new day file is read first, so a legacy one that stays is never served
-                TryDelete(legacyPath, out _);
-            }
-
             if(saved && records.Count == 0 && emptyReason != null)
             {
                 this.logger.EmptyDaySaved(symbol, day, format.Schema, Path.GetFileName(path), emptyReason);
@@ -276,10 +254,10 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Reads a symbol-day's day file, else its legacy day file
+        /// Reads a symbol-day's day file, logging where it was served from
         /// </summary>
-        /// <returns>The records, or <c>null</c> when neither is there and readable</returns>
-        private async Task<TRecord[]> TryReadDayFilesAsync<TSource, TRecord>(
+        /// <returns>The records, or <c>null</c> when it is not there and readable</returns>
+        private async Task<TRecord[]> TryServeDayFileAsync<TSource, TRecord>(
             DayFileFormat<TSource, TRecord> format,
             CacheMonthFolder folder,
             string symbol,
@@ -289,21 +267,14 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            foreach(string path in new[] { DayFileName.GetPath(folder.DirectoryPath, symbol, day, this.Cutoff), DayFileName.GetLegacyPath(folder.DirectoryPath, symbol, day, this.Cutoff) })
+            string path = DayFileName.GetPath(folder.DirectoryPath, symbol, day, this.Cutoff);
+            TRecord[] records = await this.TryReadDayFileAsync(format, path, cancellationToken).ConfigureAwait(false);
+            if(records != null && logServed)
             {
-                TRecord[] records = await this.TryReadDayFileAsync(format, path, cancellationToken).ConfigureAwait(false);
-                if(records != null)
-                {
-                    if(logServed)
-                    {
-                        this.logger.ServedFromDayFile(symbol, day, folder.Schema, Path.GetFileName(path), records.Length);
-                    }
-
-                    return records;
-                }
+                this.logger.ServedFromDayFile(symbol, day, folder.Schema, Path.GetFileName(path), records.Length);
             }
 
-            return null;
+            return records;
         }
 
         /// <summary>
@@ -323,17 +294,12 @@ namespace Databento.CSharpApiClient.Caching.Client
             {
                 // no day file, or compacted away since
             }
-            catch(InvalidDataException ex) when(ex.InnerException is OverflowException)
-            {
-                // a legacy file of a value the record interface cannot give: whole, only not convertible, so kept as the compactor keeps it
-                this.logger.DayFileNotRead(path, ex.Message);
-            }
-            catch(Exception ex) when((ex is InvalidDataException || ex is JsonException) && this.keepUnparseable)
+            catch(InvalidDataException ex) when(this.keepUnparseable)
             {
                 // the owner deletes it and downloads the day again
                 this.logger.DayFileNotRead(path, ex.Message);
             }
-            catch(Exception ex) when(ex is InvalidDataException || ex is JsonException)
+            catch(InvalidDataException ex)
             {
                 if(TryDelete(path, out string deleteError))
                 {

@@ -3,7 +3,6 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -19,7 +18,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
     /// <summary>
     /// Reads and writes day files: one symbol's records of one UTC day as zstd-compressed DBN, which Databento's own tools read too, its metadata naming the dataset, schema, day and symbol.
     /// A file of no records is a day cached as empty and final. A day file is written as one zstd frame that states its size, so a read decompresses it into a buffer of that size;
-    /// a frame that states none, as 1.9.0 and earlier wrote them, is read as a stream. Legacy day files, a gzipped JSON array of Databento's JSON records, are read and never written.
+    /// a frame that states none, as 1.9.0 and earlier wrote them, is read as a stream.
     /// </summary>
     internal static class DayFile
     {
@@ -52,7 +51,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         private static readonly ZstdContextPool<Decompressor> Decompressors = new(() => new Decompressor(), Environment.ProcessorCount);
 
         /// <summary>
-        /// Reads a day file's records, DBN or legacy JSON by its extension
+        /// Reads a day file's records
         /// </summary>
         /// <param name="path">File path</param>
         /// <param name="format">The schema's day files</param>
@@ -60,8 +59,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <param name="clock">The clock the waits go by while another handle holds the file (<see cref="HeldFileRetry"/>), the open and read tried again from the start;
         /// <c>null</c> for the system's</param>
         /// <returns>The records, in the order they were written</returns>
-        /// <exception cref="InvalidDataException">The file is not zstd-compressed DBN of the schema (or, for a legacy file, gzip holding a JSON array of the schema's records)</exception>
-        /// <exception cref="System.Text.Json.JsonException">A legacy file's JSON is malformed</exception>
+        /// <exception cref="InvalidDataException">The file is not zstd-compressed DBN of the schema</exception>
         /// <exception cref="IOException">The file cannot be read, or another handle still holds it after the last try</exception>
         public static Task<TRecord[]> ReadAsync<TSource, TRecord>(string path, DayFileFormat<TSource, TRecord> format, CancellationToken cancellationToken, TimeProvider clock = null)
             where TSource : class, IRecord
@@ -80,11 +78,6 @@ namespace Databento.CSharpApiClient.Caching.Cache
             FileStream dayFileStream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, useAsync: true);
             await using(dayFileStream.ConfigureAwait(false))
             {
-                if(DayFileName.IsLegacy(path))
-                {
-                    return await ReadLegacyAsync(dayFileStream, format, cancellationToken).ConfigureAwait(false);
-                }
-
                 int compressedLength = checked((int)dayFileStream.Length);
                 bool compressedBufferRented = compressedLength <= MaxPooledBufferSize;
                 byte[] compressedBuffer = compressedBufferRented ? ArrayPool<byte>.Shared.Rent(compressedLength) : GC.AllocateUninitializedArray<byte>(compressedLength);
@@ -452,22 +445,6 @@ namespace Databento.CSharpApiClient.Caching.Cache
         private static uint ToDate(DateTime day)
         {
             return (uint)(day.Year * 10000 + day.Month * 100 + day.Day);
-        }
-
-        private static async Task<TRecord[]> ReadLegacyAsync<TSource, TRecord>(FileStream legacyFileStream, DayFileFormat<TSource, TRecord> format, CancellationToken cancellationToken)
-            where TSource : class, IRecord
-            where TRecord : class, TSource
-        {
-            GZipStream gzipStream = new(legacyFileStream, CompressionMode.Decompress, leaveOpen: true);
-            await using(gzipStream.ConfigureAwait(false))
-            {
-                // read one record at a time as it is decompressed, never the whole day at once
-                JsonArrayStartStream jsonStream = new(gzipStream);
-                await using(jsonStream.ConfigureAwait(false))
-                {
-                    return await ToArrayAsync(format.ReadJsonAsync(jsonStream, cancellationToken), cancellationToken).ConfigureAwait(false);
-                }
-            }
         }
 
         private static async Task<TRecord[]> ToArrayAsync<TRecord>(IAsyncEnumerable<TRecord> records, CancellationToken cancellationToken)
