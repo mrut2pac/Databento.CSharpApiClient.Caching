@@ -18,13 +18,13 @@ A response was sent in three ways:
 - **Blocks:** each symbol-day's records cut into slices and each slice encoded with `DbnBlock.FromRecords`, back to back, at zstd level 3, under each `DbnBlockEncodingChoice`: `WordTransformShuffleZstd`, [encoding 2](dbnpack-format.md#encoding-2-per-word-transform--shuffle) alone, compaction's default since 1.11; `Smallest`, both encodings and the smaller kept, as 1.10's compaction wrote every block; and `ZstdOnly`, plain zstd alone.
 - **Stored blocks:** the blocks compaction wrote into the cache's DbnPack files, sent as they are, so the server encodes nothing; the client decodes them and keeps the records in the window asked for. A schema kept a block a day sends the whole day for an hour of it.
 
-Only the records were compared: the per-response metadata, which a stream carries once and blocks once each, was left out of both. Every figure is a response's mean, over the responses of its shape. *Bytes* is what one response sends, *encode* the server's compression, *decode* the client's decompression back to DBN, for stored blocks with the records outside the window found and dropped; parsing the records costs the same either way and is left out. *Send* is the bytes' time over the link, and *delivered* adds encode, send and decode, one after another. Every response was decoded back and checked to hold exactly its records. Up to 1,000 responses of each shape were picked at random from the seed, and the first of each shape was sent once untimed to warm up.
+Only the records were compared: the per-response metadata, which a stream carries once and blocks once each, was left out of both. Every figure is a response's mean, over the responses of its shape. *Bytes* is what one response sends, *encode* the server's compression, *decode* the client's decompression back to DBN, for stored blocks with the records outside the window found and dropped; parsing the records costs the same either way and is left out. *Send* is the bytes' time over the link, and *combined delivery* adds the server's encode, the send and the client's decode. Every response was decoded back and checked to hold exactly its records. Up to 1,000 responses of each shape were picked at random from the seed, and the first of each shape was sent once untimed to warm up.
 
 *No figure includes reading the records from disk, which every form needs and the [performance page](performance.md) measures: the times are the bytes and their coding alone. A real request also adds its protocol's: a connection, a TLS handshake, HTTP headers and at least one round trip, the same whatever the response's size. That buries the saving on a small response, such as one symbol's 1-minute day, whose blocks save 2.6 KB and deliver 0.24 ms sooner at 100 Mb/s, and matters less as responses grow: a 1-second day's blocks save 90 KB and 8.7 ms, a chain's 118 KB and 12 ms.*
 
 ## Whole responses
 
-In each table, the bold row is the encoding compaction writes by default. A second table under each adds a response's encode, send and decode, one after another; in it, the stored blocks' row is in bold italic where it delivers sooner than the default at both link speeds.
+In each table, the bold row is the encoding compaction writes by default. A second table under each gives a response's combined delivery, the server's encode, the send over the wire and the client's decode added; in it, the stored blocks' row is in bold italic where it delivers sooner than the default at both link speeds.
 
 ### 1-minute options: OPRA cbbo-1m
 
@@ -40,7 +40,7 @@ One symbol, one hour: 1,000 responses sampled, of 3.83 KB of records each on ave
 | DbnBlock ZstdOnly | 0.843 KB | 100.1% | 0.017 ms | 0.005 ms | 0.067 ms | 0.007 ms |
 | DbnBlock stored | 3.71 KB | 439.9% | 0 ms | 0.036 ms | 0.296 ms | 0.030 ms |
 
-Delivered, encode, send and decode one after another:
+Combined delivery - server encode + send over wire + client decode; stored blocks have no server encode:
 
 | Encoding | At 100 Mb/s | At 1 Gb/s |
 |---|--:|--:|
@@ -64,7 +64,7 @@ One symbol, one day: 1,000 responses sampled, of 33.1 KB of records each on aver
 | DbnBlock ZstdOnly | 6.35 KB | 100.0% | 0.104 ms | 0.125 ms | 0.508 ms | 0.051 ms |
 | DbnBlock stored | 3.74 KB | 58.9% | 0 ms | 0.034 ms | 0.299 ms | 0.030 ms |
 
-Delivered, encode, send and decode one after another:
+Combined delivery - server encode + send over wire + client decode; stored blocks have no server encode:
 
 | Encoding | At 100 Mb/s | At 1 Gb/s |
 |---|--:|--:|
@@ -88,7 +88,7 @@ One symbol, a month: 1,000 responses sampled, of 1 to 15 days and 98.7 KB of rec
 | DbnBlock ZstdOnly | 19.0 KB | 100.6% | 0.299 ms | 0.087 ms | 1.52 ms | 0.152 ms |
 | DbnBlock stored | 11.2 KB | 59.3% | 0 ms | 0.097 ms | 0.898 ms | 0.090 ms |
 
-Delivered, encode, send and decode one after another:
+Combined delivery - server encode + send over wire + client decode; stored blocks have no server encode:
 
 | Encoding | At 100 Mb/s | At 1 Gb/s |
 |---|--:|--:|
@@ -112,7 +112,7 @@ A whole options chain, one day: 1,000 responses sampled, of 1 to 2,278 contracts
 | DbnBlock ZstdOnly | 633 KB | 128.8% | 9.12 ms | 2.69 ms | 50.7 ms | 5.07 ms |
 | DbnBlock stored | 374 KB | 76.1% | 0 ms | 2.76 ms | 29.9 ms | 2.99 ms |
 
-Delivered, encode, send and decode one after another:
+Combined delivery - server encode + send over wire + client decode; stored blocks have no server encode:
 
 | Encoding | At 100 Mb/s | At 1 Gb/s |
 |---|--:|--:|
@@ -138,7 +138,7 @@ One symbol, one hour: 1,000 responses sampled, of 195 KB of records each on aver
 | DbnBlock ZstdOnly | 30.4 KB | 101.5% | 0.521 ms | 0.204 ms | 2.43 ms | 0.243 ms |
 | DbnBlock stored | 18.0 KB | 60.1% | 0 ms | 0.177 ms | 1.44 ms | 0.144 ms |
 
-Delivered, encode, send and decode one after another:
+Combined delivery - server encode + send over wire + client decode; stored blocks have no server encode:
 
 | Encoding | At 100 Mb/s | At 1 Gb/s |
 |---|--:|--:|
@@ -162,7 +162,7 @@ One symbol, one day: 1,000 responses sampled, of 1.53 MB of records each on aver
 | DbnBlock ZstdOnly | 237 KB | 102.6% | 3.58 ms | 1.09 ms | 19.0 ms | 1.90 ms |
 | DbnBlock stored | 141 KB | 60.8% | 0 ms | 1.19 ms | 11.2 ms | 1.12 ms |
 
-Delivered, encode, send and decode one after another:
+Combined delivery - server encode + send over wire + client decode; stored blocks have no server encode:
 
 | Encoding | At 100 Mb/s | At 1 Gb/s |
 |---|--:|--:|

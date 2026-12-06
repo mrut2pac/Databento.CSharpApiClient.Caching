@@ -166,7 +166,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             StringAssert.Contains(report, "## Sending responses");
             StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, one symbol, one day: 2,000 responses sampled, of 33.2 KB of records each on average. DbnBlock encodes a block a day.");
             StringAssert.Contains(report, "| Encoding | Bytes | Of zstd 3 | Encode | Decode | Send at 100 Mb/s | Send at 1 Gb/s |");
-            StringAssert.Contains(report, "Delivered, encode, send and decode one after another:\n\n| Encoding | At 100 Mb/s | At 1 Gb/s |".ReplaceLineEndings());
+            StringAssert.Contains(
+                report,
+                "Combined delivery - server encode + send over wire + client decode; stored blocks have no server encode:\n\n| Encoding | At 100 Mb/s | At 1 Gb/s |".ReplaceLineEndings());
             StringAssert.Contains(report, "*No figure includes reading the records from disk, which every row needs and the query steps measure");
             StringAssert.Contains(report, "A real request also adds its protocol's: a connection, a TLS handshake, HTTP headers");
             StringAssert.Contains(report, "bury the saving on a small response such as one symbol's 1-minute day");

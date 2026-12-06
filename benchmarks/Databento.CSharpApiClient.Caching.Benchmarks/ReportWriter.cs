@@ -183,7 +183,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 + "symbol-day's records cut and encoded into blocks as compaction writes them, at level 3, a block a day, or one for each 15 minutes of a 1-second schema, under each choice of "
                 + "encoding: *WordTransformShuffleZstd*, the default but for statistics, in encoding 2, its words transformed and shuffled, *Smallest* both ways keeping the smaller, *ZstdOnly* in "
                 + "plain zstd. Only records are compared, not the metadata. Each figure is a response's mean, over the responses the row sent: *bytes* what it sends, *encode* the server's "
-                + "time, *decode* the client's back to DBN records, *send* the bytes' time over the link, and *delivered* the three one after another. "
+                + "time, *decode* the client's back to DBN records, *send* the bytes' time over the link, and *combined delivery* the server's encode, the send and the client's decode added. "
                 + "Every response was decoded and checked to hold exactly its records.");
             text.AppendLine();
             text.AppendLine("*No figure includes reading the records from disk, which every row needs and the query steps measure: the times are the bytes and their coding alone. "
@@ -245,7 +245,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 }
 
                 text.AppendLine();
-                text.AppendLine("Delivered, encode, send and decode one after another:");
+                text.AppendLine("Combined delivery - server encode + send over wire + client decode; stored blocks have no server encode:");
                 text.AppendLine();
                 text.AppendLine("| Encoding | At 100 Mb/s | At 1 Gb/s |");
                 text.AppendLine("|---|--:|--:|");
