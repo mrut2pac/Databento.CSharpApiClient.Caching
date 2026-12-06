@@ -12,9 +12,6 @@ using Databento.CSharpApiClient.DataModel.Symbology;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-// DatabentoTransport.Json is obsolete, and tested until it is removed
-#pragma warning disable CS0618
-
 namespace Databento.CSharpApiClient.Caching.IntegrationTests
 {
     /// <summary>
@@ -34,7 +31,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
             string[] symbols = { MicroNasdaqDecember };
             await LiveBudget.ChargeAsync(this.Reference, Datasets.GlbxMdp3, "ohlcv-1m", symbols, Day.AddDays(-1), Day.AddDays(1)).ConfigureAwait(false);
             string root = this.NewFolder();
-            CachedDatabentoClient client = this.OpenClient(root, DatabentoTransport.Json, out CountingTransport requests);
+            CachedDatabentoClient client = this.OpenClient(root, out CountingTransport requests);
 
             IOhlcvRecord[] served = await client.GetOhlcv1mAsync(Datasets.GlbxMdp3, MicroNasdaqDecember, start, end).ConfigureAwait(false);
             int sentBefore = requests.Total;
@@ -56,7 +53,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
             string[] symbols = { SpxwCall, SpxwPut };
             await LiveBudget.ChargeAsync(this.Reference, Datasets.OpraPillar, "cbbo-1m", symbols, Day, Day.AddDays(1)).ConfigureAwait(false);
             string root = this.NewFolder();
-            CachedDatabentoClient client = this.OpenClient(root, DatabentoTransport.Json, out CountingTransport requests);
+            CachedDatabentoClient client = this.OpenClient(root, out CountingTransport requests);
 
             EnsureCachedReport first = await client.EnsureCachedAsync(Datasets.OpraPillar, "cbbo-1m", symbols, Day, Day.AddDays(1)).ConfigureAwait(false);
             requests.ForbidDownloads();
@@ -79,7 +76,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
             DateTimeOffset beforeListing = new(2025, 1, 2, 0, 0, 0, TimeSpan.Zero);
             await LiveBudget.ChargeAsync(this.Reference, Datasets.OpraPillar, "cbbo-1m", new[] { SpxwCall }, beforeListing, beforeListing.AddDays(1)).ConfigureAwait(false);
             string root = this.NewFolder();
-            CachedDatabentoClient client = this.OpenClient(root, DatabentoTransport.Json, out CountingTransport requests);
+            CachedDatabentoClient client = this.OpenClient(root, out CountingTransport requests);
 
             ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, SpxwCall, beforeListing, beforeListing.AddDays(1)).ConfigureAwait(false);
             int sentBefore = requests.Total;
@@ -98,7 +95,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
             DateTimeOffset saturday = Day.AddDays(1);
             await LiveBudget.ChargeAsync(this.Reference, Datasets.OpraPillar, "cbbo-1m", new[] { SpxwCall }, saturday, saturday.AddDays(1), times: 2).ConfigureAwait(false);
             string root = this.NewFolder();
-            CachedDatabentoClient client = this.OpenClient(root, DatabentoTransport.Json, out CountingTransport requests);
+            CachedDatabentoClient client = this.OpenClient(root, out CountingTransport requests);
 
             ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, SpxwCall, saturday, saturday.AddDays(1)).ConfigureAwait(false);
             int sentBefore = requests.Count("timeseries.get_range");
@@ -141,12 +138,12 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
             DateTimeOffset start = new(2025, 9, 2, 0, 0, 0, TimeSpan.Zero);
             DateTimeOffset end = Day.AddDays(1);
             await LiveBudget.ChargeAsync(this.Reference, Datasets.XnasItch, "ohlcv-1d", symbols, start, end, times: 2).ConfigureAwait(false);
-            CachedDatabentoClient batched = this.OpenClient(this.NewFolder(), DatabentoTransport.Json, out CountingTransport batchRequests, options =>
+            CachedDatabentoClient batched = this.OpenClient(this.NewFolder(), out CountingTransport batchRequests, options =>
             {
                 options.BatchDownloadFolder = this.NewFolder();
                 options.BatchPollInterval = TimeSpan.FromSeconds(10);
             });
-            CachedDatabentoClient direct = this.OpenClient(this.NewFolder(), DatabentoTransport.Json, out _);
+            CachedDatabentoClient direct = this.OpenClient(this.NewFolder(), out _);
 
             BatchReport report;
             using(CancellationTokenSource timeLimit = new(TimeSpan.FromMinutes(15)))
@@ -174,7 +171,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
             await LiveBudget.ChargeAsync(this.Reference, Datasets.OpraPillar, "cbbo-1m", new[] { SpxwCall }, Day, end).ConfigureAwait(false);
             await LiveBudget.ChargeAsync(this.Reference, Datasets.XnasItch, "ohlcv-1h", new[] { "SPY" }, Day, end).ConfigureAwait(false);
             string root = this.NewFolder();
-            CachedDatabentoClient client = this.OpenClient(root, DatabentoTransport.Json, out _);
+            CachedDatabentoClient client = this.OpenClient(root, out _);
             IRecord[] downloaded = (await client.GetCbbo1mAsync(Datasets.OpraPillar, SpxwCall, Day, end).ConfigureAwait(false)).Cast<IRecord>()
                 .Concat(await client.GetOhlcv1hAsync(Datasets.XnasItch, "SPY", Day, end).ConfigureAwait(false))
                 .ToArray();
@@ -195,7 +192,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
                 StagingFolder = this.NewFolder(),
             }).RestoreAsync(backup.Name).ConfigureAwait(false);
 
-            CachedDatabentoClient restored = this.OpenClient(restoredRoot, DatabentoTransport.Json, out CountingTransport requests);
+            CachedDatabentoClient restored = this.OpenClient(restoredRoot, out CountingTransport requests);
             requests.ForbidDownloads();
             IRecord[] served = (await restored.GetCbbo1mAsync(Datasets.OpraPillar, SpxwCall, Day, end).ConfigureAwait(false)).Cast<IRecord>()
                 .Concat(await restored.GetOhlcv1hAsync(Datasets.XnasItch, "SPY", Day, end).ConfigureAwait(false))

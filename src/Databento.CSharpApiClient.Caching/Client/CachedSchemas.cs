@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
@@ -20,67 +19,56 @@ namespace Databento.CSharpApiClient.Caching.Client
         public static readonly CachedSchema<ICbboRecord, CbboRecordDbn> Cbbo1Sec = new(
             DayFileFormats.Cbbo1Sec,
             (record, symbol) => record.Symbol = symbol,
-            (client, request) => FromJsonAsync(DayFileFormats.Cbbo1Sec, client.GetCbbo1sAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetCbbo1sAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         public static readonly CachedSchema<ICbboRecord, CbboRecordDbn> Cbbo1Min = new(
             DayFileFormats.Cbbo1Min,
             (record, symbol) => record.Symbol = symbol,
-            (client, request) => FromJsonAsync(DayFileFormats.Cbbo1Min, client.GetCbbo1mAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetCbbo1mAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         public static readonly CachedSchema<IBboRecord, BboRecordDbn> Bbo1Sec = new(
             DayFileFormats.Bbo1Sec,
             (record, symbol) => record.Symbol = symbol,
-            (client, request) => FromJsonAsync(DayFileFormats.Bbo1Sec, client.GetBbo1sAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetBbo1sAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         public static readonly CachedSchema<IBboRecord, BboRecordDbn> Bbo1Min = new(
             DayFileFormats.Bbo1Min,
             (record, symbol) => record.Symbol = symbol,
-            (client, request) => FromJsonAsync(DayFileFormats.Bbo1Min, client.GetBbo1mAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetBbo1mAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         public static readonly CachedSchema<ITcbboRecord, TcbboRecordDbn> Tcbbo = new(
             DayFileFormats.Tcbbo,
             (record, symbol) => record.Symbol = symbol,
-            (client, request) => FromJsonAsync(DayFileFormats.Tcbbo, client.GetTcbboAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetTcbboAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         public static readonly CachedSchema<ITradeRecord, TradeRecordDbn> Trades = new(
             DayFileFormats.Trades,
             (record, symbol) => record.Symbol = symbol,
-            (client, request) => FromJsonAsync(DayFileFormats.Trades, client.GetTradesAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetTradesAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         public static readonly CachedSchema<IOhlcvRecord, OhlcvRecordDbn> Ohlcv1Sec = new(
             DayFileFormats.Ohlcv1Sec,
             (record, symbol) => record.Symbol = symbol,
-            (client, request) => FromJsonAsync(DayFileFormats.Ohlcv1Sec, client.GetOhlcv1sAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetOhlcv1sAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         public static readonly CachedSchema<IOhlcvRecord, OhlcvRecordDbn> Ohlcv1Min = new(
             DayFileFormats.Ohlcv1Min,
             (record, symbol) => record.Symbol = symbol,
-            (client, request) => FromJsonAsync(DayFileFormats.Ohlcv1Min, client.GetOhlcv1mAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetOhlcv1mAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         public static readonly CachedSchema<IOhlcvRecord, OhlcvRecordDbn> Ohlcv1Hour = new(
             DayFileFormats.Ohlcv1Hour,
             (record, symbol) => record.Symbol = symbol,
-            (client, request) => FromJsonAsync(DayFileFormats.Ohlcv1Hour, client.GetOhlcv1hAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetOhlcv1hAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         public static readonly CachedSchema<IOhlcvRecord, OhlcvRecordDbn> Ohlcv1Day = new(
             DayFileFormats.Ohlcv1Day,
             (record, symbol) => record.Symbol = symbol,
-            (client, request) => FromJsonAsync(DayFileFormats.Ohlcv1Day, client.GetOhlcv1dAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetOhlcv1dAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         public static readonly CachedSchema<IStatisticsRecord, StatisticsRecordDbn> Statistics = new(
             DayFileFormats.Statistics,
             (record, symbol) => record.Symbol = symbol,
-            (client, request) => FromJsonAsync(DayFileFormats.Statistics, client.GetStatisticsAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken)),
             (client, request) => client.GetStatisticsAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         private static readonly Dictionary<string, ICachedSchema> ByName = new ICachedSchema[]
@@ -110,18 +98,6 @@ namespace Databento.CSharpApiClient.Caching.Client
         public static bool TryGet(string name, out ICachedSchema schema)
         {
             return ByName.TryGetValue(name ?? string.Empty, out schema);
-        }
-
-        /// <summary>
-        /// Converts the JSON records of a download to the DBN record type
-        /// </summary>
-        private static async Task<TRecord[]> FromJsonAsync<TSource, TRecord, TJson>(DayFileFormat<TSource, TRecord> format, Task<TJson[]> download)
-            where TSource : class, IRecord
-            where TRecord : class, TSource
-            where TJson : class, TSource
-        {
-            TJson[] records = await download.ConfigureAwait(false);
-            return Array.ConvertAll(records, record => format.RecordSchema.ToRecord(record));
         }
     }
 }

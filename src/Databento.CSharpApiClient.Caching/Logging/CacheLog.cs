@@ -161,13 +161,6 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 1031, Level = LogLevel.Warning, Message = "{Symbol} {Day:yyyy-MM-dd} {Schema} is served but not saved: its records cannot be written as DBN: {Error}")]
         public static partial void DayNotWritable(this ILogger logger, string symbol, DateTime day, string schema, string error);
 
-        [LoggerMessage(
-            EventId = 1032,
-            Level = LogLevel.Warning,
-            Message = "The cached client downloads through the JSON transport, which is obsolete and is to be removed in a later major version: set Transport to Dbn, the default, which serves the "
-                + "same records")]
-        public static partial void JsonTransportObsolete(this ILogger logger);
-
         // batch jobs
 
         [LoggerMessage(

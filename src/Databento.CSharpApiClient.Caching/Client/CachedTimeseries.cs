@@ -31,7 +31,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         private readonly DatabentoJsonClient jsonClient;
 
         /// <summary>
-        /// The DBN client, or null when <see cref="CachedDatabentoClientOptions.Transport"/> is JSON, which never reads it
+        /// The DBN client the downloads go through, or null for a reader or offline client, which never downloads
         /// </summary>
         private readonly DatabentoClient dbnClient;
 
@@ -655,7 +655,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             Dictionary<SymbolDay, List<TRecord>> bySymbolDay = new();
             foreach(TRecord record in records)
             {
-                // the clients set every record's symbol: from the request for one symbol, from the answer's mapping for several
+                // the client sets every record's symbol: from the request for one symbol, from the answer's mapping for several
                 string symbol = record.Symbol;
                 DateTime? filterTime = schema.Format.GetFilterTime(record);
                 if(symbol == null || !requested.Contains(symbol) || !filterTime.HasValue)
@@ -929,7 +929,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         {
             this.logger.Requesting(schema.Name, dataset, symbols, startUtc.Date, endUtc.AddTicks(-1).Date, startUtc, endUtc);
             RangeRequest request = new(dataset, symbols, startUtc, endUtc, cancellationToken);
-            return this.options.Transport == DatabentoTransport.Dbn ? schema.DownloadDbn(this.dbnClient, request) : schema.DownloadJson(this.jsonClient, request);
+            return schema.Download(this.dbnClient, request);
         }
 
         /// <summary>

@@ -18,7 +18,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
     /// Databento's historical API as the cached client uses it, in memory: time series from the records added, filtered by symbol and by <c>ts_recv</c> (<c>ts_event</c> for OHLCV) over the range,
-    /// as JSON lines or as a DBN stream; the dataset range and conditions; and symbology from the listings given, a symbol without one being not found.
+    /// as a DBN stream; the dataset range and conditions; and symbology from the listings given, a symbol without one being not found.
     /// A time-series request starting at or ending past the schema's available end, or naming an unlisted symbol, is refused as Databento refuses it. Every request is recorded.
     /// </summary>
     internal sealed class FakeDatabento : IHttpTransport
@@ -272,28 +272,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     .ToList();
             }
 
-            if(request.Fields["encoding"] == "dbn")
-            {
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(FakeDbnStream.Build(request, request.Fields["schema"], answer)) };
-            }
-
-            // a one-symbol answer is not mapped: its records carry no symbol
-            bool mapped = request.Fields.TryGetValue("map_symbols", out string mapSymbols) && mapSymbols == "true";
-            StringBuilder lines = new();
-            foreach(IRecord record in answer)
-            {
-                string json = JsonSerializer.Serialize(record, record.GetType());
-                if(!mapped)
-                {
-                    object copy = JsonSerializer.Deserialize(json, record.GetType());
-                    copy.GetType().GetProperty("Symbol").SetValue(copy, null);
-                    json = JsonSerializer.Serialize(copy, record.GetType());
-                }
-
-                lines.Append(json).Append('\n');
-            }
-
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(lines.ToString(), Encoding.UTF8, "application/json") };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(FakeDbnStream.Build(request, request.Fields["schema"], answer)) };
         }
 
         private HttpResponseMessage AnswerConditions(FakeRequest request)

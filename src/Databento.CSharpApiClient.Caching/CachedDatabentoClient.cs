@@ -31,12 +31,12 @@ namespace Databento.CSharpApiClient.Caching
     public sealed partial class CachedDatabentoClient : ICachedDatabentoClient
     {
         /// <summary>
-        /// The JSON client the metadata calls and JSON downloads go through, or null for an offline client
+        /// The JSON client the metadata, symbology, dataset range and condition, and batch calls go through, or null for an offline client
         /// </summary>
         private readonly DatabentoJsonClient jsonClient;
 
         /// <summary>
-        /// The DBN client the records are downloaded with, or null when they are downloaded as JSON
+        /// The DBN client the records are downloaded with, or null for a reader or offline client, which never downloads
         /// </summary>
         private readonly DatabentoClient dbnClient;
 
@@ -97,16 +97,10 @@ namespace Databento.CSharpApiClient.Caching
                     this.jsonClient = new DatabentoJsonClient(settings.Databento, transport);
                 }
 
-                if(settings.Role == CacheRole.Owner && settings.Transport == DatabentoTransport.Dbn)
+                if(settings.Role == CacheRole.Owner)
                 {
                     // a reader's key serves only the metadata and symbology calls; only the owner downloads
                     this.dbnClient = new DatabentoClient(settings.Databento, transport);
-                }
-
-                if(settings.Transport != DatabentoTransport.Dbn)
-                {
-                    // the attribute warns only code that names the value; a host binding its options from configuration learns of it here
-                    this.logger.JsonTransportObsolete();
                 }
 
                 this.catalog = new ArchiveCatalog(
@@ -139,7 +133,7 @@ namespace Databento.CSharpApiClient.Caching
         public event EventHandler<ArchiveFileUnreadableEventArgs> ArchiveFileUnreadable;
 
         /// <summary>
-        /// Gets the DBN client the records are downloaded with, or null when they are downloaded as JSON, for tests
+        /// Gets the DBN client the records are downloaded with, or null for a reader or offline client, for tests
         /// </summary>
         internal DatabentoClient DbnClient => this.dbnClient;
 
@@ -188,10 +182,10 @@ namespace Databento.CSharpApiClient.Caching
                 throw new ArgumentException("A cache root is needed.", nameof(options));
             }
 
-            if(!Enum.IsDefined(options.Transport) || !Enum.IsDefined(options.EmptyDayPolicy) || !Enum.IsDefined(options.BypassMissAction) || !Enum.IsDefined(options.AvailableEndRefusal))
+            if(!Enum.IsDefined(options.EmptyDayPolicy) || !Enum.IsDefined(options.BypassMissAction) || !Enum.IsDefined(options.AvailableEndRefusal))
             {
                 throw new ArgumentException(
-                    Invariant($"Transport {options.Transport}, EmptyDayPolicy {options.EmptyDayPolicy}, BypassMissAction {options.BypassMissAction} and ")
+                    Invariant($"EmptyDayPolicy {options.EmptyDayPolicy}, BypassMissAction {options.BypassMissAction} and ")
                         + Invariant($"AvailableEndRefusal {options.AvailableEndRefusal} must each be one of their values."),
                     nameof(options));
             }
@@ -252,7 +246,6 @@ namespace Databento.CSharpApiClient.Caching
                 Databento = options.Databento,
                 CacheRoot = options.CacheRoot,
                 Role = options.Role,
-                Transport = options.Transport,
                 EmptyDayPolicy = options.EmptyDayPolicy,
                 BypassMissAction = options.BypassMissAction,
                 MaxSymbolsPerRequest = options.MaxSymbolsPerRequest,

@@ -9,9 +9,6 @@ using Databento.CSharpApiClient.DataModel.Symbology;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-// DatabentoTransport.Json is obsolete, and tested until it is removed
-#pragma warning disable CS0618
-
 namespace Databento.CSharpApiClient.Caching.IntegrationTests
 {
     /// <summary>
@@ -28,7 +25,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         [TestMethod]
         public async Task ListCalls_AnswerAsThePlainClient()
         {
-            CachedDatabentoClient client = this.OpenClient(this.NewFolder(), DatabentoTransport.Json, out CountingTransport requests);
+            CachedDatabentoClient client = this.OpenClient(this.NewFolder(), out CountingTransport requests);
             requests.ForbidDownloads();
 
             CollectionAssert.AreEquivalent(await this.Reference.ListDatasetsAsync().ConfigureAwait(false), await client.ListDatasetsAsync().ConfigureAwait(false));
@@ -52,7 +49,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         [TestMethod]
         public async Task DatasetCalls_AnswerAsThePlainClient()
         {
-            CachedDatabentoClient client = this.OpenClient(this.NewFolder(), DatabentoTransport.Json, out CountingTransport requests);
+            CachedDatabentoClient client = this.OpenClient(this.NewFolder(), out CountingTransport requests);
             requests.ForbidDownloads();
 
             DateRange expectedRange = await this.Reference.GetDatasetRangeAsync(Datasets.OpraPillar).ConfigureAwait(false);
@@ -74,7 +71,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         [TestMethod]
         public async Task EstimatesAndSymbology_AnswerAsThePlainClient()
         {
-            CachedDatabentoClient client = this.OpenClient(this.NewFolder(), DatabentoTransport.Json, out CountingTransport requests);
+            CachedDatabentoClient client = this.OpenClient(this.NewFolder(), out CountingTransport requests);
             requests.ForbidDownloads();
             DateTimeOffset end = Day.AddDays(1);
             SymbologyRequest request = new()

@@ -10,7 +10,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
     /// A Databento schema as the cached client serves it: its day files, which also read batch files, the timestamp Databento filters a range on, which also decides a record's UTC day,
-    /// and its download calls in either transport. Records are held as the client's DBN record type whichever transport brought them.
+    /// and its download call. Records are held as the client's DBN record type.
     /// </summary>
     /// <typeparam name="TSource">Record interface the calls return</typeparam>
     /// <typeparam name="TRecord">DBN record type, which day files and archive reads give and downloads are turned into</typeparam>
@@ -21,13 +21,11 @@ namespace Databento.CSharpApiClient.Caching.Client
         public CachedSchema(
             DayFileFormat<TSource, TRecord> format,
             Action<TRecord, string> setSymbol,
-            Func<DatabentoJsonClient, RangeRequest, Task<TRecord[]>> downloadJson,
-            Func<DatabentoClient, RangeRequest, Task<TRecord[]>> downloadDbn)
+            Func<DatabentoClient, RangeRequest, Task<TRecord[]>> download)
         {
             this.Format = format;
             this.SetSymbol = setSymbol;
-            this.DownloadJson = downloadJson;
-            this.DownloadDbn = downloadDbn;
+            this.Download = download;
         }
 
         /// <summary>
@@ -46,14 +44,9 @@ namespace Databento.CSharpApiClient.Caching.Client
         public Action<TRecord, string> SetSymbol { get; }
 
         /// <summary>
-        /// Gets the download of a range as JSON records, converted to the DBN record type.
-        /// </summary>
-        public Func<DatabentoJsonClient, RangeRequest, Task<TRecord[]>> DownloadJson { get; }
-
-        /// <summary>
         /// Gets the download of a range as DBN records.
         /// </summary>
-        public Func<DatabentoClient, RangeRequest, Task<TRecord[]>> DownloadDbn { get; }
+        public Func<DatabentoClient, RangeRequest, Task<TRecord[]>> Download { get; }
 
         public Task<BatchCounts> IngestAsync(BatchIngestion ingestion, BatchFolder folder, Action onFileRead, CancellationToken cancellationToken)
         {
