@@ -384,9 +384,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Rewrite(Path.Combine(parent, "metadata.json"), "\"stype_in\": \"raw_symbol\"", "\"stype_in\": \"parent\"");
                 await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(parent));
 
-                string mbo = CopySample(fixture, "A_dbn_zstd_day", Schema.Mbo);
-                Rewrite(Path.Combine(mbo, "metadata.json"), "\"schema\": \"cbbo-1m\"", "\"schema\": \"mbo\"");
-                await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(mbo));
+                string status = CopySample(fixture, "A_dbn_zstd_day", Schema.Status);
+                Rewrite(Path.Combine(status, "metadata.json"), "\"schema\": \"cbbo-1m\"", "\"schema\": \"status\"");
+                await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(status));
 
                 string missing = CopySample(fixture, "A_dbn_zstd_day", "missing");
                 File.Delete(Path.Combine(missing, "opra-pillar-20261016.cbbo-1m.dbn.zst"));

@@ -510,7 +510,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             string[] left =
             {
                 CopyTo(dayFile, Path.Combine(this.cache.Root, "not_a_dataset", CacheFixture.Cbbo, "2026", "10", "16"), dayFileName),
-                CopyTo(dayFile, Path.Combine(this.cache.Root, CacheFixture.Opra, Schema.Mbo, "2026", "10", "16"), dayFileName),
+                CopyTo(dayFile, Path.Combine(this.cache.Root, CacheFixture.Opra, Schema.Status, "2026", "10", "16"), dayFileName),
                 CopyTo(dayFile, dayDirectory, "SPXW%20%20261016C06600000_2026-10-16.ET.dbn.zst"),
                 CopyTo(dayFile, dayDirectory, "SPXW%20%20261016C06600000_2026-10-17.UTC.dbn.zst"),
                 CopyTo(dayFile, dayDirectory, "SPXW%20%20261016C06600000_2026-10-16.UTC.json.gz"),
@@ -530,7 +530,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(1, report.GroupsCompacted);
             Assert.AreEqual(1L, report.DayFilesAbsorbed);
             CollectionAssert.AreEqual(
-                new[] { Path.Combine(Datasets.OpraPillar, Schema.Mbo), "not_a_dataset" },
+                new[] { Path.Combine(Datasets.OpraPillar, Schema.Status), "not_a_dataset" },
                 report.FoldersSkipped.ToArray(),
                 "a folder of no dataset, and one of a schema the archive has no columns for");
             Assert.IsFalse(File.Exists(dayFile));

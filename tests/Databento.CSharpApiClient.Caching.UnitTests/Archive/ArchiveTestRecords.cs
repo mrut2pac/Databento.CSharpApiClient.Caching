@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -36,6 +37,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             [typeof(CbboRecordDbn)] = RType.Cbbo1M,
             [typeof(TcbboRecordDbn)] = RType.Tcbbo,
             [typeof(TradeRecordDbn)] = RType.Mbp0,
+            [typeof(MboRecordDbn)] = RType.Mbo,
+            [typeof(Mbp1RecordDbn)] = RType.Mbp1,
+            [typeof(Mbp10RecordDbn)] = RType.Mbp10,
             [typeof(OhlcvRecordDbn)] = RType.Ohlcv1M,
             [typeof(StatisticsRecordDbn)] = RType.Statistics,
         };
@@ -71,7 +75,31 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                         continue;
                     }
 
-                    Assert.AreEqual(property.GetValue(expected[i]), property.GetValue(actual[i]), Invariant($"records[{i}].{property.Name}"));
+                    AssertSameValue(property.GetValue(expected[i]), property.GetValue(actual[i]), Invariant($"records[{i}].{property.Name}"));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Asserts two values are the same: a list's elements one by one, each by its properties, and anything else as equal
+        /// </summary>
+        private static void AssertSameValue(object expected, object actual, string name)
+        {
+            if(expected is not IEnumerable expectedElements || expected is string)
+            {
+                Assert.AreEqual(expected, actual, name);
+                return;
+            }
+
+            Assert.IsNotNull(actual, name);
+            object[] expectedList = expectedElements.Cast<object>().ToArray();
+            object[] actualList = ((IEnumerable)actual).Cast<object>().ToArray();
+            Assert.AreEqual(expectedList.Length, actualList.Length, name + ".Count");
+            for(int i = 0; i < expectedList.Length; ++i)
+            {
+                foreach(PropertyInfo property in expectedList[i].GetType().GetProperties())
+                {
+                    Assert.AreEqual(property.GetValue(expectedList[i]), property.GetValue(actualList[i]), Invariant($"{name}[{i}].{property.Name}"));
                 }
             }
         }
@@ -149,13 +177,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 BboArchiveSchema => new SchemaTarget(Datasets.GlbxMdp3, Schema.Bbo1Sec, "MNQZ6", "MNQ.FUT"),
                 OhlcvArchiveSchema => new SchemaTarget(Datasets.XnasItch, Schema.Ohlcv1Min, "QQQ", "QQQ"),
                 TradeArchiveSchema => new SchemaTarget(Datasets.DbixCore, Schema.Trades, "SPX", "SPX"),
+                MboArchiveSchema => new SchemaTarget(Datasets.GlbxMdp3, Schema.Mbo, "MNQZ6", "MNQ.FUT"),
+                Mbp1ArchiveSchema => new SchemaTarget(Datasets.XnasItch, Schema.Mbp1, "QQQ", "QQQ"),
+                Mbp10ArchiveSchema => new SchemaTarget(Datasets.GlbxMdp3, Schema.Mbp10, "MNQZ6", "MNQ.FUT"),
                 TcbboArchiveSchema => new SchemaTarget(Datasets.OpraPillar, Schema.Tcbbo, "SPXW  261016C06600000", "SPXW.OPT"),
                 StatisticsArchiveSchema => new SchemaTarget(Datasets.OpraPillar, Schema.Statistics, "SPXW  261016C06600000", "SPXW.OPT"),
                 _ => new SchemaTarget(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW  261016C06600000", "SPXW.OPT"),
             };
         }
 
-        private static void Populate(object target, int seed)
+        private static void Populate(object target, int seed, int seedScale = 100)
         {
             int ordinal = 0;
 
@@ -163,11 +194,18 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             foreach(PropertyInfo property in target.GetType().GetProperties().Where(p => p.CanWrite && p.Name != nameof(IRecord.Symbol) && p.GetCustomAttribute<ObsoleteAttribute>() == null))
             {
                 ++ordinal;
-                property.SetValue(target, CreateValue(property.PropertyType, (seed * 100) + ordinal));
+                property.SetValue(target, CreateValue(property.PropertyType, (seed * seedScale) + ordinal));
+            }
+
+            // a channel is a byte in DBN, though its property is wider
+            PropertyInfo channel = target.GetType().GetProperty(nameof(IMboRecord.ChannelId));
+            if(channel != null && channel.CanWrite)
+            {
+                channel.SetValue(target, (ushort)(1 + (seed % 250)));
             }
         }
 
-        private static object CreateValue(Type type, int value)
+        private static object CreateValue(Type type, int value, int seedScale = 100)
         {
             Type underlying = Nullable.GetUnderlyingType(type) ?? type;
 
@@ -189,10 +227,23 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 return (value * 1.25) + 0.05;
             }
 
+            if(underlying.IsArray)
+            {
+                // ten elements, an MBP-10 record's levels, each of values of its own, so a swapped element fails: seeds 101 apart, as the integers' offsets
+                // repeat every 250, which seeds 100 apart reach in five steps
+                Array elements = Array.CreateInstance(underlying.GetElementType(), 10);
+                for(int i = 0; i < elements.Length; ++i)
+                {
+                    elements.SetValue(CreateValue(underlying.GetElementType(), (value * 10) + i, 101), i);
+                }
+
+                return elements;
+            }
+
             if(underlying.IsClass)
             {
                 object nested = Activator.CreateInstance(underlying);
-                Populate(nested, value);
+                Populate(nested, value, seedScale);
 
                 return nested;
             }

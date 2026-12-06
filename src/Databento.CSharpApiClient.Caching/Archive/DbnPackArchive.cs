@@ -1,4 +1,4 @@
-// Ignore Spelling: Cbbo Bbo Ohlcv
+// Ignore Spelling: Cbbo Bbo Ohlcv Mbo Mbp
 
 using System;
 using System.Collections.Generic;
@@ -50,6 +50,26 @@ namespace Databento.CSharpApiClient.Caching.Archive
         internal static readonly DbnWordTransform[] TradeWordTransforms = { Delta, ZigzagDelta, ZigzagDelta, Delta, Delta, Delta };
 
         /// <summary>
+        /// The transforms of a market-by-order record's seven words, not yet measured on real days: every word but <c>order_id</c> as the trade's word of the same fields,
+        /// and <c>order_id</c>, which has none, as a price. 0 header: delta; 1 <c>ts_event</c>: zigzag; 2 <c>order_id</c>: zigzag; 3 <c>price</c>: zigzag;
+        /// 4 size, flags, channel, action, side: delta; 5 <c>ts_recv</c>: delta; 6 <c>ts_in_delta</c>, <c>sequence</c>: delta
+        /// </summary>
+        internal static readonly DbnWordTransform[] MboWordTransforms = { Delta, ZigzagDelta, ZigzagDelta, ZigzagDelta, Delta, Delta, Delta };
+
+        /// <summary>
+        /// The transforms of a top-level market-by-price record's ten words, not yet measured on real days: the event's six words as a trade's, the level's four as a BBO record's
+        /// (<c>bid_px</c>, <c>ask_px</c>: zigzag; sizes, counts: none)
+        /// </summary>
+        internal static readonly DbnWordTransform[] Mbp1WordTransforms = { Delta, ZigzagDelta, ZigzagDelta, Delta, Delta, Delta, ZigzagDelta, ZigzagDelta, None, None };
+
+        /// <summary>
+        /// The transforms of a ten-level market-by-price record's 46 words, not yet measured on real days: the event's six words as a trade's, each level's four as a BBO record's
+        /// </summary>
+        internal static readonly DbnWordTransform[] Mbp10WordTransforms = Mbp1WordTransforms.Take(6)
+            .Concat(Enumerable.Repeat(new[] { ZigzagDelta, ZigzagDelta, None, None }, 10).SelectMany(level => level))
+            .ToArray();
+
+        /// <summary>
         /// The transforms of an OHLCV (open, high, low, close, volume) record's seven words, measured on real ohlcv-1s days, by word: 0 header: delta; 1 <c>ts_event</c>: delta;
         /// 2-5 <c>open</c>, <c>high</c>, <c>low</c>, <c>close</c>: zigzag; 6 <c>volume</c>: none
         /// </summary>
@@ -76,6 +96,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
             [Schema.Bbo1Min] = BboWordTransforms,
             [Schema.Tcbbo] = TcbboWordTransforms,
             [Schema.Trades] = TradeWordTransforms,
+            [Schema.Mbo] = MboWordTransforms,
+            [Schema.Mbp1] = Mbp1WordTransforms,
+            [Schema.Mbp10] = Mbp10WordTransforms,
             [Schema.Ohlcv1Sec] = OhlcvWordTransforms,
             [Schema.Ohlcv1Min] = OhlcvWordTransforms,
             [Schema.Ohlcv1Hour] = OhlcvWordTransforms,
@@ -191,11 +214,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Gets how much of a day a schema's slice blocks hold: 15 minutes for the 1-second schemas, whose days are large and often read in part, a whole day for the rest
+        /// Gets how much of a day a schema's slice blocks hold: 15 minutes for the 1-second and order book schemas, whose days are large and often read in part, a whole day for the rest
         /// </summary>
         internal static DbnPackSliceLength GetSliceLength(string schema)
         {
-            return schema == Schema.ConsolidatedBBO1Sec || schema == Schema.Bbo1Sec || schema == Schema.Ohlcv1Sec
+            return schema == Schema.ConsolidatedBBO1Sec || schema == Schema.Bbo1Sec || schema == Schema.Ohlcv1Sec || schema == Schema.Mbo || schema == Schema.Mbp1 || schema == Schema.Mbp10
                 ? DbnPackSliceLength.FifteenMinutes
                 : DbnPackSliceLength.Day;
         }

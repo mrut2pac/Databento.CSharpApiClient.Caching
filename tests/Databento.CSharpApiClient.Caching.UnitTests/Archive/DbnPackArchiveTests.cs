@@ -418,12 +418,35 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             await AssertTableFitsAsync(DayFileFormats.Bbo1Min);
             await AssertTableFitsAsync(DayFileFormats.Tcbbo);
             await AssertTableFitsAsync(DayFileFormats.Trades);
+            await AssertTableFitsAsync(DayFileFormats.Mbo);
+            await AssertTableFitsAsync(DayFileFormats.Mbp1);
+            await AssertTableFitsAsync(DayFileFormats.Mbp10);
             await AssertTableFitsAsync(DayFileFormats.Ohlcv1Sec);
             await AssertTableFitsAsync(DayFileFormats.Ohlcv1Min);
             await AssertTableFitsAsync(DayFileFormats.Ohlcv1Hour);
             await AssertTableFitsAsync(DayFileFormats.Ohlcv1Day);
             await AssertTableFitsAsync(DayFileFormats.OhlcvEod);
             await AssertTableFitsAsync(DayFileFormats.Statistics);
+        }
+
+        [TestMethod]
+        [DataRow(Schema.ConsolidatedBBO1Sec, nameof(DbnPackSliceLength.FifteenMinutes))]
+        [DataRow(Schema.Mbo, nameof(DbnPackSliceLength.FifteenMinutes))]
+        [DataRow(Schema.Mbp1, nameof(DbnPackSliceLength.FifteenMinutes))]
+        [DataRow(Schema.Mbp10, nameof(DbnPackSliceLength.FifteenMinutes))]
+        [DataRow(Schema.ConsolidatedBBO1Min, nameof(DbnPackSliceLength.Day))]
+        [DataRow(Schema.Trades, nameof(DbnPackSliceLength.Day))]
+        public void GetSliceLength_Schema_IsTheLengthItsDaysAreCutInto(string schema, string expected)
+        {
+            Assert.AreEqual(expected, DbnPackArchive.GetSliceLength(schema).ToString());
+        }
+
+        [TestMethod]
+        public async Task WriteThenOpen_OrderBookSchemas_ReadEveryValueBack()
+        {
+            await this.AssertRoundTripsAsync(DayFileFormats.Mbo);
+            await this.AssertRoundTripsAsync(DayFileFormats.Mbp1);
+            await this.AssertRoundTripsAsync(DayFileFormats.Mbp10);
         }
 
         [TestMethod]
@@ -581,6 +604,34 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         private Task<(string Path, ArchiveIndex Index)> WriteAsync(ArchiveFileIdentity identity, params ArchiveSymbolDay<ICbboRecord>[] symbolDays)
         {
             return this.WriteAsync(DayFileFormats.Cbbo1Min, identity, symbolDays);
+        }
+
+        /// <summary>
+        /// Writes fully populated records of a schema, received an hour apart so each is in a slice of its own, as a DbnPack file and reads them back
+        /// </summary>
+        private async Task AssertRoundTripsAsync<TSource, TRecord>(DayFileFormat<TSource, TRecord> format)
+            where TSource : class, IRecord
+            where TRecord : class, TSource, new()
+        {
+            TRecord[] records = Enumerable.Range(1, 3).Select(ArchiveTestRecords.CreateFullyPopulated<TRecord>).ToArray();
+            for(int i = 0; i < records.Length; ++i)
+            {
+                typeof(TRecord).GetProperty("TsReceivedUtc").SetValue(records[i], DateTime.SpecifyKind(October16, DateTimeKind.Utc).AddHours(13 + i));
+            }
+
+            ArchiveFileIdentity identity = new(CacheFixture.Opra, format.Schema, "SPXW.OPT", 2026, 10, "UTC", BuiltUtc, 0, ArchiveFormat.DbnPack);
+            string path = Path.Combine(this.folder, identity.FileName);
+            await using(FileStream stream = File.Create(path))
+            {
+                ArchiveSymbolDay<TSource>[] symbolDays = { new(Call, October16, records.Cast<TSource>().ToArray()) };
+                await DbnPackArchive.WriteAsync(stream, format, identity, DbnBlockOrder.BySymbolThenDay, ToAsync(symbolDays), CancellationToken.None);
+            }
+
+            IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(path, format);
+            await using(reader)
+            {
+                ArchiveTestRecords.AssertSameValues<TSource>(records, await reader.ReadSymbolDayAsync(Call, October16), Call);
+            }
         }
 
         private async Task<(string Path, ArchiveIndex Index)> WriteAsync(
