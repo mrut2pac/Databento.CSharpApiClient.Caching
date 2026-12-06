@@ -13,11 +13,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     /// <summary>
     /// Runs the benchmark steps on synthetic data, or on a copy of an existing cache: <c>seed</c> (or <c>import</c>), <c>query</c>, <c>compact</c>, <c>query</c> again, <c>backup</c>, <c>restore</c>,
     /// <c>verify</c>, <c>unpack</c>, <c>unpacked</c> and <c>report</c>, one per call or all of them with <c>all</c>; and, not part of <c>all</c>, <c>rebuild</c>, which compacts again in Rebuild mode,
-    /// and <c>export</c>. No step calls Databento.
+    /// <c>export</c> and, on a real cache, <c>transport</c>. No step calls Databento.
     /// </summary>
     internal static class Program
     {
-        private const string Usage = "Usage: Databento.CSharpApiClient.Caching.Benchmarks <seed|import|query|compact|rebuild|backup|restore|verify|unpack|unpacked|export|report|all> "
+        private const string Usage = "Usage: Databento.CSharpApiClient.Caching.Benchmarks <seed|import|query|compact|rebuild|backup|restore|verify|unpack|unpacked|export|transport|report|all> "
             + "[--settings benchmark.json] [--run <name>] [--clean]";
 
         /// <summary>
@@ -182,6 +182,10 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 case "export":
                     DateTime firstDay = settings.IsRealCache ? ListReference(settings).Groups.Min(group => group.Days[0]) : settings.StartDate;
                     await MaintenanceSteps.ExportAsync(settings, new DateOnly(firstDay.Year, firstDay.Month, 1), cancellationToken).ConfigureAwait(false);
+                    break;
+                case "transport":
+                    RequireMode(settings, step, real: true);
+                    await TransportStep.RunAsync(settings, ListReference(settings), cancellationToken).ConfigureAwait(false);
                     break;
                 case "report":
                     string report = ReportWriter.Write(settings, market, StepResult.ReadAll(settings.ResultsFolder));

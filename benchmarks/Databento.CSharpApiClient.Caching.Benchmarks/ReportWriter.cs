@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 using Databento.CSharpApiClient.Caching.Archive;
+using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 
 using Microsoft.Win32;
 
@@ -158,8 +159,66 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             }
 
             AppendNotMeasuredNote(text, queriesTable);
+            AppendTransport(text, results);
             AppendCaveats(text, settings, results);
             return text.ToString();
+        }
+
+        /// <summary>
+        /// Appends the transport step's tables, one for each dataset, schema and shape of response, when the run has that step
+        /// </summary>
+        private static void AppendTransport(StringBuilder text, IReadOnlyDictionary<string, StepResult> results)
+        {
+            if(!results.TryGetValue("transport", out StepResult step) || step.Transport == null)
+            {
+                return;
+            }
+
+            const string Baseline = "zstd 3";
+            text.AppendLine();
+            text.AppendLine("## Sending responses");
+            text.AppendLine();
+            text.AppendLine("Historical responses sent two ways, from the reference's day files, on one core: *zstd* is the response's records in time order compressed whole at that level, an "
+                + "hour's being the records of one whole UTC hour of a symbol-day; *DbnBlock* is each symbol-day's records cut and encoded into blocks as compaction writes them, at level 3, a block "
+                + "a day, or one for each 15 minutes of a 1-second schema; its encode includes the plain zstd frame compaction also writes, to keep the smaller. Only records are compared, not the "
+                + "metadata. *Encode* is the server's time, *decode* the client's back to DBN records; *delivered* adds both to the bytes' time over the link, response after response. Every "
+                + "response was decoded and checked to hold exactly its records.");
+            foreach(TransportResult measured in step.Transport)
+            {
+                string shape = measured.Shape switch
+                {
+                    "hour" => "one symbol, one hour",
+                    "day" => "one symbol, one day",
+                    "month" => "one symbol, a month",
+                    "chain" => "a whole options chain, one day",
+                    _ => measured.Shape,
+                };
+                text.AppendLine();
+                string parts = measured.Shape switch
+                {
+                    "month" => " days",
+                    "chain" => " contracts",
+                    _ => null,
+                };
+                string range = parts == null || measured.Responses == 0 ? string.Empty
+                    : measured.MinSymbolDays == measured.MaxSymbolDays ? Invariant($" of {measured.MinSymbolDays:N0}{parts}")
+                    : Invariant($" of {measured.MinSymbolDays:N0} to {measured.MaxSymbolDays:N0}{parts}");
+                bool wholeDays = DbnPackArchive.GetSliceLength(measured.Schema) == DbnPackSliceLength.Day;
+                string blocks = wholeDays ? (measured.Shape == "hour" ? "the hour as one block" : "a block a day") : "a block each 15 minutes";
+                text.AppendLine(Invariant($"{measured.Dataset} {measured.Schema}, {shape}: {measured.Responses:N0} responses{range}, {measured.RecordBytes / 1e6:N1} MB of records; ")
+                    + Invariant($"DbnBlock sends {(measured.Shape == "chain" ? "a block per contract" : blocks)}."));
+                text.AppendLine();
+                text.AppendLine("| Encoding | Bytes | Of zstd 3 | Encode | Decode | Delivered at 100 Mb/s | At 1 Gb/s |");
+                text.AppendLine("|---|--:|--:|--:|--:|--:|--:|");
+                long baselineBytes = measured.Encodings.FirstOrDefault(encoding => encoding.Encoding == Baseline)?.Bytes ?? 0;
+                foreach(TransportEncodingResult encoding in measured.Encodings)
+                {
+                    string share = encoding.Encoding == Baseline ? "100%" : baselineBytes > 0 ? Invariant($"{100.0 * encoding.Bytes / baselineBytes:N1}%") : NotMeasured;
+                    double codingSeconds = (encoding.EncodeMs + encoding.DecodeMs) / 1000;
+                    text.AppendLine(Invariant($"| {encoding.Encoding} | {encoding.Bytes / 1e6:N2} MB | {share} | {encoding.EncodeMs:N0} ms | {encoding.DecodeMs:N0} ms ")
+                        + Invariant($"| {codingSeconds + (encoding.Bytes * 8 / 100e6):N2} s | {codingSeconds + (encoding.Bytes * 8 / 1e9):N2} s |"));
+                }
+            }
         }
 
         private static void AppendSummary(StringBuilder text, BenchmarkSettings settings, IReadOnlyDictionary<string, StepResult> results)

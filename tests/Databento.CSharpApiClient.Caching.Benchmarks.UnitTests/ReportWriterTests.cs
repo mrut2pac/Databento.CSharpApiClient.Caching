@@ -154,6 +154,103 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             Assert.IsFalse(report.Contains("stays with them", StringComparison.Ordinal), "the report no longer tells its owner to keep it");
         }
 
+        [TestMethod]
+        public void Write_TransportStep_GivesEachShapeATableOfItsEncodings_WithTheTimeToDeliverThem()
+        {
+            using TestCache source = new();
+            StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { Transported("day", ("zstd 3", 13_070_000, 238, 126), ("DbnBlock", 8_430_000, 179, 128)) } };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
+
+            StringAssert.Contains(report, "## Sending responses");
+            StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, one symbol, one day: 2,000 responses, 66.3 MB of records; DbnBlock sends a block a day.");
+            StringAssert.Contains(report, "| Encoding | Bytes | Of zstd 3 | Encode | Decode | Delivered at 100 Mb/s | At 1 Gb/s |");
+            StringAssert.Contains(report, "| zstd 3 | 13.07 MB | 100% | 238 ms | 126 ms | 1.41 s | 0.47 s |");
+            StringAssert.Contains(report, "| DbnBlock | 8.43 MB | 64.5% | 179 ms | 128 ms | 0.98 s | 0.37 s |");
+            AssertTablesAreSquare(report);
+        }
+
+        [TestMethod]
+        public void Write_TransportChain_GivesItsRangeOfContracts_AndABlockPerContract()
+        {
+            using TestCache source = new();
+            TransportResult chain = Transported("chain", ("zstd 3", 35_900_000, 687, 577));
+            chain.Responses = 8;
+            chain.MinSymbolDays = 642;
+            chain.MaxSymbolDays = 2333;
+            StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { chain } };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
+
+            StringAssert.Contains(report, "a whole options chain, one day: 8 responses of 642 to 2,333 contracts, 66.3 MB of records; DbnBlock sends a block per contract.");
+        }
+
+        [TestMethod]
+        public void Write_TransportOfOneSecondData_SaysItsBlocksAreFifteenMinutesEach()
+        {
+            using TestCache source = new();
+            TransportResult day = Transported("day", ("zstd 3", 1_000, 1, 1));
+            day.Schema = "cbbo-1s";
+            StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { day } };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
+
+            StringAssert.Contains(report, "DbnBlock sends a block each 15 minutes.");
+        }
+
+        [TestMethod]
+        public void Write_TransportOfAnHourOfOneMinuteData_SaysTheHourIsOneBlock()
+        {
+            using TestCache source = new();
+            StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { Transported("hour", ("zstd 3", 1_000, 1, 1)) } };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
+
+            StringAssert.Contains(report, "DbnBlock sends the hour as one block.");
+        }
+
+        [TestMethod]
+        public void Write_TransportHour_NamesItsShape()
+        {
+            using TestCache source = new();
+            StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { Transported("hour", ("zstd 3", 1_000, 1, 1)) } };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
+
+            StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, one symbol, one hour: 2,000 responses,");
+        }
+
+        [TestMethod]
+        public void Write_NoTransportStep_HasNoSendingSection()
+        {
+            using TestCache source = new();
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult>());
+
+            Assert.IsFalse(report.Contains("## Sending responses", StringComparison.Ordinal));
+        }
+
+        private static TransportResult Transported(string shape, params (string Encoding, long Bytes, double EncodeMs, double DecodeMs)[] encodings)
+        {
+            return new TransportResult
+            {
+                Dataset = "OPRA.PILLAR",
+                Schema = "cbbo-1m",
+                Shape = shape,
+                Responses = 2000,
+                Records = 828_750,
+                RecordBytes = 66_300_000,
+                Encodings = encodings.Select(encoding => new TransportEncodingResult
+                    {
+                        Encoding = encoding.Encoding,
+                        Bytes = encoding.Bytes,
+                        EncodeMs = encoding.EncodeMs,
+                        DecodeMs = encoding.DecodeMs,
+                    })
+                    .ToList(),
+            };
+        }
+
         /// <summary>
         /// A compact or rebuild step's results, recording the format it wrote and when it finished
         /// </summary>
