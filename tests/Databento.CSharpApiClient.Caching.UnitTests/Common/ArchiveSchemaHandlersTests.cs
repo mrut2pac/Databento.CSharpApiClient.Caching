@@ -15,6 +15,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Common
         [DataRow(Schema.Bbo1Min)]
         [DataRow(Schema.Tcbbo)]
         [DataRow(Schema.Trades)]
+        [DataRow(Schema.Mbo)]
+        [DataRow(Schema.Mbp1)]
+        [DataRow(Schema.Mbp10)]
         [DataRow(Schema.Ohlcv1Sec)]
         [DataRow(Schema.Ohlcv1Min)]
         [DataRow(Schema.Ohlcv1Hour)]
@@ -29,8 +32,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Common
         }
 
         [TestMethod]
-        [DataRow(Schema.Mbo)]
-        [DataRow(Schema.Mbp1)]
+        [DataRow(Schema.Status)]
         [DataRow(Schema.Definition)]
         [DataRow("CBBO-1M")]
         [DataRow("CBBO1-Min")]

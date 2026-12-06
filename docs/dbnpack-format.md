@@ -74,7 +74,7 @@ A version 1 index has no slice length, and lists for each symbol its days: day o
 
 ### Slices
 
-The cache cuts the 1-second schemas (cbbo-1s, bbo-1s, ohlcv-1s) into 15-minute slices, 96 a day, and keeps every other schema's day in one slice. A record goes into the slice of its filter time, the time the cache trims a range by: `ts_recv`, or `ts_event` for a schema without it.
+The cache cuts the 1-second schemas (cbbo-1s, bbo-1s, ohlcv-1s) and the order book schemas (mbo, mbp-1, mbp-10) into 15-minute slices, 96 a day, and keeps every other schema's day in one slice. A record goes into the slice of its filter time, the time the cache trims a range by: `ts_recv`, or `ts_event` for a schema without it.
 
 #### Out-of-order records
 
@@ -127,6 +127,9 @@ The cache's tables:
 | trades (48 bytes) | 0 header: delta · 1 `ts_event`: zigzag · 2 `price`: zigzag · 3 size, action, side, flags, depth: delta · 4 `ts_recv`: delta · 5 `ts_in_delta`, `sequence`: delta |
 | ohlcv-1s, -1m, -1h, -1d, -eod (56 bytes) | 0 header: delta · 1 `ts_event`: delta · 2-5 `open`, `high`, `low`, `close`: zigzag · 6 `volume`: none |
 | statistics (80 bytes) | none on every word: a symbol-day holds a record or a few, which no difference shrinks |
+| mbo (56 bytes) | not yet measured: each word as the trade's word of the same fields, and `order_id` as a price · 0 header: delta · 1 `ts_event`: zigzag · 2 `order_id`: zigzag · 3 `price`: zigzag · 4 size, flags, channel, action, side: delta · 5 `ts_recv`: delta · 6 `ts_in_delta`, `sequence`: delta |
+| mbp-1 (80 bytes) | not yet measured: words 0-5 as trades' · 6 `bid_px_00`: zigzag · 7 `ask_px_00`: zigzag · 8 sizes: none · 9 counts: none, as BBO's level |
+| mbp-10 (368 bytes) | not yet measured: words 0-5 as trades', then each level's four words as mbp-1's words 6-9 |
 | any other schema | zigzag delta on every word |
 
 Each table was picked word by word, the transform whose word compressed smallest on its own, on real days ([#83](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/83)): a month of one group for bbo-1m, trades, tcbbo, statistics and ohlcv-1s; the same run on cbbo-1m picked the CBBO table below again. As a share of the same symbol-days' records compressed with zstd as they are, at level 3, in whole-day blocks:

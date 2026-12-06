@@ -53,6 +53,59 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         }
 
         [TestMethod]
+        public async Task Mbo_FullyPopulatedRecords_RoundTripExactly()
+        {
+            await AssertFullRoundTripAsync<IMboRecord, MboRecordDbn>(new MboArchiveSchema(RType.Mbo));
+        }
+
+        [TestMethod]
+        public async Task Mbp1_FullyPopulatedRecords_RoundTripExactly()
+        {
+            await AssertFullRoundTripAsync<IMbp1Record, Mbp1RecordDbn>(new Mbp1ArchiveSchema(RType.Mbp1));
+        }
+
+        [TestMethod]
+        public async Task Mbp10_FullyPopulatedRecordsOfTenDistinctLevels_RoundTripExactly()
+        {
+            await AssertFullRoundTripAsync<IMbp10Record, Mbp10RecordDbn>(new Mbp10ArchiveSchema(RType.Mbp10));
+        }
+
+        [TestMethod]
+        [DataRow(0, DisplayName = "no levels")]
+        [DataRow(3, DisplayName = "three levels")]
+        public async Task Mbp10_JsonRecordOfFewerThanTenLevels_ReadsBackItsLevelsThenEmptyOnes(int levelCount)
+        {
+            Mbp10RecordJson record = new()
+            {
+                Header = new RecordHeaderJson
+                {
+                    RecordType = RType.Mbp10,
+                    PublisherId = 1,
+                    InstrumentId = 42,
+                    TsEventUtc = TsEvent,
+                },
+                TsReceivedUtc = TsEvent.AddTicks(1234567),
+                Price = 21000.25,
+                Size = 3,
+                Levels = Enumerable.Range(0, levelCount)
+                    .Select(level => new Mbp1LevelJson { BidPrice = 21000 - level, AskPrice = 21001 + level, BidSize = 10u + (uint)level, AskSize = 20u + (uint)level, BidCount = 1, AskCount = 2 })
+                    .ToArray(),
+            };
+
+            IMbp10Record read = (await ArchiveTestRecords.RoundTripAsync(new Mbp10ArchiveSchema(RType.Mbp10), new IMbp10Record[] { record })).Single();
+
+            Assert.AreEqual(10, read.Levels.Count);
+            for(int level = 0; level < 10; ++level)
+            {
+                IBookLevel expected = level < levelCount ? record.Levels[level] : null;
+                Assert.AreEqual(expected?.BidPrice, read.Levels[level].BidPrice, Invariant($"level {level}"));
+                Assert.AreEqual(expected?.AskPrice, read.Levels[level].AskPrice, Invariant($"level {level}"));
+                Assert.AreEqual(expected?.BidSize ?? 0u, read.Levels[level].BidSize, Invariant($"level {level}"));
+                Assert.AreEqual(expected?.AskCount ?? 0u, read.Levels[level].AskCount, Invariant($"level {level}"));
+            }
+        }
+
+        [TestMethod]
         public async Task Statistics_FullyPopulatedRecords_RoundTripExactly()
         {
             await AssertFullRoundTripAsync<IStatisticsRecord, StatisticsRecordDbn>(new StatisticsArchiveSchema(RType.Statistics));

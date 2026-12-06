@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Databento.CSharpApiClient.Caching.Client;
 using Databento.CSharpApiClient.DataModel;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -112,6 +113,46 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 }
             }
 
+            Assert.AreEqual(0, wrong.Count, string.Join(Environment.NewLine, wrong));
+        }
+
+        [TestMethod]
+        public void SchemaOf_EveryCallOfTheClient_IsADatabentoSchema()
+        {
+            // a call named into no schema would drop out of the offered calls' tests unseen
+            string[] schemas = typeof(Schema).GetFields(BindingFlags.Public | BindingFlags.Static).Where(field => field.IsLiteral).Select(field => (string)field.GetValue(null)).ToArray();
+
+            string[] unknown = AllClientCalls().Select(SchemaOf).Where(schema => !schemas.Contains(schema)).Distinct().ToArray();
+
+            Assert.AreEqual(0, unknown.Length, string.Join(", ", unknown));
+        }
+
+        [TestMethod]
+        public async Task EveryCallOfASchemaTheCacheDoesNotHold_ThrowsNotSupported_AndAsksDatabentoNothing()
+        {
+            MethodInfo[] calls = UncachedClientCalls().ToArray();
+            List<string> wrong = new();
+            foreach(MethodInfo call in calls)
+            {
+                using(CachedClientFixture fixture = new())
+                using(CachedDatabentoClient client = fixture.CreateClient())
+                {
+                    try
+                    {
+                        await InvokeAsync(call, client, CacheMode.Use, CancellationToken.None);
+                        wrong.Add(Signature(call) + ": returned");
+                    }
+                    catch(NotSupportedException)
+                    {
+                        if(fixture.Databento.TimeseriesRequests.Count != 0)
+                        {
+                            wrong.Add(Signature(call) + ": asked Databento");
+                        }
+                    }
+                }
+            }
+
+            Assert.IsTrue(calls.Length > 0, "the client offers calls of schemas the cache does not hold");
             Assert.AreEqual(0, wrong.Count, string.Join(Environment.NewLine, wrong));
         }
 
@@ -265,9 +306,25 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         /// <summary>
-        /// The time-series calls offered on <see cref="IDatabentoTimeseriesClient"/>, none with a cache mode: its own and its extensions
+        /// Gets the client's own calls of the schemas the cache holds
         /// </summary>
         private static IEnumerable<MethodInfo> OfferedClientCalls()
+        {
+            return AllClientCalls().Where(call => CachedSchemas.TryGet(SchemaOf(call), out _));
+        }
+
+        /// <summary>
+        /// Gets the client's own calls of the schemas the cache does not hold, such as those the client added after the cache was written
+        /// </summary>
+        private static IEnumerable<MethodInfo> UncachedClientCalls()
+        {
+            return AllClientCalls().Where(call => !CachedSchemas.TryGet(SchemaOf(call), out _));
+        }
+
+        /// <summary>
+        /// The time-series calls offered on <see cref="IDatabentoTimeseriesClient"/>, none with a cache mode: its own and its extensions
+        /// </summary>
+        private static IEnumerable<MethodInfo> AllClientCalls()
         {
             return typeof(IDatabentoTimeseriesClient).GetMethods().Concat(Extensions(typeof(DatabentoTimeseriesClientExtensions)));
         }
@@ -291,9 +348,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     : cancellationToken);
             }
 
+            // what a call throws comes out as it is, not wrapped in TargetInvocationException
             object answer = call.IsStatic
-                ? call.Invoke(null, new object[] { client }.Concat(arguments).ToArray())
-                : call.Invoke(client, arguments.ToArray());
+                ? call.Invoke(null, BindingFlags.DoNotWrapExceptions, null, new object[] { client }.Concat(arguments).ToArray(), null)
+                : call.Invoke(client, BindingFlags.DoNotWrapExceptions, null, arguments.ToArray(), null);
             if(answer is Task task)
             {
                 await task;
@@ -306,7 +364,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         private static string SchemaOf(MethodInfo call)
         {
             string name = Regex.Replace(call.Name, "^Get|Async$", string.Empty).ToLowerInvariant();
-            return Regex.Replace(name, "^([a-z]+)(\\d[a-z])$", "$1-$2");
+            name = name == "definitions" ? Schema.Definition : name;
+            return Regex.Replace(name, "^([a-z]+)(\\d+[a-z]?)$", "$1-$2");
         }
 
         private static Exception Catch(Action action)
