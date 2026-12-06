@@ -5,18 +5,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Text.Json;
 using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.DataModel;
 
-using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixture;
-
-// DatabentoTransport.Json is obsolete, and tested until it is removed
-#pragma warning disable CS0618
 
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
@@ -139,34 +134,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public void Constructor_JsonTransport_WarnsItIsObsolete()
-        {
-            using(CachedClientFixture fixture = new())
-            {
-                FakeLogger json = new();
-                FakeLogger dbn = new();
-                fixture.CreateClient(options =>
-                {
-                    options.Transport = DatabentoTransport.Json;
-                    options.Logger = json;
-                }).Dispose();
-                fixture.CreateClient(options => options.Logger = dbn).Dispose();
-
-                Assert.AreEqual(1032, json.AssertLogged(LogLevel.Warning, "JSON transport", "obsolete").EventId.Id);
-                Assert.AreEqual(0, dbn.Entries.Count(entry => entry.EventId.Id == 1032), "the default transport warns of nothing");
-            }
-        }
-
-        [TestMethod]
         public async Task GetCbbo1mAsync_AnswerHoldsASymbolNotAskedFor_ItsRecordsAreLeftOut()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.Transport = DatabentoTransport.Json))
+            using(CachedDatabentoClient client = fixture.CreateClient())
             {
                 string other = "SPXW  261016C06700000";
                 fixture.Databento.List(other);
-                string lines = JsonSerializer.Serialize(Cbbo(Call, Day, 1)) + "\n" + JsonSerializer.Serialize(Cbbo(Put, Day, 2)) + "\n";
-                fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(lines) } : null;
+                IRecord[] answer = { Cbbo(Call, Day, 1), Cbbo(Put, Day, 2) };
+                fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range" ? AnswerMappingPutToo(request, answer) : null;
 
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, new[] { Call, other }, DayStart, DayEnd);
 
@@ -182,6 +158,23 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             Func<CachedDatabentoClient, object> several)
         {
             return new Func<CachedDatabentoClient, Task>[] { oneAsync, severalAsync, client => Task.FromResult(one(client)), client => Task.FromResult(several(client)) };
+        }
+
+        /// <summary>
+        /// Answers a CBBO request with records whose metadata maps the put as well as the symbols asked for, so its record arrives with a symbol not asked for
+        /// </summary>
+        private static HttpResponseMessage AnswerMappingPutToo(FakeRequest request, IRecord[] answer)
+        {
+            string asked = request.Fields["symbols"];
+            request.Fields["symbols"] = asked + "," + Put;
+            try
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(FakeDbnStream.Build(request, Schema.ConsolidatedBBO1Min, answer)) };
+            }
+            finally
+            {
+                request.Fields["symbols"] = asked;
+            }
         }
     }
 }

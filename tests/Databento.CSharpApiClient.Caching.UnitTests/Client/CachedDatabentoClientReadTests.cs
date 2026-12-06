@@ -8,15 +8,11 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.DataModel;
-using Databento.CSharpApiClient.DataModel.Dbn;
 using Databento.CSharpApiClient.DataModel.Json;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixture;
-
-// DatabentoTransport.Json is obsolete, and tested until it is removed
-#pragma warning disable CS0618
 
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
@@ -275,24 +271,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task GetCbbo1sAsync_JsonTransport_DownloadsWithNoDbnClient()
-        {
-            using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.Transport = DatabentoTransport.Json))
-            {
-                fixture.Databento.Add(Schema.ConsolidatedBBO1Sec, OneSecond(Call, 1));
-
-                ICbboRecord[] served = await client.GetCbbo1sAsync(Datasets.OpraPillar, new[] { Call }, DayStart, DayEnd);
-
-                Assert.IsNull(client.DbnClient, "a client that downloads JSON never needs one");
-                Assert.AreEqual(1, served.Length);
-                Assert.IsInstanceOfType<CbboRecordDbn>(served[0], "converted as it is downloaded");
-                Assert.AreNotEqual("dbn", fixture.Databento.TimeseriesRequests[0].Fields.GetValueOrDefault("encoding"));
-            }
-        }
-
-        [TestMethod]
-        public async Task GetCbbo1sAsync_DefaultTransport_DownloadsDbn()
+        public async Task GetCbbo1sAsync_DownloadsDbn()
         {
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
@@ -305,48 +284,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(1, served.Length);
                 Assert.AreEqual("dbn", fixture.Databento.TimeseriesRequests[0].Fields["encoding"]);
             }
-        }
-
-        [TestMethod]
-        public void Constructor_DbnTransport_CreatesTheDbnClient()
-        {
-            using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.Transport = DatabentoTransport.Dbn))
-            {
-                Assert.IsNotNull(client.DbnClient);
-            }
-        }
-
-        [TestMethod]
-        public async Task GetCbbo1sAsync_DbnTransport_SavesTheSameRecordsAsTheJsonTransport()
-        {
-            CbboRecordDbn[] viaJson;
-            CbboRecordDbn[] viaDbn;
-            using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.Transport = DatabentoTransport.Json))
-            {
-                fixture.Databento.Add(Schema.ConsolidatedBBO1Sec, OneSecond(Call, 1), OneSecond(Put, 2));
-                await client.GetCbbo1sAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayEnd);
-                viaJson = fixture.ReadCbboDayFile(Call, Day, Schema.ConsolidatedBBO1Sec);
-            }
-
-            using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.Transport = DatabentoTransport.Dbn))
-            {
-                fixture.Databento.Add(Schema.ConsolidatedBBO1Sec, OneSecond(Call, 1), OneSecond(Put, 2));
-                ICbboRecord[] served = await client.GetCbbo1sAsync(Datasets.OpraPillar, new[] { Call, Put }, DayStart, DayEnd);
-                viaDbn = fixture.ReadCbboDayFile(Call, Day, Schema.ConsolidatedBBO1Sec);
-
-                Assert.AreEqual("dbn", fixture.Databento.TimeseriesRequests[0].Fields["encoding"]);
-                CollectionAssert.AreEqual(new[] { Call, Put }, served.Select(record => record.Symbol).ToArray());
-                Assert.IsInstanceOfType<CbboRecordDbn>(served[0], "served as the DBN records day files hold, whichever the transport");
-            }
-
-            Assert.AreEqual(1, viaDbn.Length);
-            Assert.AreEqual(Call, viaDbn[0].Symbol);
-            Assert.AreEqual(viaJson[0].TsReceivedUtc, viaDbn[0].TsReceivedUtc);
-            Assert.AreEqual(((ICbboRecord)viaJson[0]).BidPrice, ((ICbboRecord)viaDbn[0]).BidPrice);
-            Assert.AreEqual(((ICbboRecord)viaJson[0]).AskSize, ((ICbboRecord)viaDbn[0]).AskSize);
         }
 
         [TestMethod]

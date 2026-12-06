@@ -73,11 +73,6 @@ namespace Databento.CSharpApiClient.Caching
         public CacheRole Role { get; set; } = CacheRole.Owner;
 
         /// <summary>
-        /// Gets or sets how records are downloaded. Default <see cref="DatabentoTransport.Dbn"/>, the records day files hold.
-        /// </summary>
-        public DatabentoTransport Transport { get; set; } = DatabentoTransport.Dbn;
-
-        /// <summary>
         /// Gets or sets when a final day answered with no records is saved as empty. Default <see cref="EmptyDayPolicy.CacheWhenNotListed"/>.
         /// </summary>
         public EmptyDayPolicy EmptyDayPolicy { get; set; } = EmptyDayPolicy.CacheWhenNotListed;

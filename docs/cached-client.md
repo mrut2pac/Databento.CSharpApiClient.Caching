@@ -96,10 +96,6 @@ Both take an `IProgress<BatchProgress>` in an overload, with `RunBatchJob` and `
 
 `JobId`, `JobNumber` and `JobCount` say which job a step is for; a folder ingested on its own has only the saving step, with no job. `PercentDone` is the step's own. There is no estimate of the whole, since Databento's queue and running time are not known ahead. A handler that throws loses its report and changes nothing.
 
-## Transport
-
-`DatabentoTransport.Dbn`, the default. `Json` is obsolete and will be removed in a later major version: the cache saves and serves the same DBN records either way, converting JSON records as they arrive, so it only costs time.
-
 ## Interfaces
 
 `CachedDatabentoClient` is an `ICachedDatabentoClient`, whose calls take a `CacheMode`, and an `IDatabentoTimeseriesClient`, the Databento client's own interface, whose calls read the cache (`Use`, which a [reader](#owner-and-readers) serves as `CacheOnly`). Code that takes an `IDatabentoTimeseriesClient` takes the cache or either Databento client, chosen by configuration; code that needs `Bypass` or batch jobs takes an `ICachedDatabentoClient`, and tests can hand either a fake.

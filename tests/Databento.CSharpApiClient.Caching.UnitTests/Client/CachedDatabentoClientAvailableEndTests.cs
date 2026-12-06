@@ -17,9 +17,6 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixture;
 
-// DatabentoTransport.Json is obsolete, and tested until it is removed
-#pragma warning disable CS0618
-
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
@@ -63,7 +60,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             fixture.Databento.Add(Schema.ConsolidatedBBO1Sec, OneSecond(Call, Day.AddHours(14)), OneSecond(Call, Day.AddDays(1).AddHours(14)), OneSecond(Call, Today.AddHours(3)));
             return fixture.CreateClient(options =>
             {
-                options.Transport = DatabentoTransport.Dbn;
                 options.AvailableEndRefusal = refusal;
                 change?.Invoke(options);
             });
@@ -86,12 +82,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        [DataRow(DatabentoTransport.Dbn)]
-        [DataRow(DatabentoTransport.Json)]
-        public async Task GetCbbo1sAsync_RefusedPastTheAvailableEnd_ReadsTheRangeOnceAndAsksOnceMoreCutAtIt(DatabentoTransport transport)
+        public async Task GetCbbo1sAsync_RefusedPastTheAvailableEnd_ReadsTheRangeOnceAndAsksOnceMoreCutAtIt()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = CreateClient(fixture, change: options => options.Transport = transport))
+            using(CachedDatabentoClient client = CreateClient(fixture))
             {
                 ICbboRecord[] served = await client.GetCbbo1sAsync(Datasets.OpraPillar, Call, DayStart, TodayEnd);
 

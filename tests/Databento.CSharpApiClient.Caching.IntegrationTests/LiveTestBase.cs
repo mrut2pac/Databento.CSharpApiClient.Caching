@@ -97,7 +97,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         /// <summary>
         /// Opens a cached client on a root, whose requests the returned transport counts
         /// </summary>
-        private protected CachedDatabentoClient OpenClient(string cacheRoot, DatabentoTransport transport, out CountingTransport requests, Action<CachedDatabentoClientOptions> configure = null)
+        private protected CachedDatabentoClient OpenClient(string cacheRoot, out CountingTransport requests, Action<CachedDatabentoClientOptions> configure = null)
         {
             DatabentoOptions databento = this.Options();
             requests = this.Track(new CountingTransport(databento));
@@ -105,15 +105,13 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
             {
                 Databento = databento,
                 CacheRoot = cacheRoot,
-                Transport = transport,
             };
             configure?.Invoke(options);
             return this.Track(new CachedDatabentoClient(options, requests));
         }
 
         /// <summary>
-        /// Gets records as text through their record interface, to compare records the cache served from different places: a day file serves the JSON record classes, the archive the DBN ones,
-        /// and a missing price is null in one and NaN in the other.
+        /// Gets records as text through their record interface, to compare records the cache served from different places, a day file or the archive, value by value.
         /// </summary>
         protected static string[] AsText(IEnumerable<IRecord> records)
         {
