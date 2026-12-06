@@ -43,7 +43,7 @@ Added
 
 Changed
 - Compaction writes a DbnPack slice in one encoding: encoding 2 for every schema but statistics, plain zstd for
-  statistics. Blocks come within 0.01 % of 1.10's size and encode in 40 to 46 % of the time; the benchmark compacted
+  statistics. Blocks come within 0.01 % of 1.10's size and encode in 40 to 48 % of the time; the benchmark compacted
   17.87 GB of synthetic day files in 7:25 against 10:47, to the same 8.56 GB.
 
 v1.10.0 - 2026-12-05
