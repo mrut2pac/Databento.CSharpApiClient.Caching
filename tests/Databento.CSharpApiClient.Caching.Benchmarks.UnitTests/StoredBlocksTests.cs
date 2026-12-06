@@ -37,6 +37,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 
             Assert.AreEqual(1, result.Blocks, "the day's one block");
             Assert.AreEqual((120L * CbboRecordSize) - hour.Records.Length, result.ExcessRecordBytes, "the rest of the day is decoded and dropped");
+            Assert.AreEqual(hour.Records.Length, result.KeptRecordBytes, "the hour's records are kept");
             Assert.IsTrue(hour.Records.Length > 0 && hour.Records.Length < 120 * CbboRecordSize);
         }
 

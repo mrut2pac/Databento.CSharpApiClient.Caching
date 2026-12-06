@@ -55,6 +55,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
         private readonly long[] excessRecordBytes;
 
+        private readonly long[] keptRecordBytes;
+
         private bool sentStored;
 
         private int skippedStored;
@@ -83,6 +85,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             this.blocks = new long[encodings];
             this.zstdBlocks = new long[encodings];
             this.excessRecordBytes = new long[encodings];
+            this.keptRecordBytes = new long[encodings];
         }
 
         /// <summary>
@@ -173,6 +176,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     Blocks = this.blocks[index],
                     ZstdBlocks = this.zstdBlocks[index],
                     ExcessRecordBytes = this.excessRecordBytes[index],
+                    KeptRecordBytes = this.keptRecordBytes[index],
                     SkippedResponses = index == stored ? this.skippedStored : 0,
                 });
             }
@@ -229,6 +233,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 this.blocks[encoding] += reads.Sum(read => read.SliceBlocks.Count);
                 this.zstdBlocks[encoding] += reads.Sum(read => read.SliceBlocks.Count(block => block.Span[0] == (byte)DbnBlockEncoding.Zstd));
                 this.excessRecordBytes[encoding] += decodedBytes - keptBytes;
+                this.keptRecordBytes[encoding] += keptBytes;
             }
         }
 
