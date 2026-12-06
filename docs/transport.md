@@ -2,101 +2,122 @@
 
 What a server and a client would gain by sending historical data as [DbnBlocks](dbnpack-format.md#block) instead of DBN compressed with zstd, measured offline on real data. This package sends nothing over a network: the page measures what a protocol would carry, for Databento or anyone serving DBN, and how the block formats read from disk compared with day files and Parquet.
 
-**In short:** blocks are about 40% smaller than DBN compressed at zstd level 3 for one symbol's data, 1-minute or 1-second, over a day or a month, 30% smaller for an hour of 1-minute data, and about 24% smaller for a whole options chain's day. Under 1.10's compaction, which encoded every block both ways and kept the smaller, they encode slower, and decode about as fast. So they deliver sooner on links up to roughly 100 to 350 Mb/s for each core encoding, depending on the response, and later above. They suit storing and serving historical requests. They do not suit live streaming, as a block is written from a whole slice and decoded whole.
+**In short:** blocks are about 40% smaller than DBN compressed at zstd level 3 for one symbol's data, 1-minute or 1-second, over a day or a month, 30% smaller for an hour of 1-minute data, and about 24% smaller for a whole options chain's day. Written in encoding 2 alone, as compaction writes them since 1.11, they also encode faster than zstd 3, in half to 85% of its time, and decode about as fast, so they deliver sooner at every link speed measured. Sent as compaction stored them, they cost the server a read instead of an encode, a quarter of the time for a 1-second day, but an hour of a schema kept a block a day sends the whole day. They suit storing and serving historical requests. They do not suit live streaming, as a block is written from a whole slice and decoded whole.
 
 ## What was measured
 
 The [benchmark app](../benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md)'s `transport` step, on a copy of a real cache, so the figures can be measured again with any release:
 
 - **The data:** August to October 2026: 170,742 real symbol-days of OPRA cbbo-1m, 2,790 of OPRA cbbo-1s and 85 of GLBX bbo-1m.
-- **The blocks:** as 1.10 compaction wrote them into `DBNPK02` files, now `DbnBlockEncodingChoice.Smallest`, of [encoding 2](dbnpack-format.md#encoding-2-per-word-transform--shuffle) with the schema's word transforms, a block a day, or one for each 15 minutes of a 1-second day.
-- **The machine:** the [benchmark](performance.md)'s, an AMD Ryzen 9 3900X with an NVMe SSD, Windows 10, .NET 8. Every figure is from one core, with the responses in memory.
+- **The blocks:** as compaction writes them into `DBNPK02` files, with the schema's word transforms, a block a day, or one for each 15 minutes of a 1-second day.
+- **The machine:** the [benchmark](performance.md)'s, an AMD Ryzen 9 3900X with an NVMe SSD, Windows 10, .NET 8. Every figure is from one core.
 
-A response was encoded in two ways:
+A response was sent in three ways:
 
 - **Stream:** one DBN stream of the response's records, compressed whole with zstd at level 3, 9 or 19, since Databento's level is not known. A response of many instruments has its records in time order, as a multi-symbol response arrives.
-- **Blocks:** each symbol-day's records cut into slices and each slice encoded with `DbnBlock.FromRecords`, back to back, at zstd level 3. As 1.10's compaction did, it encodes each slice both as plain zstd and with the word transforms and keeps the smaller, so *encode* includes both. Compaction now writes encoding 2 alone by default, at 40 to 50 % of that time ([compaction.md](compaction.md)); the tables are to be measured again for it.
+- **Blocks:** each symbol-day's records cut into slices and each slice encoded with `DbnBlock.FromRecords`, back to back, at zstd level 3, under each `DbnBlockEncodingChoice`: `WordTransformShuffleZstd`, [encoding 2](dbnpack-format.md#encoding-2-per-word-transform--shuffle) alone, compaction's default since 1.11; `Smallest`, both encodings and the smaller kept, as 1.10's compaction wrote every block; and `ZstdOnly`, plain zstd alone.
+- **Stored blocks:** the blocks compaction wrote into the cache's DbnPack files, sent as they are. The server reads the slices the response covers and decodes nothing; the client decodes them and keeps the records in the window asked for. A schema kept a block a day sends the whole day for an hour of it.
 
-Only the records were compared: the per-response metadata, which a stream carries once and blocks once each, was left out of both. *Encode* is the server's compression, *decode* the client's decompression back to DBN; parsing the records costs the same either way and is left out. *Delivered* adds encode, the bytes over the link and decode, for all the responses one after another. Every response was decoded back and checked to hold exactly its records. Up to 1,000 responses of each shape were picked at random from the seed, and the first of each shape was sent once untimed to warm up.
+Only the records were compared: the per-response metadata, which a stream carries once and blocks once each, was left out of both. *Encode* is the server's compression, or for stored blocks its read of them from the cache's files, much of it served by the operating system's file cache, as compaction had just written them; the other forms encode responses held in memory. *Decode* is the client's decompression back to DBN, for stored blocks with the records outside the window found and dropped; parsing the records costs the same either way and is left out. *Delivered* adds encode, the bytes over the link and decode, for all the responses one after another. Every response was decoded back and checked to hold exactly its records. Up to 1,000 responses of each shape were picked at random from the seed, and the first of each shape was sent once untimed to warm up.
 
 ## Whole responses
 
 ### 1-minute options: OPRA cbbo-1m
 
-One symbol, one hour: 1,000 responses, 3.8 MB of records; the hour as one block.
+One symbol, one hour: 1,000 responses, 3.8 MB of records; the hour as one block, or the day's stored block. 88.4% of the stored blocks' records were outside the hour and dropped.
 
 | Encoding | Bytes | Of zstd 3 | Encode | Decode | Delivered at 100 Mb/s | At 1 Gb/s |
 |---|--:|--:|--:|--:|--:|--:|
-| zstd 3 | 0.84 MB | 100% | 20 ms | 5 ms | 0.09 s | 0.03 s |
-| zstd 9 | 0.82 MB | 96.8% | 125 ms | 4 ms | 0.19 s | 0.14 s |
-| zstd 19 | 0.76 MB | 90.7% | 1,765 ms | 5 ms | 1.83 s | 1.78 s |
-| **DbnBlock** | **0.59 MB** | **70.1%** | **38 ms** | **8 ms** | **0.09 s** | **0.05 s** |
+| zstd 3 | 0.84 MB | 100% | 19 ms | 5 ms | 0.09 s | 0.03 s |
+| zstd 9 | 0.82 MB | 96.8% | 119 ms | 4 ms | 0.19 s | 0.13 s |
+| zstd 19 | 0.76 MB | 90.7% | 1,694 ms | 5 ms | 1.76 s | 1.71 s |
+| **DbnBlock WordTransformShuffleZstd** | **0.59 MB** | **70.3%** | **16 ms** | **8 ms** | **0.07 s** | **0.03 s** |
+| DbnBlock Smallest | 0.59 MB | 70.1% | 33 ms | 7 ms | 0.09 s | 0.04 s |
+| DbnBlock ZstdOnly | 0.84 MB | 100.1% | 17 ms | 5 ms | 0.09 s | 0.03 s |
+| DbnBlock stored | 3.71 MB | 439.9% | 37 ms | 36 ms | 0.37 s | 0.10 s |
 
 One symbol, one day: 1,000 responses, 33.1 MB of records; a block a day.
 
 | Encoding | Bytes | Of zstd 3 | Encode | Decode | Delivered at 100 Mb/s | At 1 Gb/s |
 |---|--:|--:|--:|--:|--:|--:|
-| zstd 3 | 6.35 MB | 100% | 118 ms | 25 ms | 0.65 s | 0.19 s |
-| zstd 9 | 6.10 MB | 96.0% | 518 ms | 21 ms | 1.03 s | 0.59 s |
-| zstd 19 | 5.66 MB | 89.0% | 17,475 ms | 28 ms | 17.96 s | 17.55 s |
-| **DbnBlock** | **3.74 MB** | **58.9%** | **201 ms** | **34 ms** | **0.53 s** | **0.26 s** |
+| zstd 3 | 6.35 MB | 100% | 109 ms | 26 ms | 0.64 s | 0.19 s |
+| zstd 9 | 6.10 MB | 96.0% | 490 ms | 22 ms | 1.00 s | 0.56 s |
+| zstd 19 | 5.66 MB | 89.0% | 17,032 ms | 28 ms | 17.51 s | 17.11 s |
+| **DbnBlock WordTransformShuffleZstd** | **3.74 MB** | **58.9%** | **73 ms** | **35 ms** | **0.41 s** | **0.14 s** |
+| DbnBlock Smallest | 3.74 MB | 58.9% | 172 ms | 34 ms | 0.51 s | 0.24 s |
+| DbnBlock ZstdOnly | 6.35 MB | 100.0% | 104 ms | 125 ms | 0.74 s | 0.28 s |
+| DbnBlock stored | 3.74 MB | 58.9% | 45 ms | 34 ms | 0.38 s | 0.11 s |
 
 One symbol, a month: 1,000 responses of 1 to 15 days, 98.7 MB of records; a block a day.
 
 | Encoding | Bytes | Of zstd 3 | Encode | Decode | Delivered at 100 Mb/s | At 1 Gb/s |
 |---|--:|--:|--:|--:|--:|--:|
-| zstd 3 | 18.92 MB | 100% | 355 ms | 78 ms | 1.95 s | 0.58 s |
-| zstd 9 | 18.04 MB | 95.3% | 1,534 ms | 60 ms | 3.04 s | 1.74 s |
-| zstd 19 | 16.60 MB | 87.7% | 46,835 ms | 80 ms | 48.24 s | 47.05 s |
-| **DbnBlock** | **11.23 MB** | **59.3%** | **523 ms** | **84 ms** | **1.50 s** | **0.70 s** |
+| zstd 3 | 18.92 MB | 100% | 403 ms | 82 ms | 2.00 s | 0.64 s |
+| zstd 9 | 18.04 MB | 95.3% | 1,614 ms | 67 ms | 3.12 s | 1.82 s |
+| zstd 19 | 16.60 MB | 87.7% | 46,484 ms | 83 ms | 47.90 s | 46.70 s |
+| **DbnBlock WordTransformShuffleZstd** | **11.23 MB** | **59.3%** | **205 ms** | **85 ms** | **1.19 s** | **0.38 s** |
+| DbnBlock Smallest | 11.23 MB | 59.3% | 482 ms | 83 ms | 1.46 s | 0.66 s |
+| DbnBlock ZstdOnly | 19.04 MB | 100.6% | 299 ms | 87 ms | 1.91 s | 0.54 s |
+| DbnBlock stored | 11.23 MB | 59.3% | 113 ms | 97 ms | 1.11 s | 0.30 s |
 
 A whole options chain, one day: 1,000 responses of 1 to 2,278 contracts, 3,289.9 MB of records; a block per contract.
 
 | Encoding | Bytes | Of zstd 3 | Encode | Decode | Delivered at 100 Mb/s | At 1 Gb/s |
 |---|--:|--:|--:|--:|--:|--:|
-| zstd 3 | 491.62 MB | 100% | 8,500 ms | 2,526 ms | 50.36 s | 14.96 s |
-| zstd 9 | 473.53 MB | 96.3% | 46,652 ms | 2,280 ms | 86.81 s | 52.72 s |
-| zstd 19 | 354.80 MB | 72.2% | 1,420,461 ms | 2,237 ms | 1,451.08 s | 1,425.54 s |
-| **DbnBlock** | **374.03 MB** | **76.1%** | **14,828 ms** | **2,566 ms** | **47.32 s** | **20.39 s** |
+| zstd 3 | 491.62 MB | 100% | 8,798 ms | 2,670 ms | 50.80 s | 15.40 s |
+| zstd 9 | 473.53 MB | 96.3% | 48,950 ms | 2,378 ms | 89.21 s | 55.12 s |
+| zstd 19 | 354.80 MB | 72.2% | 1,449,022 ms | 2,335 ms | 1,479.74 s | 1,454.20 s |
+| **DbnBlock WordTransformShuffleZstd** | **374.03 MB** | **76.1%** | **6,032 ms** | **2,678 ms** | **38.63 s** | **11.70 s** |
+| DbnBlock Smallest | 374.03 MB | 76.1% | 15,020 ms | 2,724 ms | 47.67 s | 20.74 s |
+| DbnBlock ZstdOnly | 633.20 MB | 128.8% | 9,116 ms | 2,694 ms | 62.47 s | 16.87 s |
+| DbnBlock stored | 374.03 MB | 76.1% | 8,270 ms | 2,762 ms | 40.95 s | 14.02 s |
 
 ### 1-second options: OPRA cbbo-1s
 
-One symbol, one hour: 1,000 responses, 195.0 MB of records; a block each 15 minutes.
+One symbol, one hour: 1,000 responses, 195.0 MB of records; a block each 15 minutes, so the stored blocks hold the hour alone.
 
 | Encoding | Bytes | Of zstd 3 | Encode | Decode | Delivered at 100 Mb/s | At 1 Gb/s |
 |---|--:|--:|--:|--:|--:|--:|
-| zstd 3 | 29.97 MB | 100% | 613 ms | 141 ms | 3.15 s | 0.99 s |
-| zstd 9 | 28.31 MB | 94.5% | 2,764 ms | 93 ms | 5.12 s | 3.08 s |
-| zstd 19 | 25.90 MB | 86.4% | 91,125 ms | 128 ms | 93.33 s | 91.46 s |
-| **DbnBlock** | **18.02 MB** | **60.1%** | **865 ms** | **151 ms** | **2.46 s** | **1.16 s** |
+| zstd 3 | 29.97 MB | 100% | 640 ms | 145 ms | 3.18 s | 1.03 s |
+| zstd 9 | 28.31 MB | 94.5% | 2,805 ms | 99 ms | 5.17 s | 3.13 s |
+| zstd 19 | 25.90 MB | 86.4% | 91,821 ms | 133 ms | 94.03 s | 92.16 s |
+| **DbnBlock WordTransformShuffleZstd** | **18.02 MB** | **60.1%** | **387 ms** | **155 ms** | **1.98 s** | **0.69 s** |
+| DbnBlock Smallest | 18.02 MB | 60.1% | 842 ms | 154 ms | 2.44 s | 1.14 s |
+| DbnBlock ZstdOnly | 30.41 MB | 101.5% | 521 ms | 204 ms | 3.16 s | 0.97 s |
+| DbnBlock stored | 18.02 MB | 60.1% | 461 ms | 177 ms | 2.08 s | 0.78 s |
 
 One symbol, one day: 1,000 responses, 1,526.7 MB of records; a block each 15 minutes.
 
 | Encoding | Bytes | Of zstd 3 | Encode | Decode | Delivered at 100 Mb/s | At 1 Gb/s |
 |---|--:|--:|--:|--:|--:|--:|
-| zstd 3 | 231.13 MB | 100% | 4,021 ms | 1,082 ms | 23.59 s | 6.95 s |
-| zstd 9 | 223.78 MB | 96.8% | 20,963 ms | 825 ms | 39.69 s | 23.58 s |
-| zstd 19 | 199.24 MB | 86.2% | 535,666 ms | 946 ms | 552.55 s | 538.21 s |
-| **DbnBlock** | **140.52 MB** | **60.8%** | **6,054 ms** | **1,143 ms** | **18.44 s** | **8.32 s** |
+| zstd 3 | 231.13 MB | 100% | 4,183 ms | 1,140 ms | 23.81 s | 7.17 s |
+| zstd 9 | 223.78 MB | 96.8% | 22,151 ms | 868 ms | 40.92 s | 24.81 s |
+| zstd 19 | 199.24 MB | 86.2% | 540,882 ms | 994 ms | 557.81 s | 543.47 s |
+| **DbnBlock WordTransformShuffleZstd** | **140.53 MB** | **60.8%** | **2,635 ms** | **1,184 ms** | **15.06 s** | **4.94 s** |
+| DbnBlock Smallest | 140.52 MB | 60.8% | 6,078 ms | 1,212 ms | 18.53 s | 8.41 s |
+| DbnBlock ZstdOnly | 237.19 MB | 102.6% | 3,577 ms | 1,091 ms | 23.64 s | 6.57 s |
+| DbnBlock stored | 140.53 MB | 60.8% | 630 ms | 1,195 ms | 13.07 s | 2.95 s |
 
-A month of one symbol measured the same as a day: the cache's 1-second contracts hold one or two days each a month, so its 1,000 responses were 1,537.0 MB of records, 60.8% of zstd 3 as blocks.
+A month of one symbol measured as a day did, but for the stored blocks' read: the cache's 1-second contracts hold one or two days each a month, so its 1,000 responses were 1,537.0 MB of records, 60.8% of zstd 3 as blocks, encoded in 2,685 ms against zstd 3's 4,196 ms, and the stored blocks read in 1,576 ms.
 
 ### 1-minute futures: GLBX bbo-1m
 
-The cache held only 85 symbol-days of it, so each shape has 85 responses or fewer, of a few MB: the sizes hold, the times are too small to rely on.
+The cache held only 85 symbol-days of it, so each shape has 85 responses or fewer, of a few MB: the sizes hold, the times are too small to rely on. 95.0% of the records of the hour's stored blocks were outside it.
 
-| Shape | Records | zstd 3 | DbnBlock | Of zstd 3 |
-|---|--:|--:|--:|--:|
-| One symbol, one hour, 85 responses | 0.4 MB | 0.15 MB | 0.10 MB | 64.4% |
-| One symbol, one day, 85 responses | 7.4 MB | 2.77 MB | 1.61 MB | 58.2% |
-| One symbol, a month, 9 responses of 2 to 24 days | 7.4 MB | 2.71 MB | 1.61 MB | 59.6% |
+| Shape | Records | zstd 3 | DbnBlock | Of zstd 3 | Stored |
+|---|--:|--:|--:|--:|--:|
+| One symbol, one hour, 85 responses | 0.4 MB | 0.15 MB | 0.10 MB | 64.5% | 1.61 MB |
+| One symbol, one day, 85 responses | 7.4 MB | 2.77 MB | 1.61 MB | 58.2% | 1.61 MB |
+| One symbol, a month, 9 responses of 2 to 24 days | 7.4 MB | 2.71 MB | 1.61 MB | 59.6% | 1.61 MB |
 
 ### What the tables show
 
 - **Blocks are about 40% smaller for one symbol,** 1-minute or 1-second, a day or a month: 58% to 61% of zstd 3, smaller than zstd 19 at a fraction of its time. An hour of 1-minute data, at most 60 records, leaves less to save, 70%.
-- **Grouping by instrument is what does it.** A chain's stream already compresses better than one symbol's, 6.7 times against 5.2, as zstd finds the many contracts quoting the same minute, so blocks save about a quarter there. Only zstd 19 is smaller on chains, at about 170 times zstd 3's encode time: fine for files built once and downloaded many times, too slow for a server answering requests.
-- **Blocks encode slower:** 1.4 to 1.9 times zstd 3's time, as each slice is encoded both ways and the smaller kept. Decode is within a tenth of zstd 3's for months, chains and 1-second data; a 1-minute day or hour decodes a third to 60% slower, a few microseconds a response, as its few records leave a block's fixed cost showing.
-- **So where blocks deliver sooner depends on the link.** Their bytes saved outweigh their extra encode and decode below about 100 Mb/s for an hour of one symbol's 1-minute data, 230 Mb/s for its day, 350 Mb/s for its month or for 1-second data, and 150 Mb/s for a chain; above, zstd 3 delivers sooner. These are for one core: a server encoding on many cores in parallel moves each of them up, and one that stores blocks already encoded, as the cache does, pays no encode at all.
+- **Grouping by instrument is what does it.** A chain's stream already compresses better than one symbol's, 6.7 times against 5.2, as zstd finds the many contracts quoting the same minute, so blocks save about a quarter there. Only zstd 19 is smaller on chains, at about 165 times zstd 3's encode time: fine for files built once and downloaded many times, too slow for a server answering requests.
+- **Encoding 2 alone encodes faster than zstd 3,** in 51% to 84% of its time, and in 40% to 46% of `Smallest`'s, for the same bytes within 0.2%: `Smallest` kept plain zstd for up to 10% of the blocks of an hour of 1-minute data, a few records each, and 3% of 1-second slices, saving almost nothing. Decode is within a tenth of zstd 3's for months, chains and 1-second data; a 1-minute day or hour decodes a third to 60% slower, a few microseconds a response, as its few records leave a block's fixed cost showing.
+- **So blocks deliver sooner at every link speed measured.** Their encode and decode together take no longer than zstd 3's, the same for an hour of 1-minute data and less for every other shape, and their bytes are fewer. Under 1.10's `Smallest`, which encoded every slice twice, they delivered sooner only below about 100 to 350 Mb/s for each core encoding. Plain zstd in blocks, `ZstdOnly`, is no smaller than a stream: the gain is the word transforms', not the cutting into blocks.
+- **Stored blocks save the server the encode where a response's window is whole slices.** For a 1-second day the read took a quarter of encoding's time, 630 ms against 2,635 ms, and for a 1-minute day or month a little over half. Reading many small blocks costs more than encoding them from memory: a chain's 99,631 blocks read in 8,270 ms, against 6,032 ms to encode, and a 1-second hour's in 461 ms against 387 ms.
+- **For an hour of a schema kept a block a day, stored blocks send the whole day:** 4.4 times zstd 3's bytes for an hour of 1-minute options, of which the client drops 88% of the records. A server would send such hours encoded on demand, or a store would cut those schemas into shorter slices.
 
 ## Reading part of a day
 
@@ -143,7 +164,7 @@ Not measured: which zstd level Databento uses, real network effects (TCP, latenc
 
 ## Where it fits
 
-**Better for storing and serving historical data:** one symbol over an hour, days or months, or every contract of a chain for a day. There blocks are about 40% smaller than zstd level 3 for one symbol and about a quarter smaller for a chain, at a slower encode, which a store of blocks pays once.
+**Better for storing and serving historical data:** one symbol over an hour, days or months, or every contract of a chain for a day. There blocks are about 40% smaller than zstd level 3 for one symbol and about a quarter smaller for a chain, and encode faster than zstd 3; a store of blocks pays the encode once, and serves whole days or 15-minute slices of 1-second data with a read.
 
 **Not for live streaming:** a block needs its whole slice before it is written, and must be decoded whole before any record of it is read. The 15-minute slices of 1-second data shorten the wait, not remove it.
 
