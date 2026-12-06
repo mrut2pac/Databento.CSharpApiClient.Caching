@@ -6,6 +6,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-06
+
+**Upgrading:** nothing to do. Compaction now writes each DbnPack slice in one encoding instead of both; files read the same with 1.10. To write as 1.10 did, set `DbnBlockEncoding = DbnBlockEncodingChoice.Smallest`.
+
 ### Added
 - The benchmark app's `transport` step, on a real cache and not part of `all`, measures sending historical responses as DbnBlocks instead of DBN compressed with zstd ([#142](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/142)). For each dataset and schema it sends responses of one whole UTC hour of a symbol's day, a symbol's day, a symbol's month and an option root's chain on a day from the reference's day files, as one stream at each of `TransportLevels` and as blocks cut and encoded as compaction writes them, times each encode and decode on one core, and checks every response decodes to exactly its records. `TransportResponses` caps the responses of each shape. The report's *Sending responses* section gives each shape, over the responses sampled, a response's mean bytes, encode and decode times and send time at 100 Mb/s and 1 Gb/s, and in a second table its combined delivery, the server's encode, the send and the client's decode added, none of them including reading the records from disk. [DbnBlock as a transport](docs/transport.md) is measured with it.
 - `ArchiveCompactorOptions.DbnBlockEncoding` and `DbnBlockEncodingBySchema`: which encoding a DbnPack file's slice blocks are written in, for every schema or for one by its name, a `DbnBlockEncodingChoice` ([#144](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/144)): `WordTransformShuffleZstd`, encoding 2 alone, `ZstdOnly`, plain zstd alone, or `Smallest`, both kept the smaller, as 1.10 wrote every slice. A file written under any choice is read by any version that reads `DBNPK02`. A day a run keeps is copied as its blocks; `CompactionMode.Rebuild` encodes every day again under the choices set. The benchmark's `transport` step sends blocks under each choice, and its report says how many blocks `Smallest` kept in plain zstd.
@@ -280,7 +284,8 @@ The first release, built on `Databento.CSharpApiClient` 2.6.0.
 - `DatabentoArchiveCompactor`: folds day files into Parquet, one archive per dataset, schema, group and month, as a full file and at most one delta. OPRA options are grouped by their parent (`SPXW.OPT`) and CME futures by theirs (`MNQ.FUT`). Each new file is checked against its sources, record by record by default (`ArchiveVerification`), before it is published and the files it replaces are deleted. Optional `IArchiveDayCheck`s flag suspect days in the report.
 - `DatabentoCacheBackup` and `DatabentoCacheRestore`: the whole cache as one tar with a SHA-256 manifest, kept in an `IBackupStore` (`LocalDirectoryBackupStore` for a local or synced folder) under a `BackupRetention`. A restore checks every file before it touches the cache, says what happens to the cache's own files (`ExistingCacheFiles`), and refuses while an `ICacheInUseChecker` reports the cache in use. A dry run of a restore unpacks and checks a backup without touching the cache.
 
-[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.8.1...v1.9.0

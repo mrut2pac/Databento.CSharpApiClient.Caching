@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>1.10.0</Version>
+    <Version>1.11.0</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query or into DbnPack, built for reading a contract's day, an export of the cache as Hive-partitioned Parquet, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;dbn;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,22 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v1.11.0 - 2026-12-06
+
+Upgrading: nothing to do. Compaction writes each DbnPack slice in one encoding instead of both; 1.10 reads the files it
+writes. To write as 1.10 did, set DbnBlockEncoding = DbnBlockEncodingChoice.Smallest.
+
+Added
+- ArchiveCompactorOptions.DbnBlockEncoding and DbnBlockEncodingBySchema: the encoding of a DbnPack file's slice blocks,
+  for every schema or for one by its Databento name: WordTransformShuffleZstd, ZstdOnly or Smallest.
+- The benchmark app's transport step measures sending historical responses as DbnBlocks against DBN compressed with
+  zstd, under each encoding and as the blocks compaction stored, on a real cache.
+
+Changed
+- Compaction writes a DbnPack slice in one encoding: encoding 2 for every schema but statistics, plain zstd for
+  statistics. Blocks come within 0.01 % of 1.10's size and encode in 40 to 48 % of the time; the benchmark compacted
+  17.87 GB of synthetic day files in 7:25 against 10:47, to the same 8.56 GB.
+
 v1.10.0 - 2026-12-05
 
 Upgrading: stop every host of 1.8 or 1.9 on a cache set to DbnPack before its first compaction by this release. The
