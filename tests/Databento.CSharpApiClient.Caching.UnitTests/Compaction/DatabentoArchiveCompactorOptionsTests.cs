@@ -151,6 +151,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         [DataRow("an undefined verification")]
         [DataRow("an undefined archive format")]
         [DataRow("an undefined block order")]
+        [DataRow("an undefined block encoding")]
+        [DataRow("no block encodings by schema")]
+        [DataRow("an undefined block encoding of a schema")]
+        [DataRow("a block encoding of no schema")]
+        [DataRow("a block encoding of a misspelled schema")]
+        [DataRow("a block encoding of a schema in upper case")]
         public void Constructor_MissingOrUndefinedSetting_Throws(string setting)
         {
             ArchiveCompactorOptions options = this.cache.CreateOptions(this.clock);
@@ -176,6 +182,24 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                     break;
                 case "an undefined block order":
                     options.DbnBlockOrder = (DbnBlockOrder)2;
+                    break;
+                case "an undefined block encoding":
+                    options.DbnBlockEncoding = (DbnBlockEncodingChoice)99;
+                    break;
+                case "no block encodings by schema":
+                    options.DbnBlockEncodingBySchema = null;
+                    break;
+                case "an undefined block encoding of a schema":
+                    options.DbnBlockEncodingBySchema = new Dictionary<string, DbnBlockEncodingChoice> { [Schema.Statistics] = (DbnBlockEncodingChoice)99 };
+                    break;
+                case "a block encoding of no schema":
+                    options.DbnBlockEncodingBySchema = new Dictionary<string, DbnBlockEncodingChoice> { [" "] = DbnBlockEncodingChoice.ZstdOnly };
+                    break;
+                case "a block encoding of a misspelled schema":
+                    options.DbnBlockEncodingBySchema = new Dictionary<string, DbnBlockEncodingChoice> { ["statistic"] = DbnBlockEncodingChoice.ZstdOnly };
+                    break;
+                case "a block encoding of a schema in upper case":
+                    options.DbnBlockEncodingBySchema = new Dictionary<string, DbnBlockEncodingChoice>(StringComparer.OrdinalIgnoreCase) { ["Statistics"] = DbnBlockEncodingChoice.ZstdOnly };
                     break;
                 default:
                     options.Verification = (ArchiveVerification)99;

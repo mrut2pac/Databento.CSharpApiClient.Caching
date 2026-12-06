@@ -158,7 +158,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         public void Write_TransportStep_GivesEachShapeATableOfItsEncodings_WithTheTimeToDeliverThem()
         {
             using TestCache source = new();
-            StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { Transported("day", ("zstd 3", 13_070_000, 238, 126), ("DbnBlock", 8_430_000, 179, 128)) } };
+            StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { Transported("day", ("zstd 3", 13_070_000, 238, 126), ("DbnBlock Smallest", 8_430_000, 179, 128)) } };
 
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
@@ -166,7 +166,24 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, one symbol, one day: 2,000 responses, 66.3 MB of records; DbnBlock sends a block a day.");
             StringAssert.Contains(report, "| Encoding | Bytes | Of zstd 3 | Encode | Decode | Delivered at 100 Mb/s | At 1 Gb/s |");
             StringAssert.Contains(report, "| zstd 3 | 13.07 MB | 100% | 238 ms | 126 ms | 1.41 s | 0.47 s |");
-            StringAssert.Contains(report, "| DbnBlock | 8.43 MB | 64.5% | 179 ms | 128 ms | 0.98 s | 0.37 s |");
+            StringAssert.Contains(report, "| DbnBlock Smallest | 8.43 MB | 64.5% | 179 ms | 128 ms | 0.98 s | 0.37 s |");
+            AssertTablesAreSquare(report);
+        }
+
+        [TestMethod]
+        public void Write_TransportBlocksOfSmallest_SaysHowManyWereKeptInPlainZstd()
+        {
+            using TestCache source = new();
+            TransportResult day = Transported("day", ("zstd 3", 13_070_000, 238, 126), ("DbnBlock Smallest", 8_430_000, 179, 128), ("DbnBlock ZstdOnly", 12_900_000, 120, 90));
+            day.Encodings[1].Blocks = 2_000;
+            day.Encodings[1].ZstdBlocks = 37;
+            day.Encodings[2].Blocks = 2_000;
+            day.Encodings[2].ZstdBlocks = 2_000;
+            StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { day } };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
+
+            StringAssert.Contains(report, "Under Smallest, 37 of 2,000 blocks (1.9%) were kept in plain zstd.");
             AssertTablesAreSquare(report);
         }
 

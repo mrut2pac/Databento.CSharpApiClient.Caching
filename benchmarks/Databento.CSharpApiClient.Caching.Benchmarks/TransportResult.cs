@@ -48,7 +48,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public long RecordBytes { get; set; }
 
         /// <summary>
-        /// Gets or sets each encoding's figures: a stream at each zstd level, then the blocks.
+        /// Gets or sets each encoding's figures: a stream at each zstd level, then the blocks under each encoding choice.
         /// </summary>
         public List<TransportEncodingResult> Encodings { get; set; } = new List<TransportEncodingResult>();
     }
@@ -59,7 +59,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     internal sealed class TransportEncodingResult
     {
         /// <summary>
-        /// Gets or sets the encoding: <c>zstd 3</c> for a stream at that level, or <c>DbnBlock</c>.
+        /// Gets or sets the encoding: <c>zstd 3</c> for a stream at that level, or <c>DbnBlock ZstdOnly</c> for blocks under that <see cref="DbnBlockEncodingChoice"/>.
         /// </summary>
         public string Encoding { get; set; }
 
@@ -77,5 +77,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// Gets or sets the time the client took to decode them back to DBN records, milliseconds.
         /// </summary>
         public double DecodeMs { get; set; }
+
+        /// <summary>
+        /// Gets or sets the blocks sent; 0 for a stream.
+        /// </summary>
+        public long Blocks { get; set; }
+
+        /// <summary>
+        /// Gets or sets how many of those blocks were in plain zstd, encoding 0.
+        /// </summary>
+        public long ZstdBlocks { get; set; }
     }
 }

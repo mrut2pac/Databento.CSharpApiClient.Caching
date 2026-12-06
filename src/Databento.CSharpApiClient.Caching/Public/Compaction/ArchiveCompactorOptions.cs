@@ -48,6 +48,20 @@ namespace Databento.CSharpApiClient.Caching
         public int DbnBlockCompressionLevel { get; set; } = 3;
 
         /// <summary>
+        /// Gets or sets which encoding a <see cref="Caching.ArchiveFormat.DbnPack"/> file's slice blocks are written in, for every schema not in <see cref="DbnBlockEncodingBySchema"/>;
+        /// <c>null</c>, the default, gives each schema its own: <see cref="DbnBlockEncodingChoice.ZstdOnly"/> for <c>statistics</c>, whose symbol-days mostly hold a record or a few,
+        /// <see cref="DbnBlockEncodingChoice.WordTransformShuffleZstd"/> for the rest. A day a run keeps is copied as its blocks, in the encoding it was written in;
+        /// a <see cref="CompactionMode.Rebuild"/> run encodes every day again.
+        /// </summary>
+        public DbnBlockEncodingChoice? DbnBlockEncoding { get; set; }
+
+        /// <summary>
+        /// Gets or sets the encoding of a schema's slice blocks, by Databento's name of the schema, such as <c>statistics</c>, winning over <see cref="DbnBlockEncoding"/>; empty by default.
+        /// Names are matched as Databento writes them, in lower case; a name of no schema the cache holds is refused, as is <c>null</c>.
+        /// </summary>
+        public IReadOnlyDictionary<string, DbnBlockEncodingChoice> DbnBlockEncodingBySchema { get; set; } = new Dictionary<string, DbnBlockEncodingChoice>();
+
+        /// <summary>
         /// Gets or sets the delta generation <see cref="CompactionMode.Auto"/> never writes, rebuilding the full file instead; 1 or more.
         /// </summary>
         public int MaxDeltaGeneration { get; set; } = 9;

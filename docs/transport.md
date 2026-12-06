@@ -2,20 +2,20 @@
 
 What a server and a client would gain by sending historical data as [DbnBlocks](dbnpack-format.md#block) instead of DBN compressed with zstd, measured offline on real data. This package sends nothing over a network: the page measures what a protocol would carry, for Databento or anyone serving DBN, and how the block formats read from disk compared with day files and Parquet.
 
-**In short:** blocks are about 40% smaller than DBN compressed at zstd level 3 for one symbol's data, 1-minute or 1-second, over a day or a month, 30% smaller for an hour of 1-minute data, and about 24% smaller for a whole options chain's day. They encode slower, as a block is encoded both ways and the smaller kept, and decode about as fast. So they deliver sooner on links up to roughly 100 to 350 Mb/s for each core encoding, depending on the response, and later above. They suit storing and serving historical requests. They do not suit live streaming, as a block is written from a whole slice and decoded whole.
+**In short:** blocks are about 40% smaller than DBN compressed at zstd level 3 for one symbol's data, 1-minute or 1-second, over a day or a month, 30% smaller for an hour of 1-minute data, and about 24% smaller for a whole options chain's day. Under 1.10's compaction, which encoded every block both ways and kept the smaller, they encode slower, and decode about as fast. So they deliver sooner on links up to roughly 100 to 350 Mb/s for each core encoding, depending on the response, and later above. They suit storing and serving historical requests. They do not suit live streaming, as a block is written from a whole slice and decoded whole.
 
 ## What was measured
 
 The [benchmark app](../benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md)'s `transport` step, on a copy of a real cache, so the figures can be measured again with any release:
 
 - **The data:** August to October 2026: 170,742 real symbol-days of OPRA cbbo-1m, 2,790 of OPRA cbbo-1s and 85 of GLBX bbo-1m.
-- **The blocks:** as 1.10 compaction writes them into `DBNPK02` files, of [encoding 2](dbnpack-format.md#encoding-2-per-word-transform--shuffle) with the schema's word transforms, a block a day, or one for each 15 minutes of a 1-second day.
+- **The blocks:** as 1.10 compaction wrote them into `DBNPK02` files, now `DbnBlockEncodingChoice.Smallest`, of [encoding 2](dbnpack-format.md#encoding-2-per-word-transform--shuffle) with the schema's word transforms, a block a day, or one for each 15 minutes of a 1-second day.
 - **The machine:** the [benchmark](performance.md)'s, an AMD Ryzen 9 3900X with an NVMe SSD, Windows 10, .NET 8. Every figure is from one core, with the responses in memory.
 
 A response was encoded in two ways:
 
 - **Stream:** one DBN stream of the response's records, compressed whole with zstd at level 3, 9 or 19, since Databento's level is not known. A response of many instruments has its records in time order, as a multi-symbol response arrives.
-- **Blocks:** each symbol-day's records cut into slices and each slice encoded with `DbnBlock.FromRecords`, back to back, at zstd level 3. As compaction does, it encodes each slice both as plain zstd and with the word transforms and keeps the smaller, so *encode* includes both.
+- **Blocks:** each symbol-day's records cut into slices and each slice encoded with `DbnBlock.FromRecords`, back to back, at zstd level 3. As 1.10's compaction did, it encodes each slice both as plain zstd and with the word transforms and keeps the smaller, so *encode* includes both. Compaction now writes encoding 2 alone by default, at 40 to 50 % of that time ([compaction.md](compaction.md)); the tables are to be measured again for it.
 
 Only the records were compared: the per-response metadata, which a stream carries once and blocks once each, was left out of both. *Encode* is the server's compression, *decode* the client's decompression back to DBN; parsing the records costs the same either way and is left out. *Delivered* adds encode, the bytes over the link and decode, for all the responses one after another. Every response was decoded back and checked to hold exactly its records. Up to 1,000 responses of each shape were picked at random from the seed, and the first of each shape was sent once untimed to warm up.
 

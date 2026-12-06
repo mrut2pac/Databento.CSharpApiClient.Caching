@@ -372,6 +372,43 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
+        [DataRow(Schema.Statistics, DbnBlockEncodingChoice.ZstdOnly, DisplayName = "statistics: a record or a few a day, smaller in plain zstd")]
+        [DataRow(Schema.ConsolidatedBBO1Min, DbnBlockEncodingChoice.WordTransformShuffleZstd)]
+        [DataRow(Schema.ConsolidatedBBO1Sec, DbnBlockEncodingChoice.WordTransformShuffleZstd)]
+        [DataRow("no-such-schema", DbnBlockEncodingChoice.WordTransformShuffleZstd)]
+        public void GetBlockEncoding_EachSchema_GetsItsOwn(string schema, DbnBlockEncodingChoice expected)
+        {
+            Assert.AreEqual(expected, DbnPackArchive.GetBlockEncoding(schema));
+        }
+
+        [TestMethod]
+        public void ResolveBlockEncoding_NothingSet_TakesTheSchemasOwn()
+        {
+            Dictionary<string, DbnBlockEncodingChoice> none = new();
+
+            Assert.AreEqual(DbnBlockEncodingChoice.ZstdOnly, DbnPackArchive.ResolveBlockEncoding(Schema.Statistics, null, none));
+            Assert.AreEqual(DbnBlockEncodingChoice.WordTransformShuffleZstd, DbnPackArchive.ResolveBlockEncoding(Schema.ConsolidatedBBO1Min, null, none));
+        }
+
+        [TestMethod]
+        public void ResolveBlockEncoding_OneChoiceForAll_TakesItForEverySchema()
+        {
+            Dictionary<string, DbnBlockEncodingChoice> none = new();
+
+            Assert.AreEqual(DbnBlockEncodingChoice.Smallest, DbnPackArchive.ResolveBlockEncoding(Schema.Statistics, DbnBlockEncodingChoice.Smallest, none));
+            Assert.AreEqual(DbnBlockEncodingChoice.Smallest, DbnPackArchive.ResolveBlockEncoding(Schema.ConsolidatedBBO1Min, DbnBlockEncodingChoice.Smallest, none));
+        }
+
+        [TestMethod]
+        public void ResolveBlockEncoding_ASchemasOverride_WinsOverTheChoiceForAll()
+        {
+            Dictionary<string, DbnBlockEncodingChoice> bySchema = new() { [Schema.ConsolidatedBBO1Min] = DbnBlockEncodingChoice.ZstdOnly };
+
+            Assert.AreEqual(DbnBlockEncodingChoice.ZstdOnly, DbnPackArchive.ResolveBlockEncoding(Schema.ConsolidatedBBO1Min, DbnBlockEncodingChoice.Smallest, bySchema));
+            Assert.AreEqual(DbnBlockEncodingChoice.Smallest, DbnPackArchive.ResolveBlockEncoding(Schema.ConsolidatedBBO1Sec, DbnBlockEncodingChoice.Smallest, bySchema));
+        }
+
+        [TestMethod]
         public async Task GetWordTransforms_EveryCachedSchema_NamesATransformForEachWordOfItsRecord()
         {
             // a table of another length is ignored for zigzag delta on every word, so each must fit its schema's record
@@ -410,7 +447,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                     DbnPackArchiveDay<ICbboRecord>.Copied(Call, October16, copied, DbnPackSliceLength.FifteenMinutes),
                     DbnPackArchiveDay<ICbboRecord>.Encoded(new ArchiveSymbolDay<ICbboRecord>(Put, October16, Cbbo1SecReceivedAt(60))),
                 };
-                index = await DbnPackArchive.WriteAsync(stream, DayFileFormats.Cbbo1Sec, identity, DbnBlockOrder.BySymbolThenDay, DbnBlock.CompressionLevel, ToAsync(days), CancellationToken.None);
+                index = await DbnPackArchive.WriteAsync(
+                    stream,
+                    DayFileFormats.Cbbo1Sec,
+                    identity,
+                    DbnBlockOrder.BySymbolThenDay,
+                    DbnBlock.CompressionLevel,
+                    DbnBlockEncodingChoice.Smallest,
+                    ToAsync(days),
+                    CancellationToken.None);
             }
 
             CollectionAssert.AreEqual(new[] { (Call, 16, call.Length), (Put, 16, 1) }, index.Entries.Select(entry => (entry.Symbol, entry.Day, entry.RecordCount)).ToArray());
@@ -445,6 +490,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                         Identity(schema: Schema.ConsolidatedBBO1Sec),
                         DbnBlockOrder.BySymbolThenDay,
                         DbnBlock.CompressionLevel,
+                        DbnBlockEncodingChoice.Smallest,
                         ToAsync(days),
                         CancellationToken.None));
             }
