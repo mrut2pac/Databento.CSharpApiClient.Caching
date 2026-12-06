@@ -19,7 +19,7 @@ namespace Databento.CSharpApiClient.Caching
     /// <summary>
     /// The compactor's inverse: writes a cache's archive back as DBN day files in their day folders, for a cache read mostly by contract-day, which day files serve far faster.
     /// For each group-month in scope it writes every symbol-day its current version serves, empty days included, checks each read back, and only then retires the version,
-    /// so a stop or a failure leaves both and a rerun keeps the day files already written. A day file or legacy day file already there is kept, being what the cache serves.
+    /// so a stop or a failure leaves both and a rerun keeps the day files already written. A day file already there is kept, being what the cache serves.
     /// A run holds the cache root's lock, so a compaction, backup or restore of the root is refused while it goes on.
     /// </summary>
     public sealed class DatabentoArchiveUnpacker
@@ -84,7 +84,6 @@ namespace Databento.CSharpApiClient.Caching
         /// or the root holds files but no <c>metadata.json</c>. No cached client should run meanwhile: one reads a day being unpacked from its new day file,
         /// but a day it already looked for in the day files and found in the archive just then may miss both.</exception>
         /// <exception cref="InvalidDataException">The root's <c>metadata.json</c> is not one this package accepts</exception>
-        /// <exception cref="IOException">A version 1 cache's <c>metadata.json</c> cannot be marked version 2, so no day file is written into it</exception>
         public async Task<ArchiveUnpackReport> UnpackAsync(CancellationToken cancellationToken = default)
         {
             LoggedRefusal refusal = new(this.options.CacheRoot, "the unpack", reason => this.options.Logger.UnpackRefused(this.options.CacheRoot, reason));
@@ -192,7 +191,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             ArchiveUnpackReport report = new(this.options.DryRun, ReadFreeBytes(this.options.CacheRoot));
-            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: false);
+            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot);
             if(metadata == null)
             {
                 if(Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry)))
@@ -206,12 +205,6 @@ namespace Databento.CSharpApiClient.Caching
             using(refusal.TakeLock())
             {
                 refusal.ThrowIfRestoring();
-
-                // DBN day files go only into a cache marked version 2, which an older build refuses
-                if(!this.options.DryRun)
-                {
-                    CacheMetadata.EnsureCreated(this.options.CacheRoot);
-                }
 
                 this.options.Logger.UnpackStarted(this.options.CacheRoot, this.options.DryRun ? " (dry run)" : string.Empty);
                 try

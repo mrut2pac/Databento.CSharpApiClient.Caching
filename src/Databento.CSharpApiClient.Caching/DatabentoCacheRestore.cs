@@ -54,7 +54,7 @@ namespace Databento.CSharpApiClient.Caching
             ArgumentException.ThrowIfNullOrEmpty(this.options.StagingFolder, nameof(options));
             if(this.options.Store == null || this.options.Clock == null)
             {
-                throw new ArgumentException("Store and TimeProvider are required.", nameof(options));
+                throw new ArgumentException("Store and Clock are required.", nameof(options));
             }
 
             BackupFolders.ThrowIfOverlapping(nameof(options), this.options.Store, this.options.CacheRoot, this.options.StagingFolder);

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Threading;
 
 namespace Databento.CSharpApiClient.Caching
@@ -29,35 +28,14 @@ namespace Databento.CSharpApiClient.Caching
         public int SymbolDayCount { get; }
 
         /// <summary>
-        /// Gets the same as <see cref="SymbolDayCount"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use SymbolDayCount. SymbolDays is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public int SymbolDays => this.SymbolDayCount;
-
-        /// <summary>
         /// Gets the symbol-days the cache already held, found by day file name and the archive's index.
         /// </summary>
         public int FoundCachedCount { get; }
 
         /// <summary>
-        /// Gets the same as <see cref="FoundCachedCount"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use FoundCachedCount. FoundCached is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public int FoundCached => this.FoundCachedCount;
-
-        /// <summary>
         /// Gets the symbol-days the call downloads: those the cache did not hold.
         /// </summary>
         public int ToDownloadCount { get; }
-
-        /// <summary>
-        /// Gets the same as <see cref="ToDownloadCount"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use ToDownloadCount. ToDownload is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public int ToDownload => this.ToDownloadCount;
 
         /// <summary>
         /// Gets the symbol-days downloaded so far, saved or not (a day too recent, past the available end or empty and not listed is downloaded but not saved),

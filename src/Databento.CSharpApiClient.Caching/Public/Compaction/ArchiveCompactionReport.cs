@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Linq;
 
 using Databento.CSharpApiClient.Caching.Archive;
@@ -67,7 +66,7 @@ namespace Databento.CSharpApiClient.Caching
         public long DayFilesAbsorbed { get; private set; }
 
         /// <summary>
-        /// Gets the number of absorbed, matching or dropped day files deleted from the cache, with the legacy day files they superseded.
+        /// Gets the number of absorbed, matching or dropped day files deleted from the cache.
         /// </summary>
         public long DayFilesDeleted { get; private set; }
 
@@ -97,7 +96,7 @@ namespace Databento.CSharpApiClient.Caching
         public long DayFilesTooRecent { get; private set; }
 
         /// <summary>
-        /// Gets the number of absorbed day files, and legacy day files they superseded, kept because they changed, or were gone, by the time the run would delete them;
+        /// Gets the number of absorbed day files kept because they changed, or were gone, by the time the run would delete them;
         /// a day downloaded again is absorbed by the next run.
         /// </summary>
         public long DayFilesChangedDuringRun { get; private set; }
@@ -151,13 +150,6 @@ namespace Databento.CSharpApiClient.Caching
                 }
             }
         }
-
-        /// <summary>
-        /// Gets the same as <see cref="SuspectDayFiles"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use SuspectDayFiles. Suspects is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public IReadOnlyList<SuspectDayFile> Suspects => this.SuspectDayFiles;
 
         internal void GroupWritten(ArchiveFileKind kind, int dayFilesAbsorbed, bool deltaFolded, int symbolDayCount, long rowCount, long bytesBefore, long bytesAfter)
         {

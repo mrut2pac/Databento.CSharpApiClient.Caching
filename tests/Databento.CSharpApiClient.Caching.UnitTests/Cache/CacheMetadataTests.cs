@@ -211,100 +211,26 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
-        public void ReadAndEnsureCreated_Version1Cache_MarkItVersion2AndReadIt()
-        {
-            // a cache of JSON day files only, which this build reads as they are; an older build refuses it once it is marked
-            foreach(Func<string, CacheMetadata> open in new Func<string, CacheMetadata>[] { root => CacheMetadata.Read(root), CacheMetadata.EnsureCreated })
-            {
-                Directory.CreateDirectory(this.Root);
-                File.WriteAllText(this.MetadataPath, "{\"format_version\":1,\"day_cutoff\":\"UTC\"}");
-
-                CacheMetadata metadata = open(this.Root);
-
-                Assert.AreEqual(2, metadata.FormatVersion);
-                Assert.AreEqual("UTC", metadata.DayCutoff);
-                using(JsonDocument document = JsonDocument.Parse(File.ReadAllText(this.MetadataPath)))
-                {
-                    Assert.AreEqual(2, document.RootElement.GetProperty("format_version").GetInt32());
-                    Assert.AreEqual("UTC", document.RootElement.GetProperty("day_cutoff").GetString());
-                }
-
-                CollectionAssert.AreEqual(new[] { this.MetadataPath }, Directory.GetFiles(this.Root), "no temporary file is left");
-            }
-        }
-
-        [TestMethod]
-        public void Read_Version1CacheThatCannotBeMarked_IsReadAsVersion2()
-        {
-            // a read-only copy, such as a restored backup used as it is: nothing can be saved into it either
-            if(!OperatingSystem.IsWindows())
-            {
-                Assert.Inconclusive("A read-only file blocks its replacement on Windows only.");
-            }
-
-            Directory.CreateDirectory(this.Root);
-            const string Json = "{\"format_version\":1,\"day_cutoff\":\"UTC\"}";
-            File.WriteAllText(this.MetadataPath, Json);
-            File.SetAttributes(this.MetadataPath, FileAttributes.ReadOnly);
-            try
-            {
-                CacheMetadata metadata = CacheMetadata.Read(this.Root);
-
-                Assert.AreEqual(2, metadata.FormatVersion);
-                Assert.AreEqual(Json, File.ReadAllText(this.MetadataPath));
-                CollectionAssert.AreEqual(new[] { this.MetadataPath }, Directory.GetFiles(this.Root), "no temporary file is left");
-            }
-            finally
-            {
-                File.SetAttributes(this.MetadataPath, FileAttributes.Normal);
-            }
-        }
-
-        [TestMethod]
-        public void Read_Version1CacheNotToBeMarked_IsReadAsVersion2AndLeftAsItIs()
-        {
-            // a dry run or a backup, which change nothing in the cache
-            Directory.CreateDirectory(this.Root);
-            const string Json = "{\"format_version\":1,\"day_cutoff\":\"UTC\"}";
-            File.WriteAllText(this.MetadataPath, Json);
-
-            CacheMetadata metadata = CacheMetadata.Read(this.Root, markLegacyAsCurrent: false);
-
-            Assert.AreEqual(2, metadata.FormatVersion);
-            Assert.AreEqual(Json, File.ReadAllText(this.MetadataPath));
-        }
-
-        [TestMethod]
-        public void EnsureCreated_Version1CacheThatCannotBeMarked_ThrowsAndLeavesItAsItIs()
-        {
-            // nothing is saved into a cache an older build would still open: it would take the DBN day files for missing days
-            if(!OperatingSystem.IsWindows())
-            {
-                Assert.Inconclusive("A read-only file blocks its replacement on Windows only.");
-            }
-
-            Directory.CreateDirectory(this.Root);
-            const string Json = "{\"format_version\":1,\"day_cutoff\":\"UTC\"}";
-            File.WriteAllText(this.MetadataPath, Json);
-            File.SetAttributes(this.MetadataPath, FileAttributes.ReadOnly);
-            try
-            {
-                Assert.ThrowsException<IOException>(() => CacheMetadata.EnsureCreated(this.Root));
-
-                Assert.AreEqual(Json, File.ReadAllText(this.MetadataPath));
-                CollectionAssert.AreEqual(new[] { this.MetadataPath }, Directory.GetFiles(this.Root), "no temporary file is left");
-            }
-            finally
-            {
-                File.SetAttributes(this.MetadataPath, FileAttributes.Normal);
-            }
-        }
-
-        [TestMethod]
         public void Read_NoRoot_Throws()
         {
             Assert.ThrowsException<ArgumentException>(() => CacheMetadata.Read(string.Empty));
             Assert.ThrowsException<ArgumentNullException>(() => CacheMetadata.Read(null));
+        }
+
+        [TestMethod]
+        public void ReadAndEnsureCreated_Version1Cache_RefuseItAndSayHowToMoveItForward()
+        {
+            const string Json = "{\"format_version\":1,\"day_cutoff\":\"UTC\"}";
+            Directory.CreateDirectory(this.Root);
+            File.WriteAllText(this.MetadataPath, Json);
+
+            foreach(Func<string, CacheMetadata> open in new Func<string, CacheMetadata>[] { CacheMetadata.Read, CacheMetadata.EnsureCreated })
+            {
+                InvalidDataException exception = Assert.ThrowsException<InvalidDataException>(() => open(this.Root));
+                StringAssert.Contains(exception.Message, "Compact the cache with version 1.11");
+            }
+
+            Assert.AreEqual(Json, File.ReadAllText(this.MetadataPath), "left as it is");
         }
     }
 }

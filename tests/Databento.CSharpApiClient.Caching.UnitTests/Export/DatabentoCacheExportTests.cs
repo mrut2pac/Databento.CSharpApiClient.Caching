@@ -54,32 +54,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         }
 
         [TestMethod]
-        public void LeftOut_IsObsoleteAndForwardsToLeftOutFiles()
-        {
-            CacheExportReport report = new();
-            report.FileLeftOut(MonthFile, "gone");
-
-#pragma warning disable CS0618
-            ExportLeftOutFile leftOutFile = report.LeftOut.Single();
-#pragma warning restore CS0618
-            Assert.AreEqual(MonthFile, leftOutFile.RelativePath);
-            Assert.AreEqual(MonthFile, report.LeftOutFiles.Single().RelativePath);
-            Assert.IsTrue(Attribute.IsDefined(typeof(CacheExportReport).GetProperty("LeftOut"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
-        public void Path_IsObsoleteAndForwardsToRelativePath()
-        {
-            ExportLeftOutFile leftOutFile = new(MonthFile, "gone");
-
-#pragma warning disable CS0618
-            Assert.AreEqual(leftOutFile.RelativePath, leftOutFile.Path);
-#pragma warning restore CS0618
-            Assert.AreEqual(MonthFile, leftOutFile.RelativePath);
-            Assert.IsTrue(Attribute.IsDefined(typeof(ExportLeftOutFile).GetProperty("Path"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
         public async Task Export_Timestamped_WritesANewFolderWithTheDatasetAndManifest()
         {
             this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);

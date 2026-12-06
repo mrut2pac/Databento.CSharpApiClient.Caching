@@ -65,8 +65,7 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         /// <param name="options">Settings; read once, so later changes to them are not seen</param>
         /// <exception cref="ArgumentException">A setting is missing or out of range</exception>
-        /// <exception cref="InvalidOperationException">A restore of the cache is in progress; another owner holds the cache root; an owner cannot write the cache root;
-        /// or a reader or offline client opens a version 1 cache, which only its owner marks</exception>
+        /// <exception cref="InvalidOperationException">A restore of the cache is in progress; another owner holds the cache root; or an owner cannot write the cache root</exception>
         /// <exception cref="System.IO.InvalidDataException">The cache root's <c>metadata.json</c> is not one this build accepts</exception>
         public CachedDatabentoClient(CachedDatabentoClientOptions options)
             : this(options, null)
@@ -82,22 +81,14 @@ namespace Databento.CSharpApiClient.Caching
             bool readOnly = settings.Role != CacheRole.Owner;
             if(!readOnly)
             {
-                // taken before the restore marker is looked for, so a restore that writes its marker after this sees the lock, and before the
-                // metadata is read, so only the owner ever marks it
+                // taken before the restore marker is looked for, so a restore that writes its marker after this sees the lock
                 this.ownerLock = CacheOwnerLock.Take(settings.CacheRoot);
             }
 
             try
             {
                 CacheRestoreMarker.ThrowIfPresent(settings.CacheRoot, "The cached client");
-                if(readOnly)
-                {
-                    CacheMetadata.ReadUnmarked(settings.CacheRoot);
-                }
-                else
-                {
-                    CacheMetadata.Read(settings.CacheRoot);
-                }
+                CacheMetadata.Read(settings.CacheRoot);
 
                 this.cacheRoot = settings.CacheRoot;
                 this.logger = settings.Logger;
@@ -237,7 +228,7 @@ namespace Databento.CSharpApiClient.Caching
 
             if(options.Clock == null)
             {
-                throw new ArgumentException("A TimeProvider is needed.", nameof(options));
+                throw new ArgumentException("A Clock is needed.", nameof(options));
             }
 
             if(options.SettleDelay < TimeSpan.Zero || options.SettleDelay > CachedDatabentoClientOptions.MaxSettleDelay)

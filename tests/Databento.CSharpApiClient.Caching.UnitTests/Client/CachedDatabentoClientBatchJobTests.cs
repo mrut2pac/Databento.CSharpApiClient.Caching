@@ -28,21 +28,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         private static readonly DateTimeOffset RangeEnd = DayEnd;
 
         [TestMethod]
-        public void JobsAndFiles_AreObsoleteAndForwardToJobCountAndFileCount()
-        {
-            BatchProgress progress = new(BatchPhase.DownloadingFiles, "TEST-1", 1, 2, 50, 3, 4, 500, 1_000, TimeSpan.Zero);
-
-#pragma warning disable CS0618
-            Assert.AreEqual(progress.JobCount, progress.Jobs);
-            Assert.AreEqual(progress.FileCount, progress.Files);
-#pragma warning restore CS0618
-            Assert.AreEqual(2, progress.JobCount);
-            Assert.AreEqual(4, progress.FileCount);
-            Assert.IsTrue(Attribute.IsDefined(typeof(BatchProgress).GetProperty("Jobs"), typeof(ObsoleteAttribute)));
-            Assert.IsTrue(Attribute.IsDefined(typeof(BatchProgress).GetProperty("Files"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
         public async Task RunBatchJobAsync_Progress_TellsEachPollThenTheDownloadThenTheSaving()
         {
             using(CachedClientFixture fixture = new())

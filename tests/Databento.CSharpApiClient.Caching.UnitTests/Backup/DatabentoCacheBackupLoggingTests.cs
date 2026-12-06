@@ -34,8 +34,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             this.cache = new CacheFixture();
             this.logger = new FakeLogger();
-            this.WriteCacheFile(Path.Combine("OPRA.PILLAR", "cbbo-1m", "2026", "10", "SPXW%20%20261016C06600000_2026-10-16.UTC.json.gz"), 4);
-            this.WriteCacheFile(Path.Combine("XNAS.ITCH", "ohlcv-1d", "2026", "10", "SPY_2026-10-16.UTC.json.gz"), 5);
+            this.WriteCacheFile(Path.Combine("OPRA.PILLAR", "cbbo-1m", "2026", "10", "16", "SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst"), 4);
+            this.WriteCacheFile(Path.Combine("XNAS.ITCH", "ohlcv-1d", "2026", "10", "16", "SPY_2026-10-16.UTC.dbn.zst"), 5);
         }
 
         [TestCleanup]

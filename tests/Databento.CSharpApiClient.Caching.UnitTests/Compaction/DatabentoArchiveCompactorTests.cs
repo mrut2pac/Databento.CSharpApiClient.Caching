@@ -3,7 +3,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -98,88 +97,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task Compact_DayFilesAndLegacyDayFilesOfAMonth_AreAbsorbedTogetherAndDeleted()
+        public async Task Compact_JsonDayFileOfBefore1_7_IsLeftAsItIs()
         {
-            // a version 1 cache that has had new days saved since
-            string[] dayFiles =
-            {
-                this.cache.SaveLegacyCbbo(Call, October15, 6601.5),
-                this.cache.SaveLegacyCbbo(Put, October16, 12.5),
-                this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5),
-            };
+            string jsonDayFile = this.cache.WriteJsonDayFile(Put, October16);
+            this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
 
             ArchiveCompactionReport report = await this.CompactAsync();
 
-            Assert.AreEqual(1, report.GroupsCompacted);
-            Assert.AreEqual(3L, report.DayFilesAbsorbed);
-            Assert.AreEqual(3L, report.DayFilesDeleted);
+            Assert.AreEqual(1L, report.DayFilesAbsorbed);
             Assert.AreEqual(0, report.UnreadableDayFiles.Count);
-            Assert.AreEqual(0, this.cache.DayFiles(this.cache.CbboDirectory).Length, "every absorbed day file is deleted, legacy or not");
-            CollectionAssert.AreEqual(new[] { NewFullFile }, this.cache.CbboArchiveFileNames());
-            Assert.AreEqual(6601.5, (await this.cache.ReadServedCbboAsync(Call, October15)).Single().Price);
-            Assert.AreEqual(12.5, (await this.cache.ReadServedCbboAsync(Put, October16)).Single().Price);
-            CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
-            Assert.IsTrue(dayFiles.All(path => !File.Exists(path)));
-        }
-
-        [TestMethod]
-        public async Task Compact_DayFileAndLegacyDayFileOfOneSymbolDay_ArchivesTheDayFileAndRetiresBoth()
-        {
-            // a bypass whose delete of the legacy day file failed: the day file is what the cache serves
-            string legacy = this.cache.SaveLegacyCbbo(Call, October16, 6601.5);
-            string dayFile = this.cache.SaveCbbo(Call, October16, 6600.25, 6600.5);
-
-            ArchiveCompactionReport report = await this.CompactAsync();
-
-            Assert.AreEqual(1, report.GroupsCompacted);
-            Assert.AreEqual(1L, report.DayFilesAbsorbed);
-            Assert.AreEqual(2L, report.DayFilesDeleted);
-            CollectionAssert.AreEqual(new[] { 6600.25, 6600.5 }, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
-            Assert.IsFalse(File.Exists(dayFile));
-            Assert.IsFalse(File.Exists(legacy));
-        }
-
-        [TestMethod]
-        public async Task Compact_UnreadableDayFileOverALegacyDayFile_LeavesBoth()
-        {
-            // the legacy day file is retired only with the day file that supersedes it
-            string legacy = this.cache.SaveLegacyCbbo(Put, October16, 12.5);
-            string unreadable = this.cache.WriteUnreadableCbbo(Put, October16);
-            this.cache.SaveCbbo(Call, October16, 6600.5);
-
-            ArchiveCompactionReport report = await this.CompactAsync();
-
-            Assert.AreEqual(1, report.UnreadableDayFiles.Count);
-            Assert.IsTrue(File.Exists(unreadable));
-            Assert.IsTrue(File.Exists(legacy));
+            Assert.IsTrue(File.Exists(jsonDayFile), "no day file of this version");
             Assert.IsNull(await this.cache.ReadServedCbboAsync(Put, October16));
-        }
-
-        [TestMethod]
-        public async Task Compact_DryRunOfAVersion1Cache_LeavesItsMetadataAsItIs()
-        {
-            // a dry run changes nothing in the cache, so an older build still opens it
-            byte[] version1 = Encoding.UTF8.GetBytes("{\"format_version\":1,\"day_cutoff\":\"UTC\"}");
-            File.WriteAllBytes(Path.Combine(this.cache.Root, CacheMetadata.FileName), version1);
-            this.cache.SaveLegacyCbbo(Call, October16, 6600.5);
-
-            ArchiveCompactionReport report = await this.CreateCompactor(options => options.DryRun = true).CompactAsync();
-
-            Assert.IsTrue(report.DryRun);
-            Assert.AreEqual(1L, report.DayFilesAbsorbed);
-            CollectionAssert.AreEqual(version1, File.ReadAllBytes(Path.Combine(this.cache.Root, CacheMetadata.FileName)));
-        }
-
-        [TestMethod]
-        public async Task Compact_Version1Cache_IsMarkedVersion2()
-        {
-            File.WriteAllText(Path.Combine(this.cache.Root, CacheMetadata.FileName), "{\"format_version\":1,\"day_cutoff\":\"UTC\"}");
-            this.cache.SaveLegacyCbbo(Call, October16, 6600.5);
-
-            await this.CompactAsync();
-
-            StringAssert.Contains(File.ReadAllText(Path.Combine(this.cache.Root, CacheMetadata.FileName)), "\"format_version\": 2");
-            Assert.AreEqual(6600.5, (await this.cache.ReadServedCbboAsync(Call, October16)).Single().Price);
         }
 
         [TestMethod]
@@ -442,58 +370,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        [DataRow("an empty file")]
-        [DataRow("an empty gzip payload")]
-        [DataRow("whitespace only")]
-        [DataRow("JSON lines")]
-        public async Task Compact_LegacyDayFileHoldingNoJsonArray_IsReportedUnreadableKeptAndLeftOut(string holding)
-        {
-            this.cache.SaveCbbo(Call, October16, 6600.5);
-            string dayFile = this.cache.WriteLegacyCbboBytes(Put, October16, CacheFixture.NoArrayDayFile(holding));
-
-            ArchiveCompactionReport report = await this.CompactAsync();
-
-            Assert.AreEqual(
-                Path.Combine(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "10", "SPXW%20%20261016P06600000_2026-10-16.UTC.json.gz"),
-                report.UnreadableDayFiles.Single().RelativePath);
-            Assert.AreEqual(1L, report.SymbolDaysWritten);
-            Assert.AreEqual(1L, report.DayFilesDeleted);
-            Assert.IsTrue(File.Exists(dayFile));
-            Assert.IsNull(await this.cache.ReadServedCbboAsync(Put, October16), "not archived, not even as an empty day");
-        }
-
-        [TestMethod]
-        [DataRow("a local time", "only UTC times")]
-        [DataRow("a record of another type", "Cbbo1S")]
-        [DataRow("a record of another symbol", Put)]
-        public async Task Compact_LegacyDayFileOfRecordsTheArchiveCannotHold_IsReportedUnreadableAndKept(string problem, string expectedError)
-        {
-            // a DBN day file cannot hold them: its symbol is the file's, its times UTC
-            string dayFile = this.cache.SaveChangedLegacyCbbo(Call, October16, record =>
-            {
-                switch(problem)
-                {
-                    case "a local time":
-                        record.TsReceivedUtc = DateTime.SpecifyKind(record.TsReceivedUtc, DateTimeKind.Local);
-                        break;
-                    case "a record of another type":
-                        record.Header.RecordType = RType.Cbbo1S;
-                        break;
-                    default:
-                        record.Symbol = Put;
-                        break;
-                }
-            });
-
-            ArchiveCompactionReport report = await this.CompactAsync();
-
-            StringAssert.Contains(report.UnreadableDayFiles.Single().Error, expectedError);
-            Assert.AreEqual(0, report.GroupsCompacted);
-            Assert.AreEqual(0, report.FailedGroups.Count);
-            Assert.IsTrue(File.Exists(dayFile));
-        }
-
-        [TestMethod]
         public async Task Compact_RebuildWithAnUnreadableDayFileOfAnArchivedDay_KeepsTheArchivedCopy()
         {
             CbboRecordDbn[] putRecords = CacheFixture.CreateCbboRecords(2);
@@ -675,45 +551,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             CollectionAssert.AreEqual(new[] { "opra.pillar" }, report.FoldersSkipped.ToArray());
             Assert.AreEqual(0, report.GroupsCompacted);
             CollectionAssert.AreEqual(new[] { dayFile }, Directory.GetFiles(Path.GetDirectoryName(dayFile)));
-        }
-
-        [TestMethod]
-        [DataRow(false, DisplayName = "the group-month's first full file")]
-        [DataRow(true, DisplayName = "a delta over a full file serving the day")]
-        public async Task Compact_LegacyDayFileOfAValueItsRecordInterfaceCannotGive_IsReportedUnreadableAndKept(bool archived)
-        {
-            // TcbboRecordJson holds ts_in_delta as a long and gives it as the interface's int by a checked cast
-            TcbboArchiveSchema schema = new(RType.Tcbbo);
-            if(archived)
-            {
-                // every column before ts_in_delta the same as the day file's, so comparing the two reaches it
-                ArchiveTestRecords.WriteFile(
-                    schema,
-                    this.cache.MonthDirectory(CacheFixture.Opra, Schema.Tcbbo, 2026, 10),
-                    new ArchiveFileIdentity(CacheFixture.Opra, Schema.Tcbbo, "SPXW.OPT", 2026, 10, "UTC", PreviousBuiltUtc),
-                    new ArchiveSymbolDay<ITcbboRecord>(Call, October16, new ITcbboRecord[] { Tcbbo(12.5, 5150) }));
-            }
-
-            string overflowing = this.cache.SaveLegacyDayFile(CacheFixture.Opra, Schema.Tcbbo, Call, October16, Tcbbo(12.5, (long)int.MaxValue + 1));
-            this.cache.SaveDayFile(CacheFixture.Opra, Schema.Tcbbo, Put, October16, Tcbbo(1.5, 950));
-
-            ArchiveCompactionReport report = await this.CompactAsync();
-
-            Assert.AreEqual(0, report.FailedGroups.Count);
-            Assert.AreEqual(1, report.GroupsCompacted);
-            Assert.AreEqual(1L, report.DayFilesDeleted);
-            StringAssert.Contains(report.UnreadableDayFiles.Single().Error, "ts_in_delta");
-            Assert.IsTrue(File.Exists(overflowing));
-            Assert.AreEqual(950, (await this.cache.ReadServedAsync(schema, CacheFixture.Opra, Schema.Tcbbo, Put, October16)).Single().TsInDelta);
-            TcbboRecordDbn[] call = await this.cache.ReadServedAsync(schema, CacheFixture.Opra, Schema.Tcbbo, Call, October16);
-            if(archived)
-            {
-                Assert.AreEqual(5150, call.Single().TsInDelta, "the full file's copy is still served");
-            }
-            else
-            {
-                Assert.IsNull(call);
-            }
         }
 
         [TestMethod]

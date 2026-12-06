@@ -55,7 +55,7 @@ namespace Databento.CSharpApiClient.Caching
 
             if(this.options.Clock == null || this.options.DayChecks == null || this.options.DayChecks.Any(check => check == null))
             {
-                throw new ArgumentException("TimeProvider and DayChecks are required, and DayChecks holds no null check.", nameof(options));
+                throw new ArgumentException("Clock and DayChecks are required, and DayChecks holds no null check.", nameof(options));
             }
 
             if(!Enum.IsDefined(this.options.CompactionMode) || !Enum.IsDefined(this.options.EmptyDayArchiving) || !Enum.IsDefined(this.options.Verification)
@@ -158,7 +158,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             ArchiveCompactionReport report = new(this.options.DryRun);
-            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: !this.options.DryRun);
+            CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot);
             if(metadata == null)
             {
                 // a lock file a killed run left, which only Linux leaves behind, is no file of a cache
@@ -320,11 +320,10 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Lists a month folder's day files, those in its day folders and the legacy ones in the folder itself, and groups them by the archive file they go into, adding the groups with no day files
+        /// Lists a month folder's day files, those in its day folders, and groups them by the archive file they go into, adding the groups with no day files
         /// that still have work (<see cref="HasWorkWithoutDayFiles"/>). Each group keeps its archive and temporary files as listed, so its run lists nothing again.
         /// A file whose name is no day file of the cache's cutoff and of the folder's month and day, or that is not where the cache writes its kind, is left as it is,
-        /// and so is a day file younger than <see cref="ArchiveCompactorOptions.MinDayAgeDays"/>. A legacy day file of a symbol-day that also has a day file is superseded by it:
-        /// the day file is compacted, and the legacy one retired with it.
+        /// and so is a day file younger than <see cref="ArchiveCompactorOptions.MinDayAgeDays"/>.
         /// </summary>
         private List<ArchiveGroupRequest> FindGroups(MonthFolder monthFolder, CompactionRun run, ArchiveCompactionReport report)
         {

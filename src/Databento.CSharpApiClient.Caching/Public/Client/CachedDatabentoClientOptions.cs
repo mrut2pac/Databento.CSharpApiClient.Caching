@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Threading;
 
 using Microsoft.Extensions.Logging;
@@ -44,7 +43,7 @@ namespace Databento.CSharpApiClient.Caching
         internal const int DefaultMaxOpenArchiveFiles = 512;
 
         /// <summary>
-        /// The default <see cref="OpenParquetFileMemoryBudget"/>, 2 GiB, what the open Parquet files were bounded by before 1.10, under <see cref="ArchiveMemoryBudget"/>
+        /// The default <see cref="OpenParquetFileMemoryBudget"/>, 2 GiB, what the open Parquet files were bounded by before 1.10, under the single budget of that version, <c>ArchiveMemoryBudget</c>
         /// </summary>
         internal const long DefaultOpenParquetFileMemoryBudget = 2L << 30;
 
@@ -82,13 +81,6 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets or sets when a final day answered with no records is saved as empty. Default <see cref="EmptyDayPolicy.CacheWhenNotListed"/>.
         /// </summary>
         public EmptyDayPolicy EmptyDayPolicy { get; set; } = EmptyDayPolicy.CacheWhenNotListed;
-
-        /// <summary>
-        /// Gets or sets the same as <see cref="EmptyDayPolicy"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use EmptyDayPolicy. EmptyDays is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public EmptyDayPolicy EmptyDays { get => this.EmptyDayPolicy; set => this.EmptyDayPolicy = value; }
 
         /// <summary>
         /// Gets or sets what a <see cref="CacheMode.Bypass"/> request does with a cached day answered with no records. Default <see cref="Caching.BypassMissAction.KeepCached"/>.
@@ -148,13 +140,6 @@ namespace Databento.CSharpApiClient.Caching
         public long ArchiveIndexMemoryBudget { get; set; } = DefaultArchiveIndexMemoryBudget;
 
         /// <summary>
-        /// Gets or sets the same as <see cref="ArchiveIndexMemoryBudget"/>, its name before 1.10.0, when it bounded the open files too.
-        /// </summary>
-        [Obsolete("Use ArchiveIndexMemoryBudget. ArchiveMemoryBudget is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public long ArchiveMemoryBudget { get => this.ArchiveIndexMemoryBudget; set => this.ArchiveIndexMemoryBudget = value; }
-
-        /// <summary>
         /// Gets or sets the most archive files kept open between reads, of either format: the least recently used are closed beyond it, and opened again when next read.
         /// It keeps a host under the open files a process may have; a file a read is using stays open until the read is done. 1 or more; default 512.
         /// </summary>
@@ -178,13 +163,6 @@ namespace Databento.CSharpApiClient.Caching
         /// again, and times the downloads the logger is told of. A clock whose timers fire only when a test moves it holds such a wait until it does. Default <see cref="System.TimeProvider.System"/>.
         /// </summary>
         internal TimeProvider Clock { get; set; } = TimeProvider.System;
-
-        /// <summary>
-        /// Gets or sets the same clock, the package's own tests' to set; leave it unset. Removed from the public API in 2.0.0.
-        /// </summary>
-        [Obsolete("TimeProvider is for this package's own tests; leave it unset. It is removed from the public API in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public TimeProvider TimeProvider { get => this.Clock; set => this.Clock = value; }
 
         /// <summary>
         /// Gets or sets the logger the client's decisions are written to: each symbol-day served from its day file or the archive or not cached, each download from Databento, each save,

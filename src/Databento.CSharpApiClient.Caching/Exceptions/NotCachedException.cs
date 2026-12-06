@@ -17,9 +17,9 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         /// <param name="dataset">Databento dataset</param>
         /// <param name="schema">Databento schema</param>
-        /// <param name="missing">The symbol-days the cache lacks: raw symbol and UTC day</param>
-        public NotCachedException(string dataset, string schema, IEnumerable<KeyValuePair<string, DateTime>> missing)
-            : this(dataset, schema, OrderBySymbolThenDay(missing))
+        /// <param name="missingSymbolDays">The symbol-days the cache lacks: raw symbol and UTC day</param>
+        public NotCachedException(string dataset, string schema, IEnumerable<KeyValuePair<string, DateTime>> missingSymbolDays)
+            : this(dataset, schema, OrderBySymbolThenDay(missingSymbolDays))
         {
         }
 
@@ -52,10 +52,10 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         public int MissingDayCount { get; }
 
-        private static KeyValuePair<string, DateTime>[] OrderBySymbolThenDay(IEnumerable<KeyValuePair<string, DateTime>> missing)
+        private static KeyValuePair<string, DateTime>[] OrderBySymbolThenDay(IEnumerable<KeyValuePair<string, DateTime>> missingSymbolDays)
         {
-            ArgumentNullException.ThrowIfNull(missing);
-            return missing.OrderBy(symbolDay => symbolDay.Key, StringComparer.Ordinal).ThenBy(symbolDay => symbolDay.Value).ToArray();
+            ArgumentNullException.ThrowIfNull(missingSymbolDays);
+            return missingSymbolDays.OrderBy(symbolDay => symbolDay.Key, StringComparer.Ordinal).ThenBy(symbolDay => symbolDay.Value).ToArray();
         }
 
         private static string Describe(string dataset, string schema, KeyValuePair<string, DateTime>[] missing)

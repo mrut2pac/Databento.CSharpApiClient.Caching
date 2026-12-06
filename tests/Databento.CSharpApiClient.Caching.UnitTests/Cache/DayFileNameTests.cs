@@ -27,12 +27,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
-        public void FormatLegacy_Symbol_NamesItAsFormatVersion1Did()
-        {
-            Assert.AreEqual("SPXW%20%20261016C06600000_2026-10-16.UTC.json.gz", DayFileName.FormatLegacy("SPXW  261016C06600000", new DateTime(2026, 10, 16), "UTC"));
-        }
-
-        [TestMethod]
         [DataRow("SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst", "SPXW  261016C06600000", DisplayName = "an OSI symbol")]
         [DataRow("A%5FB_2026-10-16.UTC.dbn.zst", "A_B", DisplayName = "a symbol holding the name's separator")]
         public void TryParse_DayFileName_GivesItsSymbolAndDay(string fileName, string expectedSymbol)
@@ -41,22 +35,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 
             Assert.AreEqual(expectedSymbol, symbol);
             Assert.AreEqual(new DateTime(2026, 10, 16), date);
-        }
-
-        [TestMethod]
-        public void TryParseLegacy_LegacyDayFileName_GivesItsSymbolAndDay()
-        {
-            Assert.IsTrue(DayFileName.TryParseLegacy("SPXW%20%20261016C06600000_2026-10-16.UTC.json.gz", "UTC", out string symbol, out DateTime date));
-
-            Assert.AreEqual("SPXW  261016C06600000", symbol);
-            Assert.AreEqual(new DateTime(2026, 10, 16), date);
-        }
-
-        [TestMethod]
-        public void TryParseAndTryParseLegacy_NameOfTheOtherKind_ReturnFalse()
-        {
-            Assert.IsFalse(DayFileName.TryParse("QQQ_2026-10-16.UTC.json.gz", "UTC", out _, out _));
-            Assert.IsFalse(DayFileName.TryParseLegacy("QQQ_2026-10-16.UTC.dbn.zst", "UTC", out _, out _));
         }
 
         [TestMethod]
@@ -89,14 +67,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
-        [DataRow("QQQ_2026-10-16.UTC.dbn.zst", true, false, DisplayName = "a day file")]
-        [DataRow("QQQ_2026-10-16.UTC.json.gz", true, true, DisplayName = "a legacy day file")]
-        [DataRow("OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet", false, false, DisplayName = "an archive file")]
-        [DataRow("metadata.json", false, false, DisplayName = "the metadata")]
-        public void IsDayFileAndIsLegacy_Path_TellTheKind(string fileName, bool dayFile, bool legacy)
+        [DataRow("QQQ_2026-10-16.UTC.dbn.zst", true, DisplayName = "a day file")]
+        [DataRow("QQQ_2026-10-16.UTC.json.gz", false, DisplayName = "a JSON day file of before 1.7")]
+        [DataRow("OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet", false, DisplayName = "an archive file")]
+        [DataRow("metadata.json", false, DisplayName = "the metadata")]
+        public void IsDayFile_Path_TellsTheKind(string fileName, bool dayFile)
         {
             Assert.AreEqual(dayFile, DayFileName.IsDayFile(Path.Combine("10", fileName)));
-            Assert.AreEqual(legacy, DayFileName.IsLegacy(Path.Combine("10", fileName)));
         }
 
         [TestMethod]
@@ -110,13 +87,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
-        public void GetPathAndGetLegacyPath_Day_AreInTheDayFolderAndTheMonthFolder()
+        public void GetPath_Day_IsInTheDayFolder()
         {
             string month = Path.Combine(Path.GetTempPath(), "cache", Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "2026", "07");
 
             Assert.AreEqual(Path.Combine(month, "05"), DayFileName.GetDayDirectory(month, 5));
             Assert.AreEqual(Path.Combine(month, "05", "QQQ_2026-07-05.UTC.dbn.zst"), DayFileName.GetPath(month, "QQQ", new DateTime(2026, 7, 5), "UTC"));
-            Assert.AreEqual(Path.Combine(month, "QQQ_2026-07-05.UTC.json.gz"), DayFileName.GetLegacyPath(month, "QQQ", new DateTime(2026, 7, 5), "UTC"));
         }
     }
 }

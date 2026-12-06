@@ -2,10 +2,7 @@
 
 using System;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
-using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -143,27 +140,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Saves a legacy day file in its month folder, as format version 1 saved a download
-        /// </summary>
-        /// <returns>The legacy day file's path</returns>
-        public string SaveLegacyDayFile<TJson>(string dataset, string schema, string rawSymbol, DateTime date, params TJson[] records)
-        {
-            string path = DayFileName.GetLegacyPath(this.MonthDirectory(dataset, schema, date.Year, date.Month), rawSymbol, date, CacheMetadata.UtcCutoff);
-            TestDayFiles.WriteLegacy(path, records);
-
-            return path;
-        }
-
-        /// <summary>
-        /// Saves a legacy CBBO day file of one record a minute at the prices given; none for an empty day
-        /// </summary>
-        /// <returns>The legacy day file's path</returns>
-        public string SaveLegacyCbbo(string rawSymbol, DateTime date, params double[] prices)
-        {
-            return this.SaveLegacyDayFile(Opra, Cbbo, rawSymbol, date, prices.Select((price, minute) => CbboRecord(date, price, minute)).ToArray());
-        }
-
-        /// <summary>
         /// Saves a CBBO day file of one record a minute at the prices given; none for an empty day
         /// </summary>
         /// <returns>The day file's path</returns>
@@ -184,31 +160,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Saves a legacy CBBO day file of one record at 6600.5, changed by <paramref name="change"/>, such as into a record no DBN day file can hold
+        /// Writes a CBBO day file as versions before 1.7 saved it, gzipped JSON in the month folder, which this version neither reads nor lists
         /// </summary>
-        public string SaveChangedLegacyCbbo(string rawSymbol, DateTime date, Action<CbboRecordJson> change)
+        /// <returns>The file's path</returns>
+        public string WriteJsonDayFile(string rawSymbol, DateTime date)
         {
-            CbboRecordJson record = CbboRecord(date, 6600.5, 0);
-            change(record);
+            string monthDirectory = this.MonthDirectory(Opra, Cbbo, date.Year, date.Month);
+            Directory.CreateDirectory(monthDirectory);
+            string path = Path.Combine(monthDirectory, Path.ChangeExtension(Path.ChangeExtension(DayFileName.Format(rawSymbol, date, CacheMetadata.UtcCutoff), null), null) + ".json.gz");
+            File.WriteAllBytes(path, new byte[] { 0x1f, 0x8b });
 
-            return this.SaveLegacyDayFile(Opra, Cbbo, rawSymbol, date, record);
-        }
-
-        /// <summary>
-        /// Gets the bytes of a legacy day file that holds no JSON array, by what it holds instead: "an empty file", "an empty gzip payload", "whitespace only" or "JSON lines"
-        /// (a CBBO record on a line of its own)
-        /// </summary>
-        public static byte[] NoArrayDayFile(string holding)
-        {
-            return holding switch
-            {
-                "an empty file" => Array.Empty<byte>(),
-                "an empty gzip payload" => Gzip(string.Empty),
-                "whitespace only" => Gzip(" \r\n\t \n"),
-                "text before an array" => Gzip("x[]"),
-                "JSON lines" => Gzip(JsonSerializer.Serialize(CbboRecord(new DateTime(2026, 10, 16), 6600.5, 0)) + "\n"),
-                _ => throw new ArgumentOutOfRangeException(nameof(holding), holding, "No such day file."),
-            };
+            return path;
         }
 
         /// <summary>
@@ -219,19 +181,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             string path = DayFileName.GetPath(this.CbboDirectory, rawSymbol, date, CacheMetadata.UtcCutoff);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllBytes(path, new byte[] { 1, 2, 3 });
-
-            return path;
-        }
-
-        /// <summary>
-        /// Writes a legacy CBBO day file of the bytes given, such as one that holds no JSON array
-        /// </summary>
-        /// <returns>The legacy day file's path</returns>
-        public string WriteLegacyCbboBytes(string rawSymbol, DateTime date, byte[] bytes)
-        {
-            Directory.CreateDirectory(this.CbboDirectory);
-            string path = DayFileName.GetLegacyPath(this.CbboDirectory, rawSymbol, date, CacheMetadata.UtcCutoff);
-            File.WriteAllBytes(path, bytes);
 
             return path;
         }
@@ -383,7 +332,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         /// <summary>
-        /// Gets the paths of the day files and legacy day files under a folder, its day folders included; none when the folder is missing
+        /// Gets the paths of the day files under a folder, its day folders included; none when the folder is missing
         /// </summary>
         public string[] DayFiles(string directory)
         {
@@ -400,18 +349,5 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             }
         }
 
-        private static byte[] Gzip(string text)
-        {
-            using(MemoryStream compressed = new())
-            {
-                using(GZipStream gzip = new(compressed, CompressionLevel.Optimal, leaveOpen: true))
-                {
-                    byte[] bytes = Encoding.UTF8.GetBytes(text);
-                    gzip.Write(bytes, 0, bytes.Length);
-                }
-
-                return compressed.ToArray();
-            }
-        }
     }
 }

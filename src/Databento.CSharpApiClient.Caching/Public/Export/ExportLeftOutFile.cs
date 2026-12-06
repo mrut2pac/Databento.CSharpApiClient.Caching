@@ -1,6 +1,3 @@
-using System;
-using System.ComponentModel;
-
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
@@ -18,13 +15,6 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets the file's path under the export's folder, as it would have been written.
         /// </summary>
         public string RelativePath { get; }
-
-        /// <summary>
-        /// Gets the same as <see cref="RelativePath"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use RelativePath. Path is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public string Path => this.RelativePath;
 
         /// <summary>
         /// Gets why it was left out.

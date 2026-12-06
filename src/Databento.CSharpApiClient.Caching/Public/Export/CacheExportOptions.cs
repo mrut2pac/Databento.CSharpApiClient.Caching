@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -26,13 +25,6 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets or sets the folder the export's folder is made in, which must exist. The export's folder must not be the cache root, hold it or sit inside it. Required.
         /// </summary>
         public string ParentDirectory { get; set; }
-
-        /// <summary>
-        /// Gets or sets the same as <see cref="ParentDirectory"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use ParentDirectory. Directory is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public string Directory { get => this.ParentDirectory; set => this.ParentDirectory = value; }
 
         /// <summary>
         /// Gets or sets where in <see cref="ParentDirectory"/> the export is written; <see cref="OutputDirectoryMode.Timestamped"/>, a new folder each run, by default.
@@ -94,13 +86,6 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets or sets the clock the export's start is read from, which names a Timestamped export's folder; the system's by default.
         /// </summary>
         internal TimeProvider Clock { get; set; } = TimeProvider.System;
-
-        /// <summary>
-        /// Gets or sets the same clock, the package's own tests' to set; leave it unset. Removed from the public API in 2.0.0.
-        /// </summary>
-        [Obsolete("TimeProvider is for this package's own tests; leave it unset. It is removed from the public API in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public TimeProvider TimeProvider { get => this.Clock; set => this.Clock = value; }
 
         /// <summary>
         /// Gets or sets the logger of the run's steps and failures; <see cref="NullLogger.Instance"/> by default. A logger that throws loses its line and changes nothing.
@@ -188,7 +173,7 @@ namespace Databento.CSharpApiClient.Caching
 
             if(this.Clock == null)
             {
-                throw Refuse("TimeProvider", "is required");
+                throw Refuse(nameof(this.Clock), "is required");
             }
 
             if(this.Logger == null)

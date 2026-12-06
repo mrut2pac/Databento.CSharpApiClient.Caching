@@ -6,8 +6,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
     /// Names the day files of the cache, one per symbol and UTC day: <c>&lt;symbol&gt;_&lt;yyyy-MM-dd&gt;.&lt;cutoff&gt;.dbn.zst</c>, the symbol escaped (see <see cref="SymbolEscaping"/>),
-    /// in the folder <c>&lt;root&gt;\&lt;dataset&gt;\&lt;schema&gt;\&lt;yyyy&gt;\&lt;MM&gt;\&lt;dd&gt;</c> of its day. Legacy day files, gzipped JSON written before format version 2,
-    /// end in <c>.json.gz</c> instead and sit in the month folder.
+    /// in the folder <c>&lt;root&gt;\&lt;dataset&gt;\&lt;schema&gt;\&lt;yyyy&gt;\&lt;MM&gt;\&lt;dd&gt;</c> of its day.
     /// </summary>
     internal static class DayFileName
     {
@@ -15,11 +14,6 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// Extension of a day file: DBN, zstd-compressed
         /// </summary>
         public const string Extension = ".dbn.zst";
-
-        /// <summary>
-        /// Extension of a legacy day file: Databento's JSON records, gzip-compressed
-        /// </summary>
-        public const string LegacyExtension = ".json.gz";
 
         private const string DateFormat = "yyyy-MM-dd";
 
@@ -32,16 +26,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <returns>The file name, e.g. <c>SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst</c></returns>
         public static string Format(string symbol, DateTime date, string cutoff)
         {
-            return FormatWith(symbol, date, cutoff, Extension);
-        }
+            ArgumentException.ThrowIfNullOrEmpty(cutoff);
 
-        /// <summary>
-        /// Gets a legacy day file's name
-        /// </summary>
-        /// <returns>The file name, e.g. <c>SPXW%20%20261016C06600000_2026-10-16.UTC.json.gz</c></returns>
-        public static string FormatLegacy(string symbol, DateTime date, string cutoff)
-        {
-            return FormatWith(symbol, date, cutoff, LegacyExtension);
+            return SymbolEscaping.Escape(symbol) + "_" + date.ToString(DateFormat, CultureInfo.InvariantCulture) + "." + cutoff + Extension;
         }
 
         /// <summary>
@@ -54,40 +41,44 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <returns><c>true</c> when the name is a day file's of this cutoff</returns>
         public static bool TryParse(string fileName, string cutoff, out string symbol, out DateTime date)
         {
-            return TryParseWith(fileName, cutoff, Extension, out symbol, out date);
+            ArgumentNullException.ThrowIfNull(fileName);
+            ArgumentException.ThrowIfNullOrEmpty(cutoff);
+
+            symbol = null;
+            date = default;
+            string suffix = "." + cutoff + Extension;
+            if(!fileName.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            string baseName = fileName.Substring(0, fileName.Length - suffix.Length);
+            int separatorIndex = baseName.LastIndexOf('_');
+            if(separatorIndex < 1
+                || !DateTime.TryParseExact(baseName.AsSpan(separatorIndex + 1), DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
+                || !SymbolEscaping.TryUnescape(baseName.Substring(0, separatorIndex), out symbol))
+            {
+                symbol = null;
+                date = default;
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>
-        /// Reads a legacy day file's name, as <see cref="TryParse"/> reads a day file's
-        /// </summary>
-        public static bool TryParseLegacy(string fileName, string cutoff, out string symbol, out DateTime date)
-        {
-            return TryParseWith(fileName, cutoff, LegacyExtension, out symbol, out date);
-        }
-
-        /// <summary>
-        /// Tells whether a path ends as a day file's or a legacy day file's
+        /// Tells whether a path ends as a day file's
         /// </summary>
         public static bool IsDayFile(string path)
         {
             ArgumentNullException.ThrowIfNull(path);
 
-            return path.EndsWith(Extension, StringComparison.Ordinal) || IsLegacy(path);
+            return path.EndsWith(Extension, StringComparison.Ordinal);
         }
 
         /// <summary>
-        /// Tells whether a path ends as a legacy day file's
-        /// </summary>
-        public static bool IsLegacy(string path)
-        {
-            ArgumentNullException.ThrowIfNull(path);
-
-            return path.EndsWith(LegacyExtension, StringComparison.Ordinal);
-        }
-
-        /// <summary>
-        /// Gets the folder of a schema's files for a month: <c>&lt;root&gt;\&lt;dataset&gt;\&lt;schema&gt;\&lt;yyyy&gt;\&lt;MM&gt;</c>, which holds the day folders,
-        /// the archive files and any legacy day files
+        /// Gets the folder of a schema's files for a month: <c>&lt;root&gt;\&lt;dataset&gt;\&lt;schema&gt;\&lt;yyyy&gt;\&lt;MM&gt;</c>, which holds the day folders
+        /// and the archive files
         /// </summary>
         /// <param name="cacheRoot">Cache root</param>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
@@ -121,48 +112,6 @@ namespace Databento.CSharpApiClient.Caching.Cache
         public static string GetPath(string monthDirectory, string symbol, DateTime date, string cutoff)
         {
             return Path.Combine(GetDayDirectory(monthDirectory, date.Day), Format(symbol, date, cutoff));
-        }
-
-        /// <summary>
-        /// Gets the path of a legacy day file in its month folder
-        /// </summary>
-        public static string GetLegacyPath(string monthDirectory, string symbol, DateTime date, string cutoff)
-        {
-            return Path.Combine(monthDirectory, FormatLegacy(symbol, date, cutoff));
-        }
-
-        private static string FormatWith(string symbol, DateTime date, string cutoff, string extension)
-        {
-            ArgumentException.ThrowIfNullOrEmpty(cutoff);
-
-            return SymbolEscaping.Escape(symbol) + "_" + date.ToString(DateFormat, CultureInfo.InvariantCulture) + "." + cutoff + extension;
-        }
-
-        private static bool TryParseWith(string fileName, string cutoff, string extension, out string symbol, out DateTime date)
-        {
-            ArgumentNullException.ThrowIfNull(fileName);
-            ArgumentException.ThrowIfNullOrEmpty(cutoff);
-
-            symbol = null;
-            date = default;
-            string suffix = "." + cutoff + extension;
-            if(!fileName.EndsWith(suffix, StringComparison.Ordinal))
-            {
-                return false;
-            }
-
-            string baseName = fileName.Substring(0, fileName.Length - suffix.Length);
-            int separatorIndex = baseName.LastIndexOf('_');
-            if(separatorIndex < 1
-                || !DateTime.TryParseExact(baseName.AsSpan(separatorIndex + 1), DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
-                || !SymbolEscaping.TryUnescape(baseName.Substring(0, separatorIndex), out symbol))
-            {
-                symbol = null;
-                date = default;
-                return false;
-            }
-
-            return true;
         }
     }
 }

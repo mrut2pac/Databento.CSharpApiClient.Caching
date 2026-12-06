@@ -1,5 +1,4 @@
 using System;
-using System.ComponentModel;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -57,13 +56,6 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets the number of day files the group starting folds in.
         /// </summary>
         public int DayFileCount { get; }
-
-        /// <summary>
-        /// Gets the same as <see cref="DayFileCount"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use DayFileCount. DayFiles is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public int DayFiles => this.DayFileCount;
 
         /// <summary>
         /// Gets the group's number in the run, from 1.

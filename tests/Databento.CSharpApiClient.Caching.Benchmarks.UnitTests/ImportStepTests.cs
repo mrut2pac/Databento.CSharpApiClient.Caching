@@ -158,24 +158,6 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
                 () => ImportStep.ImportAsync(source.Root, Path.Combine(source.Folder, "reference"), Path.Combine(source.Folder, "cache"), 2, null, null, CancellationToken.None));
         }
 
-        [TestMethod]
-        public async Task ImportAsync_VersionOneSource_MarksTheCopiesAndLeavesTheSourceAsItWas()
-        {
-            using TestCache source = new();
-            source.WriteCbbo("SPXW  261016C06600000", Day);
-            string metadata = Path.Combine(source.Root, CacheMetadata.FileName);
-            File.WriteAllText(metadata, """{ "format_version": 1, "day_cutoff": "UTC" }""");
-            string reference = Path.Combine(source.Folder, "reference");
-            string cache = Path.Combine(source.Folder, "cache");
-
-            ImportResult result = await ImportStep.ImportAsync(source.Root, reference, cache, 2, null, null, CancellationToken.None);
-
-            Assert.AreEqual(1, result.DayFiles);
-            StringAssert.Contains(File.ReadAllText(metadata), "\"format_version\": 1");
-            Assert.AreEqual(CacheMetadata.CurrentFormatVersion, CacheMetadata.ReadUnmarked(reference).FormatVersion);
-            Assert.AreEqual(CacheMetadata.CurrentFormatVersion, CacheMetadata.ReadUnmarked(cache).FormatVersion);
-        }
-
         private static string[] DayFileNames(string root)
         {
             return Directory.EnumerateFiles(root, "*" + DayFileName.Extension, SearchOption.AllDirectories)

@@ -56,7 +56,7 @@ namespace Databento.CSharpApiClient.Caching
             ArgumentOutOfRangeException.ThrowIfNegative(this.options.MaxBackupDayFiles, nameof(options));
             if(this.options.Store == null || this.options.Retention == null || this.options.Clock == null)
             {
-                throw new ArgumentException("Store, Retention and TimeProvider are required.", nameof(options));
+                throw new ArgumentException("Store, Retention and Clock are required.", nameof(options));
             }
 
             BackupFolders.ThrowIfOverlapping(nameof(options), this.options.Store, this.options.CacheRoot, this.options.StagingFolder);
@@ -145,7 +145,7 @@ namespace Databento.CSharpApiClient.Caching
                 throw refusal.Refuse(new DirectoryNotFoundException(Invariant($"The cache root {this.options.CacheRoot} does not exist.")));
             }
 
-            if(CacheMetadata.Read(this.options.CacheRoot, markLegacyAsCurrent: false) == null)
+            if(CacheMetadata.Read(this.options.CacheRoot) == null)
             {
                 // an empty or wrongly mapped cache root would otherwise push the good backups out one run at a time
                 bool holdsFiles = Directory.EnumerateFileSystemEntries(this.options.CacheRoot).Any(entry => !CacheRootLock.IsLockFile(entry));
@@ -239,7 +239,7 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Counts the day files and legacy day files anywhere under the cache root, stopping once the count reaches <paramref name="limit"/>
+        /// Counts the day files anywhere under the cache root, stopping once the count reaches <paramref name="limit"/>
         /// </summary>
         private int CountDayFiles(int limit, CancellationToken cancellationToken)
         {

@@ -108,14 +108,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         /// <summary>
-        /// Gets the path of a legacy day file, in its month folder
-        /// </summary>
-        public string LegacyDayFilePath(string schema, string symbol, DateTime date, string dataset = CacheFixture.Opra)
-        {
-            return DayFileName.GetLegacyPath(this.Cache.MonthDirectory(dataset, schema, date.Year, date.Month), symbol, date, CacheMetadata.UtcCutoff);
-        }
-
-        /// <summary>
         /// Reads a CBBO day file's records
         /// </summary>
         /// <returns>The records, or <c>null</c> when there is no such day file</returns>

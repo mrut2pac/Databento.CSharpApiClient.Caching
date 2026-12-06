@@ -92,7 +92,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task Unpack_DayFileOrLegacyDayFileAlreadyThere_KeepsItAndRetiresTheArchive()
+        public async Task Unpack_DayFileAlreadyThere_KeepsItAndRetiresTheArchive()
         {
             // a day downloaded again since the compaction, which is what the cache serves
             this.cache.SaveCbbo(Call, October16, 6600.5);
@@ -100,16 +100,30 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             this.cache.SaveCbbo(Call, October15, 6601.5);
             await this.CompactAsync();
             this.cache.SaveCbbo(Call, October16, 7000.5);
-            this.cache.SaveLegacyCbbo(Put, October16, 13.5);
+
+            ArchiveUnpackReport report = await this.CreateUnpacker().UnpackAsync();
+
+            Assert.AreEqual(2L, report.DayFilesWritten);
+            Assert.AreEqual(1L, report.DayFilesKept);
+            Assert.AreEqual(7000.5, this.ReadDayFile(Call, October16).Single().Price);
+            Assert.AreEqual(12.5, this.ReadDayFile(Put, October16).Single().Price);
+            Assert.AreEqual(6601.5, this.ReadDayFile(Call, October15).Single().Price);
+            Assert.AreEqual(0, this.cache.CbboArchiveFileNames().Length);
+        }
+
+        [TestMethod]
+        public async Task Unpack_JsonDayFileOfBefore1_7_IsIgnored_AndTheDayFileWritten()
+        {
+            this.cache.SaveCbbo(Put, October16, 12.5);
+            await this.CompactAsync();
+            string jsonDayFile = this.cache.WriteJsonDayFile(Put, October16);
 
             ArchiveUnpackReport report = await this.CreateUnpacker().UnpackAsync();
 
             Assert.AreEqual(1L, report.DayFilesWritten);
-            Assert.AreEqual(2L, report.DayFilesKept);
-            Assert.AreEqual(7000.5, this.ReadDayFile(Call, October16).Single().Price);
-            Assert.AreEqual(13.5, this.ReadLegacyDayFile(Put, October16).Single().Price);
-            Assert.IsFalse(File.Exists(this.DayFilePath(Put, October16)), "the legacy day file is what the cache serves");
-            Assert.AreEqual(6601.5, this.ReadDayFile(Call, October15).Single().Price);
+            Assert.AreEqual(0L, report.DayFilesKept);
+            Assert.AreEqual(12.5, this.ReadDayFile(Put, October16).Single().Price);
+            Assert.IsTrue(File.Exists(jsonDayFile), "left as it is");
             Assert.AreEqual(0, this.cache.CbboArchiveFileNames().Length);
         }
 
@@ -234,21 +248,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(1L, report.DayFilesWritten);
             Assert.AreEqual(0L, report.DayFilesKept);
             Assert.AreEqual(6600.5, this.ReadDayFile(Call, October16).Single().Price);
-            Assert.AreEqual(0, this.cache.CbboArchiveFileNames().Length);
-        }
-
-        [TestMethod]
-        public async Task Unpack_UnreadableLegacyDayFile_GetsADayFileOfTheArchivesCopyReadBeforeIt()
-        {
-            this.cache.SaveCbbo(Call, October16, 6600.5);
-            await this.CompactAsync();
-            string legacy = this.cache.WriteLegacyCbboBytes(Call, October16, new byte[] { 1, 2, 3 });
-
-            ArchiveUnpackReport report = await this.CreateUnpacker().UnpackAsync();
-
-            Assert.AreEqual(1L, report.DayFilesWritten);
-            Assert.AreEqual(6600.5, this.ReadDayFile(Call, October16).Single().Price);
-            Assert.IsTrue(File.Exists(legacy), "left for the next compaction, which supersedes it");
             Assert.AreEqual(0, this.cache.CbboArchiveFileNames().Length);
         }
 
@@ -389,12 +388,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         private CbboRecordDbn[] ReadDayFile(string symbol, DateTime date)
         {
             return DayFile.ReadAsync(this.DayFilePath(symbol, date), DayFileFormats.Cbbo1Min, CancellationToken.None).GetAwaiter().GetResult();
-        }
-
-        private CbboRecordDbn[] ReadLegacyDayFile(string symbol, DateTime date)
-        {
-            string path = DayFileName.GetLegacyPath(this.cache.MonthDirectory(CacheFixture.Opra, CacheFixture.Cbbo, date.Year, date.Month), symbol, date, CacheMetadata.UtcCutoff);
-            return DayFile.ReadAsync(path, DayFileFormats.Cbbo1Min, CancellationToken.None).GetAwaiter().GetResult();
         }
 
         [TestMethod]

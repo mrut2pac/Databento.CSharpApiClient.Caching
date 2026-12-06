@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -82,13 +81,6 @@ namespace Databento.CSharpApiClient.Caching
         public EmptyDayArchiving EmptyDayArchiving { get; set; } = EmptyDayArchiving.Archive;
 
         /// <summary>
-        /// Gets or sets the same as <see cref="EmptyDayArchiving"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use EmptyDayArchiving. EmptyDays is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public EmptyDayArchiving EmptyDays { get => this.EmptyDayArchiving; set => this.EmptyDayArchiving = value; }
-
-        /// <summary>
         /// Gets or sets how a written file is checked against its sources before it is published; <see cref="ArchiveVerification.RecordsOrBlocks"/> by default.
         /// </summary>
         public ArchiveVerification Verification { get; set; } = ArchiveVerification.RecordsOrBlocks;
@@ -134,13 +126,6 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets or sets the clock of build times, day ages and retry waits.
         /// </summary>
         internal TimeProvider Clock { get; set; } = TimeProvider.System;
-
-        /// <summary>
-        /// Gets or sets the same clock, the package's own tests' to set; leave it unset. Removed from the public API in 2.0.0.
-        /// </summary>
-        [Obsolete("TimeProvider is for this package's own tests; leave it unset. It is removed from the public API in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public TimeProvider TimeProvider { get => this.Clock; set => this.Clock = value; }
 
         /// <summary>
         /// Gets or sets what is told the run's progress as each group starts; <c>null</c> for nothing. With <see cref="MaxParallelGroups"/> above 1 it may be called from several threads at once,

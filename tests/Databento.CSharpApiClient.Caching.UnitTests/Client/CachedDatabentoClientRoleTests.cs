@@ -214,9 +214,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
+        [DataRow(CacheRole.Owner, DisplayName = "Owner")]
         [DataRow(CacheRole.Reader, DisplayName = "Reader")]
         [DataRow(CacheRole.Offline, DisplayName = "Offline")]
-        public void Reader_VersionOneCache_IsRefused_AndLeftUnmarked(CacheRole role)
+        public void Constructor_VersionOneCache_IsRefused_AndLeftAsItIs(CacheRole role)
         {
             using(CachedClientFixture fixture = new())
             {
@@ -224,26 +225,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 File.WriteAllText(metadataPath, "{\n  \"format_version\": 1,\n  \"day_cutoff\": \"UTC\"\n}");
                 byte[] before = File.ReadAllBytes(metadataPath);
 
-                InvalidOperationException ex = Assert.ThrowsException<InvalidOperationException>(() => CreateReader(fixture, role));
+                InvalidDataException ex = Assert.ThrowsException<InvalidDataException>(() => CreateReader(fixture, role));
 
-                StringAssert.Contains(ex.Message, "owner");
-                CollectionAssert.AreEqual(before, File.ReadAllBytes(metadataPath), "a reader never marks the cache");
-            }
-        }
+                StringAssert.Contains(ex.Message, "1.11");
+                CollectionAssert.AreEqual(before, File.ReadAllBytes(metadataPath));
 
-        [TestMethod]
-        public void Owner_VersionOneCache_IsMarked()
-        {
-            using(CachedClientFixture fixture = new())
-            {
-                string metadataPath = Path.Combine(fixture.Cache.Root, CacheMetadata.FileName);
-                File.WriteAllText(metadataPath, "{\n  \"format_version\": 1,\n  \"day_cutoff\": \"UTC\"\n}");
-
+                // a refused owner lets go of the cache root, so the next owner opens it
+                File.Delete(metadataPath);
                 using(fixture.CreateClient())
                 {
                 }
-
-                StringAssert.Contains(File.ReadAllText(metadataPath), "\"format_version\": 2");
             }
         }
 

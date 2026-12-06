@@ -23,7 +23,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive; its whole UTC day is asked for</param>
         /// <param name="endUtc">End of the range, exclusive; its whole UTC day is asked for</param>
         /// <param name="maxCostUsd">The most the new jobs may cost together, USD, as Databento prices them before they are submitted</param>
-        /// <param name="ct">Cancellation token; a job already submitted keeps running and is reused by the next call</param>
+        /// <param name="cancellationToken">Cancellation token; a job already submitted keeps running and is reused by the next call</param>
         /// <returns>What was saved, the jobs and what they cost</returns>
         /// <exception cref="BatchJobTooExpensiveException">The new jobs would cost more than <paramref name="maxCostUsd"/>; nothing was submitted</exception>
         /// <exception cref="InvalidOperationException">A job expired before it was downloaded, or the client is not the cache's <see cref="CacheRole.Owner"/></exception>
@@ -35,9 +35,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             decimal maxCostUsd,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.batchJobs.RunBatchJobsAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, null, ct);
+            return this.batchJobs.RunBatchJobsAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, null, cancellationToken);
         }
 
         /// <summary>
@@ -53,7 +53,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="maxCostUsd">The most the new jobs may cost together, USD, as Databento prices them before they are submitted</param>
         /// <param name="progress">What is told where the call is; <c>null</c> for nothing. It is told on the call's thread, one report at a time;
         /// a handler that throws loses its report and changes nothing.</param>
-        /// <param name="ct">Cancellation token; a job already submitted keeps running and is reused by the next call</param>
+        /// <param name="cancellationToken">Cancellation token; a job already submitted keeps running and is reused by the next call</param>
         /// <returns>What was saved, the jobs and what they cost</returns>
         /// <exception cref="BatchJobTooExpensiveException">The new jobs would cost more than <paramref name="maxCostUsd"/>; nothing was submitted</exception>
         /// <exception cref="InvalidOperationException">A job expired before it was downloaded, or the client is not the cache's <see cref="CacheRole.Owner"/></exception>
@@ -66,9 +66,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset endUtc,
             decimal maxCostUsd,
             IProgress<BatchProgress> progress,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.batchJobs.RunBatchJobsAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, progress, ct);
+            return this.batchJobs.RunBatchJobsAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd, progress, cancellationToken);
         }
 
         /// <summary>
@@ -92,13 +92,13 @@ namespace Databento.CSharpApiClient.Caching
         /// Only the final days its range holds whole are saved; a symbol-day the cache holds is left as it is.
         /// </summary>
         /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>What was saved, and the days left out</returns>
         /// <exception cref="InvalidDataException">The folder is not one the cache takes: no metadata, CSV files, symbols other than raw, or a schema the cache does not hold</exception>
         /// <exception cref="InvalidOperationException">The client is not the cache's <see cref="CacheRole.Owner"/></exception>
-        public Task<BatchReport> IngestBatchFolderAsync(string folder, CancellationToken ct = default)
+        public Task<BatchReport> IngestBatchFolderAsync(string folder, CancellationToken cancellationToken = default)
         {
-            return this.batchJobs.IngestFolderAsync(folder, null, ct);
+            return this.batchJobs.IngestFolderAsync(folder, null, cancellationToken);
         }
 
         /// <summary>
@@ -108,13 +108,13 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
         /// <param name="progress">What is told where the call is; <c>null</c> for nothing. It is told on the call's thread, one report at a time;
         /// a handler that throws loses its report and changes nothing.</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>What was saved, and the days left out</returns>
         /// <exception cref="InvalidDataException">The folder is not one the cache takes: no metadata, CSV files, symbols other than raw, or a schema the cache does not hold</exception>
         /// <exception cref="InvalidOperationException">The client is not the cache's <see cref="CacheRole.Owner"/></exception>
-        public Task<BatchReport> IngestBatchFolderAsync(string folder, IProgress<BatchProgress> progress, CancellationToken ct = default)
+        public Task<BatchReport> IngestBatchFolderAsync(string folder, IProgress<BatchProgress> progress, CancellationToken cancellationToken = default)
         {
-            return this.batchJobs.IngestFolderAsync(folder, progress, ct);
+            return this.batchJobs.IngestFolderAsync(folder, progress, cancellationToken);
         }
 
         /// <summary>

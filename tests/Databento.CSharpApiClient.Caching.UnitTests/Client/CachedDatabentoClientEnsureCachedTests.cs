@@ -29,37 +29,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         private static readonly string[] Symbols = { Call, Put, Third };
 
         [TestMethod]
-        public void SymbolDaysFoundCachedAndToDownload_AreObsoleteAndForwardToTheirCounts()
-        {
-            EnsureCachedProgress progress = new(6, 2, 4, 1, TimeSpan.Zero, null);
-
-#pragma warning disable CS0618
-            Assert.AreEqual(progress.SymbolDayCount, progress.SymbolDays);
-            Assert.AreEqual(progress.FoundCachedCount, progress.FoundCached);
-            Assert.AreEqual(progress.ToDownloadCount, progress.ToDownload);
-#pragma warning restore CS0618
-            Assert.AreEqual(6, progress.SymbolDayCount);
-            Assert.AreEqual(2, progress.FoundCachedCount);
-            Assert.AreEqual(4, progress.ToDownloadCount);
-            Assert.IsTrue(Attribute.IsDefined(typeof(EnsureCachedProgress).GetProperty("SymbolDays"), typeof(ObsoleteAttribute)));
-            Assert.IsTrue(Attribute.IsDefined(typeof(EnsureCachedProgress).GetProperty("FoundCached"), typeof(ObsoleteAttribute)));
-            Assert.IsTrue(Attribute.IsDefined(typeof(EnsureCachedProgress).GetProperty("ToDownload"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
-        public void NotCached_IsObsoleteAndForwardsToNotCachedSymbolDays()
-        {
-            KeyValuePair<string, DateTime>[] notCached = { new(Call, Day) };
-            EnsureCachedReport report = new(0, 0, 0, 1, notCached);
-
-#pragma warning disable CS0618
-            Assert.AreSame(report.NotCachedSymbolDays, report.NotCached);
-#pragma warning restore CS0618
-            Assert.AreSame(notCached, report.NotCachedSymbolDays);
-            Assert.IsTrue(Attribute.IsDefined(typeof(EnsureCachedReport).GetProperty("NotCached"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
         public async Task EnsureCachedAsync_Progress_TellsTheSearchThenEachDownload()
         {
             using(CachedClientFixture fixture = new())
