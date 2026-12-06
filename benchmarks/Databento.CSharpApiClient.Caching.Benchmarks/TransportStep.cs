@@ -63,7 +63,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     TransportResult measured = measurer.Result(group.Dataset, group.Schema, shape.Name);
                     result.Transport.Add(measured);
                     TransportEncodingResult baseline = measured.Encodings.First(encoding => encoding.Encoding == Invariant($"zstd {DbnBlock.CompressionLevel}"));
-                    TransportEncodingResult blocks = measured.Encodings[^1];
+                    TransportEncodingResult blocks = measured.Encodings.First(encoding => encoding.Encoding == Invariant($"DbnBlock {DbnBlockEncodingChoice.WordTransformShuffleZstd}"));
                     Console.WriteLine(Invariant($"  {group.Dataset} {group.Schema} {shape.Name,-5}: {measured.Responses:N0} responses, {measured.RecordBytes / 1e6:N1} MB of records; ")
                         + Invariant($"blocks {100.0 * blocks.Bytes / Math.Max(1, baseline.Bytes):N1}% of zstd 3, encode {blocks.EncodeMs:N0} ms against {baseline.EncodeMs:N0}, ")
                         + Invariant($"decode {blocks.DecodeMs:N0} ms against {baseline.DecodeMs:N0}"));

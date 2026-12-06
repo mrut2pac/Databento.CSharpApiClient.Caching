@@ -126,7 +126,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             Assert.AreEqual(2, result.Responses);
             Assert.AreEqual(80, result.Records);
             Assert.AreEqual(80L * CbboRecordSize, result.RecordBytes);
-            CollectionAssert.AreEqual(new[] { "zstd 3", "zstd 9", "DbnBlock" }, result.Encodings.Select(encoding => encoding.Encoding).ToArray());
+            CollectionAssert.AreEqual(
+                new[] { "zstd 3", "zstd 9", "DbnBlock WordTransformShuffleZstd", "DbnBlock Smallest", "DbnBlock ZstdOnly" },
+                result.Encodings.Select(encoding => encoding.Encoding).ToArray());
             Assert.IsTrue(result.Encodings.All(encoding => encoding.Bytes > 0 && encoding.Bytes < result.RecordBytes));
         }
 
@@ -143,7 +145,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             Assert.AreEqual(2, day.SliceRecordCounts.Count);
             Assert.AreEqual(40, result.Records);
             Assert.AreEqual(40L * CbboRecordSize, result.RecordBytes);
-            Assert.IsTrue(result.Encodings[^1].Bytes > 0);
+            Assert.IsTrue(result.Encodings.Where(encoding => encoding.Encoding.StartsWith("DbnBlock", StringComparison.Ordinal)).All(encoding => encoding.Bytes > 0 && encoding.Blocks == 2));
         }
 
         [TestMethod]
@@ -159,7 +161,28 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             Assert.AreEqual(0, day.SliceRecordCounts.Count);
             Assert.AreEqual(1, result.Responses);
             Assert.AreEqual(0, result.RecordBytes);
-            Assert.AreEqual(0, result.Encodings[^1].Bytes);
+            Assert.IsTrue(result.Encodings.Where(encoding => encoding.Encoding.StartsWith("DbnBlock", StringComparison.Ordinal)).All(encoding => encoding.Bytes == 0 && encoding.Blocks == 0));
+        }
+
+        [TestMethod]
+        public async Task Add_EachEncodingChoice_WritesItsBlocksInTheEncodingItNames_AndSmallestNoLarger()
+        {
+            using TestCache cache = new();
+            TransportDay day = await ReadAsync("cbbo-1m", "SPXW  250306C05000000", cache.WriteCbbo("SPXW  250306C05000000", Day, records: 300));
+            TransportDay lone = await ReadAsync("cbbo-1m", "SPXW  250306P05000000", cache.WriteCbbo("SPXW  250306P05000000", Day, records: 1));
+            using TransportMeasurer measurer = new(new[] { 3 }, DbnPackArchive.GetWordTransforms("cbbo-1m"));
+
+            measurer.Add(new[] { day, lone });
+            TransportResult result = measurer.Result(TestCache.Opra, "cbbo-1m", "chain");
+
+            TransportEncodingResult smallest = result.Encodings.Single(encoding => encoding.Encoding == "DbnBlock Smallest");
+            TransportEncodingResult zstdOnly = result.Encodings.Single(encoding => encoding.Encoding == "DbnBlock ZstdOnly");
+            TransportEncodingResult transformed = result.Encodings.Single(encoding => encoding.Encoding == "DbnBlock WordTransformShuffleZstd");
+            Assert.AreEqual((2, 2), (zstdOnly.Blocks, zstdOnly.ZstdBlocks), "every block in plain zstd");
+            Assert.AreEqual((2, 0), (transformed.Blocks, transformed.ZstdBlocks), "every block in encoding 2");
+            Assert.AreEqual(2, smallest.Blocks);
+            Assert.IsTrue(smallest.Bytes <= zstdOnly.Bytes && smallest.Bytes <= transformed.Bytes, Invariant($"{smallest.Bytes} against {zstdOnly.Bytes} and {transformed.Bytes}"));
+            Assert.IsTrue(result.Encodings.Where(encoding => encoding.Encoding.StartsWith("zstd", StringComparison.Ordinal)).All(encoding => encoding.Blocks == 0));
         }
 
         [TestMethod]
@@ -169,7 +192,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 
             TransportResult result = measurer.Result(TestCache.Opra, "cbbo-1m", "day");
 
-            CollectionAssert.AreEqual(new[] { "zstd 3", "zstd 9", "zstd 19", "DbnBlock" }, result.Encodings.Select(encoding => encoding.Encoding).ToArray());
+            CollectionAssert.AreEqual(
+                new[] { "zstd 3", "zstd 9", "zstd 19", "DbnBlock WordTransformShuffleZstd", "DbnBlock Smallest", "DbnBlock ZstdOnly" },
+                result.Encodings.Select(encoding => encoding.Encoding).ToArray());
         }
 
         [TestMethod]

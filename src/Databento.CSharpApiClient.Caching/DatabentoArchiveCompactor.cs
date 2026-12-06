@@ -59,9 +59,20 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             if(!Enum.IsDefined(this.options.CompactionMode) || !Enum.IsDefined(this.options.EmptyDayArchiving) || !Enum.IsDefined(this.options.Verification)
-                || (this.options.ArchiveFormat.HasValue && !Enum.IsDefined(this.options.ArchiveFormat.Value)) || !Enum.IsDefined(this.options.DbnBlockOrder))
+                || (this.options.ArchiveFormat.HasValue && !Enum.IsDefined(this.options.ArchiveFormat.Value)) || !Enum.IsDefined(this.options.DbnBlockOrder)
+                || (this.options.DbnBlockEncoding.HasValue && !Enum.IsDefined(this.options.DbnBlockEncoding.Value)))
             {
-                throw new ArgumentException("CompactionMode, EmptyDayArchiving, Verification, ArchiveFormat and DbnBlockOrder take one of their enum's values.", nameof(options));
+                throw new ArgumentException(
+                    "CompactionMode, EmptyDayArchiving, Verification, ArchiveFormat, DbnBlockOrder and DbnBlockEncoding take one of their enum's values.",
+                    nameof(options));
+            }
+
+            if(this.options.DbnBlockEncodingBySchema == null
+                || this.options.DbnBlockEncodingBySchema.Any(pair => !DbnPackArchive.IsCachedSchema(pair.Key) || !Enum.IsDefined(pair.Value)))
+            {
+                throw new ArgumentException(
+                    "DbnBlockEncodingBySchema is required, and maps the names of schemas the cache holds, such as statistics, to DbnBlockEncodingChoice values.",
+                    nameof(options));
             }
 
             if(this.options.DryRun)
@@ -113,6 +124,8 @@ namespace Databento.CSharpApiClient.Caching
                 ArchiveFormat = options.ArchiveFormat,
                 DbnBlockOrder = options.DbnBlockOrder,
                 DbnBlockCompressionLevel = options.DbnBlockCompressionLevel,
+                DbnBlockEncoding = options.DbnBlockEncoding,
+                DbnBlockEncodingBySchema = options.DbnBlockEncodingBySchema?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
                 MaxDeltaGeneration = options.MaxDeltaGeneration,
                 MaxDeltaSizePercent = options.MaxDeltaSizePercent,
                 MinDayAgeDays = options.MinDayAgeDays,

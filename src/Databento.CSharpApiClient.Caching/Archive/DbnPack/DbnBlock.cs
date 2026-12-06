@@ -157,25 +157,43 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
-        /// Encodes records into a block, whichever of two encodings is smaller. Encoding 2 is possible when the records are all of one size, a whole number of 8-byte words, as a schema's are:
-        /// each word is transformed as <paramref name="wordTransforms"/> says, or by zigzag delta when it does not hold one transform for each word of the record.
-        /// Encoding 0, the records compressed as they are, is always possible, and smaller for a record or a few. So no block is larger than plain zstd, whatever the data.
+        /// Encodes records into a block in the encoding chosen, by default encoding 2 where possible. Encoding 2 is possible when the records are all of one size, a whole number of 8-byte words,
+        /// as a schema's are: each word is transformed as <paramref name="wordTransforms"/> says, or by zigzag delta when it does not hold one transform for each word of the record.
+        /// Encoding 0, the records compressed as they are, is always possible, and smaller for a record or a few; under <see cref="DbnBlockEncodingChoice.Smallest"/> no block is larger than
+        /// plain zstd, whatever the data.
         /// </summary>
         /// <param name="recordBytes">The records, as DBN holds them after its header, each starting with its length in 4-byte units</param>
         /// <param name="wordTransforms">The transform of each 8-byte word of a record, the schema's</param>
         /// <param name="compressionLevel">The zstd level, from <see cref="MinCompressionLevel"/> to <see cref="MaxCompressionLevel"/></param>
+        /// <param name="encodingChoice">Encoding 2 where possible, the default, encoding 0, or the smaller of the two</param>
         /// <returns>The block, its first byte naming its encoding</returns>
         /// <exception cref="InvalidDataException">A record's length runs past the bytes</exception>
-        /// <exception cref="ArgumentOutOfRangeException">The level is out of that range</exception>
-        public static byte[] FromRecords(ReadOnlySpan<byte> recordBytes, ReadOnlySpan<DbnWordTransform> wordTransforms, int compressionLevel = CompressionLevel)
+        /// <exception cref="ArgumentOutOfRangeException">The level is out of that range, or the choice is no <see cref="DbnBlockEncodingChoice"/></exception>
+        public static byte[] FromRecords(
+            ReadOnlySpan<byte> recordBytes,
+            ReadOnlySpan<DbnWordTransform> wordTransforms,
+            int compressionLevel = CompressionLevel,
+            DbnBlockEncodingChoice encodingChoice = DbnBlockEncodingChoice.WordTransformShuffleZstd)
         {
-            byte[] plainBlock = CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, recordBytes, compressionLevel);
-            if(!TryFindRecordSize(recordBytes, out int recordSize))
+            if(!Enum.IsDefined(encodingChoice))
             {
-                return plainBlock;
+                throw new ArgumentOutOfRangeException(nameof(encodingChoice), encodingChoice, "No such encoding choice.");
+            }
+
+            // read first under every choice, so a record running past the bytes throws whichever encoding is written
+            bool oneSize = TryFindRecordSize(recordBytes, out int recordSize);
+            if(encodingChoice == DbnBlockEncodingChoice.ZstdOnly || !oneSize)
+            {
+                return CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, recordBytes, compressionLevel);
             }
 
             byte[] transformedBlock = EncodeWordTransformed(recordBytes, recordSize, wordTransforms, compressionLevel);
+            if(encodingChoice == DbnBlockEncodingChoice.WordTransformShuffleZstd)
+            {
+                return transformedBlock;
+            }
+
+            byte[] plainBlock = CompressBlock(DbnBlockEncoding.Zstd, ReadOnlySpan<byte>.Empty, recordBytes, compressionLevel);
             return plainBlock.Length < transformedBlock.Length ? plainBlock : transformedBlock;
         }
 

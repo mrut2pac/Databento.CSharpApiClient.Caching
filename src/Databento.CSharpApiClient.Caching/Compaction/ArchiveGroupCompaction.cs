@@ -523,6 +523,7 @@ namespace Databento.CSharpApiClient.Caching.Compaction
                         identity,
                         this.options.DbnBlockOrder,
                         this.options.DbnBlockCompressionLevel,
+                        DbnPackArchive.ResolveBlockEncoding(this.handler.DayFileFormat.Schema, this.options.DbnBlockEncoding, this.options.DbnBlockEncodingBySchema),
                         this.LoadSymbolDaysAsync(cancellationToken),
                         cancellationToken).ConfigureAwait(false)
                     : await ArchiveFile.WriteInOrderAsync(

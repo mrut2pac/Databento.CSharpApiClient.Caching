@@ -88,9 +88,9 @@ A block, alone in a `.dbnblock` file or one of many in a `.dbnpack` file, starts
 
 | Byte | Encoding | Holds | Written |
 |--:|---|---|---|
-| 0 | zstd as it is | any bytes: a day file's DBN, a day's header, or records not all of one size | a version 2 file's header blocks, slices of records of more than one size, and any slice it comes out smaller for than encoding 2, as for a record or a few |
+| 0 | zstd as it is | any bytes: a day file's DBN, a day's header, or records not all of one size | a version 2 file's header blocks, slices of records of more than one size, and the slices of statistics, whose symbol-days mostly hold a record or a few, or of any schema the compactor's options set to plain zstd, or where it comes out smaller under `Smallest` |
 | 1 | delta + shuffle, then zstd | a whole DBN, its records all of one size | version 1 files only; still read |
-| 2 | per-word transform + shuffle, then zstd | records alone, all of one size | a version 2 file's slices |
+| 2 | per-word transform + shuffle, then zstd | records alone, all of one size | a version 2 file's slices of every schema but statistics, unless the compactor's options say otherwise |
 
 Then comes one zstd frame, after encoding 2's record size and transforms. A reader refuses an encoding it does not know rather than misreading it.
 
@@ -140,7 +140,7 @@ Each table was picked word by word, the transform whose word compressed smallest
 | ohlcv-1s | 92.6 % | 100.8 % | 71.2 % | **68.6 %** |
 | statistics | 108.9 % | 108.9 % | 116.3 % | **108.9 %** |
 
-In encoding 2 a statistics symbol-day's block takes more than its records compressed as they are, by the few bytes of the block's own head: a record or a few leave nothing to shuffle. So the writer compresses every slice both ways and keeps the smaller block, which no data can then make larger than plain zstd; on the measured days this kept plain zstd for most statistics, definition and status blocks, and never for a block of a few hundred records or more. Choosing each block's own table word by word, or a table sampled from a tenth of the blocks, came within 0.1 % of the fixed tables, never below them.
+In encoding 2 a statistics symbol-day's block takes more than its records compressed as they are, by the few bytes of the block's own head: a record or a few leave nothing to shuffle. Keeping the smaller of the two kept plain zstd for most statistics, definition and status blocks on the measured days, and never for a block of a few hundred records or more. So the writer writes statistics in plain zstd and every other schema in encoding 2, unless the compactor's options say otherwise ([compaction.md](compaction.md)). Choosing each block's own table word by word, or a table sampled from a tenth of the blocks, came within 0.1 % of the fixed tables, never below them.
 
 ### Schemas the cache does not hold yet
 

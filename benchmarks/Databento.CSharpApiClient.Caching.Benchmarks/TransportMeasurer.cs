@@ -13,7 +13,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
     /// Sends responses both ways and adds up what each took, on the calling thread: as a stream, the response's records merged by time and compressed whole with zstd at each level, and as blocks,
-    /// each symbol-day's slices encoded as compaction encodes them, at zstd level 3. Every response is decoded back and checked to hold exactly its records.
+    /// each symbol-day's slices encoded as compaction encodes them, at zstd level 3, under each <see cref="DbnBlockEncodingChoice"/>. Every response is decoded back and checked to hold exactly
+    /// its records.
     /// Only records are sent: a response's metadata, once for a stream and once a symbol-day for blocks, is left out of both. Each level keeps one compressor, and the decodes one decompressor,
     /// as blocks keep pooled ones, so no encode or decode pays for setting one up.
     /// </summary>
@@ -24,6 +25,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// </summary>
         private const int EventTimeOffset = 8;
 
+        private static readonly DbnBlockEncodingChoice[] BlockChoices = Enum.GetValues<DbnBlockEncodingChoice>();
+
         private readonly int[] levels;
 
         private readonly Compressor[] compressors;
@@ -33,13 +36,17 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         private readonly DbnWordTransform[] wordTransforms;
 
         /// <summary>
-        /// Each encoding's bytes and times, by encoding: the stream at each of <see cref="levels"/>, then the blocks
+        /// Each encoding's bytes and times, by encoding: the stream at each of <see cref="levels"/>, then the blocks under each of <see cref="BlockChoices"/>
         /// </summary>
         private readonly long[] bytes;
 
         private readonly long[] encodeTicks;
 
         private readonly long[] decodeTicks;
+
+        private readonly long[] blocks;
+
+        private readonly long[] zstdBlocks;
 
         private int responses;
 
@@ -58,9 +65,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             this.levels = levels.Order().ToArray();
             this.compressors = this.levels.Select(level => new Compressor(level)).ToArray();
             this.wordTransforms = wordTransforms;
-            this.bytes = new long[this.levels.Length + 1];
-            this.encodeTicks = new long[this.levels.Length + 1];
-            this.decodeTicks = new long[this.levels.Length + 1];
+            int encodings = this.levels.Length + BlockChoices.Length;
+            this.bytes = new long[encodings];
+            this.encodeTicks = new long[encodings];
+            this.decodeTicks = new long[encodings];
+            this.blocks = new long[encodings];
+            this.zstdBlocks = new long[encodings];
         }
 
         /// <summary>
@@ -137,14 +147,16 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 Records = this.records,
                 RecordBytes = this.recordBytes,
             };
-            for(int index = 0; index <= this.levels.Length; ++index)
+            for(int index = 0; index < this.bytes.Length; ++index)
             {
                 result.Encodings.Add(new TransportEncodingResult
                 {
-                    Encoding = index < this.levels.Length ? Invariant($"zstd {this.levels[index]}") : "DbnBlock",
+                    Encoding = index < this.levels.Length ? Invariant($"zstd {this.levels[index]}") : Invariant($"DbnBlock {BlockChoices[index - this.levels.Length]}"),
                     Bytes = this.bytes[index],
                     EncodeMs = this.encodeTicks[index] * 1000.0 / Stopwatch.Frequency,
                     DecodeMs = this.decodeTicks[index] * 1000.0 / Stopwatch.Frequency,
+                    Blocks = this.blocks[index],
+                    ZstdBlocks = this.zstdBlocks[index],
                 });
             }
 
@@ -193,14 +205,19 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 }
             }
 
-            this.SendBlocks(response, count);
+            // each response starts with the next choice, so none always runs first, on cold caches, or last, on warm ones
+            for(int sent = 0; sent < BlockChoices.Length; ++sent)
+            {
+                this.SendBlocks(response, (this.responses + sent) % BlockChoices.Length, count);
+            }
+
             return stream.Length;
         }
 
         /// <summary>
-        /// Encodes each symbol-day's slices into blocks, as compaction does, decodes them back, and checks them
+        /// Encodes each symbol-day's slices into blocks under one of <see cref="BlockChoices"/>, as compaction does, decodes them back, and checks them
         /// </summary>
-        private void SendBlocks(IReadOnlyList<TransportDay> response, bool count)
+        private void SendBlocks(IReadOnlyList<TransportDay> response, int choice, bool count)
         {
             List<ReadOnlyMemory<byte>> slices = new();
             foreach(TransportDay day in response)
@@ -218,7 +235,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             long start = Stopwatch.GetTimestamp();
             for(int index = 0; index < slices.Count; ++index)
             {
-                blocks[index] = DbnBlock.FromRecords(slices[index].Span, this.wordTransforms);
+                blocks[index] = DbnBlock.FromRecords(slices[index].Span, this.wordTransforms, DbnBlock.CompressionLevel, BlockChoices[choice]);
             }
 
             long encoded = Stopwatch.GetTimestamp();
@@ -238,7 +255,10 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
             if(count)
             {
-                this.Count(this.levels.Length, blocks.Sum(block => (long)block.Length), encoded - start, end - encoded);
+                int encoding = this.levels.Length + choice;
+                this.Count(encoding, blocks.Sum(block => (long)block.Length), encoded - start, end - encoded);
+                this.blocks[encoding] += blocks.Length;
+                this.zstdBlocks[encoding] += blocks.Count(block => block[0] == (byte)DbnBlockEncoding.Zstd);
             }
         }
 

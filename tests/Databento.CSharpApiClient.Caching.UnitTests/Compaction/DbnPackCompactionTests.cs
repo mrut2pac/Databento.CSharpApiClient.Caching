@@ -213,6 +213,111 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        [DataRow(DbnBlockEncodingChoice.Smallest, "02", DisplayName = "Smallest: encoding 2, the smaller for a day of minutes")]
+        [DataRow(DbnBlockEncodingChoice.ZstdOnly, "00")]
+        [DataRow(DbnBlockEncodingChoice.WordTransformShuffleZstd, "02")]
+        public async Task Compact_RebuildWithAnEncodingChoice_WritesTheDayInItAndReadsItBackExactly(DbnBlockEncodingChoice choice, string expectedEncoding)
+        {
+            double[] prices = VaryingPrices();
+            this.cache.SaveCbbo(Call, October16, prices);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            this.clock.Advance(TimeSpan.FromHours(1));
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Rebuild, options => options.DbnBlockEncoding = choice);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            string[] blocks = await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, LaterFile), Call, 16);
+            Assert.AreEqual(2, blocks.Length, "the header and the day's one slice");
+            Assert.AreEqual(expectedEncoding, blocks[1][..2], "the slice block's first byte names its encoding");
+            CollectionAssert.AreEqual(prices, (await this.cache.ReadServedCbboAsync(Call, October16)).Select(record => record.Price).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Compact_RebuildByDefault_WritesEncoding2WhereSmallestKeepsPlainZstd()
+        {
+            this.cache.SaveCbbo(Call, October16, 12.5);
+            await this.CompactAsync(ArchiveFormat.DbnPack, CompactionMode.Auto, options => options.DbnBlockEncoding = DbnBlockEncodingChoice.Smallest);
+            Assert.AreEqual("00", (await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), Call, 16))[1][..2], "Smallest keeps one record in plain zstd");
+            this.clock.Advance(TimeSpan.FromHours(1));
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Rebuild);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            Assert.AreEqual("02", (await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, LaterFile), Call, 16))[1][..2]);
+            Assert.AreEqual(12.5, (await this.cache.ReadServedCbboAsync(Call, October16)).Single().Price);
+        }
+
+        [TestMethod]
+        public async Task Compact_ByDefault_WritesStatisticsInPlainZstd_AndAnOverrideOfTheSchemaWins()
+        {
+            DateTime received = new(2026, 10, 16, 13, 30, 0, DateTimeKind.Utc);
+            StatisticsRecordJson[] records = Enumerable.Range(0, 400)
+                .Select(index => new StatisticsRecordJson { Header = Header(RType.Statistics), Price = double.NaN, Quantity = 321 + index, TsReceivedUtc = received.AddSeconds(index) })
+                .ToArray();
+            this.cache.SaveDayFile(CacheFixture.Opra, Schema.Statistics, Call, October16, records);
+            this.cache.SaveCbbo(Call, October16, VaryingPrices());
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            Assert.AreEqual("00", (await this.StatisticsBlocksAsync())[1][..2], "statistics are written in plain zstd, however many records a day holds");
+            Assert.AreEqual("02", (await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), Call, 16))[1][..2], "the other schemas in encoding 2");
+            this.clock.Advance(TimeSpan.FromHours(1));
+
+            ArchiveCompactionReport report = await this.CompactAsync(
+                null,
+                CompactionMode.Rebuild,
+                options =>
+                {
+                    options.DbnBlockEncoding = DbnBlockEncodingChoice.ZstdOnly;
+                    options.DbnBlockEncodingBySchema = new Dictionary<string, DbnBlockEncodingChoice> { [Schema.Statistics] = DbnBlockEncodingChoice.WordTransformShuffleZstd };
+                });
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            Assert.AreEqual("02", (await this.StatisticsBlocksAsync())[1][..2], "the schema's own choice wins over the one for all");
+            Assert.AreEqual("00", (await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, LaterFile), Call, 16))[1][..2], "the one for all takes the other schemas");
+            CollectionAssert.AreEqual(
+                records.Select(record => record.Quantity).ToArray(),
+                (await this.cache.ReadServedAsync(DayFileFormats.Statistics, CacheFixture.Opra, Call, October16)).Select(record => record.Quantity).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Compact_EncodingChoicesChangedAfterConstruction_DoNotReachTheRun()
+        {
+            this.cache.SaveCbbo(Call, October16, VaryingPrices());
+            Dictionary<string, DbnBlockEncodingChoice> bySchema = new() { [Schema.ConsolidatedBBO1Min] = DbnBlockEncodingChoice.ZstdOnly };
+            ArchiveCompactorOptions options = this.cache.CreateOptions(this.clock);
+            options.ArchiveFormat = ArchiveFormat.DbnPack;
+            options.DbnBlockEncodingBySchema = bySchema;
+            DatabentoArchiveCompactor compactor = new(options);
+
+            bySchema[Schema.ConsolidatedBBO1Min] = DbnBlockEncodingChoice.WordTransformShuffleZstd;
+            options.DbnBlockEncodingBySchema = new Dictionary<string, DbnBlockEncodingChoice>();
+            options.DbnBlockEncoding = DbnBlockEncodingChoice.WordTransformShuffleZstd;
+            ArchiveCompactionReport report = await compactor.CompactAsync();
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            Assert.AreEqual("00", (await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), Call, 16))[1][..2], "the choice it was created with");
+        }
+
+        [TestMethod]
+        public async Task Compact_MonthGainsADayUnderAnotherEncodingChoice_KeepsTheBlocksOfTheDaysItHad()
+        {
+            double[] prices = VaryingPrices();
+            this.cache.SaveCbbo(Call, October16, prices);
+            await this.CompactAsync(ArchiveFormat.DbnPack);
+            string[] callBefore = await BlocksOfAsync(Path.Combine(this.cache.CbboDirectory, FirstFile), Call, 16);
+            Assert.AreEqual("02", callBefore[1][..2]);
+            this.clock.Advance(TimeSpan.FromHours(1));
+            this.cache.SaveCbbo(Put, October16, VaryingPrices());
+
+            ArchiveCompactionReport report = await this.CompactAsync(null, CompactionMode.Auto, options => options.DbnBlockEncoding = DbnBlockEncodingChoice.ZstdOnly);
+
+            Assert.AreEqual(0, report.FailedGroups.Count, string.Join(Environment.NewLine, report.FailedGroups.Select(failure => failure.Exception.ToString())));
+            string laterPath = Path.Combine(this.cache.CbboDirectory, LaterFile);
+            CollectionAssert.AreEqual(callBefore, await BlocksOfAsync(laterPath, Call, 16), "a kept day is copied as its blocks, in the encoding it was written in");
+            Assert.AreEqual("00", (await BlocksOfAsync(laterPath, Put, 16))[1][..2], "a new day is encoded under the choice set");
+            CollectionAssert.AreEqual(prices, (await this.cache.ReadServedCbboAsync(Put, October16)).Select(record => record.Price).ToArray());
+        }
+
+        [TestMethod]
         public async Task Compact_MonthGainsADayAtAnotherLevel_KeepsTheBlocksOfTheDaysItHad()
         {
             double[] prices = VaryingPrices();
@@ -880,6 +985,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         private static double[] VaryingPrices()
         {
             return Enumerable.Range(0, 600).Select(minute => 6600 + (((minute * 37) % 101) * 0.25)).ToArray();
+        }
+
+        /// <summary>
+        /// Gets the blocks of <see cref="Call"/>'s statistics on October 16 in the cache's one statistics file, as hex
+        /// </summary>
+        private async Task<string[]> StatisticsBlocksAsync()
+        {
+            string path = ArchiveFileName.ListArchiveFiles(this.cache.Root, SearchOption.AllDirectories)
+                .Single(file => file.Contains(Schema.Statistics, StringComparison.Ordinal) && file.EndsWith(ArchiveFileName.DbnPackExtension, StringComparison.Ordinal));
+            return await BlocksOfAsync(path, Call, 16);
         }
 
         /// <summary>

@@ -345,17 +345,79 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [TestMethod]
         [DataRow(1, (byte)DbnBlockEncoding.Zstd, DisplayName = "one record: plain zstd, as no shuffle pays for its head")]
         [DataRow(400, (byte)DbnBlockEncoding.WordTransformShuffleZstd, DisplayName = "a day of rising records: encoding 2")]
-        public void FromRecords_EitherEncoding_KeepsTheSmallerBlock(int count, byte expectedEncoding)
+        public void FromRecords_Smallest_KeepsTheSmallerBlock(int count, byte expectedEncoding)
         {
             byte[] recordBytes = Records(80, count, Pattern.Rising).SelectMany(record => record).ToArray();
             byte[] plainBlock = DbnBlock.FromBytesAsTheyAre(recordBytes);
             byte[] transformedBlock = DbnBlock.EncodeWordTransformed(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms);
 
-            byte[] block = DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms);
+            byte[] block = DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms, DbnBlock.CompressionLevel, DbnBlockEncodingChoice.Smallest);
 
             Assert.AreEqual(expectedEncoding, block[0]);
             Assert.AreEqual(Math.Min(plainBlock.Length, transformedBlock.Length), block.Length);
             CollectionAssert.AreEqual(recordBytes, DbnBlock.Decode(block));
+        }
+
+        [TestMethod]
+        public void FromRecords_ZstdOnly_WritesPlainZstdWhereEncoding2IsSmaller()
+        {
+            byte[] recordBytes = Records(80, 400, Pattern.Rising).SelectMany(record => record).ToArray();
+            byte[] plainBlock = DbnBlock.FromBytesAsTheyAre(recordBytes);
+            Assert.IsTrue(DbnBlock.EncodeWordTransformed(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms).Length < plainBlock.Length, "encoding 2 is the smaller here");
+
+            byte[] block = DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms, DbnBlock.CompressionLevel, DbnBlockEncodingChoice.ZstdOnly);
+
+            Assert.AreEqual((byte)DbnBlockEncoding.Zstd, block[0]);
+            CollectionAssert.AreEqual(plainBlock, block);
+            CollectionAssert.AreEqual(recordBytes, DbnBlock.Decode(block));
+        }
+
+        [TestMethod]
+        public void FromRecords_WordTransformShuffleZstdTheDefault_WritesEncoding2WherePlainZstdIsSmaller()
+        {
+            byte[] recordBytes = Records(80, 1, Pattern.Rising).SelectMany(record => record).ToArray();
+            byte[] transformedBlock = DbnBlock.EncodeWordTransformed(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms);
+            Assert.IsTrue(DbnBlock.FromBytesAsTheyAre(recordBytes).Length < transformedBlock.Length, "plain zstd is the smaller here");
+
+            byte[] block = DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms, DbnBlock.CompressionLevel, DbnBlockEncodingChoice.WordTransformShuffleZstd);
+
+            Assert.AreEqual((byte)DbnBlockEncoding.WordTransformShuffleZstd, block[0]);
+            CollectionAssert.AreEqual(transformedBlock, block);
+            CollectionAssert.AreEqual(block, DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms), "the default");
+            CollectionAssert.AreEqual(recordBytes, DbnBlock.Decode(block));
+        }
+
+        [TestMethod]
+        public void FromRecords_WordTransformShuffleZstdOnRecordsNotOneSizeOfWords_CompressesThemAsTheyAre()
+        {
+            byte[] recordBytes = Record(16, 7, 8).Concat(Record(24, 9, 10)).ToArray();
+
+            byte[] block = DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms, DbnBlock.CompressionLevel, DbnBlockEncodingChoice.WordTransformShuffleZstd);
+
+            Assert.AreEqual((byte)DbnBlockEncoding.Zstd, block[0]);
+            CollectionAssert.AreEqual(recordBytes, DbnBlock.Decode(block));
+        }
+
+        [TestMethod]
+        [DataRow(DbnBlockEncodingChoice.Smallest)]
+        [DataRow(DbnBlockEncodingChoice.ZstdOnly)]
+        [DataRow(DbnBlockEncodingChoice.WordTransformShuffleZstd)]
+        public void FromRecords_AnyChoice_DecodesToTheExactRecords(DbnBlockEncodingChoice choice)
+        {
+            byte[] recordBytes = Records(80, 2000, Pattern.Extreme).SelectMany(record => record).ToArray();
+
+            byte[] block = DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms, DbnBlock.CompressionLevel, choice);
+
+            CollectionAssert.AreEqual(recordBytes, DbnBlock.Decode(block));
+        }
+
+        [TestMethod]
+        public void FromRecords_NoSuchChoice_Throws()
+        {
+            byte[] recordBytes = Records(80, 4, Pattern.Rising).SelectMany(record => record).ToArray();
+
+            Assert.ThrowsException<ArgumentOutOfRangeException>(
+                () => DbnBlock.FromRecords(recordBytes, Caching.Archive.DbnPackArchive.CbboWordTransforms, DbnBlock.CompressionLevel, (DbnBlockEncodingChoice)99));
         }
 
         [TestMethod]
@@ -420,6 +482,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             byte[] recordBytes = Record(16, 1, 2).Concat(Record(16, 3, 4)[..8]).ToArray();
 
             Assert.ThrowsException<InvalidDataException>(() => DbnBlock.FromRecords(recordBytes, Array.Empty<DbnWordTransform>()));
+            Assert.ThrowsException<InvalidDataException>(
+                () => DbnBlock.FromRecords(recordBytes, Array.Empty<DbnWordTransform>(), DbnBlock.CompressionLevel, DbnBlockEncodingChoice.ZstdOnly));
         }
 
         [TestMethod]

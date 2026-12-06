@@ -180,9 +180,10 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine();
             text.AppendLine("Historical responses sent two ways, from the reference's day files, on one core: *zstd* is the response's records in time order compressed whole at that level, an "
                 + "hour's being the records of one whole UTC hour of a symbol-day; *DbnBlock* is each symbol-day's records cut and encoded into blocks as compaction writes them, at level 3, a block "
-                + "a day, or one for each 15 minutes of a 1-second schema; its encode includes the plain zstd frame compaction also writes, to keep the smaller. Only records are compared, not the "
-                + "metadata. *Encode* is the server's time, *decode* the client's back to DBN records; *delivered* adds both to the bytes' time over the link, response after response. Every "
-                + "response was decoded and checked to hold exactly its records.");
+                + "a day, or one for each 15 minutes of a 1-second schema, under each choice of encoding: *WordTransformShuffleZstd*, the default but for statistics, in encoding 2, its words "
+                + "transformed and shuffled, *Smallest* both ways keeping the smaller, *ZstdOnly* in plain zstd. Only records are compared, not the metadata. *Encode* is the server's time, *decode* "
+                + "the client's back to DBN records; *delivered* adds both to the bytes' time over the link, response after response. Every response was decoded and checked to hold exactly its "
+                + "records.");
             foreach(TransportResult measured in step.Transport)
             {
                 string shape = measured.Shape switch
@@ -217,6 +218,14 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     double codingSeconds = (encoding.EncodeMs + encoding.DecodeMs) / 1000;
                     text.AppendLine(Invariant($"| {encoding.Encoding} | {encoding.Bytes / 1e6:N2} MB | {share} | {encoding.EncodeMs:N0} ms | {encoding.DecodeMs:N0} ms ")
                         + Invariant($"| {codingSeconds + (encoding.Bytes * 8 / 100e6):N2} s | {codingSeconds + (encoding.Bytes * 8 / 1e9):N2} s |"));
+                }
+
+                TransportEncodingResult smallest = measured.Encodings.FirstOrDefault(encoding => encoding.Encoding == Invariant($"DbnBlock {DbnBlockEncodingChoice.Smallest}"));
+                if(smallest?.Blocks > 0)
+                {
+                    text.AppendLine();
+                    text.AppendLine(Invariant($"Under Smallest, {smallest.ZstdBlocks:N0} of {smallest.Blocks:N0} blocks ({100.0 * smallest.ZstdBlocks / smallest.Blocks:N1}%) ")
+                        + "were kept in plain zstd.");
                 }
             }
         }
