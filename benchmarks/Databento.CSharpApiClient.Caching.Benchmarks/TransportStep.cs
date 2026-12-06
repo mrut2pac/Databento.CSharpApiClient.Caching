@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -34,6 +35,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             {
                 SchemaGroup group = reference.Groups[index];
                 RecordSchema schema = RecordSchema.Get(group.Schema);
+                using StoredBlocks stored = await StoredBlocks.OpenAsync(settings.CacheRoot, group.Dataset, group.Schema, cancellationToken).ConfigureAwait(false);
+                if(stored.IsEmpty && index == 0)
+                {
+                    Console.WriteLine("  No DbnPack file in the cache, so no stored blocks are sent; compact it to DbnPack first to send them");
+                }
+
                 foreach(TransportShape shape in TransportResponses.Pick(group, settings.TransportResponses, settings.Seed + index))
                 {
                     using TransportMeasurer measurer = new(settings.TransportLevels, DbnPackArchive.GetWordTransforms(group.Schema));
@@ -56,6 +63,27 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                         }
 
                         measurer.Add(days);
+                        if(!stored.IsEmpty)
+                        {
+                            StoredRead[] warmUp = sent == 0 ? await ReadStoredAsync(stored, days, cancellationToken).ConfigureAwait(false) : null;
+                            if(warmUp != null && !warmUp.Contains(null))
+                            {
+                                measurer.AddStored(days, warmUp, 0, count: false);
+                            }
+
+                            long start = Stopwatch.GetTimestamp();
+                            StoredRead[] reads = await ReadStoredAsync(stored, days, cancellationToken).ConfigureAwait(false);
+                            long read = Stopwatch.GetTimestamp() - start;
+                            if(reads.Contains(null))
+                            {
+                                measurer.SkipStored();
+                            }
+                            else
+                            {
+                                measurer.AddStored(days, reads, read);
+                            }
+                        }
+
                         progress.Report(Invariant($"{group.Dataset} {group.Schema} {shape.Name}, {sent + 1:N0} of {shape.Responses.Count:N0} responses"));
                         cancellationToken.ThrowIfCancellationRequested();
                     }
@@ -73,6 +101,17 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Resources = sampler.Stop();
             result.Save(settings.ResultsFolder);
             Console.WriteLine(Invariant($"Transport done in {result.Resources.ElapsedSeconds:N0} s"));
+        }
+
+        private static async Task<StoredRead[]> ReadStoredAsync(StoredBlocks stored, IReadOnlyList<TransportDay> days, CancellationToken cancellationToken)
+        {
+            StoredRead[] reads = new StoredRead[days.Count];
+            for(int day = 0; day < days.Count; ++day)
+            {
+                reads[day] = await stored.ReadAsync(days[day], cancellationToken).ConfigureAwait(false);
+            }
+
+            return reads;
         }
     }
 }

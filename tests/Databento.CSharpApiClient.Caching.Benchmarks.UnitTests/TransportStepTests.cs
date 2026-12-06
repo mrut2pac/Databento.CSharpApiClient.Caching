@@ -45,7 +45,32 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             Assert.AreEqual(7, report.Split('\n').Count(line => line.StartsWith("| Encoding |", StringComparison.Ordinal)));
         }
 
-        private static BenchmarkSettings Settings(TestCache source)
+        [TestMethod]
+        public async Task RunAsync_CacheCompactedToDbnPack_SendsEachShapesStoredBlocks_AndTheReportSaysWhatWasDropped()
+        {
+            using TestCache source = new();
+            source.WriteCbbo("SPXW  250306C05000000", Day, records: 120);
+            source.WriteCbbo("SPXW  250306P05000000", Day, records: 120);
+            source.WriteCbbo1Sec("SPXW  250306C05000000", Day, records: 240, TimeSpan.FromMinutes(1));
+            BenchmarkSettings settings = Settings(source);
+            settings.ArchiveFormat = Caching.ArchiveFormat.DbnPack;
+            await ImportStep.RunAsync(settings, CancellationToken.None);
+            await MaintenanceSteps.CompactAsync(settings, "compact", Caching.CompactionMode.Auto, CancellationToken.None);
+
+            await TransportStep.RunAsync(settings, RealCache.List(settings.ReferenceRoot), CancellationToken.None);
+            StepResult saved = StepResult.ReadAll(settings.ResultsFolder)["transport"];
+            string report = ReportWriter.Write(settings, null, new Dictionary<string, StepResult> { ["transport"] = saved });
+
+            Assert.IsTrue(saved.Transport.All(result => result.Encodings[^1].Encoding == TransportMeasurer.Stored && result.Encodings[^1].Bytes > 0), "every shape sends its stored blocks");
+            Assert.IsTrue(saved.Transport.Single(result => result.Schema == "cbbo-1m" && result.Shape == "hour").Encodings[^1].ExcessRecordBytes > 0, "an hour of a day block sends the day");
+            Assert.AreEqual(0, saved.Transport.Single(result => result.Schema == "cbbo-1m" && result.Shape == "day").Encodings[^1].ExcessRecordBytes);
+            StringAssert.Contains(report, "| DbnBlock stored |");
+        }
+
+        /// <summary>
+        /// Gets settings of a run on the test cache, five responses a shape at levels 3 and 9
+        /// </summary>
+        internal static BenchmarkSettings Settings(TestCache source)
         {
             string path = Path.Combine(source.Folder, "settings.json");
             string work = Path.Combine(source.Folder, "work").Replace("\\", "\\\\", StringComparison.Ordinal);

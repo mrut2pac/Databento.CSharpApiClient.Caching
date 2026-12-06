@@ -185,6 +185,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             where TRecord : class, TSource
         {
             TRecord[] records = await DayFile.ReadAsync(path, format, cancellationToken).ConfigureAwait(false);
+            long[] dayFilterTicks = records.Select(record => format.GetFilterTime(record)?.Ticks ?? long.MinValue).ToArray();
+            DateTime? hour = null;
             if(hourSeed.HasValue)
             {
                 DateTime[] hours = records.Select(record => format.GetFilterTime(record))
@@ -193,7 +195,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     .Distinct()
                     .Order()
                     .ToArray();
-                DateTime? hour = hours.Length == 0 ? null : hours[new Random(hourSeed.Value).Next(hours.Length)];
+                // a day with no record in any hour is an hour of nothing, kept as the first hour there is, before the day
+                hour = hours.Length == 0 ? DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc) : hours[new Random(hourSeed.Value).Next(hours.Length)];
                 records = records.Where(record => format.GetFilterTime(record) is DateTime time && time >= hour && time < hour.Value.AddHours(1)).ToArray();
             }
 
@@ -205,7 +208,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             int[] sliceRecordCounts = sliceLength == DbnPackSliceLength.Day
                 ? (records.Length == 0 ? Array.Empty<int>() : new[] { records.Length })
                 : DbnPackArchive.SliceDay(format, symbolDay.Symbol, symbolDay.Day, records, dbnBytes, sliceLength).Slices.Select(slice => slice.RecordCount).ToArray();
-            return new TransportDay(dbnBytes, DbnBlock.FindRecordsOffset(dbnBytes), sliceRecordCounts);
+            return new TransportDay(dbnBytes, DbnBlock.FindRecordsOffset(dbnBytes), sliceRecordCounts, symbolDay, dayFilterTicks, hour);
         }
     }
 }
