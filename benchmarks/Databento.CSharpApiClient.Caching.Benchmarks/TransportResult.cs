@@ -95,6 +95,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public long ExcessRecordBytes { get; set; }
 
         /// <summary>
+        /// Gets or sets the bytes of the records the client kept from the stored blocks, those of the responses they sent; 0 but for stored blocks, and in results written before it.
+        /// </summary>
+        public long KeptRecordBytes { get; set; }
+
+        /// <summary>
         /// Gets or sets the responses this encoding could not send, left out of its figures; for stored blocks, a response a symbol-day of which is in no DbnPack file of the cache.
         /// </summary>
         public int SkippedResponses { get; set; }
