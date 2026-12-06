@@ -58,22 +58,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public void EmptyDays_IsObsoleteAndForwardsToEmptyDayArchiving()
-        {
-            ArchiveCompactorOptions options = new()
-            {
-                EmptyDayArchiving = EmptyDayArchiving.Drop,
-            };
-
-#pragma warning disable CS0618
-            Assert.AreEqual(EmptyDayArchiving.Drop, options.EmptyDays);
-            options.EmptyDays = EmptyDayArchiving.Archive;
-#pragma warning restore CS0618
-            Assert.AreEqual(EmptyDayArchiving.Archive, options.EmptyDayArchiving);
-            Assert.IsTrue(Attribute.IsDefined(typeof(ArchiveCompactorOptions).GetProperty("EmptyDays"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
         public void Verification_ByDefault_IsRecordsOrBlocks()
         {
             Assert.AreEqual(ArchiveVerification.RecordsOrBlocks, new ArchiveCompactorOptions().Verification);

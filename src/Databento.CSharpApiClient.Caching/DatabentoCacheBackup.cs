@@ -56,7 +56,7 @@ namespace Databento.CSharpApiClient.Caching
             ArgumentOutOfRangeException.ThrowIfNegative(this.options.MaxBackupDayFiles, nameof(options));
             if(this.options.Store == null || this.options.Retention == null || this.options.Clock == null)
             {
-                throw new ArgumentException("Store, Retention and TimeProvider are required.", nameof(options));
+                throw new ArgumentException("Store, Retention and Clock are required.", nameof(options));
             }
 
             BackupFolders.ThrowIfOverlapping(nameof(options), this.options.Store, this.options.CacheRoot, this.options.StagingFolder);

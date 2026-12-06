@@ -55,7 +55,7 @@ namespace Databento.CSharpApiClient.Caching
 
             if(this.options.Clock == null || this.options.DayChecks == null || this.options.DayChecks.Any(check => check == null))
             {
-                throw new ArgumentException("TimeProvider and DayChecks are required, and DayChecks holds no null check.", nameof(options));
+                throw new ArgumentException("Clock and DayChecks are required, and DayChecks holds no null check.", nameof(options));
             }
 
             if(!Enum.IsDefined(this.options.CompactionMode) || !Enum.IsDefined(this.options.EmptyDayArchiving) || !Enum.IsDefined(this.options.Verification)

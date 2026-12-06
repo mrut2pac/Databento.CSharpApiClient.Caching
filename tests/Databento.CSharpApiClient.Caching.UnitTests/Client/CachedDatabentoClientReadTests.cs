@@ -397,16 +397,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public void Path_IsObsoleteAndForwardsToFilePath()
-        {
-            ArchiveFileUnreadableEventArgs args = new("archive.parquet", new InvalidDataException());
-
-            Assert.AreEqual(args.FilePath, args.Path);
-            Assert.AreEqual("archive.parquet", args.FilePath);
-            Assert.IsTrue(Attribute.IsDefined(typeof(ArchiveFileUnreadableEventArgs).GetProperty("Path"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
         public async Task GetCbbo1mAsync_EventHandlerThrows_TheReadStillDownloads()
         {
             using(CachedClientFixture fixture = new())

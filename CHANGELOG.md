@@ -6,6 +6,23 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+**Upgrading:** code that still uses a name 1.10.0 marked obsolete no longer compiles: use the name its warning gave, and delete any assignment of an options class's `TimeProvider`, which the warning said to leave unset. Code that passes arguments by name passes the cached client's cancellation token as `cancellationToken:`, where it was `ct:`, and `NotCachedException`'s symbol-days as `missingSymbolDays:`, where it was `missing:`. A log query that filters on a property of the events below filters on its new name.
+
+### Changed
+- `CachedDatabentoClient` names its cancellation token parameter `cancellationToken`, as `ICachedDatabentoClient` and the Databento clients do, where it said `ct`; `NotCachedException`'s constructor names its symbol-days `missingSymbolDays`, where it said `missing`.
+- Log properties named for what they hold, a count ending in `Count` or named as the report's property of the same number ([#97](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/97)):
+  - `File` is `Path`, as in the other events that name a file: events 1002, 1003, 1014, 1015, 1017 and 7003.
+  - `Count` is `SymbolDayCount` in events 1007, 1021, 1029 and 1030, and `SuspectDayCount` in 3012.
+  - `SymbolsWithRecords` is `SymbolWithRecordsCount` in 1009.
+  - In the batch events: `Missing` is `MissingSymbolDayCount` (2001), `NewJobs` is `NewJobCount` (2003, 2004), `Saved` and `SavedEmpty` are `SymbolDaysSaved` and `SymbolDaysSavedEmpty` (2007, 2009), `AlreadyCached` is `SymbolDaysAlreadyCached` (2001, 2007, 2009), and `LeftOut` is `LeftOutDayCount` (2001, 2007, 2009).
+  - `Groups` and `DayFiles` are `PlannedGroups` and `PlannedDayFiles` in 3001; `DayFiles` is `DayFileCount` in 3004, 4002 and 4010; `SymbolDays` is `SymbolDayCount` in 3007; `GroupMonths` is `PlannedGroupMonths` in 7001.
+  - `FailedGroups` is `FailedGroupCount` in 3002 and 6002; `FilesLeft` is `LeftFileCount` in 3002 and 6008; `FilesWritten` and `FilesLeftOut` are `WrittenFileCount` and `LeftOutFileCount` in 7002.
+  - `Attempts` is `MaxAttempts` in 3008, the attempts allowed, and `AttemptCount` in 3009, the attempts made.
+
+### Removed
+- The names 1.10.0 marked obsolete, each replaced by the name it forwarded to ([#97](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/97)): `CacheBackupReport.DayFiles` and `ArchiveCompactionProgress.DayFiles` (`DayFileCount`), `BatchProgress.Jobs` and `Files` (`JobCount`, `FileCount`), `EnsureCachedProgress.SymbolDays`, `FoundCached` and `ToDownload` (`SymbolDayCount`, `FoundCachedCount`, `ToDownloadCount`), `EnsureCachedReport.NotCached` (`NotCachedSymbolDays`), `ArchiveCompactionReport.Suspects` (`SuspectDayFiles`), `ArchiveGroupFailure.Group` (`GroupDisplayName`), `ArchiveDaySuspect.ExpectedRecords` and `SuspectDayFile.ExpectedRecords` (`ExpectedRecordCount`), `CacheExportReport.LeftOut` (`LeftOutFiles`), `CacheExportOptions.Directory` (`ParentDirectory`), `ExportLeftOutFile.Path` (`RelativePath`), `ArchiveFileUnreadableEventArgs.Path` (`FilePath`), `CachedDatabentoClientOptions.EmptyDays` (`EmptyDayPolicy`) and `ArchiveMemoryBudget` (`ArchiveIndexMemoryBudget`), and `ArchiveCompactorOptions.EmptyDays` (`EmptyDayArchiving`).
+- The `TimeProvider` property of `CachedDatabentoClientOptions`, `ArchiveCompactorOptions`, `CacheExportOptions`, `CacheBackupOptions` and `CacheRestoreOptions`, there for the package's own tests.
+
 ## [1.11.0] - 2026-12-06
 
 **Upgrading:** nothing to do. Compaction now writes each DbnPack slice in one encoding instead of both; files read the same with 1.10. To write as 1.10 did, set `DbnBlockEncoding = DbnBlockEncodingChoice.Smallest`.

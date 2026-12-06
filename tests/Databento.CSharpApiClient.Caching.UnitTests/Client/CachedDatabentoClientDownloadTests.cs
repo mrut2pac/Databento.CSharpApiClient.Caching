@@ -41,38 +41,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public void ArchiveMemoryBudget_IsObsoleteAndForwardsToArchiveIndexMemoryBudget()
-        {
-            CachedDatabentoClientOptions options = new()
-            {
-                ArchiveIndexMemoryBudget = 1024,
-            };
-
-#pragma warning disable CS0618
-            Assert.AreEqual(1024, options.ArchiveMemoryBudget);
-            options.ArchiveMemoryBudget = 2048;
-#pragma warning restore CS0618
-            Assert.AreEqual(2048, options.ArchiveIndexMemoryBudget);
-            Assert.IsTrue(Attribute.IsDefined(typeof(CachedDatabentoClientOptions).GetProperty("ArchiveMemoryBudget"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
-        public void EmptyDays_IsObsoleteAndForwardsToEmptyDayPolicy()
-        {
-            CachedDatabentoClientOptions options = new()
-            {
-                EmptyDayPolicy = EmptyDayPolicy.CacheAlways,
-            };
-
-#pragma warning disable CS0618
-            Assert.AreEqual(EmptyDayPolicy.CacheAlways, options.EmptyDays);
-            options.EmptyDays = EmptyDayPolicy.Never;
-#pragma warning restore CS0618
-            Assert.AreEqual(EmptyDayPolicy.Never, options.EmptyDayPolicy);
-            Assert.IsTrue(Attribute.IsDefined(typeof(CachedDatabentoClientOptions).GetProperty("EmptyDays"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
         public async Task GetCbbo1mAsync_CheckAvailabilityFirstDayNotFinal_IsServedAndNotSaved()
         {
             using(CachedClientFixture fixture = new())

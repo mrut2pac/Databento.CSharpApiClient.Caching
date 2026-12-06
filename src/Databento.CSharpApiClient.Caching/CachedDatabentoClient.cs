@@ -237,7 +237,7 @@ namespace Databento.CSharpApiClient.Caching
 
             if(options.Clock == null)
             {
-                throw new ArgumentException("A TimeProvider is needed.", nameof(options));
+                throw new ArgumentException("A Clock is needed.", nameof(options));
             }
 
             if(options.SettleDelay < TimeSpan.Zero || options.SettleDelay > CachedDatabentoClientOptions.MaxSettleDelay)

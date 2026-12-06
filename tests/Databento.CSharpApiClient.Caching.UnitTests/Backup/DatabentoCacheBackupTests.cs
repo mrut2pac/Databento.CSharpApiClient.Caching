@@ -53,18 +53,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public void DayFiles_IsObsoleteAndForwardsToDayFileCount()
-        {
-            CacheBackupReport report = new("20261119T021530", 7, 700, 5, 1);
-
-#pragma warning disable CS0618
-            Assert.AreEqual(report.DayFileCount, report.DayFiles);
-#pragma warning restore CS0618
-            Assert.AreEqual(5, report.DayFileCount);
-            Assert.IsTrue(Attribute.IsDefined(typeof(CacheBackupReport).GetProperty("DayFiles"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
         public async Task BackUp_OwnerLockHeld_LeavesItOut()
         {
             this.WriteCacheFiles();

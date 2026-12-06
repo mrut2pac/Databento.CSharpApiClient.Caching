@@ -656,7 +656,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                         return Task.FromCanceled(cancellation.Token);
                     };
 
-                    await Assert.ThrowsExceptionAsync<TaskCanceledException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, ct: cancellation.Token));
+                    await Assert.ThrowsExceptionAsync<TaskCanceledException>(() => client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd, cancellationToken: cancellation.Token));
 
                     logger.AssertNotLogged("failed");
                 }

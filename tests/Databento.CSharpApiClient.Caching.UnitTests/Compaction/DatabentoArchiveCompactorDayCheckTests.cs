@@ -65,30 +65,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public void ExpectedRecords_IsObsoleteAndForwardsToExpectedRecordCount()
-        {
-            ArchiveDaySuspect suspect = new(new ArchiveDay(Call, new DateOnly(2026, 10, 16), 2), "short", 60, null);
-
-#pragma warning disable CS0618
-            Assert.AreEqual(suspect.ExpectedRecordCount, suspect.ExpectedRecords);
-#pragma warning restore CS0618
-            Assert.AreEqual(60, suspect.ExpectedRecordCount);
-            Assert.IsTrue(Attribute.IsDefined(typeof(ArchiveDaySuspect).GetProperty("ExpectedRecords"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
-        public void SuspectDayFileExpectedRecords_IsObsoleteAndForwardsToExpectedRecordCount()
-        {
-            SuspectDayFile suspectDayFile = new("path", new ArchiveDaySuspect(new ArchiveDay(Call, new DateOnly(2026, 10, 16), 2), "short", 60, null), DateTime.UnixEpoch);
-
-#pragma warning disable CS0618
-            Assert.AreEqual(suspectDayFile.ExpectedRecordCount, suspectDayFile.ExpectedRecords);
-#pragma warning restore CS0618
-            Assert.AreEqual(60, suspectDayFile.ExpectedRecordCount);
-            Assert.IsTrue(Attribute.IsDefined(typeof(SuspectDayFile).GetProperty("ExpectedRecords"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
         public async Task Compact_SuspectDay_IsReportedWithItsDayFileAndArchivedAllTheSame()
         {
             this.SavePeers(5);

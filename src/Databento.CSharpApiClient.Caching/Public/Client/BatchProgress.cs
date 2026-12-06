@@ -1,5 +1,4 @@
 using System;
-using System.ComponentModel;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -45,13 +44,6 @@ namespace Databento.CSharpApiClient.Caching
         public int JobCount { get; }
 
         /// <summary>
-        /// Gets the same as <see cref="JobCount"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use JobCount. Jobs is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public int Jobs => this.JobCount;
-
-        /// <summary>
         /// Gets how much of the step is done, from 0 to 100: Databento's own percent while it runs the job, 0 until it gives one;
         /// the bytes downloaded against the sizes Databento lists for the job's files; then the files read against the files.
         /// </summary>
@@ -66,13 +58,6 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets the files of the step: the job's files to download, or the data files to read.
         /// </summary>
         public int FileCount { get; }
-
-        /// <summary>
-        /// Gets the same as <see cref="FileCount"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use FileCount. Files is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public int Files => this.FileCount;
 
         /// <summary>
         /// Gets the bytes of the job's files downloaded so far; 0 outside <see cref="BatchPhase.DownloadingFiles"/>.

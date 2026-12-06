@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Threading;
 
 namespace Databento.CSharpApiClient.Caching
@@ -55,12 +54,5 @@ namespace Databento.CSharpApiClient.Caching
         /// and with <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/> days not yet <c>available</c>; the Debug log names why.
         /// </summary>
         public IReadOnlyList<KeyValuePair<string, DateTime>> NotCachedSymbolDays { get; }
-
-        /// <summary>
-        /// Gets the same as <see cref="NotCachedSymbolDays"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use NotCachedSymbolDays. NotCached is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public IReadOnlyList<KeyValuePair<string, DateTime>> NotCached => this.NotCachedSymbolDays;
     }
 }

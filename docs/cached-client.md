@@ -104,7 +104,7 @@ Both take an `IProgress<BatchProgress>` in an overload, with `RunBatchJob` and `
 
 `CachedDatabentoClient` is an `ICachedDatabentoClient`, whose calls take a `CacheMode`, and an `IDatabentoTimeseriesClient`, the Databento client's own interface, whose calls read the cache (`Use`, which a [reader](#owner-and-readers) serves as `CacheOnly`). Code that takes an `IDatabentoTimeseriesClient` takes the cache or either Databento client, chosen by configuration; code that needs `Bypass` or batch jobs takes an `ICachedDatabentoClient`, and tests can hand either a fake.
 
-An implementation of either writes only the 11 async calls for several symbols, with a `CacheMode` for `ICachedDatabentoClient`: the client's own calls are bridged to those with `Use`, and extension methods add the one-symbol and synchronous forms. Two differences from the Databento clients: the cache refuses `ALL_SYMBOLS`, as it needs the raw symbols, and its own methods name the cancellation token `ct` where the interfaces say `cancellationToken`.
+An implementation of either writes only the 11 async calls for several symbols, with a `CacheMode` for `ICachedDatabentoClient`: the client's own calls are bridged to those with `Use`, and extension methods add the one-symbol and synchronous forms. One difference from the Databento clients: the cache refuses `ALL_SYMBOLS`, as it needs the raw symbols.
 
 ## Unreadable archive files
 

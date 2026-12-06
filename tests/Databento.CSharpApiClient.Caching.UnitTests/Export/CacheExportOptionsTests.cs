@@ -13,22 +13,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
     public class CacheExportOptionsTests
     {
         [TestMethod]
-        public void Directory_IsObsoleteAndForwardsToParentDirectory()
-        {
-            CacheExportOptions options = new()
-            {
-                ParentDirectory = "exports",
-            };
-
-#pragma warning disable CS0618
-            Assert.AreEqual("exports", options.Directory);
-            options.Directory = "other exports";
-#pragma warning restore CS0618
-            Assert.AreEqual("other exports", options.ParentDirectory);
-            Assert.IsTrue(Attribute.IsDefined(typeof(CacheExportOptions).GetProperty("Directory"), typeof(ObsoleteAttribute)));
-        }
-
-        [TestMethod]
         public void Validate_Defaults_AreAsDocumented()
         {
             CacheExportOptions options = new();
@@ -73,7 +57,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Export
         [DataRow("undefined partitioning", nameof(CacheExportOptions.Partitioning))]
         [DataRow("undefined compression", nameof(CacheExportOptions.Compression))]
         [DataRow("undefined compression level", nameof(CacheExportOptions.CompressionLevel))]
-        [DataRow("no time provider", "TimeProvider")]
+        [DataRow("no time provider", nameof(CacheExportOptions.Clock))]
         [DataRow("no logger", nameof(CacheExportOptions.Logger))]
         public void Validate_Refuses(string setting, string optionName)
         {

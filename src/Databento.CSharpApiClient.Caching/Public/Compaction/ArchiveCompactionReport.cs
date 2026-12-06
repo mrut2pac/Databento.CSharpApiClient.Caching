@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Linq;
 
 using Databento.CSharpApiClient.Caching.Archive;
@@ -151,13 +150,6 @@ namespace Databento.CSharpApiClient.Caching
                 }
             }
         }
-
-        /// <summary>
-        /// Gets the same as <see cref="SuspectDayFiles"/>, its name before 1.10.0.
-        /// </summary>
-        [Obsolete("Use SuspectDayFiles. Suspects is removed in 2.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public IReadOnlyList<SuspectDayFile> Suspects => this.SuspectDayFiles;
 
         internal void GroupWritten(ArchiveFileKind kind, int dayFilesAbsorbed, bool deltaFolded, int symbolDayCount, long rowCount, long bytesBefore, long bytesAfter)
         {

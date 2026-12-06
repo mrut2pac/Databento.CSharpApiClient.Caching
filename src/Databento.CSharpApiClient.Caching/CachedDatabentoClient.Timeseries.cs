@@ -19,15 +19,21 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="symbols">Databento raw symbols</param>
         /// <param name="startUtc">Start of the range, inclusive; its whole UTC day is made sure of</param>
         /// <param name="endUtc">End of the range, exclusive; its whole UTC day is made sure of</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The symbol-days found cached, saved, and still not cached</returns>
         /// <exception cref="ArgumentException">The cache holds no such schema, or a symbol or the range is not one a time-series call takes</exception>
         /// <exception cref="InvalidOperationException">The client is not the cache's <see cref="CacheRole.Owner"/></exception>
         /// <exception cref="Databento.CSharpApiClient.Exceptions.DatabentoHttpException">Databento refused a download; or, with <see cref="AvailableEndRefusal.Throw"/>,
         /// a download was cut at the available end, thrown once the days before it are saved</exception>
-        public Task<EnsureCachedReport> EnsureCachedAsync(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, CancellationToken ct = default)
+        public Task<EnsureCachedReport> EnsureCachedAsync(
+            string dataset,
+            string schema,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CancellationToken cancellationToken = default)
         {
-            return this.EnsureCachedAsync(dataset, schema, symbols, startUtc, endUtc, null, ct);
+            return this.EnsureCachedAsync(dataset, schema, symbols, startUtc, endUtc, null, cancellationToken);
         }
 
         /// <summary>
@@ -42,7 +48,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="endUtc">End of the range, exclusive; its whole UTC day is made sure of</param>
         /// <param name="progress">What is told where the call is; <c>null</c> for nothing. It is told on the call's thread, one report at a time;
         /// a handler that throws loses its report and changes nothing.</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The symbol-days found cached, saved, and still not cached</returns>
         /// <exception cref="ArgumentException">The cache holds no such schema, or a symbol or the range is not one a time-series call takes</exception>
         /// <exception cref="InvalidOperationException">The client is not the cache's <see cref="CacheRole.Owner"/></exception>
@@ -55,14 +61,14 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             IProgress<EnsureCachedProgress> progress,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
             if(!CachedSchemas.TryGet(schema, out ICachedSchema cachedSchema))
             {
                 throw new ArgumentException(Invariant($"The cache holds no {schema}; it holds {string.Join(", ", CachedSchemas.Names)}."), nameof(schema));
             }
 
-            return cachedSchema.EnsureCachedAsync(this.timeseries, dataset, symbols, startUtc, endUtc, progress, ct);
+            return cachedSchema.EnsureCachedAsync(this.timeseries, dataset, symbols, startUtc, endUtc, progress, cancellationToken);
         }
 
         /// <summary>
@@ -73,11 +79,17 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
-        public Task<ICbboRecord[]> GetCbbo1sAsync(string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode = CacheMode.Use, CancellationToken ct = default)
+        public Task<ICbboRecord[]> GetCbbo1sAsync(
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Cbbo1Sec, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Cbbo1Sec, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -88,7 +100,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
         public Task<ICbboRecord[]> GetCbbo1sAsync(
             string dataset,
@@ -96,9 +108,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             CacheMode cacheMode = CacheMode.Use,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Cbbo1Sec, dataset, symbols, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Cbbo1Sec, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -137,11 +149,17 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
-        public Task<ICbboRecord[]> GetCbbo1mAsync(string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode = CacheMode.Use, CancellationToken ct = default)
+        public Task<ICbboRecord[]> GetCbbo1mAsync(
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Cbbo1Min, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Cbbo1Min, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -152,7 +170,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
         public Task<ICbboRecord[]> GetCbbo1mAsync(
             string dataset,
@@ -160,9 +178,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             CacheMode cacheMode = CacheMode.Use,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Cbbo1Min, dataset, symbols, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Cbbo1Min, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -201,11 +219,17 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
-        public Task<IBboRecord[]> GetBbo1sAsync(string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode = CacheMode.Use, CancellationToken ct = default)
+        public Task<IBboRecord[]> GetBbo1sAsync(
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Bbo1Sec, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Bbo1Sec, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -216,7 +240,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
         public Task<IBboRecord[]> GetBbo1sAsync(
             string dataset,
@@ -224,9 +248,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             CacheMode cacheMode = CacheMode.Use,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Bbo1Sec, dataset, symbols, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Bbo1Sec, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -265,11 +289,17 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
-        public Task<IBboRecord[]> GetBbo1mAsync(string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode = CacheMode.Use, CancellationToken ct = default)
+        public Task<IBboRecord[]> GetBbo1mAsync(
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Bbo1Min, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Bbo1Min, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -280,7 +310,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
         public Task<IBboRecord[]> GetBbo1mAsync(
             string dataset,
@@ -288,9 +318,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             CacheMode cacheMode = CacheMode.Use,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Bbo1Min, dataset, symbols, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Bbo1Min, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -329,11 +359,17 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
-        public Task<ITcbboRecord[]> GetTcbboAsync(string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode = CacheMode.Use, CancellationToken ct = default)
+        public Task<ITcbboRecord[]> GetTcbboAsync(
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Tcbbo, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Tcbbo, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -344,7 +380,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
         public Task<ITcbboRecord[]> GetTcbboAsync(
             string dataset,
@@ -352,9 +388,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             CacheMode cacheMode = CacheMode.Use,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Tcbbo, dataset, symbols, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Tcbbo, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -393,11 +429,17 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
-        public Task<ITradeRecord[]> GetTradesAsync(string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode = CacheMode.Use, CancellationToken ct = default)
+        public Task<ITradeRecord[]> GetTradesAsync(
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Trades, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Trades, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -408,7 +450,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
         public Task<ITradeRecord[]> GetTradesAsync(
             string dataset,
@@ -416,9 +458,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             CacheMode cacheMode = CacheMode.Use,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Trades, dataset, symbols, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Trades, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -457,11 +499,17 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
-        public Task<IOhlcvRecord[]> GetOhlcv1sAsync(string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode = CacheMode.Use, CancellationToken ct = default)
+        public Task<IOhlcvRecord[]> GetOhlcv1sAsync(
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Sec, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Sec, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -472,7 +520,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
         public Task<IOhlcvRecord[]> GetOhlcv1sAsync(
             string dataset,
@@ -480,9 +528,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             CacheMode cacheMode = CacheMode.Use,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Sec, dataset, symbols, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Sec, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -521,11 +569,17 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
-        public Task<IOhlcvRecord[]> GetOhlcv1mAsync(string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode = CacheMode.Use, CancellationToken ct = default)
+        public Task<IOhlcvRecord[]> GetOhlcv1mAsync(
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Min, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Min, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -536,7 +590,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
         public Task<IOhlcvRecord[]> GetOhlcv1mAsync(
             string dataset,
@@ -544,9 +598,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             CacheMode cacheMode = CacheMode.Use,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Min, dataset, symbols, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Min, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -585,11 +639,17 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
-        public Task<IOhlcvRecord[]> GetOhlcv1hAsync(string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode = CacheMode.Use, CancellationToken ct = default)
+        public Task<IOhlcvRecord[]> GetOhlcv1hAsync(
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Hour, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Hour, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -600,7 +660,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
         public Task<IOhlcvRecord[]> GetOhlcv1hAsync(
             string dataset,
@@ -608,9 +668,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             CacheMode cacheMode = CacheMode.Use,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Hour, dataset, symbols, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Hour, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -649,11 +709,17 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
-        public Task<IOhlcvRecord[]> GetOhlcv1dAsync(string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode = CacheMode.Use, CancellationToken ct = default)
+        public Task<IOhlcvRecord[]> GetOhlcv1dAsync(
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Day, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Day, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -664,7 +730,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
         public Task<IOhlcvRecord[]> GetOhlcv1dAsync(
             string dataset,
@@ -672,9 +738,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             CacheMode cacheMode = CacheMode.Use,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Day, dataset, symbols, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Ohlcv1Day, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -713,7 +779,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
         public Task<IStatisticsRecord[]> GetStatisticsAsync(
             string dataset,
@@ -721,9 +787,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             CacheMode cacheMode = CacheMode.Use,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Statistics, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Statistics, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
@@ -734,7 +800,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="startUtc">Start of the range, inclusive</param>
         /// <param name="endUtc">End of the range, exclusive</param>
         /// <param name="cacheMode">Which caches are read</param>
-        /// <param name="ct">Cancellation token</param>
+        /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The range's records, in time order</returns>
         public Task<IStatisticsRecord[]> GetStatisticsAsync(
             string dataset,
@@ -742,9 +808,9 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset startUtc,
             DateTimeOffset endUtc,
             CacheMode cacheMode = CacheMode.Use,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
-            return this.timeseries.GetAsync(CachedSchemas.Statistics, dataset, symbols, startUtc, endUtc, cacheMode, ct);
+            return this.timeseries.GetAsync(CachedSchemas.Statistics, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
         }
 
         /// <summary>
