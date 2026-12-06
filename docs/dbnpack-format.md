@@ -127,9 +127,9 @@ The cache's tables:
 | trades (48 bytes) | 0 header: delta · 1 `ts_event`: zigzag · 2 `price`: zigzag · 3 size, action, side, flags, depth: delta · 4 `ts_recv`: delta · 5 `ts_in_delta`, `sequence`: delta |
 | ohlcv-1s, -1m, -1h, -1d, -eod (56 bytes) | 0 header: delta · 1 `ts_event`: delta · 2-5 `open`, `high`, `low`, `close`: zigzag · 6 `volume`: none |
 | statistics (80 bytes) | none on every word: a symbol-day holds a record or a few, which no difference shrinks |
-| mbo (56 bytes) | not yet measured: each word as the trade's word of the same fields, and `order_id` as a price · 0 header: delta · 1 `ts_event`: zigzag · 2 `order_id`: zigzag · 3 `price`: zigzag · 4 size, flags, channel, action, side: delta · 5 `ts_recv`: delta · 6 `ts_in_delta`, `sequence`: delta |
-| mbp-1 (80 bytes) | not yet measured: words 0-5 as trades' · 6 `bid_px_00`: zigzag · 7 `ask_px_00`: zigzag · 8 sizes: none · 9 counts: none, as BBO's level |
-| mbp-10 (368 bytes) | not yet measured: words 0-5 as trades', then each level's four words as mbp-1's words 6-9 |
+| mbo (56 bytes) | 0 header: delta · 1 `ts_event`: zigzag · 2 `order_id`: zigzag · 3 `price`: zigzag · 4 size, flags, channel, action, side: none · 5 `ts_recv`: zigzag · 6 `ts_in_delta`, `sequence`: delta |
+| mbp-1 (80 bytes) | 0 header: delta · 1 `ts_event`: zigzag · 2 `price`: zigzag · 3 size, action, side, flags, depth: none · 4 `ts_recv`: zigzag · 5 `ts_in_delta`, `sequence`: delta · 6 `bid_px_00`: zigzag · 7 `ask_px_00`: zigzag · 8 sizes: zigzag · 9 counts: none |
+| mbp-10 (368 bytes) | words 0-9 as mbp-1's, then each of levels 1 to 9: prices zigzag, sizes none, counts none |
 | any other schema | zigzag delta on every word |
 
 Each table was picked word by word, the transform whose word compressed smallest on its own, on real days ([#83](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/83)): a month of one group for bbo-1m, trades, tcbbo, statistics and ohlcv-1s; the same run on cbbo-1m picked the CBBO table below again. As a share of the same symbol-days' records compressed with zstd as they are, at level 3, in whole-day blocks:
@@ -145,9 +145,9 @@ Each table was picked word by word, the transform whose word compressed smallest
 
 In encoding 2 a statistics symbol-day's block takes more than its records compressed as they are, by the few bytes of the block's own head: a record or a few leave nothing to shuffle. Keeping the smaller of the two kept plain zstd for most statistics, definition and status blocks on the measured days, and never for a block of a few hundred records or more. So the writer writes statistics in plain zstd and every other schema in encoding 2, unless the compactor's options say otherwise ([compaction.md](compaction.md)). Choosing each block's own table word by word, or a table sampled from a tenth of the blocks, came within 0.1 % of the fixed tables, never below them.
 
-### Schemas the cache does not hold yet
+### The schemas the client added in 2.10.0
 
-The schemas the client added in 2.10.0 were measured the same way on one bought day of each, one instrument a day as the cache would keep it: XLU for mbo, mbp-1 and mbp-10 and QQQ for tbbo and imbalance on XNAS.ITCH, an SPXW option for cmbp-1, every SPXW option for definition and every XNAS.ITCH symbol for status. Their tables wait for the cache to hold the schemas, MBO, MBP-1 and MBP-10 first ([#94](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/94)); a block names its own transforms, so adding them changes no format.
+They were measured the same way on one bought day of each, one instrument a day as the cache would keep it: XLU for mbo, mbp-1 and mbp-10 and QQQ for tbbo and imbalance on XNAS.ITCH, an SPXW option for cmbp-1, every SPXW option for definition and every XNAS.ITCH symbol for status. The cache holds mbo, mbp-1 and mbp-10 with these tables, the cache's tables above ([#94](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/94)); the others' tables wait for the cache to hold the schemas, and a block names its own transforms, so adding them changes no format.
 
 | Schema | Transforms, from word 0 (N none, D delta, Z zigzag delta) | Zigzag on every word | The table |
 |---|---|--:|--:|

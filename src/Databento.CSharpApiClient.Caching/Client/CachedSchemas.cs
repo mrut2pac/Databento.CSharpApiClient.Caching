@@ -1,4 +1,4 @@
-// Ignore Spelling: Bbo Cbbo Tcbbo Ohlcv
+// Ignore Spelling: Bbo Cbbo Tcbbo Ohlcv Mbo Mbp
 
 using System;
 using System.Collections.Generic;
@@ -46,6 +46,21 @@ namespace Databento.CSharpApiClient.Caching.Client
             (record, symbol) => record.Symbol = symbol,
             (client, request) => client.GetTradesAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
+        public static readonly CachedSchema<IMboRecord, MboRecordDbn> Mbo = new(
+            DayFileFormats.Mbo,
+            (record, symbol) => record.Symbol = symbol,
+            (client, request) => client.GetMboAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
+
+        public static readonly CachedSchema<IMbp1Record, Mbp1RecordDbn> Mbp1 = new(
+            DayFileFormats.Mbp1,
+            (record, symbol) => record.Symbol = symbol,
+            (client, request) => client.GetMbp1Async(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
+
+        public static readonly CachedSchema<IMbp10Record, Mbp10RecordDbn> Mbp10 = new(
+            DayFileFormats.Mbp10,
+            (record, symbol) => record.Symbol = symbol,
+            (client, request) => client.GetMbp10Async(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
+
         public static readonly CachedSchema<IOhlcvRecord, OhlcvRecordDbn> Ohlcv1Sec = new(
             DayFileFormats.Ohlcv1Sec,
             (record, symbol) => record.Symbol = symbol,
@@ -79,6 +94,9 @@ namespace Databento.CSharpApiClient.Caching.Client
             Bbo1Min,
             Tcbbo,
             Trades,
+            Mbo,
+            Mbp1,
+            Mbp10,
             Ohlcv1Sec,
             Ohlcv1Min,
             Ohlcv1Hour,

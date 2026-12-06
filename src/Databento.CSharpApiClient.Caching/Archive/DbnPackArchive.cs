@@ -50,23 +50,24 @@ namespace Databento.CSharpApiClient.Caching.Archive
         internal static readonly DbnWordTransform[] TradeWordTransforms = { Delta, ZigzagDelta, ZigzagDelta, Delta, Delta, Delta };
 
         /// <summary>
-        /// The transforms of a market-by-order record's seven words, not yet measured on real days: every word but <c>order_id</c> as the trade's word of the same fields,
-        /// and <c>order_id</c>, which has none, as a price. 0 header: delta; 1 <c>ts_event</c>: zigzag; 2 <c>order_id</c>: zigzag; 3 <c>price</c>: zigzag;
-        /// 4 size, flags, channel, action, side: delta; 5 <c>ts_recv</c>: delta; 6 <c>ts_in_delta</c>, <c>sequence</c>: delta
+        /// The transforms of a market-by-order record's seven words, measured on a bought day of XLU on XNAS.ITCH, by word: 0 header: delta; 1 <c>ts_event</c>: zigzag;
+        /// 2 <c>order_id</c>: zigzag; 3 <c>price</c>: zigzag; 4 size, flags, channel, action, side: none; 5 <c>ts_recv</c>: zigzag; 6 <c>ts_in_delta</c>, <c>sequence</c>: delta
         /// </summary>
-        internal static readonly DbnWordTransform[] MboWordTransforms = { Delta, ZigzagDelta, ZigzagDelta, ZigzagDelta, Delta, Delta, Delta };
+        internal static readonly DbnWordTransform[] MboWordTransforms = { Delta, ZigzagDelta, ZigzagDelta, ZigzagDelta, None, ZigzagDelta, Delta };
 
         /// <summary>
-        /// The transforms of a top-level market-by-price record's ten words, not yet measured on real days: the event's six words as a trade's, the level's four as a BBO record's
-        /// (<c>bid_px</c>, <c>ask_px</c>: zigzag; sizes, counts: none)
+        /// The transforms of a top-level market-by-price record's ten words, measured on a bought day of XLU on XNAS.ITCH, by word: 0 header: delta; 1 <c>ts_event</c>: zigzag;
+        /// 2 <c>price</c>: zigzag; 3 size, action, side, flags, depth: none; 4 <c>ts_recv</c>: zigzag; 5 <c>ts_in_delta</c>, <c>sequence</c>: delta; 6 <c>bid_px_00</c>: zigzag;
+        /// 7 <c>ask_px_00</c>: zigzag; 8 sizes: zigzag; 9 counts: none
         /// </summary>
-        internal static readonly DbnWordTransform[] Mbp1WordTransforms = { Delta, ZigzagDelta, ZigzagDelta, Delta, Delta, Delta, ZigzagDelta, ZigzagDelta, None, None };
+        internal static readonly DbnWordTransform[] Mbp1WordTransforms = { Delta, ZigzagDelta, ZigzagDelta, None, ZigzagDelta, Delta, ZigzagDelta, ZigzagDelta, ZigzagDelta, None };
 
         /// <summary>
-        /// The transforms of a ten-level market-by-price record's 46 words, not yet measured on real days: the event's six words as a trade's, each level's four as a BBO record's
+        /// The transforms of a ten-level market-by-price record's 46 words, measured on a bought day of XLU on XNAS.ITCH: the event's six words as MBP-1's, the top level's four
+        /// as MBP-1's level, and each of levels 1 to 9: prices zigzag, sizes and counts none
         /// </summary>
-        internal static readonly DbnWordTransform[] Mbp10WordTransforms = Mbp1WordTransforms.Take(6)
-            .Concat(Enumerable.Repeat(new[] { ZigzagDelta, ZigzagDelta, None, None }, 10).SelectMany(level => level))
+        internal static readonly DbnWordTransform[] Mbp10WordTransforms = Mbp1WordTransforms
+            .Concat(Enumerable.Repeat(new[] { ZigzagDelta, ZigzagDelta, None, None }, 9).SelectMany(level => level))
             .ToArray();
 
         /// <summary>

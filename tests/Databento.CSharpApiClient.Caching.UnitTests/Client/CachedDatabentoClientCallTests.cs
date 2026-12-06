@@ -7,7 +7,10 @@ using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
 
+using Databento.CSharpApiClient.Caching.UnitTests.Archive;
+using Databento.CSharpApiClient.Caching.UnitTests.Cache;
 using Databento.CSharpApiClient.DataModel;
+using Databento.CSharpApiClient.DataModel.Dbn;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -55,6 +58,21 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 c => c.GetTradesAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
                 c => c.GetTrades(Datasets.OpraPillar, Call, DayStart, DayEnd),
                 c => c.GetTrades(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Mbo] = Of(
+                c => c.GetMboAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetMboAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetMbo(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetMbo(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Mbp1] = Of(
+                c => c.GetMbp1Async(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetMbp1Async(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetMbp1(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetMbp1(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Mbp10] = Of(
+                c => c.GetMbp10Async(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetMbp10Async(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetMbp10(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetMbp10(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
             [Schema.Ohlcv1Sec] = Of(
                 c => c.GetOhlcv1sAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
                 c => c.GetOhlcv1sAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
@@ -98,6 +116,32 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                         Assert.IsTrue(System.IO.File.Exists(fixture.DayFilePath(schema.Key, Call, Day)), schema.Key);
                     }
                 }
+            }
+        }
+
+        [TestMethod]
+        public async Task OrderBookSchemas_RecordReceivedJustAfterMidnight_IsCachedUnderTheDayItWasReceived()
+        {
+            // sent a microsecond before midnight and received one after: Databento and the cache both cut the day by ts_recv
+            await AssertCutByReceiveTimeAsync<IMboRecord, MboRecordDbn>(Schema.Mbo, (client, start, end) => client.GetMboAsync(Datasets.GlbxMdp3, Call, start, end));
+            await AssertCutByReceiveTimeAsync<IMbp1Record, Mbp1RecordDbn>(Schema.Mbp1, (client, start, end) => client.GetMbp1Async(Datasets.GlbxMdp3, Call, start, end));
+            await AssertCutByReceiveTimeAsync<IMbp10Record, Mbp10RecordDbn>(Schema.Mbp10, (client, start, end) => client.GetMbp10Async(Datasets.GlbxMdp3, Call, start, end));
+        }
+
+        [TestMethod]
+        [DataRow(Schema.Mbo)]
+        [DataRow(Schema.Mbp1)]
+        [DataRow(Schema.Mbp10)]
+        public async Task EnsureCachedAsync_OrderBookSchema_SavesTheDay(string schema)
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
+            {
+                EnsureCachedReport report = await client.EnsureCachedAsync(Datasets.OpraPillar, schema, new[] { Call }, DayStart, DayEnd);
+
+                Assert.AreEqual(schema, fixture.Databento.TimeseriesRequests.Single().Fields["schema"]);
+                Assert.IsTrue(System.IO.File.Exists(fixture.DayFilePath(schema, Call, Day)), schema);
+                Assert.AreEqual(0, report.NotCachedSymbolDays.Count);
             }
         }
 
@@ -174,6 +218,27 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             finally
             {
                 request.Fields["symbols"] = asked;
+            }
+        }
+
+        private static async Task AssertCutByReceiveTimeAsync<TSource, TRecord>(string schema, Func<CachedDatabentoClient, DateTimeOffset, DateTimeOffset, Task<TSource[]>> get)
+            where TSource : class, IRecord
+            where TRecord : class, TSource, new()
+        {
+            TRecord record = ArchiveTestRecords.CreateFullyPopulated<TRecord>(1);
+            typeof(TRecord).GetProperty(nameof(IRecord.Symbol)).SetValue(record, Call);
+            typeof(TRecord).GetProperty(nameof(IRecord.TsEventUtc)).SetValue(record, Day.AddTicks(-10));
+            typeof(TRecord).GetProperty("TsReceivedUtc").SetValue(record, Day.AddTicks(10));
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
+            {
+                fixture.Databento.Add(schema, record);
+
+                TSource[] served = await get(client, DayStart, DayEnd);
+
+                Assert.AreEqual(1, served.Length, schema);
+                Assert.AreEqual(1, TestDayFiles.Read(fixture.DayFilePath(schema, Call, Day, Datasets.GlbxMdp3), schema).Length, schema + ": the day it was received");
+                Assert.AreEqual(0, (await get(client, DayStart.AddDays(-1), DayStart)).Length, schema + ": not the day it was sent");
             }
         }
     }
