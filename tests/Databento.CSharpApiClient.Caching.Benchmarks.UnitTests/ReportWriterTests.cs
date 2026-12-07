@@ -168,7 +168,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             StringAssert.Contains(report, "| Encoding | Bytes | Of zstd 3 | Encode | Decode | Send at 100 Mb/s | Send at 1 Gb/s |");
             StringAssert.Contains(
                 report,
-                "Combined delivery - server encode + send over wire + client decode; stored blocks have no server encode:\n\n| Encoding | At 100 Mb/s | At 1 Gb/s |".ReplaceLineEndings());
+                "Combined delivery - server encode + send over wire + client decode:\n\n| Encoding | At 100 Mb/s | At 1 Gb/s |".ReplaceLineEndings());
+            Assert.IsFalse(report.Contains("| Model | Bytes |", StringComparison.Ordinal), "no model sent what is stored");
             StringAssert.Contains(report, "*No figure includes reading the records from disk, which every row needs and the query steps measure");
             StringAssert.Contains(report, "A real request also adds its protocol's: a connection, a TLS handshake, HTTP headers");
             StringAssert.Contains(report, "bury the saving on a small response such as one symbol's 1-minute day");
@@ -221,16 +222,58 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
-            // zstd 3 over all 2,000 responses, the stored blocks over the 1,000 they sent, and the share of the two means
+            // zstd 3 over all 2,000 responses, the stored blocks over the 1,000 they sent, and the share of the two means; the records dropped a share of what the sent ones decoded
             StringAssert.Contains(report, "| zstd 3 | 0.500 KB | 100% | 0.010 ms | 0.003 ms | 0.040 ms | 0.004 ms |");
             StringAssert.Contains(report, "| zstd 3 | 0.053 ms | 0.017 ms |");
-            StringAssert.Contains(report, "| DbnBlock stored | 3.00 KB | 600.0% | 0 ms | 0.030 ms | 0.240 ms | 0.024 ms |");
-            StringAssert.Contains(report, "| DbnBlock stored | 0.270 ms | 0.054 ms |");
-            StringAssert.Contains(report, "The server's read of them from the cache's files took 0.040 ms a response");
-
-            // the records dropped are a share of the records the sent responses decoded, not of every response's
-            StringAssert.Contains(report, "75.0% of the records decoded were outside it and dropped.");
+            StringAssert.Contains(report, "| DbnBlock stored | 3.00 KB | 600.0% | 0 ms | 0.030 ms | 0.270 ms | 0.054 ms | 75.0% |");
+            Assert.IsFalse(report.Contains("| DbnBlock stored | 0.270 ms |", StringComparison.Ordinal), "the stored blocks are in the table of what is stored alone");
+            StringAssert.Contains(report, "*DbnBlock stored*: the server's read took 0.040 ms a response");
             StringAssert.Contains(report, "*DbnBlock stored* left out 1,000 responses, a symbol-day of each in no DbnPack file of the cache, so its figures are of the others");
+            AssertTablesAreSquare(report);
+        }
+
+        [TestMethod]
+        public void Write_TransportSentAsStored_GivesEachModelsServerWork_AndHowEachIsPriced()
+        {
+            using TestCache source = new();
+            TransportResult hour = Transported(
+                "hour",
+                ("zstd 3", 1_000_000, 20, 6),
+                ("DbnBlock stored", 2_000_000, 40, 30),
+                ("zstd day files stored", 4_000_000, 60, 50),
+                ("zstd day files filtered", 1_000_000, 100, 6),
+                ("DbnBlock filtered", 800_000, 80, 8));
+            hour.Encodings[1].KeptRecordBytes = 10_000_000;
+            hour.Encodings[1].ExcessRecordBytes = 30_000_000;
+            hour.Encodings[1].PricedRecords = 500_000;
+            hour.Encodings[1].PricedUnpackedBytes = 40_000_000;
+            hour.Encodings[1].PricedResponses = 2_000;
+            hour.Encodings[2].KeptRecordBytes = 10_000_000;
+            hour.Encodings[2].ExcessRecordBytes = 30_000_000;
+            hour.Encodings[2].PricedUnpackedBytes = 30_000_000;
+            hour.Encodings[2].PricedResponses = 1_500;
+            hour.Encodings[2].UnpricedUnits = 500;
+            StepResult step = new() { Name = "transport", Transport = new List<TransportResult> { hour } };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
+
+            // over 2,000 responses: what is stored has no server work, what is cut has its decode, cut and encode
+            StringAssert.Contains(report, "| Model | Bytes | Of zstd 3 | Server | Client decode | Delivered at 100 Mb/s | Delivered at 1 Gb/s | Records dropped |");
+            StringAssert.Contains(report, "| DbnBlock stored | 1.00 KB | 200.0% | 0 ms | 0.015 ms | 0.095 ms | 0.023 ms | 75.0% |");
+            StringAssert.Contains(report, "| zstd day files stored | 2.00 KB | 400.0% | 0 ms | 0.025 ms | 0.185 ms | 0.041 ms | 75.0% |");
+            StringAssert.Contains(report, "| zstd day files filtered | 0.500 KB | 100.0% | 0.050 ms | 0.003 ms | 0.093 ms | 0.057 ms | 0% |");
+            StringAssert.Contains(report, "| DbnBlock filtered | 0.400 KB | 80.0% | 0.040 ms | 0.004 ms | 0.076 ms | 0.047 ms | 0% |");
+            StringAssert.Contains(report, "*DbnBlock stored* is priced from the DbnPack index without decoding, at 250 records, 20.0 KB unpacked, a response");
+            StringAssert.Contains(report, "A day file is sent whole, its DBN header and metadata included, which every other row leaves out");
+            StringAssert.Contains(report, "*Server* is that decode, cut and encode");
+
+            // the day files are priced over the responses whose every file states its size
+            StringAssert.Contains(
+                report,
+                "*zstd day files stored* is priced without decoding from the DBN size each file's zstd frame states, header included, "
+                    + "20.0 KB a response over the 1,500 responses whose files all state it");
+            Assert.IsFalse(report.Contains("No DbnPack file was in the run's cache", StringComparison.Ordinal));
+            StringAssert.Contains(report, "500 files, written by 1.9 or earlier, state no size and could not be priced so.");
             AssertTablesAreSquare(report);
         }
 
@@ -258,8 +301,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
-            StringAssert.Contains(report, "| DbnBlock stored | \u2014 | \u2014 | \u2014 | \u2014 | \u2014 | \u2014 |");
-            StringAssert.Contains(report, "| DbnBlock stored | \u2014 | \u2014 |");
+            StringAssert.Contains(report, "| DbnBlock stored | \u2014 | \u2014 | \u2014 | \u2014 | \u2014 | \u2014 | \u2014 |");
             StringAssert.Contains(report, "*DbnBlock stored* left out 2,000 responses");
             AssertTablesAreSquare(report);
         }
@@ -292,9 +334,10 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 
             string report = ReportWriter.Write(Settings(source, real: true), null, new Dictionary<string, StepResult> { ["transport"] = step });
 
-            StringAssert.Contains(report, "*DbnBlock stored* sends the 1,000 blocks compaction stored as they are, so it encodes nothing.");
-            StringAssert.Contains(report, "The server's read of them from the cache's files took 0.020 ms a response");
-            StringAssert.Contains(report, "75.0% of the records decoded were outside it and dropped.");
+            // a result written before the kept bytes were counted: every response's records were kept
+            StringAssert.Contains(report, "| 0 ms | 0.015 ms |");
+            StringAssert.Contains(report, "| 75.0% |");
+            StringAssert.Contains(report, "*DbnBlock stored*: the server's read took 0.020 ms a response");
             AssertTablesAreSquare(report);
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -43,14 +44,22 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 
                 foreach(TransportShape shape in TransportResponses.Pick(group, settings.TransportResponses, settings.Seed + index))
                 {
-                    using TransportMeasurer measurer = new(settings.TransportLevels, DbnPackArchive.GetWordTransforms(group.Schema));
+                    // an hour asks for less than a stored unit only where a day is stored whole; a 1-second hour is four whole 15-minute slices
+                    bool cutOnServer = shape.Name == "hour" && DbnPackArchive.GetSliceLength(group.Schema) == DbnPackSliceLength.Day;
+                    bool filesWarm = false;
+                    bool storedWarm = false;
+                    bool cutWarm = false;
+                    bool cutBlocksWarm = false;
+                    using TransportMeasurer measurer = new(settings.TransportLevels, DbnPackArchive.GetWordTransforms(group.Schema), DbnPackArchive.GetBlockEncoding(group.Schema));
                     for(int sent = 0; sent < shape.Responses.Count; ++sent)
                     {
                         IReadOnlyList<SymbolDay> response = shape.Responses[sent];
                         TransportDay[] days = new TransportDay[response.Count];
+                        string[] paths = new string[response.Count];
                         for(int day = 0; day < days.Length; ++day)
                         {
                             string path = reference.PathOf(response[day]);
+                            paths[day] = path;
                             days[day] = shape.Name == "hour"
                                 ? await schema.ReadTransportHourAsync(response[day], path, unchecked((settings.Seed * 397) ^ sent), cancellationToken).ConfigureAwait(false)
                                 : await schema.ReadTransportDayAsync(response[day], path, cancellationToken).ConfigureAwait(false);
@@ -63,25 +72,50 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                         }
 
                         measurer.Add(days);
+                        if(!filesWarm)
+                        {
+                            measurer.AddStoredDayFiles(days, await ReadDayFilesAsync(paths, cancellationToken).ConfigureAwait(false), 0, count: false);
+                            filesWarm = true;
+                        }
+
+                        long filesStart = Stopwatch.GetTimestamp();
+                        byte[][] files = await ReadDayFilesAsync(paths, cancellationToken).ConfigureAwait(false);
+                        measurer.AddStoredDayFiles(days, files, Stopwatch.GetTimestamp() - filesStart);
+                        StoredRead[] reads = null;
                         if(!stored.IsEmpty)
                         {
-                            StoredRead[] warmUp = sent == 0 ? await ReadStoredAsync(stored, days, cancellationToken).ConfigureAwait(false) : null;
+                            // warmed on the first response whose stored blocks there are, so no timed one runs cold
+                            StoredRead[] warmUp = storedWarm ? null : await ReadStoredAsync(stored, days, cancellationToken).ConfigureAwait(false);
                             if(warmUp != null && !warmUp.Contains(null))
                             {
                                 measurer.AddStored(days, warmUp, 0, count: false);
+                                storedWarm = true;
                             }
 
                             long start = Stopwatch.GetTimestamp();
-                            StoredRead[] reads = await ReadStoredAsync(stored, days, cancellationToken).ConfigureAwait(false);
+                            reads = await ReadStoredAsync(stored, days, cancellationToken).ConfigureAwait(false);
                             long read = Stopwatch.GetTimestamp() - start;
                             if(reads.Contains(null))
                             {
-                                measurer.SkipStored();
+                                measurer.SkipStored(hour: cutOnServer);
+                                reads = null;
                             }
                             else
                             {
                                 measurer.AddStored(days, reads, read);
                             }
+                        }
+
+                        if(cutOnServer)
+                        {
+                            if(!cutWarm || (!cutBlocksWarm && reads != null))
+                            {
+                                measurer.AddFiltered(days, files, reads, count: false);
+                                cutWarm = true;
+                                cutBlocksWarm |= reads != null;
+                            }
+
+                            measurer.AddFiltered(days, files, reads);
                         }
 
                         progress.Report(Invariant($"{group.Dataset} {group.Schema} {shape.Name}, {sent + 1:N0} of {shape.Responses.Count:N0} responses"));
@@ -101,6 +135,17 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Resources = sampler.Stop();
             result.Save(settings.ResultsFolder);
             Console.WriteLine(Invariant($"Transport done in {result.Resources.ElapsedSeconds:N0} s"));
+        }
+
+        private static async Task<byte[][]> ReadDayFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
+        {
+            byte[][] files = new byte[paths.Count][];
+            for(int day = 0; day < paths.Count; ++day)
+            {
+                files[day] = await File.ReadAllBytesAsync(paths[day], cancellationToken).ConfigureAwait(false);
+            }
+
+            return files;
         }
 
         private static async Task<StoredRead[]> ReadStoredAsync(StoredBlocks stored, IReadOnlyList<TransportDay> days, CancellationToken cancellationToken)

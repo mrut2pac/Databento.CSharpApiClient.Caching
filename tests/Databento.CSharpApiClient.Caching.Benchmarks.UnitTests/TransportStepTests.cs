@@ -44,6 +44,13 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             StringAssert.Contains(report, "OPRA.PILLAR cbbo-1m, a whole options chain, one day: 2 responses sampled, of 1 to 2 contracts and");
             Assert.AreEqual(7, report.Split('\n').Count(line => line.StartsWith("| Encoding | Bytes |", StringComparison.Ordinal)));
             Assert.AreEqual(7, report.Split('\n').Count(line => line.StartsWith("| Encoding | At 100 Mb/s |", StringComparison.Ordinal)), "each shape's delivered table");
+
+            // no DbnPack file: the day files are sent as stored, and cut for an hour of a 1-minute schema, the report saying why no stored blocks were
+            Assert.IsTrue(saved.Transport.All(result => Model(result, TransportMeasurer.StoredDayFiles).Bytes > 0));
+            Assert.IsFalse(saved.Transport.SelectMany(result => result.Encodings)
+                .Any(encoding => encoding.Encoding == TransportMeasurer.Stored || encoding.Encoding == TransportMeasurer.FilteredBlocks));
+            Assert.IsTrue(Model(saved.Transport.Single(result => result.Schema == "cbbo-1m" && result.Shape == "hour"), TransportMeasurer.FilteredDayFiles).Bytes > 0);
+            StringAssert.Contains(report, "No DbnPack file was in the run's cache, so no stored blocks were sent");
         }
 
         [TestMethod]
@@ -62,10 +69,25 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             StepResult saved = StepResult.ReadAll(settings.ResultsFolder)["transport"];
             string report = ReportWriter.Write(settings, null, new Dictionary<string, StepResult> { ["transport"] = saved });
 
-            Assert.IsTrue(saved.Transport.All(result => result.Encodings[^1].Encoding == TransportMeasurer.Stored && result.Encodings[^1].Bytes > 0), "every shape sends its stored blocks");
-            Assert.IsTrue(saved.Transport.Single(result => result.Schema == "cbbo-1m" && result.Shape == "hour").Encodings[^1].ExcessRecordBytes > 0, "an hour of a day block sends the day");
-            Assert.AreEqual(0, saved.Transport.Single(result => result.Schema == "cbbo-1m" && result.Shape == "day").Encodings[^1].ExcessRecordBytes);
+            Assert.IsTrue(saved.Transport.All(result => Model(result, TransportMeasurer.Stored).Bytes > 0), "every shape sends its stored blocks");
+            Assert.IsTrue(saved.Transport.All(result => Model(result, TransportMeasurer.StoredDayFiles).Bytes > 0), "and its day files");
+            Assert.IsTrue(saved.Transport.All(result => Model(result, TransportMeasurer.Stored).PricedUnpackedBytes > 0), "priced from the index");
+            Assert.IsTrue(saved.Transport.All(result => Model(result, TransportMeasurer.StoredDayFiles).PricedUnpackedBytes > 0), "priced from the frames' stated sizes");
+            TransportResult hour = saved.Transport.Single(result => result.Schema == "cbbo-1m" && result.Shape == "hour");
+            Assert.IsTrue(Model(hour, TransportMeasurer.Stored).ExcessRecordBytes > 0, "an hour of a day block sends the day");
+            Assert.IsTrue(Model(hour, TransportMeasurer.StoredDayFiles).ExcessRecordBytes > 0, "an hour of a day file sends the day");
+            Assert.IsTrue(Model(hour, TransportMeasurer.FilteredDayFiles).Bytes > 0 && Model(hour, TransportMeasurer.FilteredBlocks).Bytes > 0, "an hour is also cut on the server");
+            Assert.AreEqual(0, Model(saved.Transport.Single(result => result.Schema == "cbbo-1m" && result.Shape == "day"), TransportMeasurer.Stored).ExcessRecordBytes);
+            Assert.IsFalse(
+                saved.Transport.Where(result => result.Shape != "hour").SelectMany(result => result.Encodings).Any(encoding => encoding.Encoding == TransportMeasurer.FilteredBlocks),
+                "only an hour is cut");
             StringAssert.Contains(report, "| DbnBlock stored |");
+            StringAssert.Contains(report, "| zstd day files filtered |");
+        }
+
+        private static TransportEncodingResult Model(TransportResult result, string model)
+        {
+            return result.Encodings.Single(encoding => encoding.Encoding == model);
         }
 
         /// <summary>

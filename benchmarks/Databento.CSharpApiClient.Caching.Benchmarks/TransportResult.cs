@@ -18,7 +18,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public string Schema { get; set; }
 
         /// <summary>
-        /// Gets or sets the shape of the responses: <c>day</c>, <c>month</c> or <c>chain</c> (see <see cref="TransportShape"/>).
+        /// Gets or sets the shape of the responses: <c>hour</c>, <c>day</c>, <c>month</c> or <c>chain</c> (see <see cref="TransportShape"/>).
         /// </summary>
         public string Shape { get; set; }
 
@@ -48,7 +48,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public long RecordBytes { get; set; }
 
         /// <summary>
-        /// Gets or sets each encoding's figures: a stream at each zstd level, then the blocks under each encoding choice.
+        /// Gets or sets each encoding's figures: a stream at each zstd level, the blocks under each encoding choice, then each model that sends what is stored, as it is or cut on the server.
         /// </summary>
         public List<TransportEncodingResult> Encodings { get; set; } = new List<TransportEncodingResult>();
     }
@@ -60,7 +60,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     {
         /// <summary>
         /// Gets or sets the encoding: <c>zstd 3</c> for a stream at that level, <c>DbnBlock ZstdOnly</c> for blocks under that <see cref="DbnBlockEncodingChoice"/>,
-        /// or <c>DbnBlock stored</c> for the blocks compaction wrote, sent as they are; their <see cref="EncodeMs"/> is the server's time to read them from disk.
+        /// <c>DbnBlock stored</c> or <c>zstd day files stored</c> for what the cache stored, sent as it is, whose <see cref="EncodeMs"/> is the server's time to read it from disk,
+        /// or <c>zstd day files filtered</c> or <c>DbnBlock filtered</c> for it decoded on the server, cut to the window asked for and encoded again, which is its <see cref="EncodeMs"/>.
         /// </summary>
         public string Encoding { get; set; }
 
@@ -90,14 +91,36 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public long ZstdBlocks { get; set; }
 
         /// <summary>
-        /// Gets or sets the bytes of the records the client decoded and dropped as outside the window asked for; 0 but for stored blocks.
+        /// Gets or sets the bytes of the records the client decoded and dropped as outside the window asked for; 0 but for what is stored, sent as it is.
         /// </summary>
         public long ExcessRecordBytes { get; set; }
 
         /// <summary>
-        /// Gets or sets the bytes of the records the client kept from the stored blocks, those of the responses they sent; 0 but for stored blocks, and in results written before it.
+        /// Gets or sets the bytes of the records the client kept from what is stored, sent as it is, those of the responses it sent; 0 for other encodings, and in results written before it.
         /// </summary>
         public long KeptRecordBytes { get; set; }
+
+        /// <summary>
+        /// Gets or sets the records a server could price the responses at from the DbnPack files' index alone, without decoding: those of the blocks sent; 0 for other encodings.
+        /// </summary>
+        public long PricedRecords { get; set; }
+
+        /// <summary>
+        /// Gets or sets the bytes a server could price the responses at without decoding: the stored blocks' records unpacked, from the index, or the DBN each day file's zstd frame states,
+        /// header included; 0 for encodings the server makes, and in results written before it.
+        /// </summary>
+        public long PricedUnpackedBytes { get; set; }
+
+        /// <summary>
+        /// Gets or sets the responses <see cref="PricedUnpackedBytes"/> and <see cref="PricedRecords"/> add up, each priced whole: every response of the stored blocks, and those of the day files
+        /// whose every file states its size.
+        /// </summary>
+        public int PricedResponses { get; set; }
+
+        /// <summary>
+        /// Gets or sets the stored units a server could not price without decoding: day files whose zstd frame states no size, as 1.9 and earlier wrote them.
+        /// </summary>
+        public long UnpricedUnits { get; set; }
 
         /// <summary>
         /// Gets or sets the responses this encoding could not send, left out of its figures; for stored blocks, a response a symbol-day of which is in no DbnPack file of the cache.

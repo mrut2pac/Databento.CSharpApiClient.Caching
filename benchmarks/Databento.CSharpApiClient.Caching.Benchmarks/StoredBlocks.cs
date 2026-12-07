@@ -109,6 +109,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             // the blocks ReadBlocksAsync reads, as its rule picks them, with where each one's records start in the day
             DbnPackBlock[] blocks = reader.Index.GetBlocks(entry).ToArray();
             List<int> firstRecords = new();
+            List<int> recordCounts = new();
             int dayRecord = 0;
             for(int index = 1; index < blocks.Length; ++index)
             {
@@ -116,6 +117,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 if(isRead)
                 {
                     firstRecords.Add(dayRecord);
+                    recordCounts.Add(blocks[index].RecordCount);
                 }
 
                 dayRecord += blocks[index].RecordCount;
@@ -127,7 +129,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 throw new InvalidDataException(Invariant($"{symbolDay.Symbol} {symbolDay.Day:yyyy-MM-dd} read {read.SliceBlocks.Count} blocks, its index {firstRecords.Count}."));
             }
 
-            return new StoredRead(read.SliceBlocks, firstRecords);
+            return new StoredRead(read.SliceBlocks, firstRecords, recordCounts);
         }
 
         public void Dispose()
@@ -139,7 +141,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
     }
 
     /// <summary>
-    /// A symbol-day's stored slice blocks as read, undecoded, and the index in the day of each one's first record
+    /// A symbol-day's stored slice blocks as read, undecoded, the index in the day of each one's first record, and each one's record count as the file's index gives it, read without decoding
     /// </summary>
-    internal sealed record StoredRead(IReadOnlyList<ReadOnlyMemory<byte>> SliceBlocks, IReadOnlyList<int> FirstRecords);
+    internal sealed record StoredRead(IReadOnlyList<ReadOnlyMemory<byte>> SliceBlocks, IReadOnlyList<int> FirstRecords, IReadOnlyList<int> RecordCounts);
 }
