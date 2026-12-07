@@ -1,4 +1,4 @@
-// Ignore Spelling: Bbo Cbbo Tcbbo Ohlcv
+// Ignore Spelling: Mbo Mbp Bbo Cbbo Tcbbo Ohlcv
 
 using System;
 using System.Collections.Generic;
@@ -346,6 +346,171 @@ namespace Databento.CSharpApiClient.Caching
         {
             ArgumentNullException.ThrowIfNull(client);
             return client.GetTradesAsync(dataset, symbols, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Gets market-by-order events for one symbol, from the cache where it holds them
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static Task<IMboRecord[]> GetMboAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetMboAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets market-by-order events for one symbol, from the cache where it holds them, synchronously
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static IMboRecord[] GetMbo(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode)
+        {
+            return client.GetMboAsync(dataset, symbol, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Gets market-by-order events for several symbols, from the cache where it holds them, synchronously
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static IMboRecord[] GetMbo(this ICachedDatabentoClient client, string dataset, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetMboAsync(dataset, symbols, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Gets top-of-book market-by-price events for one symbol, from the cache where it holds them
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static Task<IMbp1Record[]> GetMbp1Async(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetMbp1Async(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets top-of-book market-by-price events for one symbol, from the cache where it holds them, synchronously
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static IMbp1Record[] GetMbp1(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode)
+        {
+            return client.GetMbp1Async(dataset, symbol, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Gets top-of-book market-by-price events for several symbols, from the cache where it holds them, synchronously
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static IMbp1Record[] GetMbp1(this ICachedDatabentoClient client, string dataset, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetMbp1Async(dataset, symbols, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Gets ten-level market-by-price events for one symbol, from the cache where it holds them
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static Task<IMbp10Record[]> GetMbp10Async(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetMbp10Async(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets ten-level market-by-price events for one symbol, from the cache where it holds them, synchronously
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static IMbp10Record[] GetMbp10(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode)
+        {
+            return client.GetMbp10Async(dataset, symbol, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Gets ten-level market-by-price events for several symbols, from the cache where it holds them, synchronously
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static IMbp10Record[] GetMbp10(this ICachedDatabentoClient client, string dataset, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetMbp10Async(dataset, symbols, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
         }
 
         /// <summary>

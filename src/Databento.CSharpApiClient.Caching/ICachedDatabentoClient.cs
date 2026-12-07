@@ -1,4 +1,4 @@
-// Ignore Spelling: Bbo Cbbo Tcbbo Ohlcv
+// Ignore Spelling: Mbo Mbp Bbo Cbbo Tcbbo Ohlcv
 
 using System;
 using System.Collections.Generic;
@@ -142,6 +142,69 @@ namespace Databento.CSharpApiClient.Caching
             DateTimeOffset endUtc,
             CacheMode cacheMode,
             CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Gets market-by-order events for several symbols, from the cache where it holds them; only the symbol-days it does not hold are downloaded
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        Task<IMboRecord[]> GetMboAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException("GetMboAsync is not implemented.");
+        }
+
+        /// <summary>
+        /// Gets top-of-book market-by-price events for several symbols, from the cache where it holds them; only the symbol-days it does not hold are downloaded
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        Task<IMbp1Record[]> GetMbp1Async(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException("GetMbp1Async is not implemented.");
+        }
+
+        /// <summary>
+        /// Gets ten-level market-by-price events for several symbols, from the cache where it holds them; only the symbol-days it does not hold are downloaded
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        Task<IMbp10Record[]> GetMbp10Async(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException("GetMbp10Async is not implemented.");
+        }
 
         /// <summary>
         /// Gets 1-second OHLCV bars for several symbols, from the cache where it holds them; only the symbol-days it does not hold are downloaded
@@ -328,7 +391,7 @@ namespace Databento.CSharpApiClient.Caching
         /// Makes sure the cache holds a range's symbol-days, returning no records,
         /// as <see cref="EnsureCachedAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, CancellationToken)"/> does, telling where it is as it goes
         /// </summary>
-        /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
         /// <param name="schema">Databento schema the cache holds, e.g. <c>cbbo-1m</c></param>
         /// <param name="symbols">Databento raw symbols</param>
         /// <param name="startUtc">Start of the range, inclusive; its whole UTC day is made sure of</param>
@@ -401,6 +464,36 @@ namespace Databento.CSharpApiClient.Caching
             CancellationToken cancellationToken)
         {
             return this.GetTradesAsync(dataset, symbols, startUtc, endUtc, CacheMode.Use, cancellationToken);
+        }
+
+        Task<IMboRecord[]> IDatabentoTimeseriesClient.GetMboAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CancellationToken cancellationToken)
+        {
+            return this.GetMboAsync(dataset, symbols, startUtc, endUtc, CacheMode.Use, cancellationToken);
+        }
+
+        Task<IMbp1Record[]> IDatabentoTimeseriesClient.GetMbp1Async(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CancellationToken cancellationToken)
+        {
+            return this.GetMbp1Async(dataset, symbols, startUtc, endUtc, CacheMode.Use, cancellationToken);
+        }
+
+        Task<IMbp10Record[]> IDatabentoTimeseriesClient.GetMbp10Async(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CancellationToken cancellationToken)
+        {
+            return this.GetMbp10Async(dataset, symbols, startUtc, endUtc, CacheMode.Use, cancellationToken);
         }
 
         Task<IOhlcvRecord[]> IDatabentoTimeseriesClient.GetOhlcv1sAsync(
