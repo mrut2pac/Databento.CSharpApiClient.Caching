@@ -179,6 +179,33 @@ CacheRestoreReport restore = await new DatabentoCacheRestore(new CacheRestoreOpt
 
 A backup is one tar of the whole cache with every file's SHA-256, read back before it is stored; a restore checks it all again before it touches the cache. **Shut down the application that uses the cache before a restore.** The [backup and restore reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/backup-restore.md) explains what a restore keeps, moves aside or deletes, and how it detects a cache in use.
 
+## Inspecting and verifying a cache
+
+```csharp
+CacheInfoReport info = await DatabentoCacheInfo.ReadAsync(@"D:\MarketData\Databento", store, cancellationToken);
+
+CacheVerifyReport verify = await new DatabentoCacheVerifier(new CacheVerifierOptions
+{
+    CacheRoot = @"D:\MarketData\Databento",
+    CountsOnly = false,                              // true reads only each file's header and index
+    BackupStore = store,                             // each backup checked against its SHA-256 too; null for none
+}).VerifyAsync(cancellationToken);
+```
+
+`DatabentoCacheInfo` reads what a cache holds from its file names and archive indexes: its format, each dataset's schemas with their files, symbols, days and sizes, any restore in progress or lock file, and the backups of a store. It takes no lock and changes nothing. `DatabentoCacheVerifier` reads every day file and the files of each archive's current version, decodes every record, and reports each file that cannot be read or holds records of another symbol or day, or other counts than its index says. It changes nothing either: a bad day file is yours to delete so the day is downloaded again. It holds the cache's lock while it runs, so no compaction, backup, restore or unpack moves files under it, and it is refused while a restore is in progress.
+
+## Command-line tool
+
+`databento-cache`, the [Databento.CSharpApiClient.Caching.Tool](https://www.nuget.org/packages/Databento.CSharpApiClient.Caching.Tool) package, released with the library at the same version, runs these operations without a host program: `info`, `verify`, `compact`, `unpack`, `backup`, `restore`, `export parquet`, `show`, which prints a symbol's cached records as JSON lines or CSV, as Databento's JSON encoding names their fields, and `export dbn`, which writes them as one `.dbn.zst` file that Databento's `dbn` tool reads, both from the day file or the archive, never downloading. It is not made or endorsed by Databento.
+
+```
+dotnet tool install --global Databento.CSharpApiClient.Caching.Tool
+databento-cache info --cache-root D:\MarketData\Databento
+databento-cache show OPRA.PILLAR cbbo-1m "SPXW  250908C06475000" 2025-09-05 --csv
+```
+
+Reports go to the output as text or with `--json` as the library's report object, progress to the error output, and each outcome has its own exit code; `compact`, `unpack` and `restore` take `--dry-run`, and `restore` works only on a cache named with `--cache-root` or `DATABENTO_CACHE_ROOT` and asks first unless given `--yes`. The [tool's README](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/src/Databento.CSharpApiClient.Caching.Tool/README.md) lists every command, its options and the exit codes.
+
 ## Performance
 
 Measured with version 1.11.0, the Parquet archive with 1.10.0 as 1.11.0 changed only how DbnPack files are written, and the benchmark app in [`benchmarks/`](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md), on an AMD Ryzen 9 3900X with an NVMe SSD, Windows 10, .NET 8 and Server GC. The app never calls Databento; run it on your own cache, or on generated data, to get the same report for your machine.

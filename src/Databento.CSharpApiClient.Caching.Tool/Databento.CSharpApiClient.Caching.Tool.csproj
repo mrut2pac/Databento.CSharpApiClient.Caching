@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- runs on any later runtime too, as a .NET tool installed beside .NET 9 or 10 only -->
+    <RollForward>Major</RollForward>
+    <RootNamespace>Databento.CSharpApiClient.Caching.Tool</RootNamespace>
+    <AssemblyName>databento-cache</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+
+    <!-- a .NET tool, released with the library at its version -->
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>databento-cache</ToolCommandName>
+    <PackageId>Databento.CSharpApiClient.Caching.Tool</PackageId>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\Databento.CSharpApiClient.Caching\Databento.CSharpApiClient.Caching.csproj')), '&lt;Version&gt;([^&lt;]+)&lt;/Version&gt;').Groups[1].Value)</Version>
+    <Authors>Vardan Tovmasyan</Authors>
+    <Description>databento-cache, a command-line tool for the disk cache of Databento.CSharpApiClient.Caching: compact, unpack, back up, restore, export, verify and inspect a cache, and print or export a symbol's cached records as JSON, CSV or DBN. Not made or endorsed by Databento.</Description>
+    <PackageTags>databento;market-data;cache;cli;dotnet-tool;dbn;parquet</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReleaseNotes>Released with Databento.CSharpApiClient.Caching at the same version: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/v$(Version)/CHANGELOG.md</PackageReleaseNotes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Databento.CSharpApiClient.Caching.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Databento.CSharpApiClient.Caching\Databento.CSharpApiClient.Caching.csproj" />
+    <PackageReference Include="System.CommandLine" Version="2.0.15" />
+    <!-- export dbn compresses with it; the library has it through the client, the tool names it so it never goes missing -->
+    <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
+  </ItemGroup>
+
+</Project>

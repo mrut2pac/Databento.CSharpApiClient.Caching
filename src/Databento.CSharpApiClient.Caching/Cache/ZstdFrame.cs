@@ -21,6 +21,22 @@ namespace Databento.CSharpApiClient.Caching.Cache
         private const int DescriptorSingleSegmentBit = 0x20;
 
         /// <summary>
+        /// Gets the most bytes a zstd frame's header takes: its magic number, descriptor, window descriptor, dictionary id and content size.
+        /// </summary>
+        public const int MaxHeaderLength = 18;
+
+        /// <summary>
+        /// Tells whether bytes start a zstd frame whose header can be read: its magic number, and a descriptor with its reserved bit clear
+        /// </summary>
+        /// <param name="frameBytes">The frame's bytes, or at least its first five</param>
+        public static bool StartsFrame(ReadOnlySpan<byte> frameBytes)
+        {
+            return frameBytes.Length >= FixedHeaderLength
+                && BinaryPrimitives.ReadUInt32LittleEndian(frameBytes) == FrameMagicNumber
+                && (frameBytes[4] & DescriptorReservedBit) == 0;
+        }
+
+        /// <summary>
         /// Gets the content size a zstd frame's header states
         /// </summary>
         /// <param name="frameBytes">The frame's bytes, or at least its header</param>

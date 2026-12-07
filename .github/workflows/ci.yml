@@ -51,3 +51,15 @@ jobs:
           fi
           grep -q 'blob/v' pack/contents/README.md
           grep -q 'blob/v' pack/contents/*.nuspec
+
+      # the tool packs as a .NET tool, its command named, and links no main either
+      - name: Tool packs as a .NET tool
+        run: |
+          dotnet pack src/Databento.CSharpApiClient.Caching.Tool/Databento.CSharpApiClient.Caching.Tool.csproj \
+            -c Release --no-build --no-restore --nologo -o pack-tool
+          unzip -q -o pack-tool/*.nupkg README.md '*.nuspec' 'tools/*/any/DotnetToolSettings.xml' -d pack-tool/contents
+          grep -q 'Command Name="databento-cache"' pack-tool/contents/tools/*/any/DotnetToolSettings.xml
+          if grep -nE '/(blob|tree|raw)/main/|githubusercontent\.com/[^ )]*/main/' pack-tool/contents/README.md pack-tool/contents/*.nuspec; then
+            echo "::error::the tool package links main, not its version's tag"
+            exit 1
+          fi

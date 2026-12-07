@@ -15,6 +15,11 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// </summary>
         public const string Extension = ".dbn.zst";
 
+        /// <summary>
+        /// Extension of a gzipped JSON day file, which versions before 1.7.0 wrote and this version ignores
+        /// </summary>
+        public const string LegacyJsonExtension = ".json.gz";
+
         private const string DateFormat = "yyyy-MM-dd";
 
         /// <summary>

@@ -34,11 +34,17 @@ jobs:
           fi
 
       - name: Restore
-        run: dotnet restore src/Databento.CSharpApiClient.Caching/Databento.CSharpApiClient.Caching.csproj
+        run: |
+          dotnet restore src/Databento.CSharpApiClient.Caching/Databento.CSharpApiClient.Caching.csproj
+          dotnet restore src/Databento.CSharpApiClient.Caching.Tool/Databento.CSharpApiClient.Caching.Tool.csproj
 
       - name: Build
         run: |
           dotnet build src/Databento.CSharpApiClient.Caching/Databento.CSharpApiClient.Caching.csproj \
+            -c Release --no-restore \
+            -p:Version=${{ steps.version.outputs.value }}
+          # the command-line tool, released with the library at its version
+          dotnet build src/Databento.CSharpApiClient.Caching.Tool/Databento.CSharpApiClient.Caching.Tool.csproj \
             -c Release --no-restore \
             -p:Version=${{ steps.version.outputs.value }}
 
@@ -50,6 +56,10 @@ jobs:
       - name: Pack
         run: |
           dotnet pack src/Databento.CSharpApiClient.Caching/Databento.CSharpApiClient.Caching.csproj \
+            -c Release --no-build \
+            -p:Version=${{ steps.version.outputs.value }} \
+            -o nupkg
+          dotnet pack src/Databento.CSharpApiClient.Caching.Tool/Databento.CSharpApiClient.Caching.Tool.csproj \
             -c Release --no-build \
             -p:Version=${{ steps.version.outputs.value }} \
             -o nupkg
