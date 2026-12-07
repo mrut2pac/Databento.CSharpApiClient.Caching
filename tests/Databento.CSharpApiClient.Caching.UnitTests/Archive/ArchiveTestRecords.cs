@@ -186,7 +186,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             };
         }
 
-        private static void Populate(object target, int seed, int seedScale = 100)
+        private static void Populate(object target, int seed, int seedSpacing = 100)
         {
             int ordinal = 0;
 
@@ -194,7 +194,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             foreach(PropertyInfo property in target.GetType().GetProperties().Where(p => p.CanWrite && p.Name != nameof(IRecord.Symbol) && p.GetCustomAttribute<ObsoleteAttribute>() == null))
             {
                 ++ordinal;
-                property.SetValue(target, CreateValue(property.PropertyType, (seed * seedScale) + ordinal));
+                property.SetValue(target, CreateValue(property.PropertyType, (seed * seedSpacing) + ordinal));
             }
 
             // a channel is a byte in DBN, though its property is wider
@@ -205,7 +205,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             }
         }
 
-        private static object CreateValue(Type type, int value, int seedScale = 100)
+        private static object CreateValue(Type type, int value, int seedSpacing = 100)
         {
             Type underlying = Nullable.GetUnderlyingType(type) ?? type;
 
@@ -243,7 +243,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             if(underlying.IsClass)
             {
                 object nested = Activator.CreateInstance(underlying);
-                Populate(nested, value, seedScale);
+                Populate(nested, value, seedSpacing);
 
                 return nested;
             }

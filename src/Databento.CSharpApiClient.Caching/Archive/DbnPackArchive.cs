@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using Databento.CSharpApiClient.Caching.Archive.DbnPack;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.DataModel;
+using Databento.CSharpApiClient.DataModel.Dbn;
 
 using static Databento.CSharpApiClient.Caching.Archive.DbnPack.DbnWordTransform;
 
@@ -283,58 +284,152 @@ namespace Databento.CSharpApiClient.Caching.Archive
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
+            List<SliceRecordRange> recordRanges = GetSliceRecordRanges(dayFileFormat, date, records, sliceLength);
             int recordsOffset = DbnBlock.FindRecordsOffset(dbnBytes);
             byte[] headerBlock = DbnBlock.FromBytesAsTheyAre(dbnBytes.AsSpan(0, recordsOffset), compressionLevel);
-            DbnWordTransform[] wordTransforms = GetWordTransforms(dayFileFormat.Schema);
+            List<DbnPackSlice> slices = new();
+            AddSliceBlocks(dayFileFormat, symbol, date, records.Count, dbnBytes, recordsOffset, recordRanges, slices, compressionLevel, encodingChoice);
+            return new DbnPackDay(symbol, date.Day, headerBlock, slices);
+        }
+
+        /// <summary>
+        /// Encodes a symbol-day's records into the blocks <see cref="SliceDay"/> cuts from the day's DBN, encoding the records of several whole slices at a time, of at most
+        /// <paramref name="maxRecordsEncodedAtOnce"/> records unless one slice alone holds more, so a day past what one buffer holds is compacted too
+        /// </summary>
+        /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
+        internal static async Task<DbnPackDay> EncodeDayAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            string dataset,
+            string symbol,
+            DateTime date,
+            TRecord[] records,
+            DbnPackSliceLength sliceLength,
+            int compressionLevel,
+            DbnBlockEncodingChoice encodingChoice,
+            CancellationToken cancellationToken,
+            int maxRecordsEncodedAtOnce = DayFile.MaxRecordsEncodedAtOnce)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            if(records.Length <= maxRecordsEncodedAtOnce)
+            {
+                byte[] dbnBytes = await DayFile.EncodeDbnAsync(dayFileFormat, dataset, symbol, date, records, cancellationToken).ConfigureAwait(false);
+                return SliceDay(dayFileFormat, symbol, date, records, dbnBytes, sliceLength, compressionLevel, encodingChoice);
+            }
+
+            // the header names every instrument id of the day, so it is the whole day's; the header each part is encoded with is dropped
+            DbnMetadata metadata = DayFile.CreateCheckedMetadata(dayFileFormat, dataset, symbol, date, records);
+            byte[] headerBytes = await DayFile.EncodeDbnAsync(dayFileFormat, metadata, symbol, date, Array.Empty<TRecord>(), cancellationToken).ConfigureAwait(false);
+            List<SliceRecordRange> recordRanges = GetSliceRecordRanges(dayFileFormat, date, records, sliceLength);
+            List<DbnPackSlice> slices = new();
+            for(int partFirstRange = 0; partFirstRange < recordRanges.Count;)
+            {
+                int partEndRange = partFirstRange;
+                int partRecordCount = 0;
+                while(partEndRange < recordRanges.Count && (partRecordCount == 0 || partRecordCount + recordRanges[partEndRange].RecordCount <= maxRecordsEncodedAtOnce))
+                {
+                    partRecordCount += recordRanges[partEndRange].RecordCount;
+                    ++partEndRange;
+                }
+
+                ArraySegment<TRecord> partRecords = new(records, recordRanges[partFirstRange].FirstRecord, partRecordCount);
+                byte[] partDbn = await DayFile.EncodeDbnAsync(dayFileFormat, metadata, symbol, date, partRecords, cancellationToken).ConfigureAwait(false);
+                int recordsOffset = DbnBlock.FindRecordsOffset(partDbn);
+                List<SliceRecordRange> partRanges = recordRanges.GetRange(partFirstRange, partEndRange - partFirstRange);
+                AddSliceBlocks(dayFileFormat, symbol, date, partRecordCount, partDbn, recordsOffset, partRanges, slices, compressionLevel, encodingChoice);
+                partFirstRange = partEndRange;
+            }
+
+            return new DbnPackDay(symbol, date.Day, DbnBlock.FromBytesAsTheyAre(headerBytes, compressionLevel), slices);
+        }
+
+        /// <summary>
+        /// Gets the range of records each slice holds, one for each slice that has records. A record goes into the slice its filter time falls in, or into the slice of the record
+        /// before it when that one is later, so the slices stay in order; a slice holding such a record says so. A record of no filter time stays with the record before.
+        /// </summary>
+        private static List<SliceRecordRange> GetSliceRecordRanges<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            DateTime date,
+            IReadOnlyList<TRecord> records,
+            DbnPackSliceLength sliceLength)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
             long sliceTicks = DbnPackSliceLengths.GetDuration(sliceLength).Ticks;
             int lastSlice = DbnPackSliceLengths.GetSliceCount(sliceLength) - 1;
             long dayStartTicks = date.Date.Ticks;
-            List<DbnPackSlice> slices = new();
-            int at = recordsOffset;
-            int sliceStart = recordsOffset;
-            int sliceRecordCount = 0;
+            List<SliceRecordRange> recordRanges = new();
+            int rangeFirstRecord = 0;
             int currentSlice = -1;
             bool holdsEarlierRecords = false;
-            foreach(TRecord record in records)
+            for(int i = 0; i < records.Count; ++i)
             {
-                int recordLength = at < dbnBytes.Length ? dbnBytes[at] * 4 : 0;
-                if(recordLength == 0 || recordLength > dbnBytes.Length - at)
-                {
-                    throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd}'s DBN holds fewer records than its {records.Count}."));
-                }
-
-                DateTime? filterTime = dayFileFormat.GetFilterTime(record);
+                DateTime? filterTime = dayFileFormat.GetFilterTime(records[i]);
                 int naturalSlice = !filterTime.HasValue ? int.MinValue
                     : filterTime.Value.Ticks < dayStartTicks ? -1
                     : (int)Math.Min((filterTime.Value.Ticks - dayStartTicks) / sliceTicks, lastSlice);
                 int slice = Math.Max(Math.Max(currentSlice, 0), naturalSlice);
-                if(slice != currentSlice && sliceRecordCount > 0)
+                if(slice != currentSlice && i > rangeFirstRecord)
                 {
-                    byte[] sliceBlock = DbnBlock.FromRecords(dbnBytes.AsSpan(sliceStart, at - sliceStart), wordTransforms, compressionLevel, encodingChoice);
-                    slices.Add(new DbnPackSlice(currentSlice, sliceRecordCount, holdsEarlierRecords, sliceBlock));
-                    sliceStart = at;
-                    sliceRecordCount = 0;
+                    recordRanges.Add(new SliceRecordRange(currentSlice, rangeFirstRecord, i - rangeFirstRecord, holdsEarlierRecords));
+                    rangeFirstRecord = i;
                     holdsEarlierRecords = false;
                 }
 
                 currentSlice = slice;
                 holdsEarlierRecords |= filterTime.HasValue && naturalSlice < slice;
-                ++sliceRecordCount;
-                at += recordLength;
             }
 
-            if(at != dbnBytes.Length)
+            if(records.Count > rangeFirstRecord)
             {
-                throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd}'s DBN holds more records than its {records.Count}."));
+                recordRanges.Add(new SliceRecordRange(currentSlice, rangeFirstRecord, records.Count - rangeFirstRecord, holdsEarlierRecords));
             }
 
-            if(sliceRecordCount > 0)
+            return recordRanges;
+        }
+
+        /// <summary>
+        /// Adds a block for each slice's records, cut from DBN holding exactly those records after its header
+        /// </summary>
+        /// <exception cref="InvalidDataException">The DBN holds other records than the ranges'</exception>
+        private static void AddSliceBlocks<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            string symbol,
+            DateTime date,
+            int expectedRecordCount,
+            byte[] dbnBytes,
+            int recordsOffset,
+            IReadOnlyList<SliceRecordRange> recordRanges,
+            List<DbnPackSlice> slices,
+            int compressionLevel,
+            DbnBlockEncodingChoice encodingChoice)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            DbnWordTransform[] wordTransforms = GetWordTransforms(dayFileFormat.Schema);
+            int byteOffset = recordsOffset;
+            foreach(SliceRecordRange range in recordRanges)
             {
-                byte[] sliceBlock = DbnBlock.FromRecords(dbnBytes.AsSpan(sliceStart, at - sliceStart), wordTransforms, compressionLevel, encodingChoice);
-                slices.Add(new DbnPackSlice(currentSlice, sliceRecordCount, holdsEarlierRecords, sliceBlock));
+                int rangeByteStart = byteOffset;
+                for(int i = 0; i < range.RecordCount; ++i)
+                {
+                    int recordLength = byteOffset < dbnBytes.Length ? dbnBytes[byteOffset] * 4 : 0;
+                    if(recordLength == 0 || recordLength > dbnBytes.Length - byteOffset)
+                    {
+                        throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd}'s DBN holds fewer records than its {expectedRecordCount}."));
+                    }
+
+                    byteOffset += recordLength;
+                }
+
+                byte[] sliceBlock = DbnBlock.FromRecords(dbnBytes.AsSpan(rangeByteStart, byteOffset - rangeByteStart), wordTransforms, compressionLevel, encodingChoice);
+                slices.Add(new DbnPackSlice(range.SliceNumber, range.RecordCount, range.HoldsEarlierRecords, sliceBlock));
             }
 
-            return new DbnPackDay(symbol, date.Day, headerBlock, slices);
+            if(byteOffset != dbnBytes.Length)
+            {
+                throw new InvalidDataException(Invariant($"{symbol} {date:yyyy-MM-dd}'s DBN holds more records than its {expectedRecordCount}."));
+            }
         }
 
         /// <summary>
@@ -399,9 +494,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
                 // the day files' records are the DBN record type, read from day files or from an archive file
                 TRecord[] records = symbolDay.Records.Cast<TRecord>().ToArray();
-                byte[] dbnBytes = await DayFile.EncodeDbnAsync(dayFileFormat, identity.Dataset, symbolDay.Symbol, symbolDay.Date, records, cancellationToken).ConfigureAwait(false);
+                DbnPackDay day = await EncodeDayAsync(dayFileFormat, identity.Dataset, symbolDay.Symbol, symbolDay.Date, records, sliceLength, compressionLevel, encodingChoice, cancellationToken)
+                    .ConfigureAwait(false);
                 entries.Add(new ArchiveIndexEntry(symbolDay.Symbol, symbolDay.Date.Day, records.Length));
-                yield return SliceDay(dayFileFormat, symbolDay.Symbol, symbolDay.Date, records, dbnBytes, sliceLength, compressionLevel, encodingChoice);
+                yield return day;
             }
         }
 
@@ -415,5 +511,10 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 yield return DbnPackArchiveDay<TSource>.Encoded(symbolDay);
             }
         }
+
+        /// <summary>
+        /// The records of one slice: its number, where they start among the day's records and how many, and whether one belongs to an earlier slice
+        /// </summary>
+        private readonly record struct SliceRecordRange(int SliceNumber, int FirstRecord, int RecordCount, bool HoldsEarlierRecords);
     }
 }

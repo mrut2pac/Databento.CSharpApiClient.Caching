@@ -520,6 +520,37 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
+        public async Task EncodeDayAsync_MoreRecordsThanEncodedAtOnce_GivesTheBlocksOfOneEncode()
+        {
+            // a day past what one buffer holds is encoded several whole slices at a time: slice 0, slice 1 alone as it holds more records than that, then slices 5 and 10 together
+            CbboRecordDbn[] records = Cbbo1SecReceivedAt(10, 20, 1000, 1010, 1020, 5000, 4400, 9000);
+            byte[] dbn = await DayFile.EncodeDbnAsync(DayFileFormats.Cbbo1Sec, CacheFixture.Opra, Call, October16, records, CancellationToken.None);
+            DbnPackDay encodedWhole = DbnPackArchive.SliceDay(DayFileFormats.Cbbo1Sec, Call, October16, records, dbn, DbnPackSliceLength.FifteenMinutes);
+
+            DbnPackDay encodedInParts = await DbnPackArchive.EncodeDayAsync(
+                DayFileFormats.Cbbo1Sec,
+                CacheFixture.Opra,
+                Call,
+                October16,
+                records,
+                DbnPackSliceLength.FifteenMinutes,
+                DbnBlock.CompressionLevel,
+                DbnBlockEncodingChoice.WordTransformShuffleZstd,
+                CancellationToken.None,
+                maxRecordsEncodedAtOnce: 4);
+
+            CollectionAssert.AreEqual(encodedWhole.HeaderBlock.ToArray(), encodedInParts.HeaderBlock.ToArray());
+            CollectionAssert.AreEqual(new[] { 0, 1, 5, 10 }, encodedInParts.Slices.Select(slice => slice.SliceNumber).ToArray());
+            CollectionAssert.AreEqual(new[] { false, false, true, false }, encodedInParts.Slices.Select(slice => slice.HoldsEarlierRecords).ToArray());
+            Assert.AreEqual(encodedWhole.Slices.Count, encodedInParts.Slices.Count);
+            for(int i = 0; i < encodedWhole.Slices.Count; ++i)
+            {
+                Assert.AreEqual(encodedWhole.Slices[i].RecordCount, encodedInParts.Slices[i].RecordCount);
+                CollectionAssert.AreEqual(encodedWhole.Slices[i].Block.ToArray(), encodedInParts.Slices[i].Block.ToArray(), Invariant($"slice {i}"));
+            }
+        }
+
+        [TestMethod]
         [DataRow("as written", true)]
         [DataRow("a slice in plain zstd", true)]
         [DataRow("the header block in another encoding", false)]

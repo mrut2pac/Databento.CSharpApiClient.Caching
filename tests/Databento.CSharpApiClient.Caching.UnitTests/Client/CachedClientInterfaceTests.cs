@@ -97,7 +97,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task EveryCallAsTheClientsOwnInterface_ReadsTheCache()
         {
             List<string> wrong = new();
-            foreach(MethodInfo call in OfferedClientCalls())
+            foreach(MethodInfo call in CachedSchemaClientCalls())
             {
                 using(CachedClientFixture fixture = new())
                 using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
@@ -122,7 +122,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             // a call named into no schema would drop out of the offered calls' tests unseen
             string[] schemas = typeof(Schema).GetFields(BindingFlags.Public | BindingFlags.Static).Where(field => field.IsLiteral).Select(field => (string)field.GetValue(null)).ToArray();
 
-            string[] unknown = AllClientCalls().Select(SchemaOf).Where(schema => !schemas.Contains(schema)).Distinct().ToArray();
+            string[] unknown = TimeseriesClientCalls().Select(SchemaOf).Where(schema => !schemas.Contains(schema)).Distinct().ToArray();
 
             Assert.AreEqual(0, unknown.Length, string.Join(", ", unknown));
         }
@@ -130,7 +130,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public async Task EveryCallOfASchemaTheCacheDoesNotHold_ThrowsNotSupported_AndAsksDatabentoNothing()
         {
-            MethodInfo[] calls = UncachedClientCalls().ToArray();
+            MethodInfo[] calls = UncachedSchemaClientCalls().ToArray();
             List<string> wrong = new();
             foreach(MethodInfo call in calls)
             {
@@ -163,7 +163,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CancellationTokenSource canceled = new())
             {
                 canceled.Cancel();
-                foreach(MethodInfo call in OfferedCachedCalls().Concat(OfferedClientCalls()).Where(call => call.Name.EndsWith("Async", StringComparison.Ordinal)))
+                foreach(MethodInfo call in OfferedCachedCalls().Concat(CachedSchemaClientCalls()).Where(call => call.Name.EndsWith("Async", StringComparison.Ordinal)))
                 {
                     using(CachedClientFixture fixture = new())
                     using(CachedDatabentoClient client = fixture.CreateClient())
@@ -308,23 +308,23 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         /// <summary>
         /// Gets the client's own calls of the schemas the cache holds
         /// </summary>
-        private static IEnumerable<MethodInfo> OfferedClientCalls()
+        private static IEnumerable<MethodInfo> CachedSchemaClientCalls()
         {
-            return AllClientCalls().Where(call => CachedSchemas.TryGet(SchemaOf(call), out _));
+            return TimeseriesClientCalls().Where(call => CachedSchemas.TryGet(SchemaOf(call), out _));
         }
 
         /// <summary>
         /// Gets the client's own calls of the schemas the cache does not hold, such as those the client added after the cache was written
         /// </summary>
-        private static IEnumerable<MethodInfo> UncachedClientCalls()
+        private static IEnumerable<MethodInfo> UncachedSchemaClientCalls()
         {
-            return AllClientCalls().Where(call => !CachedSchemas.TryGet(SchemaOf(call), out _));
+            return TimeseriesClientCalls().Where(call => !CachedSchemas.TryGet(SchemaOf(call), out _));
         }
 
         /// <summary>
         /// The time-series calls offered on <see cref="IDatabentoTimeseriesClient"/>, none with a cache mode: its own and its extensions
         /// </summary>
-        private static IEnumerable<MethodInfo> AllClientCalls()
+        private static IEnumerable<MethodInfo> TimeseriesClientCalls()
         {
             return typeof(IDatabentoTimeseriesClient).GetMethods().Concat(Extensions(typeof(DatabentoTimeseriesClientExtensions)));
         }
