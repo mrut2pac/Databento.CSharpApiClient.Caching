@@ -282,6 +282,24 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             }
         }
 
+        [TestMethod]
+        [DataRow("mbo")]
+        [DataRow("mbp-1")]
+        [DataRow("mbp-10")]
+        public async Task EnsureCachedAndRunBatchJob_OrderBookSchema_AreRefusedThoughTheArchiveCodeIsThere(string schema)
+        {
+            // the cache keeps their day-file and archive code but offers no call for them, so none may download or buy them either
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                ArgumentException refused = await Assert.ThrowsExceptionAsync<ArgumentException>(() => client.EnsureCachedAsync(Datasets.GlbxMdp3, schema, new[] { "ESZ5" }, DayStart, DayEnd));
+                await Assert.ThrowsExceptionAsync<ArgumentException>(() => client.RunBatchJobAsync(Datasets.GlbxMdp3, schema, new[] { "ESZ5" }, DayStart, DayEnd, 1m));
+
+                Assert.AreEqual("schema", refused.ParamName);
+                Assert.AreEqual(0, Asked(fixture));
+            }
+        }
+
         /// <summary>
         /// Counts the requests to Databento: time series, symbology, dataset range and conditions
         /// </summary>

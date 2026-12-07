@@ -1,4 +1,4 @@
-// Ignore Spelling: Bbo Cbbo Tcbbo Ohlcv Mbo Mbp
+// Ignore Spelling: Bbo Cbbo Tcbbo Ohlcv
 
 using System;
 using System.Collections.Generic;
@@ -11,8 +11,8 @@ using Databento.CSharpApiClient.DataModel.Dbn;
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
-    /// The schemas the cached client serves, one per schema the archive has columns for. A record's day is the UTC date of <c>ts_recv</c> where the schema has it and of <c>ts_event</c> for OHLCV,
-    /// the timestamp Databento filters a range on and cuts a batch job's daily files by.
+    /// The schemas the cached client serves, and so the schemas its calls download, buy and ingest: the archive has columns for more, which no call offers. A record's day is the UTC date of
+    /// <c>ts_recv</c> where the schema has it and of <c>ts_event</c> for OHLCV, the timestamp Databento filters a range on and cuts a batch job's daily files by.
     /// </summary>
     internal static class CachedSchemas
     {
@@ -45,21 +45,6 @@ namespace Databento.CSharpApiClient.Caching.Client
             DayFileFormats.Trades,
             (record, symbol) => record.Symbol = symbol,
             (client, request) => client.GetTradesAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
-
-        public static readonly CachedSchema<IMboRecord, MboRecordDbn> Mbo = new(
-            DayFileFormats.Mbo,
-            (record, symbol) => record.Symbol = symbol,
-            (client, request) => client.GetMboAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
-
-        public static readonly CachedSchema<IMbp1Record, Mbp1RecordDbn> Mbp1 = new(
-            DayFileFormats.Mbp1,
-            (record, symbol) => record.Symbol = symbol,
-            (client, request) => client.GetMbp1Async(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
-
-        public static readonly CachedSchema<IMbp10Record, Mbp10RecordDbn> Mbp10 = new(
-            DayFileFormats.Mbp10,
-            (record, symbol) => record.Symbol = symbol,
-            (client, request) => client.GetMbp10Async(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         public static readonly CachedSchema<IOhlcvRecord, OhlcvRecordDbn> Ohlcv1Sec = new(
             DayFileFormats.Ohlcv1Sec,
@@ -94,9 +79,6 @@ namespace Databento.CSharpApiClient.Caching.Client
             Bbo1Min,
             Tcbbo,
             Trades,
-            Mbo,
-            Mbp1,
-            Mbp10,
             Ohlcv1Sec,
             Ohlcv1Min,
             Ohlcv1Hour,

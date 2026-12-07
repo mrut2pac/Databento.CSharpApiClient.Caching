@@ -68,7 +68,7 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             if(this.options.DbnBlockEncodingBySchema == null
-                || this.options.DbnBlockEncodingBySchema.Any(pair => !DbnPackArchive.IsCachedSchema(pair.Key) || !Enum.IsDefined(pair.Value)))
+                || this.options.DbnBlockEncodingBySchema.Any(pair => !DbnPackArchive.HasWordTransforms(pair.Key) || !Enum.IsDefined(pair.Value)))
             {
                 throw new ArgumentException(
                     "DbnBlockEncodingBySchema is required, and maps the names of schemas the cache holds, such as statistics, to DbnBlockEncodingChoice values.",

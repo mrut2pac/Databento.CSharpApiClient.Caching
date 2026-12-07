@@ -388,6 +388,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Rewrite(Path.Combine(status, "metadata.json"), "\"schema\": \"cbbo-1m\"", "\"schema\": \"status\"");
                 await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(status));
 
+                // the archive code knows mbo, but the cache offers no call for it, so no batch folder of it is taken either
+                string mbo = CopySample(fixture, "A_dbn_zstd_day", "mbo");
+                Rewrite(Path.Combine(mbo, "metadata.json"), "\"schema\": \"cbbo-1m\"", "\"schema\": \"mbo\"");
+                await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(mbo));
+
                 string missing = CopySample(fixture, "A_dbn_zstd_day", "missing");
                 File.Delete(Path.Combine(missing, "opra-pillar-20261016.cbbo-1m.dbn.zst"));
                 await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(missing));

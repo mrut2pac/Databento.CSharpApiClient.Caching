@@ -4,7 +4,7 @@ How `CachedDatabentoClient` decides what to download, what to save and what to s
 
 ## Methods and days
 
-- **Methods:** cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, trades, mbo, mbp-1, mbp-10, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d and statistics, async and sync, for one symbol or several. They take the client's arguments plus a `CacheMode`, and return the client's record interfaces (`ICbboRecord`, `ITradeRecord`, ...) in time order. For several symbols, only the symbol-days the cache lacks are downloaded, at most 2,000 symbols a request (`MaxSymbolsPerRequest`).
+- **Methods:** cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d and statistics, async and sync, for one symbol or several. They take the client's arguments plus a `CacheMode`, and return the client's record interfaces (`ICbboRecord`, `ITradeRecord`, ...) in time order. For several symbols, only the symbol-days the cache lacks are downloaded, at most 2,000 symbols a request (`MaxSymbolsPerRequest`).
 - **Days:** a record's day is the UTC date of the timestamp Databento filters a range on: `ts_recv` where the schema has one, else `ts_event`. A day with records is saved once it has ended plus `SettleDelay` (15 minutes by default, at most 24 hours); a newer day is served but not saved. A symbol's download covers its first to its last missing day in one request, so ask for runs of days rather than scattered ones.
 
 ## Cache modes
@@ -102,8 +102,6 @@ Both take an `IProgress<BatchProgress>` in an overload, with `RunBatchJob` and `
 
 An implementation of either writes only the 11 async calls for several symbols, with a `CacheMode` for `ICachedDatabentoClient`: the client's own calls are bridged to those with `Use`, and extension methods add the one-symbol and synchronous forms. One difference from the Databento clients: the cache refuses `ALL_SYMBOLS`, as it needs the raw symbols.
 
-The calls for mbo, mbp-1 and mbp-10, added in 2.0.0, have default implementations that throw `NotSupportedException`, so an implementation written before them still compiles. The Databento client's interface also has calls for tbbo, cmbp-1, imbalance, status and definition, which the cache does not hold: called on the cached client, they throw `NotSupportedException` and ask Databento nothing.
-
 ## Unreadable archive files
 
 An unreadable archive file raises `ArchiveFileUnreadable`, for the host to alarm on. Meanwhile the days only that file holds are downloaded again, and the file is left in place for you to restore or remove.
@@ -124,6 +122,6 @@ The defaults suit a backtest or research host. Change one when its row describes
 | `ArchiveIndexMemoryBudget` | 2 GiB | The host is short of memory (smaller), or your reads range over more group-months than its indexes hold (larger). It bounds the archive files' indexes, not the open files: the benchmark's real cache of 77 DbnPack files takes 7.5 MB of indexes in all. Files are kept open apart, up to `MaxOpenArchiveFiles`, each closed after one to two minutes without a read. |
 | `MaxOpenArchiveFiles` | 512 | The host may hold fewer open files than the operating system's limit allows (smaller), or reads range over more than 512 archive files at once and the limit is higher (larger). |
 | `OpenParquetFileMemoryBudget` | 2 GiB | A Parquet archive: the host is short of memory (smaller), or your reads go back and forth over more group-months than it keeps open (larger). Each open Parquet file keeps its footer and the row group it last decoded, about 50 MB for a month of SPXW options. A DbnPack archive takes nothing from it. |
-| `MaxSliceDecodesPerRead` | 4, or the processor count when there are fewer | A DbnPack archive keeps a 1-second or order book schema's day in 15-minute slices, and one read decodes and parses up to this many of them at once. Many reads run at once already (smaller, down to 1), or a host reads few whole 1-second days at a time on many cores (larger). A read of part of a day decodes only the slices it covers. |
+| `MaxSliceDecodesPerRead` | 4, or the processor count when there are fewer | A DbnPack archive keeps a 1-second schema's day in 15-minute slices, and one read decodes and parses up to this many of them at once. Many reads run at once already (smaller, down to 1), or a host reads few whole 1-second days at a time on many cores (larger). A read of part of a day decodes only the slices it covers. |
 | `Role` | `Owner` | The process only reads a cache another process downloads into: `Reader` never downloads or writes, and its API key serves only the metadata and symbology calls. `Offline` reads the same way with no key and no call to Databento. |
 | `MaxSymbolsPerRequest` | 2,000 | You want smaller requests, for example to spread a large download over more, shorter calls. |
