@@ -77,7 +77,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         private static decimal ReadCap()
         {
             string text = Environment.GetEnvironmentVariable("DATABENTO_LIVE_TEST_CAP_USD");
-            return decimal.TryParse(text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal cap) ? cap : 0.25m;
+            return decimal.TryParse(text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out decimal cap) ? cap : 0.40m;
         }
     }
 }
