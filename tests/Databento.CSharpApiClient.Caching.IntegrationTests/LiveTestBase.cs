@@ -136,8 +136,21 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
                 double number when double.IsNaN(number) => "missing",
                 DateTime time => time.ToString("O", CultureInfo.InvariantCulture),
                 IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+                string text => text,
+                System.Collections.IEnumerable items => "[" + string.Join(" | ", items.Cast<object>().Select(Format)) + "]",
+                _ when value.GetType().IsClass => "{" + string.Join("; ", PropertiesOf(value).Select(property => property.Name + "=" + Format(property.GetValue(value)))) + "}",
                 _ => value.ToString(),
             };
+        }
+
+        /// <summary>
+        /// Gets the properties of a value inside a record, such as a book level, through its interfaces when it has any, so two implementations of one level compare equal
+        /// </summary>
+        private static IEnumerable<PropertyInfo> PropertiesOf(object value)
+        {
+            Type[] interfaces = value.GetType().GetInterfaces();
+            IEnumerable<PropertyInfo> properties = interfaces.Length > 0 ? interfaces.SelectMany(type => type.GetProperties()) : value.GetType().GetProperties();
+            return properties.GroupBy(property => property.Name, StringComparer.Ordinal).Select(group => group.First()).OrderBy(property => property.Name, StringComparer.Ordinal);
         }
 
         private DatabentoOptions Options()
