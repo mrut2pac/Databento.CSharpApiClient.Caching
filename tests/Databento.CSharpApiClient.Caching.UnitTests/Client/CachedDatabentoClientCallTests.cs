@@ -21,7 +21,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         private static readonly string[] Symbols = { Call, Put };
 
         /// <summary>
-        /// Each call, async and sync, for one symbol and for several, by the schema it serves
+        /// Each call for one symbol and for several, by the schema it serves: async on the client, and sync through the Databento client's extensions, which reach it through its interface
         /// </summary>
         private static readonly Dictionary<string, Func<CachedDatabentoClient, Task>[]> Calls = new()
         {
@@ -104,7 +104,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void EveryPublicCall_IsCovered()
         {
-            int covered = Calls.Values.Sum(calls => calls.Length);
+            // the client has the async calls; their sync forms are extensions
+            int covered = Calls.Values.Sum(calls => calls.Length) / 2;
             int calls = typeof(CachedDatabentoClient)
                 .GetMethods()
                 .Count(method => method.DeclaringType == typeof(CachedDatabentoClient) && method.GetParameters().Any(parameter => parameter.ParameterType == typeof(CacheMode)));

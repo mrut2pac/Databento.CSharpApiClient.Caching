@@ -56,11 +56,27 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 .Select(Signature).ToList();
 
             Assert.AreEqual(
-                64,
+                42,
                 calls.Count,
-                "44 time-series calls and the batch calls, async and sync, EnsureCachedAsync, the 3 async calls with a progress, and 12 metadata and symbology calls, async");
+                "22 async time-series calls, their sync forms being extensions, the batch calls, async and sync, "
+                    + "EnsureCachedAsync, the 3 async calls with a progress, and 12 metadata and symbology calls, async");
             Assert.AreEqual(0, missing.Count, "Not offered: " + string.Join("; ", missing));
             Assert.AreEqual(0, extra.Count, "Not on the client: " + string.Join("; ", extra));
+        }
+
+        [TestMethod]
+        public void Extensions_HaveTheSyncFormOfEveryAsyncCallWithACacheMode()
+        {
+            // the class has the time-series calls async only, so each one's sync form must be an extension
+            MethodInfo[] asyncCalls = typeof(CachedDatabentoClient).GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                .Where(method => method.DeclaringType == typeof(CachedDatabentoClient) && TakesACacheMode(method))
+                .ToArray();
+            MethodInfo[] extensions = Extensions(typeof(CachedDatabentoClientExtensions)).ToArray();
+
+            string[] withoutSyncForm = asyncCalls.Where(call => !extensions.Any(extension => IsSyncFormOfAClassCall(extension, new[] { call }))).Select(Signature).ToArray();
+
+            Assert.AreEqual(22, asyncCalls.Length, "11 schemas, for one symbol and several");
+            Assert.AreEqual(0, withoutSyncForm.Length, "No sync extension: " + string.Join("; ", withoutSyncForm));
         }
 
         [TestMethod]
@@ -292,7 +308,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         /// <summary>
-        /// Tells an extension that is the synchronous form of an async call on the class: a call added from 1.3.0 on has its sync form only there
+        /// Tells an extension that is the synchronous form of an async call on the class, the only place a call's sync form is
         /// </summary>
         private static bool IsSyncFormOfAClassCall(MethodInfo member, IEnumerable<MethodInfo> calls)
         {

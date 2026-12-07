@@ -12,9 +12,9 @@ using Databento.CSharpApiClient.DataModel.Symbology;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// The one-symbol and synchronous forms of the <see cref="ICachedDatabentoClient"/> calls. A call without a <see cref="CacheMode"/> is the client's own,
-    /// from <see cref="DatabentoTimeseriesClientExtensions"/> in the <c>Databento.CSharpApiClient</c> namespace, and reads the cache;
-    /// on <see cref="CachedDatabentoClient"/> its own methods are called instead of these.
+    /// The one-symbol and synchronous forms of the <see cref="ICachedDatabentoClient"/> calls, for <see cref="CachedDatabentoClient"/> too, whose synchronous time-series calls
+    /// with a cache mode are these. A call without a <see cref="CacheMode"/> is the client's own, from <see cref="DatabentoTimeseriesClientExtensions"/> in the <c>Databento.CSharpApiClient</c>
+    /// namespace, and reads the cache with <see cref="CacheMode.Use"/>; on <see cref="CachedDatabentoClient"/> its own async methods are called instead of the async ones here.
     /// </summary>
     public static class CachedDatabentoClientExtensions
     {
