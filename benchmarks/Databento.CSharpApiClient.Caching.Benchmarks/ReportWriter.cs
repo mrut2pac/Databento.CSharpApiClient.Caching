@@ -178,8 +178,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine();
             text.AppendLine("## Sending responses");
             text.AppendLine();
-            text.AppendLine("Historical responses sent from the reference's day files, on one core, as a stream and as blocks, and as the blocks compaction stored when the run compacted the cache "
-                + "to DbnPack: *zstd* is the response's records in time order compressed whole at that level, an hour's being the records of one whole UTC hour of a symbol-day; *DbnBlock* is each "
+            text.AppendLine("Historical responses sent from the reference's day files, on one core, as a stream and as blocks, each encoded for the response; what the cache stores, sent as it is, "
+                + "is in each shape's *Sent as stored* table: "
+                + "*zstd* is the response's records in time order compressed whole at that level, an hour's being the records of one whole UTC hour of a symbol-day; *DbnBlock* is each "
                 + "symbol-day's records cut and encoded into blocks as compaction writes them, at level 3, a block a day, or one for each 15 minutes of a 1-second schema, under each choice of "
                 + "encoding: *WordTransformShuffleZstd*, the default but for statistics, in encoding 2, its words transformed and shuffled, *Smallest* both ways keeping the smaller, *ZstdOnly* in "
                 + "plain zstd. Only records are compared, not the metadata. Each figure is a response's mean, over the responses the row sent: *bytes* what it sends, *encode* the server's "
@@ -221,7 +222,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 List<string> delivered = new();
                 TransportEncodingResult baseline = measured.Encodings.FirstOrDefault(encoding => encoding.Encoding == Baseline);
                 double baselineBytes = baseline == null ? 0 : MeanBytes(measured, baseline);
-                foreach(TransportEncodingResult encoding in measured.Encodings)
+                foreach(TransportEncodingResult encoding in measured.Encodings.Where(encoding => !TransportMeasurer.IsStoredModel(encoding.Encoding)))
                 {
                     int sent = measured.Responses - encoding.SkippedResponses;
                     if(sent <= 0)
@@ -231,11 +232,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                         continue;
                     }
 
-                    // the stored row's share compares the means, as it may have left out some responses the stream sent
                     double bytes = MeanBytes(measured, encoding);
                     string share = encoding.Encoding == Baseline ? "100%" : baselineBytes > 0 ? Invariant($"{100.0 * bytes / baselineBytes:N1}%") : NotMeasured;
-                    // the stored blocks are sent as they are, so they encode nothing; their read, as every row's of its records, is left out of the table
-                    double encodeMs = encoding.Encoding == TransportMeasurer.Stored ? 0 : encoding.EncodeMs / sent;
+                    double encodeMs = encoding.EncodeMs / sent;
                     double decodeMs = encoding.DecodeMs / sent;
                     double sendSlowMs = bytes * 8 / 100e6 * 1000;
                     double sendFastMs = bytes * 8 / 1e9 * 1000;
@@ -245,7 +244,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 }
 
                 text.AppendLine();
-                text.AppendLine("Combined delivery - server encode + send over wire + client decode; stored blocks have no server encode:");
+                text.AppendLine("Combined delivery - server encode + send over wire + client decode:");
                 text.AppendLine();
                 text.AppendLine("| Encoding | At 100 Mb/s | At 1 Gb/s |");
                 text.AppendLine("|---|--:|--:|");
@@ -259,25 +258,90 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                         + "were kept in plain zstd.");
                 }
 
-                TransportEncodingResult stored = measured.Encodings.FirstOrDefault(encoding => encoding.Encoding == TransportMeasurer.Stored);
-                if(stored?.Blocks > 0)
-                {
-                    // the records of the responses the stored blocks sent, where the results name them, as some may have been left out
-                    long decoded = (stored.KeptRecordBytes > 0 ? stored.KeptRecordBytes : measured.RecordBytes) + stored.ExcessRecordBytes;
-                    text.AppendLine();
-                    int sent = Math.Max(1, measured.Responses - stored.SkippedResponses);
-                    text.AppendLine(Invariant($"*DbnBlock stored* sends the {stored.Blocks:N0} blocks compaction stored as they are, so it encodes nothing. The server's read of them ")
-                        + Invariant($"from the cache's files took {FormatResponseMs(stored.EncodeMs / sent)} a response, much of it from the operating system's file cache, as compaction had ")
-                        + "just written them; it is left out of the table, as every row's read of its records is. Its decode is the client's, finding the records in the window asked for; "
-                        + Invariant($"{100.0 * stored.ExcessRecordBytes / Math.Max(1, decoded):N1}% of the records decoded were outside it and dropped."));
-                }
+                AppendSentAsStored(text, measured, baselineBytes);
+            }
+        }
 
-                if(stored?.SkippedResponses > 0)
+        /// <summary>
+        /// Appends a shape's models that send what is stored: the day files and the blocks compaction wrote, as they are, and for an hour each cut to the window on the server and encoded again,
+        /// with what a server could price the responses at without decoding
+        /// </summary>
+        private static void AppendSentAsStored(StringBuilder text, TransportResult measured, double baselineBytes)
+        {
+            List<TransportEncodingResult> models = measured.Encodings.Where(encoding => TransportMeasurer.IsStoredModel(encoding.Encoding)).ToList();
+            if(models.Count == 0)
+            {
+                return;
+            }
+
+            text.AppendLine();
+            text.AppendLine("Sent as stored - what the cache keeps, sent as it is with no work on the server, and, for an hour of a schema stored a day to a unit, each decoded on the server, "
+                + "cut to the hour and encoded again; the client decodes what it gets and keeps the window. *Server* is that decode, cut and encode; a read of what is stored, which every model "
+                + "needs, is left out. A day file is sent whole, its DBN header and metadata included, which every other row leaves out:");
+            text.AppendLine();
+            text.AppendLine("| Model | Bytes | Of zstd 3 | Server | Client decode | Delivered at 100 Mb/s | Delivered at 1 Gb/s | Records dropped |");
+            text.AppendLine("|---|--:|--:|--:|--:|--:|--:|--:|");
+            List<string> notes = new();
+            foreach(TransportEncodingResult model in models)
+            {
+                if(model.SkippedResponses > 0)
                 {
-                    text.AppendLine();
-                    text.AppendLine(Invariant($"*DbnBlock stored* left out {stored.SkippedResponses:N0} responses, a symbol-day of each in no DbnPack file of the cache, ")
+                    notes.Add(Invariant($"*{model.Encoding}* left out {model.SkippedResponses:N0} responses, a symbol-day of each in no DbnPack file of the cache, ")
                         + "so its figures are of the others, and its share of zstd 3 compares means over different responses.");
                 }
+
+                int sent = measured.Responses - model.SkippedResponses;
+                if(sent <= 0)
+                {
+                    text.AppendLine(Invariant($"| {model.Encoding} | {NotMeasured} | {NotMeasured} | {NotMeasured} | {NotMeasured} | {NotMeasured} | {NotMeasured} | {NotMeasured} |"));
+                    continue;
+                }
+
+                bool asStored = model.Encoding == TransportMeasurer.Stored || model.Encoding == TransportMeasurer.StoredDayFiles;
+                double bytes = MeanBytes(measured, model);
+                string share = baselineBytes > 0 ? Invariant($"{100.0 * bytes / baselineBytes:N1}%") : NotMeasured;
+                double serverMs = asStored ? 0 : model.EncodeMs / sent;
+                double decodeMs = model.DecodeMs / sent;
+                double sendSlowMs = bytes * 8 / 100e6 * 1000;
+                double sendFastMs = bytes * 8 / 1e9 * 1000;
+                // results written before the kept bytes were counted held every response's records as kept
+                long decoded = (model.KeptRecordBytes > 0 || !asStored ? model.KeptRecordBytes : measured.RecordBytes) + model.ExcessRecordBytes;
+                string dropped = asStored && decoded > 0 ? Invariant($"{100.0 * model.ExcessRecordBytes / decoded:N1}%") : "0%";
+                text.AppendLine(Invariant($"| {model.Encoding} | {FormatResponseBytes(bytes)} | {share} | {(serverMs == 0 ? "0 ms" : FormatResponseMs(serverMs))} | {FormatResponseMs(decodeMs)} ")
+                    + Invariant($"| {FormatResponseMs(serverMs + sendSlowMs + decodeMs)} | {FormatResponseMs(serverMs + sendFastMs + decodeMs)} | {dropped} |"));
+                if(asStored)
+                {
+                    notes.Add(Invariant($"*{model.Encoding}*: the server's read took {FormatResponseMs(model.EncodeMs / sent)} a response, much of it from the operating system's file cache."));
+                }
+
+                // results written before the priced responses were counted priced every response sent
+                int priced = model.PricedResponses > 0 ? model.PricedResponses : sent;
+                if(model.Encoding == TransportMeasurer.Stored && model.PricedUnpackedBytes > 0)
+                {
+                    notes.Add(Invariant($"*{model.Encoding}* is priced from the DbnPack index without decoding, at {(double)model.PricedRecords / priced:N0} records, ")
+                        + Invariant($"{FormatResponseBytes((double)model.PricedUnpackedBytes / priced)}")
+                        + " unpacked, a response: the records of the blocks sent, checked against what the client decoded.");
+                }
+
+                if(model.Encoding == TransportMeasurer.StoredDayFiles && (model.PricedUnpackedBytes > 0 || model.UnpricedUnits > 0))
+                {
+                    string mean = model.PricedUnpackedBytes > 0 ? Invariant($", {FormatResponseBytes((double)model.PricedUnpackedBytes / priced)} a response") : string.Empty;
+                    string over = model.UnpricedUnits > 0 ? Invariant($" over the {model.PricedResponses:N0} responses whose files all state it") : string.Empty;
+                    notes.Add(Invariant($"*{model.Encoding}* is priced without decoding from the DBN size each file's zstd frame states, header included{mean}{over}, ")
+                        + "checked against what the client decoded"
+                        + (model.UnpricedUnits > 0 ? Invariant($"; {model.UnpricedUnits:N0} files, written by 1.9 or earlier, state no size and could not be priced so.") : "."));
+                }
+            }
+
+            if(!models.Any(model => model.Encoding == TransportMeasurer.Stored))
+            {
+                notes.Add("No DbnPack file was in the run's cache, so no stored blocks were sent: compact it to DbnPack before the `transport` step to send them.");
+            }
+
+            foreach(string note in notes)
+            {
+                text.AppendLine();
+                text.AppendLine(note);
             }
         }
 

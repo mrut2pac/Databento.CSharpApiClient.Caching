@@ -8,6 +8,8 @@ using Databento.CSharpApiClient.Caching.Archive;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using ZstdSharp;
+
 namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
 {
     [TestClass]
@@ -16,6 +18,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         private const int CbboRecordSize = 80;
 
         private const string Call = "SPXW  250306C05000000";
+
+        private const string Put = "SPXW  250306P05000000";
 
         private static readonly DateTime Day = new(2025, 3, 3, 0, 0, 0, DateTimeKind.Utc);
 
@@ -97,6 +101,118 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         }
 
         [TestMethod]
+        public async Task AddStoredDayFiles_AnotherSymbolsFile_Throws()
+        {
+            // every response sent as stored is decoded and checked to be exactly its records
+            using TestCache source = new();
+            source.WriteCbbo(Call, Day, records: 5);
+            source.WriteCbbo(Put, Day, records: 5);
+            BenchmarkSettings settings = TransportStepTests.Settings(source);
+            await ImportStep.RunAsync(settings, CancellationToken.None);
+            SymbolDay call = new(TestCache.Opra, "cbbo-1m", Call, Day);
+            SymbolDay put = call with { Symbol = Put };
+            TransportDay day = await RecordSchema.Get("cbbo-1m").ReadTransportDayAsync(call, PathOf(settings, call), CancellationToken.None);
+            using TransportMeasurer measurer = new(new[] { 3 }, DbnPackArchive.GetWordTransforms("cbbo-1m"));
+
+            measurer.AddStoredDayFiles(new[] { day }, new[] { File.ReadAllBytes(PathOf(settings, call)) }, 0);
+            Assert.ThrowsException<InvalidDataException>(() => measurer.AddStoredDayFiles(new[] { day }, new[] { File.ReadAllBytes(PathOf(settings, put)) }, 0));
+        }
+
+        [TestMethod]
+        public async Task AddFiltered_AnHourOfADayFile_SendsWhatAStreamOfTheHourSends_AndTheStoredBlocksAsOneBlock()
+        {
+            // one symbol-day cut to an hour and compressed at level 3 is the hour's stream at level 3, so the two sizes pin the model's label and its level
+            using TestCache source = new();
+            source.WriteCbbo(Call, Day, records: 120);
+            BenchmarkSettings settings = await CompactedAsync(source);
+            SymbolDay symbolDay = new(TestCache.Opra, "cbbo-1m", Call, Day);
+            TransportDay hour = await RecordSchema.Get("cbbo-1m").ReadTransportHourAsync(symbolDay, PathOf(settings, symbolDay), 7, CancellationToken.None);
+            using StoredBlocks stored = await StoredBlocks.OpenAsync(settings.CacheRoot, TestCache.Opra, "cbbo-1m", CancellationToken.None);
+            using TransportMeasurer measurer = new(new[] { 3 }, DbnPackArchive.GetWordTransforms("cbbo-1m"));
+
+            measurer.Add(new[] { hour });
+            measurer.AddFiltered(new[] { hour }, new[] { File.ReadAllBytes(PathOf(settings, symbolDay)) }, new[] { await stored.ReadAsync(hour, CancellationToken.None) });
+            TransportResult result = measurer.Result(TestCache.Opra, "cbbo-1m", "hour");
+
+            Assert.AreEqual(result.Encodings.Single(encoding => encoding.Encoding == "zstd 3").Bytes, Model(result, TransportMeasurer.FilteredDayFiles).Bytes);
+            Assert.AreEqual(1, Model(result, TransportMeasurer.FilteredBlocks).Blocks, "the hour's records as one block");
+            Assert.IsTrue(Model(result, TransportMeasurer.FilteredBlocks).Bytes > 0);
+        }
+
+        [TestMethod]
+        public async Task AddFiltered_RecordsNotTheResponses_Throws()
+        {
+            using TestCache source = new();
+            source.WriteCbbo(Call, Day, records: 120);
+            BenchmarkSettings settings = await CompactedAsync(source);
+            SymbolDay symbolDay = new(TestCache.Opra, "cbbo-1m", Call, Day);
+            TransportDay hour = await RecordSchema.Get("cbbo-1m").ReadTransportHourAsync(symbolDay, PathOf(settings, symbolDay), 7, CancellationToken.None);
+            byte[] changed = hour.Records.ToArray();
+            changed[^1] ^= 1;
+            TransportDay other = new(changed, 0, hour.SliceRecordCounts, symbolDay, hour.DayFilterTicks.ToArray(), hour.HourStart);
+            using TransportMeasurer measurer = new(new[] { 3 }, DbnPackArchive.GetWordTransforms("cbbo-1m"));
+
+            Assert.ThrowsException<InvalidDataException>(() => measurer.AddFiltered(new[] { other }, new[] { File.ReadAllBytes(PathOf(settings, symbolDay)) }, null));
+        }
+
+        [TestMethod]
+        public async Task AddStoredDayFiles_FrameStatingNoSize_IsDecoded_ButNotPriced()
+        {
+            // as 1.9 and earlier wrote day files: the frame states no size, so a server could not price it without decoding
+            using TestCache source = new();
+            source.WriteCbbo(Call, Day, records: 20);
+            BenchmarkSettings settings = TransportStepTests.Settings(source);
+            await ImportStep.RunAsync(settings, CancellationToken.None);
+            SymbolDay symbolDay = new(TestCache.Opra, "cbbo-1m", Call, Day);
+            string path = PathOf(settings, symbolDay);
+            TransportDay day = await RecordSchema.Get("cbbo-1m").ReadTransportDayAsync(symbolDay, path, CancellationToken.None);
+            byte[] dbn;
+            using(Decompressor decompressor = new())
+            {
+                dbn = decompressor.Unwrap(File.ReadAllBytes(path)).ToArray();
+            }
+
+            byte[] streamed;
+            using(MemoryStream file = new())
+            {
+                using(CompressionStream compressing = new(file, 3))
+                {
+                    compressing.Write(dbn);
+                }
+
+                streamed = file.ToArray();
+            }
+
+            using TransportMeasurer measurer = new(new[] { 3 }, DbnPackArchive.GetWordTransforms("cbbo-1m"));
+
+            measurer.AddStoredDayFiles(new[] { day }, new[] { streamed }, 0);
+            TransportEncodingResult result = Model(measurer.Result(TestCache.Opra, "cbbo-1m", "day"), TransportMeasurer.StoredDayFiles);
+
+            Assert.AreEqual(1, result.UnpricedUnits);
+            Assert.AreEqual(0, result.PricedResponses);
+            Assert.AreEqual(0, result.PricedUnpackedBytes);
+            Assert.AreEqual(day.Records.Length, result.KeptRecordBytes, "decoded all the same");
+        }
+
+        [TestMethod]
+        public async Task AddStoredDayFilesAndAddFiltered_WarmUp_CountNothing()
+        {
+            using TestCache source = new();
+            source.WriteCbbo(Call, Day, records: 120);
+            BenchmarkSettings settings = TransportStepTests.Settings(source);
+            await ImportStep.RunAsync(settings, CancellationToken.None);
+            SymbolDay symbolDay = new(TestCache.Opra, "cbbo-1m", Call, Day);
+            TransportDay hour = await RecordSchema.Get("cbbo-1m").ReadTransportHourAsync(symbolDay, PathOf(settings, symbolDay), 7, CancellationToken.None);
+            byte[][] files = { File.ReadAllBytes(PathOf(settings, symbolDay)) };
+            using TransportMeasurer measurer = new(new[] { 3 }, DbnPackArchive.GetWordTransforms("cbbo-1m"));
+
+            measurer.AddStoredDayFiles(new[] { hour }, files, 100, count: false);
+            measurer.AddFiltered(new[] { hour }, files, null, count: false);
+
+            Assert.IsFalse(measurer.Result(TestCache.Opra, "cbbo-1m", "hour").Encodings.Any(encoding => TransportMeasurer.IsStoredModel(encoding.Encoding)), "no response was counted");
+        }
+
+        [TestMethod]
         public async Task AddStored_WarmUp_CountsNothing()
         {
             using TestCache source = new();
@@ -144,6 +260,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             await ImportStep.RunAsync(settings, CancellationToken.None);
             await MaintenanceSteps.CompactAsync(settings, "compact", CompactionMode.Auto, CancellationToken.None);
             return settings;
+        }
+
+        private static TransportEncodingResult Model(TransportResult result, string model)
+        {
+            return result.Encodings.Single(encoding => encoding.Encoding == model);
         }
 
         private static string PathOf(BenchmarkSettings settings, SymbolDay symbolDay)
