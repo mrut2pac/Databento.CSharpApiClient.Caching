@@ -1,11 +1,13 @@
 using System.Threading;
 using System.Threading.Tasks;
 
+using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Archive.Schemas;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Compaction;
 using Databento.CSharpApiClient.Caching.Export;
 using Databento.CSharpApiClient.Caching.Unpack;
+using Databento.CSharpApiClient.Caching.Verify;
 using Databento.CSharpApiClient.DataModel;
 
 namespace Databento.CSharpApiClient.Caching.Common
@@ -49,6 +51,20 @@ namespace Databento.CSharpApiClient.Caching.Common
         public Task ExportAsync(ExportGroupMonth groupMonth, ExportRun run, CancellationToken cancellationToken)
         {
             return new ArchiveGroupExport<TSource, TRecord>(this, groupMonth, run).RunAsync(cancellationToken);
+        }
+
+        public Task VerifyAsync(MonthFolder folder, VerifyRun run, CancellationToken cancellationToken)
+        {
+            return new MonthFolderVerification<TSource, TRecord>(this, folder, run).RunAsync(cancellationToken);
+        }
+
+        public async Task<ArchiveIndex> ReadArchiveIndexAsync(string path, CancellationToken cancellationToken)
+        {
+            IArchiveFileReader<TRecord> reader = await ArchiveFileOpener.OpenAsync(path, this.DayFileFormat, cancellationToken: cancellationToken).ConfigureAwait(false);
+            await using(reader.ConfigureAwait(false))
+            {
+                return reader.Index;
+            }
         }
     }
 }

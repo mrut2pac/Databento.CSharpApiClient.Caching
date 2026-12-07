@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+
+namespace Databento.CSharpApiClient.Caching.Tool.Commands
+{
+    /// <summary>
+    /// What the commands write and parse alike: progress lines, lists in a text report, and day and month arguments
+    /// </summary>
+    internal static class CommandText
+    {
+        /// <summary>
+        /// Writes a progress line: how far, how long, how long still, and what
+        /// </summary>
+        public static string FormatProgress(double? percentDone, TimeSpan elapsed, TimeSpan? estimatedRemaining, string detail)
+        {
+            string percent = percentDone.HasValue ? Invariant($"{percentDone.Value,5:F1}%") : "     ";
+            string remaining = estimatedRemaining.HasValue ? Invariant($", {FormatDuration(estimatedRemaining.Value)} left") : string.Empty;
+            return Invariant($"{percent} {FormatDuration(elapsed)}{remaining}  {detail}");
+        }
+
+        /// <summary>
+        /// Writes a duration as hours, minutes and seconds
+        /// </summary>
+        public static string FormatDuration(TimeSpan duration)
+        {
+            return duration.TotalHours >= 1 ? Invariant($"{(int)duration.TotalHours}h{duration.Minutes:00}m") : Invariant($"{duration.Minutes}m{duration.Seconds:00}s");
+        }
+
+        /// <summary>
+        /// Writes a titled list, at most a number of its items and how many more there are, nothing when it is empty
+        /// </summary>
+        public static void WriteList<T>(TextWriter output, string title, IReadOnlyList<T> items, Func<T, string> formatItem, int maxItems = 20)
+        {
+            if(items.Count == 0)
+            {
+                return;
+            }
+
+            output.WriteLine(Invariant($"{title} ({items.Count:N0}):"));
+            for(int i = 0; i < items.Count && i < maxItems; i++)
+            {
+                output.WriteLine(Invariant($"  {formatItem(items[i])}"));
+            }
+
+            if(items.Count > maxItems)
+            {
+                output.WriteLine(Invariant($"  and {items.Count - maxItems:N0} more; --json lists them all"));
+            }
+        }
+
+        /// <summary>
+        /// Parses a UTC day, <c>yyyy-MM-dd</c>
+        /// </summary>
+        /// <exception cref="UsageException">The text is no such day</exception>
+        public static DateOnly ParseDay(string text, string optionName)
+        {
+            if(!DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day))
+            {
+                throw new UsageException(Invariant($"{optionName} {text} is no day: give it as yyyy-MM-dd."));
+            }
+
+            return day;
+        }
+
+        /// <summary>
+        /// Parses a UTC day, or <c>null</c> for no text
+        /// </summary>
+        public static DateOnly? ParseOptionalDay(string text, string optionName)
+        {
+            return text == null ? null : ParseDay(text, optionName);
+        }
+
+        /// <summary>
+        /// Parses a month, <c>yyyy-MM</c>, as its first day, or <c>null</c> for no text
+        /// </summary>
+        /// <exception cref="UsageException">The text is no such month</exception>
+        public static DateOnly? ParseOptionalMonth(string text, string optionName)
+        {
+            if(text == null)
+            {
+                return null;
+            }
+
+            if(!DateOnly.TryParseExact(text, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly month))
+            {
+                throw new UsageException(Invariant($"{optionName} {text} is no month: give it as yyyy-MM."));
+            }
+
+            return month;
+        }
+    }
+}

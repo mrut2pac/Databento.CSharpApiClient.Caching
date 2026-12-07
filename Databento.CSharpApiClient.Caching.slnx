@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Databento.CSharpApiClient.Caching/Databento.CSharpApiClient.Caching.csproj" />
+    <Project Path="src/Databento.CSharpApiClient.Caching.Tool/Databento.CSharpApiClient.Caching.Tool.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Databento.CSharpApiClient.Caching.Benchmarks.UnitTests/Databento.CSharpApiClient.Caching.Benchmarks.UnitTests.csproj" />

@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Databento.CSharpApiClient.Caching\Databento.CSharpApiClient.Caching.csproj" />
+    <ProjectReference Include="..\..\src\Databento.CSharpApiClient.Caching.Tool\Databento.CSharpApiClient.Caching.Tool.csproj" />
   </ItemGroup>
 
   <ItemGroup>

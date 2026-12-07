@@ -435,6 +435,27 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 7007, Level = LogLevel.Warning, Message = "Kept {Folder}, an export a stopped run left incomplete, after deleting the files its journal lists: {Reason}")]
         public static partial void ExportIncompleteKept(this ILogger logger, string folder, string reason);
 
+        [LoggerMessage(EventId = 8001, Level = LogLevel.Information, Message = "Verifying {CacheRoot}{CountsOnly} ...")]
+        public static partial void VerifyStarted(this ILogger logger, string cacheRoot, string countsOnly);
+
+        [LoggerMessage(
+            EventId = 8002,
+            Level = LogLevel.Information,
+            Message = "Verifying {CacheRoot} done: {DayFilesChecked:N0} day file(s), {ArchiveFilesChecked:N0} archive file(s) and {BackupsChecked:N0} backup(s) read, {FailureCount:N0} failed")]
+        public static partial void VerifyFinished(this ILogger logger, string cacheRoot, long dayFilesChecked, long archiveFilesChecked, int backupsChecked, int failureCount);
+
+        [LoggerMessage(EventId = 8003, Level = LogLevel.Warning, Message = "{Path} failed verification: {Error}")]
+        public static partial void VerifyFileFailed(this ILogger logger, string path, string error);
+
+        [LoggerMessage(EventId = 8004, Level = LogLevel.Warning, Message = "Verifying {CacheRoot} refused: {Reason}")]
+        public static partial void VerifyRefused(this ILogger logger, string cacheRoot, string reason);
+
+        [LoggerMessage(EventId = 8005, Level = LogLevel.Error, Message = "Verifying {CacheRoot} failed")]
+        public static partial void VerifyFailed(this ILogger logger, string cacheRoot, Exception exception);
+
+        [LoggerMessage(EventId = 8006, Level = LogLevel.Information, Message = "Verifying {CacheRoot} canceled after {FoldersChecked:N0} month folder(s)")]
+        public static partial void VerifyCanceled(this ILogger logger, string cacheRoot, int foldersChecked);
+
         /// <summary>
         /// Logs the start of a time-series request
         /// </summary>
