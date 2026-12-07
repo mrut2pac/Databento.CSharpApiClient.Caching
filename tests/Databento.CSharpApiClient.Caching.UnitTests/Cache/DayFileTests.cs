@@ -353,7 +353,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
-        public async Task Write_StreamedDayWithARecordDbnCannotHoldPastTheFirstBlock_ThrowsItAndLeavesNoFile()
+        public async Task Write_StreamedDayWithARecordDbnCannotHoldPastTheFirstZstdBlock_ThrowsItAndLeavesNoFile()
         {
             // past the encoder's first 64 KB, zstd holds part of the frame: the record's error is the one told, not zstd's at the frame's short end
             CbboRecordDbn[] records = Enumerable.Range(0, 2000).Select(i => Cbbo(4.05)).ToArray();
@@ -366,7 +366,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
-        public async Task Write_StreamedDayCanceledPastTheFirstBlock_IsCanceledAndLeavesNoFile()
+        public async Task Write_StreamedDayCanceledPastTheFirstZstdBlock_IsCanceledAndLeavesNoFile()
         {
             using CancellationTokenSource cancellation = new();
             CbboRecordDbn[] records = Enumerable.Range(0, 2000).Select(i => Cbbo(4.05)).ToArray();

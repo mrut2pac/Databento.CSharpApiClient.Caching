@@ -44,7 +44,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
 
         /// <summary>
         /// The most records a day's DBN is encoded from into one buffer in memory, which holds at most 2 GB. A day of more, such as a front-month future's mbp-10 day, is streamed through zstd
-        /// into its file, and compacted a run of slices at a time; this many of the largest record, mbp-10's 368 bytes, take 736 MB.
+        /// into its file, and compacted several whole slices at a time; this many of the largest record, mbp-10's 368 bytes, take 736 MB.
         /// </summary>
         internal const int MaxRecordsEncodedAtOnce = 1 << 21;
 
@@ -202,10 +202,10 @@ namespace Databento.CSharpApiClient.Caching.Cache
             }
 
             long dbnLength = await GetDbnLengthAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false);
-            using(LengthCountingStream counted = new())
+            using(LengthCountingStream countingStream = new())
             {
-                await StreamZstdFrameAsync(counted, format, metadata, symbol, day, records, dbnLength, cancellationToken).ConfigureAwait(false);
-                return counted.Length;
+                await StreamZstdFrameAsync(countingStream, format, metadata, symbol, day, records, dbnLength, cancellationToken).ConfigureAwait(false);
+                return countingStream.Length;
             }
         }
 
@@ -233,7 +233,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Encodes records as DBN under a day's metadata, uncompressed: a run of a day's records, its metadata that of the whole day
+        /// Encodes records as DBN under a day's metadata, uncompressed: some of a day's records, its metadata that of the whole day
         /// </summary>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
         internal static async Task<byte[]> EncodeDbnAsync<TSource, TRecord>(
