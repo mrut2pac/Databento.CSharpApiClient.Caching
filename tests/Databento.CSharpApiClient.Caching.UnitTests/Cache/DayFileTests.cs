@@ -313,6 +313,102 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
+        public async Task Write_DayOfMoreRecordsThanEncodedAtOnce_IsStreamedAsOneFrameThatStatesItsSize()
+        {
+            // a day past what one buffer holds, as a front-month future's mbp-10 day, is streamed through zstd into its file, read as any other
+            CbboRecordDbn[] records = { Cbbo(4.05), Cbbo(4.10), Cbbo(4.15) };
+            byte[] dbnBytes = await DayFile.EncodeDbnAsync(DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, records, CancellationToken.None);
+
+            bool written = await DayFile.WriteAsync(
+                this.DbnPath,
+                DayFileFormats.Cbbo1Min,
+                Datasets.OpraPillar,
+                Option,
+                Day,
+                records,
+                overwrite: true,
+                CancellationToken.None,
+                maxRecordsEncodedAtOnce: 2);
+
+            Assert.IsTrue(written);
+
+            byte[] fileBytes = File.ReadAllBytes(this.DbnPath);
+            CollectionAssert.AreEqual(dbnBytes, ReadDecompressed(this.DbnPath));
+            Assert.AreEqual((ulong)dbnBytes.Length, ZstdFrame.GetStatedContentSize(fileBytes));
+            Assert.AreEqual((ulong)dbnBytes.Length, Decompressor.GetDecompressedSize(fileBytes), "one frame");
+            CollectionAssert.AreEqual(
+                records.Select(record => record.Price).ToArray(),
+                (await DayFile.ReadAsync(this.DbnPath, DayFileFormats.Cbbo1Min, CancellationToken.None)).Select(record => record.Price).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Measure_DayOfMoreRecordsThanEncodedAtOnce_IsTheSizeOfTheFileWritten()
+        {
+            CbboRecordDbn[] records = { Cbbo(4.05), Cbbo(4.10), Cbbo(4.15) };
+
+            long measuredSize = await DayFile.MeasureAsync(DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, records, CancellationToken.None, maxRecordsEncodedAtOnce: 2);
+            await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, records, overwrite: true, CancellationToken.None, maxRecordsEncodedAtOnce: 2);
+
+            Assert.AreEqual(new FileInfo(this.DbnPath).Length, measuredSize);
+        }
+
+        [TestMethod]
+        public async Task Write_StreamedDayWithARecordDbnCannotHoldPastTheFirstBlock_ThrowsItAndLeavesNoFile()
+        {
+            // past the encoder's first 64 KB, zstd holds part of the frame: the record's error is the one told, not zstd's at the frame's short end
+            CbboRecordDbn[] records = Enumerable.Range(0, 2000).Select(i => Cbbo(4.05)).ToArray();
+            records[^1].Price = double.PositiveInfinity;
+
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(
+                () => DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, records, overwrite: true, CancellationToken.None, maxRecordsEncodedAtOnce: 2));
+
+            Assert.AreEqual(0, Directory.GetFiles(this.directory).Length, "neither the day file nor its temporary file");
+        }
+
+        [TestMethod]
+        public async Task Write_StreamedDayCanceledPastTheFirstBlock_IsCanceledAndLeavesNoFile()
+        {
+            using CancellationTokenSource cancellation = new();
+            CbboRecordDbn[] records = Enumerable.Range(0, 2000).Select(i => Cbbo(4.05)).ToArray();
+            CancelingList<CbboRecordDbn> canceling = new(records, 1500, cancellation);
+
+            Exception thrown = null;
+            try
+            {
+                await DayFile.WriteAsync(this.DbnPath, DayFileFormats.Cbbo1Min, Datasets.OpraPillar, Option, Day, canceling, overwrite: true, cancellation.Token, maxRecordsEncodedAtOnce: 2);
+            }
+            catch(Exception ex)
+            {
+                thrown = ex;
+            }
+
+            Assert.IsInstanceOfType(thrown, typeof(OperationCanceledException), thrown?.ToString());
+
+            Assert.AreEqual(0, Directory.GetFiles(this.directory).Length, "neither the day file nor its temporary file");
+        }
+
+        [TestMethod]
+        public async Task Write_StreamedDayWithARecordDbnCannotHold_ThrowsAndLeavesNoFile()
+        {
+            CbboRecordDbn record = Cbbo(4.15);
+            record.Price = double.PositiveInfinity;
+
+            await Assert.ThrowsExceptionAsync<InvalidDataException>(
+                () => DayFile.WriteAsync(
+                    this.DbnPath,
+                    DayFileFormats.Cbbo1Min,
+                    Datasets.OpraPillar,
+                    Option,
+                    Day,
+                    new[] { Cbbo(4.05), Cbbo(4.10), record },
+                    overwrite: true,
+                    CancellationToken.None,
+                    maxRecordsEncodedAtOnce: 2));
+
+            Assert.AreEqual(0, Directory.GetFiles(this.directory).Length, "neither the day file nor its temporary file");
+        }
+
+        [TestMethod]
         public async Task Read_DayWrittenAsAStreamedFrame_GivesItsRecords()
         {
             // as 1.9.0 and earlier wrote day files: a frame that states no size
@@ -695,5 +791,52 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         /// Records written as a day file, and the DBN the file holds, uncompressed
         /// </summary>
         private sealed record WrittenDay(CbboRecordDbn[] Records, byte[] DbnBytes);
+
+        /// <summary>
+        /// Records that cancel a token as one of them is read, to cancel a write partway
+        /// </summary>
+        private sealed class CancelingList<T> : IReadOnlyList<T>
+        {
+            private readonly IReadOnlyList<T> items;
+
+            private readonly int cancelAt;
+
+            private readonly CancellationTokenSource cancellation;
+
+            public CancelingList(IReadOnlyList<T> items, int cancelAt, CancellationTokenSource cancellation)
+            {
+                this.items = items;
+                this.cancelAt = cancelAt;
+                this.cancellation = cancellation;
+            }
+
+            public int Count => this.items.Count;
+
+            public T this[int index]
+            {
+                get
+                {
+                    if(index == this.cancelAt)
+                    {
+                        this.cancellation.Cancel();
+                    }
+
+                    return this.items[index];
+                }
+            }
+
+            public IEnumerator<T> GetEnumerator()
+            {
+                for(int i = 0; i < this.items.Count; ++i)
+                {
+                    yield return this[i];
+                }
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
+            {
+                return this.GetEnumerator();
+            }
+        }
     }
 }

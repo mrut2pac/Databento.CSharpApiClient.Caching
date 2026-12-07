@@ -43,6 +43,12 @@ namespace Databento.CSharpApiClient.Caching.Cache
         private const int MaxPooledBufferSize = 16 << 20;
 
         /// <summary>
+        /// The most records a day's DBN is encoded from into one buffer in memory, which holds at most 2 GB. A day of more, such as a front-month future's mbp-10 day, is streamed through zstd
+        /// into its file, and compacted a run of slices at a time; this many of the largest record, mbp-10's 368 bytes, take 736 MB.
+        /// </summary>
+        internal const int MaxRecordsEncodedAtOnce = 1 << 21;
+
+        /// <summary>
         /// Compressors and decompressors, taken by a write or read and given back after it, since one serves one call at a time; each pool keeps at most one a processor,
         /// however many calls ran at once
         /// </summary>
@@ -112,6 +118,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <param name="overwrite">Whether a file already there is replaced; when not, the file there is kept and this write dropped</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <param name="onDirectoryCreated">Told the folder just created, before the file is; for tests</param>
+        /// <param name="maxRecordsEncodedAtOnce">The most records encoded in memory before the file is written; a day of more is streamed into it. For tests</param>
         /// <returns><c>true</c> when the file now holds these records, <c>false</c> when a file already there was kept</returns>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold, as <see cref="DbnWriter"/> refuses it; no file is written</exception>
         /// <exception cref="ArgumentException">The dataset or symbol cannot be written in DBN metadata</exception>
@@ -125,7 +132,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
             IReadOnlyList<TRecord> records,
             bool overwrite,
             CancellationToken cancellationToken,
-            Action<string> onDirectoryCreated = null)
+            Action<string> onDirectoryCreated = null,
+            int maxRecordsEncodedAtOnce = MaxRecordsEncodedAtOnce)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -133,11 +141,22 @@ namespace Databento.CSharpApiClient.Caching.Cache
             string temporaryPath = Invariant($"{path}.{Guid.NewGuid():N}.tmp");
             try
             {
-                ArraySegment<byte> frameBytes = await EncodeZstdFrameAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false);
+                // a day streamed into its file is measured first, so a first record DBN cannot hold creates no folder, as a day encoded in memory
+                bool streamed = records.Count > maxRecordsEncodedAtOnce;
+                long dbnLength = streamed ? await GetDbnLengthAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false) : 0;
+                ArraySegment<byte> frameBytes = streamed ? default : await EncodeZstdFrameAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false);
                 FileStream temporaryFileStream = CreateTemporaryFile(temporaryPath, onDirectoryCreated);
                 await using(temporaryFileStream.ConfigureAwait(false))
                 {
-                    await temporaryFileStream.WriteAsync(frameBytes, cancellationToken).ConfigureAwait(false);
+                    if(streamed)
+                    {
+                        await StreamZstdFrameAsync(temporaryFileStream, format, metadata, symbol, day, records, dbnLength, cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await temporaryFileStream.WriteAsync(frameBytes, cancellationToken).ConfigureAwait(false);
+                    }
+
                     temporaryFileStream.Flush(flushToDisk: true);
                 }
 
@@ -171,12 +190,23 @@ namespace Databento.CSharpApiClient.Caching.Cache
             string symbol,
             DateTime day,
             IReadOnlyList<TRecord> records,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            int maxRecordsEncodedAtOnce = MaxRecordsEncodedAtOnce)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
             DbnMetadata metadata = CreateCheckedMetadata(format, dataset, symbol, day, records);
-            return (await EncodeZstdFrameAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false)).Count;
+            if(records.Count <= maxRecordsEncodedAtOnce)
+            {
+                return (await EncodeZstdFrameAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false)).Count;
+            }
+
+            long dbnLength = await GetDbnLengthAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false);
+            using(LengthCountingStream counted = new())
+            {
+                await StreamZstdFrameAsync(counted, format, metadata, symbol, day, records, dbnLength, cancellationToken).ConfigureAwait(false);
+                return counted.Length;
+            }
         }
 
         /// <summary>
@@ -196,6 +226,26 @@ namespace Databento.CSharpApiClient.Caching.Cache
             where TRecord : class, TSource
         {
             DbnMetadata metadata = CreateCheckedMetadata(format, dataset, symbol, day, records);
+            using(MemoryStream dbnStream = await EncodeDbnStreamAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false))
+            {
+                return dbnStream.ToArray();
+            }
+        }
+
+        /// <summary>
+        /// Encodes records as DBN under a day's metadata, uncompressed: a run of a day's records, its metadata that of the whole day
+        /// </summary>
+        /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
+        internal static async Task<byte[]> EncodeDbnAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            DbnMetadata metadata,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
             using(MemoryStream dbnStream = await EncodeDbnStreamAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false))
             {
                 return dbnStream.ToArray();
@@ -266,7 +316,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// Gets a day file's metadata, checked on its own, so the writer's refusal of a record can only be a record's
         /// </summary>
         /// <exception cref="ArgumentException">The dataset or symbol cannot be written in DBN metadata</exception>
-        private static DbnMetadata CreateCheckedMetadata<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records)
+        internal static DbnMetadata CreateCheckedMetadata<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
@@ -298,19 +348,98 @@ namespace Databento.CSharpApiClient.Caching.Cache
             MemoryStream dbnStream = new();
             try
             {
-                await format.WriteDbn(dbnStream, metadata, ToAsyncEnumerable(records), cancellationToken).ConfigureAwait(false);
+                await WriteDbnAsync(dbnStream, format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false);
                 return dbnStream;
-            }
-            catch(ArgumentException ex)
-            {
-                await dbnStream.DisposeAsync().ConfigureAwait(false);
-                throw new InvalidDataException(Invariant($"A record of {symbol} {day:yyyy-MM-dd} cannot be written as DBN: {ex.Message}"), ex);
             }
             catch
             {
                 await dbnStream.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Writes the records, under checked metadata, as uncompressed DBN into a stream
+        /// </summary>
+        /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
+        private static async Task WriteDbnAsync<TSource, TRecord>(
+            Stream destination,
+            DayFileFormat<TSource, TRecord> format,
+            DbnMetadata metadata,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            try
+            {
+                await format.WriteDbn(destination, metadata, ToAsyncEnumerable(records), cancellationToken).ConfigureAwait(false);
+            }
+            catch(ArgumentException ex)
+            {
+                throw new InvalidDataException(Invariant($"A record of {symbol} {day:yyyy-MM-dd} cannot be written as DBN: {ex.Message}"), ex);
+            }
+        }
+
+        /// <summary>
+        /// Gets the size of the records' DBN without encoding it all: the header's size and the first record's times the records, as a day file's records are all of one schema and size
+        /// </summary>
+        /// <exception cref="InvalidDataException">The first record holds a value DBN cannot hold</exception>
+        private static async Task<long> GetDbnLengthAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> format,
+            DbnMetadata metadata,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            long headerLength = (await EncodeDbnAsync(format, metadata, symbol, day, Array.Empty<TRecord>(), cancellationToken).ConfigureAwait(false)).Length;
+            long recordLength = (await EncodeDbnAsync(format, metadata, symbol, day, new[] { records[0] }, cancellationToken).ConfigureAwait(false)).Length - headerLength;
+            return headerLength + (recordLength * records.Count);
+        }
+
+        /// <summary>
+        /// Streams the records, under checked metadata, as DBN through zstd into a stream, as one frame that states its size, as <see cref="EncodeZstdFrameAsync"/> makes it, without holding
+        /// the DBN in memory; zstd refuses a frame of another size than <paramref name="dbnLength"/>. A write that fails leaves the frame unfinished, so its error is the one told.
+        /// </summary>
+        /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
+        private static async Task StreamZstdFrameAsync<TSource, TRecord>(
+            Stream destination,
+            DayFileFormat<TSource, TRecord> format,
+            DbnMetadata metadata,
+            string symbol,
+            DateTime day,
+            IReadOnlyList<TRecord> records,
+            long dbnLength,
+            CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            CompressionStream zstdStream = new(destination, ZstdLevel, leaveOpen: true);
+            try
+            {
+                zstdStream.SetPledgedSrcSize((ulong)dbnLength);
+                await WriteDbnAsync(zstdStream, format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                // ending the frame would fail on its pledged size and hide the error in flight; the caller drops what was written
+                try
+                {
+                    zstdStream.Dispose();
+                }
+                catch(Exception ex) when(ex is ZstdException || ex is IOException)
+                {
+                }
+
+                throw;
+            }
+
+            await zstdStream.DisposeAsync().ConfigureAwait(false);
         }
 
         /// <summary>

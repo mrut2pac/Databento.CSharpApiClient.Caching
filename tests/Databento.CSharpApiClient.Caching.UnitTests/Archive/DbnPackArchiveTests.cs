@@ -520,6 +520,37 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
+        public async Task EncodeDayAsync_MoreRecordsThanEncodedAtOnce_GivesTheBlocksOfOneEncode()
+        {
+            // a day past what one buffer holds is encoded a run of slices at a time: slice 0, slice 1 alone as it holds more records than that, then slices 5 and 10 together
+            CbboRecordDbn[] records = Cbbo1SecReceivedAt(10, 20, 1000, 1010, 1020, 5000, 4400, 9000);
+            byte[] dbn = await DayFile.EncodeDbnAsync(DayFileFormats.Cbbo1Sec, CacheFixture.Opra, Call, October16, records, CancellationToken.None);
+            DbnPackDay encodedAtOnce = DbnPackArchive.SliceDay(DayFileFormats.Cbbo1Sec, Call, October16, records, dbn, DbnPackSliceLength.FifteenMinutes);
+
+            DbnPackDay encodedInRuns = await DbnPackArchive.EncodeDayAsync(
+                DayFileFormats.Cbbo1Sec,
+                CacheFixture.Opra,
+                Call,
+                October16,
+                records,
+                DbnPackSliceLength.FifteenMinutes,
+                DbnBlock.CompressionLevel,
+                DbnBlockEncodingChoice.WordTransformShuffleZstd,
+                CancellationToken.None,
+                maxRecordsEncodedAtOnce: 4);
+
+            CollectionAssert.AreEqual(encodedAtOnce.HeaderBlock.ToArray(), encodedInRuns.HeaderBlock.ToArray());
+            CollectionAssert.AreEqual(new[] { 0, 1, 5, 10 }, encodedInRuns.Slices.Select(slice => slice.SliceNumber).ToArray());
+            CollectionAssert.AreEqual(new[] { false, false, true, false }, encodedInRuns.Slices.Select(slice => slice.HoldsEarlierRecords).ToArray());
+            Assert.AreEqual(encodedAtOnce.Slices.Count, encodedInRuns.Slices.Count);
+            for(int i = 0; i < encodedAtOnce.Slices.Count; ++i)
+            {
+                Assert.AreEqual(encodedAtOnce.Slices[i].RecordCount, encodedInRuns.Slices[i].RecordCount);
+                CollectionAssert.AreEqual(encodedAtOnce.Slices[i].Block.ToArray(), encodedInRuns.Slices[i].Block.ToArray(), Invariant($"slice {i}"));
+            }
+        }
+
+        [TestMethod]
         [DataRow("as written", true)]
         [DataRow("a slice in plain zstd", true)]
         [DataRow("the header block in another encoding", false)]
