@@ -147,7 +147,7 @@ In encoding 2 a statistics symbol-day's block takes more than its records compre
 
 ### The schemas the client added in 2.10.0
 
-They were measured the same way on one bought day of each, one instrument a day as the cache would keep it: XLU for mbo, mbp-1 and mbp-10 and QQQ for tbbo and imbalance on XNAS.ITCH, an SPXW option for cmbp-1, every SPXW option for definition and every XNAS.ITCH symbol for status. The cache holds mbo, mbp-1 and mbp-10 with these tables, the cache's tables above ([#94](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/94)); the others' tables wait for the cache to hold the schemas, and a block names its own transforms, so adding them changes no format.
+They were measured the same way on one bought day of each, one instrument a day as the cache would keep it: XLU for mbo, mbp-1 and mbp-10 and QQQ for tbbo and imbalance on XNAS.ITCH, an SPXW option for cmbp-1, every SPXW option for definition and every XNAS.ITCH symbol for status. The archive code has these tables for mbo, mbp-1 and mbp-10, the cache's tables above, though the cached client does not offer the three schemas ([#94](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/94)); the others' tables wait for the cache to hold the schemas, and a block names its own transforms, so adding them changes no format.
 
 | Schema | Transforms, from word 0 (N none, D delta, Z zigzag delta) | Zigzag on every word | The table |
 |---|---|--:|--:|

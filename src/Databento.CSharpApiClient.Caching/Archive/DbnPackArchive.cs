@@ -226,9 +226,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Gets whether the cache holds a schema, by Databento's name of it
+        /// Gets whether DbnPack has a word-transform table for a schema, by Databento's name of it: every schema the archive holds, some of which the cached client does not offer
         /// </summary>
-        internal static bool IsCachedSchema(string schema)
+        internal static bool HasWordTransforms(string schema)
         {
             return schema != null && WordTransformsBySchema.ContainsKey(schema);
         }
