@@ -56,7 +56,8 @@ Changed
   imbalance, status and definition calls: they throw NotSupportedException and ask Databento nothing.
 - CachedDatabentoClient names its cancellation token cancellationToken, and NotCachedException its symbol-days
   missingSymbolDays.
-- Log properties are named for what they hold: File is Path, and most counts end in Count; the CHANGELOG lists each event.
+- Log properties are named for what they hold: File is Path, and most counts end in Count; the CHANGELOG lists each
+  event.
 - A symbol-day of more than 2,097,152 records is streamed into its day file and compacted a few slices at a time,
   where it failed past 2 GB of DBN.
 
