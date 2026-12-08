@@ -6,11 +6,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-08
+
+**Upgrading:** nothing to do.
+
 ### Added
 - `DatabentoCacheInfo.ReadAsync` takes an `IProgress<CacheInfoProgress>`, in an overload of its own, told after each month folder it reads: the folders read and planned, the folder, the time taken, and the `CacheSchemaInfo` of a schema whose last folder it was, so a caller can show each schema as soon as it is read ([#170](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/170)).
 
 ### Changed
 - `databento-cache info` writes a progress line to the error output each time the whole percent of month folders read changes, which `--quiet` leaves out, also with `--json`, and as text writes each schema as soon as it is read, then the cache's format, state and total; it said nothing until the whole cache was read. `--json` still writes one report at the end ([#170](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/170)).
+- The Tool's README, its NuGet page, gives each command a section: a table of its arguments and options with their defaults, what it does and when it changes or keeps files, and examples, such as switching the archive from Parquet to DbnPack and moving a cache to another disk.
 
 ## [2.0.0] - 2026-12-08
 
@@ -322,7 +327,8 @@ The first release, built on `Databento.CSharpApiClient` 2.6.0.
 - `DatabentoArchiveCompactor`: folds day files into Parquet, one archive per dataset, schema, group and month, as a full file and at most one delta. OPRA options are grouped by their parent (`SPXW.OPT`) and CME futures by theirs (`MNQ.FUT`). Each new file is checked against its sources, record by record by default (`ArchiveVerification`), before it is published and the files it replaces are deleted. Optional `IArchiveDayCheck`s flag suspect days in the report.
 - `DatabentoCacheBackup` and `DatabentoCacheRestore`: the whole cache as one tar with a SHA-256 manifest, kept in an `IBackupStore` (`LocalDirectoryBackupStore` for a local or synced folder) under a `BackupRetention`. A restore checks every file before it touches the cache, says what happens to the cache's own files (`ExistingCacheFiles`), and refuses while an `ICacheInUseChecker` reports the cache in use. A dry run of a restore unpacks and checks a backup without touching the cache.
 
-[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.11.0...v2.0.0
 [1.11.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.9.1...v1.10.0

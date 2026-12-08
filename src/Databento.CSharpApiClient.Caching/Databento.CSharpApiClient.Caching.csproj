@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query or into DbnPack, built for reading a contract's day, an export of the cache as Hive-partitioned Parquet, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;dbn;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,19 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v2.1.0 - 2026-12-08
+
+Upgrading: nothing to do.
+
+Added
+- DatabentoCacheInfo.ReadAsync takes a progress of CacheInfoProgress, in an overload of its own, told after each month
+  folder it reads, with the schema that folder completes, so a caller can show each schema as soon as it is read.
+
+Changed
+- databento-cache info writes progress to the error output and, as text, each schema as soon as it is read; it said
+  nothing until the whole cache was read.
+- The Tool's README gives each command a table of its arguments and options, what it does and examples.
+
 v2.0.0 - 2026-12-08
 
 Upgrading: code that uses a name 1.10.0 marked obsolete no longer compiles: use the name its warning gave, and delete
