@@ -208,7 +208,7 @@ Reports go to the output as text or with `--json` as the library's report object
 
 ## Performance
 
-Measured with version 1.11.0, the Parquet archive with 1.10.0 as 1.11.0 changed only how DbnPack files are written, and the benchmark app in [`benchmarks/`](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md), on an AMD Ryzen 9 3900X with an NVMe SSD, Windows 10, .NET 8 and Server GC. The app never calls Databento; run it on your own cache, or on generated data, to get the same report for your machine.
+Measured with version 2.0.0, the Parquet archive with 1.10.0 as neither 1.11.0 nor 2.0.0 changed the Parquet archive, and the benchmark app in [`benchmarks/`](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md), on an AMD Ryzen 9 3900X with an NVMe SSD, Windows 10, .NET 8 and Server GC. The app never calls Databento; run it on your own cache, or on generated data, to get the same report for your machine.
 
 ### On real data
 
@@ -216,14 +216,14 @@ A copy of a cache of real Databento data: 238 symbol-days of OPRA cbbo-1s over 2
 
 | Schema | Readers | Day files | Parquet archive | DbnPack archive |
 |---|--:|--:|--:|--:|
-| OPRA cbbo-1s | 1 | 7.3 ms, 137/s | 10.6 ms, 95/s | 4.6 ms, 219/s |
-| OPRA cbbo-1s | 8 | 13.4 ms, 595/s | 56.5 ms, 141/s | 12.3 ms, 650/s |
-| OPRA cbbo-1m | 1 | 0.3 ms, 3,484/s | 1.6 ms, 617/s | 0.4 ms, 2,563/s |
-| OPRA cbbo-1m | 8 | 0.6 ms, 13,590/s | 8.0 ms, 1,002/s | 0.7 ms, 11,267/s |
-| CME bbo-1m | 1 | 0.5 ms, 1,819/s | 1.6 ms, 627/s | 0.6 ms, 1,744/s |
-| CME bbo-1m | 8 | 0.6 ms, 13,059/s | 4.0 ms, 1,997/s | 0.7 ms, 11,046/s |
+| OPRA cbbo-1s | 1 | 7.3 ms, 137/s | 10.6 ms, 95/s | 4.6 ms, 218/s |
+| OPRA cbbo-1s | 8 | 11.8 ms, 677/s | 56.5 ms, 141/s | 10.8 ms, 738/s |
+| OPRA cbbo-1m | 1 | 0.3 ms, 3,098/s | 1.6 ms, 617/s | 0.4 ms, 2,740/s |
+| OPRA cbbo-1m | 8 | 0.6 ms, 14,329/s | 8.0 ms, 1,002/s | 0.6 ms, 12,957/s |
+| CME bbo-1m | 1 | 0.6 ms, 1,735/s | 1.6 ms, 627/s | 0.5 ms, 1,903/s |
+| CME bbo-1m | 8 | 0.5 ms, 14,715/s | 4.0 ms, 1,997/s | 0.6 ms, 13,359/s |
 
-Every read was checked against the source cache's day files, or, for the months it held only as archive files, the day files the unpacker wrote from them, after the restore and the unpack too: none differed. The full reports: [Parquet](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/results/1.10.0-real.md), [DbnPack](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/results/1.11.0-real-dbnpack.md).
+Every read was checked against the source cache's day files, or, for the months it held only as archive files, the day files the unpacker wrote from them, after the restore and the unpack too: none differed. The full reports: [Parquet](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/results/1.10.0-real.md), [DbnPack](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/results/2.0.0-real-dbnpack.md).
 
 ### On synthetic data
 
@@ -231,19 +231,19 @@ Every read was checked against the source cache's day files, or, for the months 
 
 | Cache | Readers | Mean | p99 | Reads/s |
 |---|--:|--:|--:|--:|
-| day files | 1 | 0.6 ms | 1.2 ms | 1,579 |
-| day files | 8 | 0.5 ms | 2.8 ms | 15,574 |
+| day files | 1 | 0.6 ms | 1.1 ms | 1,657 |
+| day files | 8 | 0.4 ms | 1.1 ms | 17,990 |
 | Parquet archive | 1 | 4.0 ms | 60.2 ms | 249 |
 | Parquet archive | 8 | 12.4 ms | 119.7 ms | 643 |
-| DbnPack archive | 1 | 1.6 ms | 45.4 ms | 620 |
-| DbnPack archive | 8 | 3.9 ms | 112.5 ms | 2,026 |
+| DbnPack archive | 1 | 1.5 ms | 44.0 ms | 652 |
+| DbnPack archive | 8 | 4.1 ms | 116.4 ms | 1,945 |
 
 | Step | Parquet | DbnPack |
 |---|--:|--:|
-| Compact 2,074,220 day files, 17.87 GB, into 102 archive files | 9:15, to 10.08 GB | 7:25, to 8.56 GB |
-| Back up the archive: 103 files | 0:26 | 0:20 |
-| Restore it | 0:20 | 0:15 |
-| Unpack it back into 2,074,220 day files | 53:11 | 1:17:30 |
+| Compact 2,074,220 day files, 17.87 GB, into 102 archive files | 9:15, to 10.08 GB | 7:47, to 8.56 GB |
+| Back up the archive: 103 files | 0:26 | 0:23 |
+| Restore it | 0:20 | 0:18 |
+| Unpack it back into 2,074,220 day files | 53:11 | 1:18:08 |
 
 Every record read back after the restore and the unpack matched what was generated. The [performance reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/performance.md) has sequential reads, memory, the comparison with 1.8.0 and what the numbers mean.
 
