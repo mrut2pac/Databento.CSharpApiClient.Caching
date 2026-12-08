@@ -39,7 +39,7 @@ missingSymbolDays:, where it was missing:. Log queries filter on the renamed pro
 app that calls the cached client's synchronous time-series methods: they are extensions now, called the same way.
 
 Upgrading a cache: 2.0.0 no longer reads the gzipped JSON day files (.json.gz) of versions before 1.7.0, so their days
-are downloaded again when asked for, and it refuses a cache or a backup of format version 1. To keep those days,
+are downloaded again when asked for, and it refuses a cache of format version 1, or a backup of one. To keep those days,
 compact the cache with 1.11.0 first; docs/cache-files.md has the steps.
 
 Added
