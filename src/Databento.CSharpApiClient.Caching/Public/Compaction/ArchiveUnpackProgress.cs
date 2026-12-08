@@ -81,7 +81,8 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the run should still take, by its recent pace: about its last 100 group-months, or since the first group-month finished until then.
+        /// Gets the time the run should still take, by its recent pace: about its last 100 group-months or its last two minutes when they took less, or since the first group-month finished until
+        /// then.
         /// <c>null</c> until a group-month has finished.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }

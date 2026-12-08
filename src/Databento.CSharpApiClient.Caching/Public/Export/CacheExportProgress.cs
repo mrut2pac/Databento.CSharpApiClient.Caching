@@ -100,7 +100,8 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the export should still take before it writes its manifest, by its recent pace: about its last 100 group-months, or since the first group-month finished until then.
+        /// Gets the time the export should still take before it writes its manifest, by its recent pace: about its last 100 group-months or its last two minutes when they took less, or since the
+        /// first group-month finished until then.
         /// <c>null</c> until the export has a pace: a finished group-month that read bytes, or any finished group-month when no bytes were planned.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }

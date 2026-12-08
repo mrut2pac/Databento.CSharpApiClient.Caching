@@ -37,6 +37,31 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Progress
         }
 
         [TestMethod]
+        public void Remaining_ManyQuickSteps_GoesByTheLastTwoMinutes_NotTheLastFewSeconds()
+        {
+            // 18,000 steps of 10 ms and 1 each, then a burst of 100 steps of 100 each: 200 samples span the last 2 seconds, which the burst rules,
+            // and would make the 72,000 left take 14 s; the last two minutes, 21,900 done in 120 s, make them take 395 s
+            PaceWindow pace = new();
+            TimeSpan elapsed = TimeSpan.Zero;
+            long done = 0;
+            for(int i = 0; i < 18_000; ++i)
+            {
+                elapsed += TimeSpan.FromMilliseconds(10);
+                pace.Add(elapsed, ++done);
+            }
+
+            for(int i = 0; i < 100; ++i)
+            {
+                elapsed += TimeSpan.FromMilliseconds(10);
+                done += 100;
+                pace.Add(elapsed, done);
+            }
+
+            TimeSpan remaining = pace.Remaining(done, 100_000).Value;
+            Assert.IsTrue(remaining > TimeSpan.FromSeconds(380) && remaining < TimeSpan.FromSeconds(410), remaining.ToString());
+        }
+
+        [TestMethod]
         public void Remaining_FewerSamplesThanTheWindow_GoesByThePaceSinceTheStart()
         {
             PaceWindow pace = new();

@@ -11,6 +11,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A backup or a restore left its empty staging folder, `<cache root>.backup-staging` or `<cache root>.restore-staging` in the tool, beside the cache. Each now deletes its staging folder once a run that succeeded leaves it empty; a folder holding anything else is kept.
 
 ### Changed
+- The time left that the progress of a compaction, unpack, export, backup, restore or `EnsureCachedAsync` reports goes by its last 200 samples or its last two minutes, whichever spans longer. A compaction of many small groups, dozens a second, took its pace from its last few seconds, so one large group swung the estimate from an hour to twelve and back.
 - `databento-cache info` writes a line of dashes after each schema's block, so it stands apart from the progress lines a console shows around it.
 - The Tool's README gives the command that brings an installed tool to the latest version, `dotnet tool update --global Databento.CSharpApiClient.Caching.Tool`, and says how much room a compaction dry run needs.
 

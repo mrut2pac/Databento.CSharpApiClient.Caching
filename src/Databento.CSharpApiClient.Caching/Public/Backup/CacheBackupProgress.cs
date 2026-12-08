@@ -47,7 +47,8 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the tar's writing and check should still take, by their recent pace (their last 200 reports, or since the start until then); <c>null</c> until a byte is read.
+        /// Gets the time the tar's writing and check should still take, by their recent pace (their last 200 reports, or last two minutes when they took less, or since the start until then);
+        /// <c>null</c> until a byte is read.
         /// The store's time is not in it.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
