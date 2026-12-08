@@ -10,6 +10,8 @@ databento-cache --help
 databento-cache <command> --help
 ```
 
+It needs the .NET 8 runtime or later.
+
 ## Finding the cache
 
 Every command works on one cache root: `--cache-root`, else the `DATABENTO_CACHE_ROOT` environment variable, else the current folder or the nearest folder above it that holds the cache's `metadata.json`. Set `DATABENTO_CACHE_ROOT` once and every command finds the cache from any folder.
@@ -24,7 +26,7 @@ The application that owns the cache, the cached client holding `owner.lock` in i
 
 What the cache holds and what state it is in: its format version and archive format, then for each dataset and schema the symbols, symbol-days and date range, the day files and archive files and their sizes. It says when a restore is in progress or `owner.lock` is there. It reads file names and archive indexes only, takes no lock and changes nothing. With `--backup-folder` it lists the backups there too.
 
-On a large cache it reads for a while before printing anything.
+As text, each schema is written as soon as it is read, and the format, state and total at the end; a progress line goes to the error output each time another percent of the month folders is read. `--json` writes the whole report at the end.
 
 ```
 # What is in the cache that DATABENTO_CACHE_ROOT names
@@ -53,7 +55,7 @@ databento-cache verify --counts-only --backup-folder E:\backups
 
 A symbol's records for a UTC day or a range of days, read the way the cached client reads them: from the day file, else the archive. Give the dataset, the schema, the raw symbol, quoted when it holds spaces, the first day and optionally the last.
 
-It writes one JSON object a line, with the field names of Databento's JSON encoding, or with `--csv` a header and a row a record, each book level's fields numbered as `dbn` names them (`bid_px_00`). Times are ISO 8601 and prices decimal, as Databento writes them with `pretty_ts` and `pretty_px`: the cache keeps times to 100 ns, so no nanosecond integers are written. `--map-symbols` adds each record's raw symbol, `--limit` stops after so many records, and `-o` writes to a file, replaced only with `--force`. So `show -o` is also the way to save records as JSON lines or CSV.
+It writes one JSON object a line, with the field names of Databento's JSON encoding, or with `--csv` a header and a row a record, each book level's fields numbered as `dbn` names them (`bid_px_00`). Times are ISO 8601 and prices decimal numbers, close to what Databento writes with `pretty_ts` and `pretty_px` but not byte for byte: the tool reads times to 100 ns, so no nanosecond integers are written, and an undefined price is written as `"NaN"`. `--map-symbols` adds each record's raw symbol, `--limit` stops after so many records, and `-o` writes to a file, replaced only with `--force`. So `show -o` is also the way to save records as JSON lines or CSV.
 
 Exit code 5 means the cache does not hold some of the days asked for; it never downloads them.
 
@@ -65,23 +67,23 @@ databento-cache show OPRA.PILLAR cbbo-1m "SPXW  250908C06475000" 2025-09-05 --li
 databento-cache show OPRA.PILLAR cbbo-1m "SPXW  250908C06475000" 2025-09-05 --csv -o day.csv
 
 # A week as JSON lines, each record with its symbol
-databento-cache show OPRA.PILLAR cbbo-1m "SPXW  250908C06475000" 2025-09-01 2025-09-05 --map-symbols -o week.jsonl
+databento-cache show OPRA.PILLAR cbbo-1m "SPXW  250908C06475000" 2025-09-02 2025-09-05 --map-symbols -o week.jsonl
 ```
 
-A script can check that the days a backtest needs are cached before it runs: `show` with `--limit 1` exits with 5 when a day is missing.
+A script can check that the days a backtest needs are cached before it runs: `show` with `--limit 1` exits with 5 when a day is missing. Every day of the range counts, so give trading days: a weekend or a holiday is cached only when its owner keeps empty days (`EmptyDayPolicy.CacheAlways`). `--limit` caps what is written, not what is read.
 
 ```powershell
-databento-cache show GLBX.MDP3 bbo-1m MESZ5 2025-09-01 2025-09-30 --limit 1 --quiet > $null
-if ($LASTEXITCODE -eq 5) { "Some of September is not cached" }
+databento-cache show GLBX.MDP3 bbo-1m MESZ5 2025-09-08 2025-09-12 --limit 1 --quiet > $null
+if ($LASTEXITCODE -eq 5) { "Some of that week is not cached" }
 ```
 
 ### export dbn
 
-The same records as `show`, written as one DBN file, zstd-compressed when its name ends in `.zst`, with the dataset, schema, range and symbol mapping in its metadata. Databento's `dbn` tool and its Python client read it as they read a download.
+The same records as `show`, written as one DBN file, zstd-compressed when its name ends in `.zst`, with the dataset, schema, range and symbol mapping in its metadata. Databento's `dbn` tool and its Python client read it as they read a download, though its times are to 100 ns, as the tool reads them.
 
 ```
 # A week of an option, for Python
-databento-cache export dbn OPRA.PILLAR cbbo-1m "SPXW  250908C06475000" 2025-09-01 2025-09-05 -o week.dbn.zst
+databento-cache export dbn OPRA.PILLAR cbbo-1m "SPXW  250908C06475000" 2025-09-02 2025-09-05 -o week.dbn.zst
 ```
 
 ```python
@@ -91,14 +93,14 @@ df = db.DBNStore.from_file("week.dbn.zst").to_df()
 
 ### export parquet
 
-A range of the cache as a Parquet dataset in Hive partition folders (`dataset=`, `schema=`, `group=`, then the month or day), for DuckDB, Spark or pandas. `--dataset`, `--schema` and `--group` may each be given more than once; `--first-day` and `--last-day` bound the range. `--partitioning Month`, the default, writes a file for each group and month, `Day` one for each day. Each run writes a new folder under `-o`, named by `--label` and its start time; `--output-mode Fixed` replaces the folder of the same label instead, for an export refreshed on a schedule. It changes nothing in the cache.
+A range of the cache as a Parquet dataset in Hive partition folders, `dataset=`, `schema=`, then `month=` or `day=`, with a file for each group in each, for DuckDB, Spark or pandas. `--dataset`, `--schema` and `--group` may each be given more than once; `--first-day` and `--last-day` bound the range. `--partitioning Month`, the default, writes a file for each group and month, `Day` one for each day. Each run writes a new folder under `-o`, named by `--label` and its start time; `--output-mode Fixed` replaces the folder of the same label instead, for an export refreshed on a schedule. It changes nothing in the cache.
 
 ```
 # One option root's September, for a colleague's research
 databento-cache export parquet -o E:\exports --dataset OPRA.PILLAR --schema cbbo-1m --group SPXW.OPT --first-day 2025-09-01 --last-day 2025-09-30 --label spxw-sep
 
 # A nightly refresh of the futures quotes, always in E:\exports\mes
-databento-cache export parquet -o E:\exports --dataset GLBX.MDP3 --schema bbo-1m --label mes --output-mode Fixed
+databento-cache export parquet -o E:\exports --dataset GLBX.MDP3 --schema bbo-1m --group MES.FUT --label mes --output-mode Fixed
 ```
 
 ```sql
@@ -108,7 +110,7 @@ SELECT * FROM read_parquet('E:/exports/spxw-sep*/**/*.parquet', hive_partitionin
 
 ### compact
 
-Folds the cache's day files into archive files, one for each dataset, schema, group and month, each checked against its sources before the day files it replaces are deleted. The archive takes far fewer files and less disk, and backs up and restores in seconds. `--min-day-age-days` leaves out the days of the last N days. `--mode Rebuild` rewrites every archive file. `--dry-run` writes and checks the new files into a folder of their own and changes nothing in the cache. Exit code 4 means some groups were not compacted; the report names them and the next run tries them again.
+Folds the cache's day files into archive files, one for each dataset, schema, group and month, each checked against its sources before the day files it replaces are deleted. The archive takes far fewer files and less disk, and backs up and restores in seconds. `--min-day-age-days` leaves out the days of the last N days. `--mode Rebuild` rewrites every archive file. `--dry-run` writes and checks the new files into a folder of their own and changes nothing in the cache. Exit code 4 means some groups were not compacted, or some day files could not be read and were left out; the report names them and the next run tries them again.
 
 `--archive-format` changes the format of the archive: Parquet, which other tools can query, or DbnPack, which reads a contract's day faster and takes less disk. The run records the format in the cache's `metadata.json` before it writes anything, so later runs keep it without the option and a run stopped halfway is finished in the same format by the next. It converts every month it reaches, and the client reads both formats meanwhile. A cache set to DbnPack is format version 4, which versions before 1.10 refuse to open.
 
@@ -127,7 +129,7 @@ databento-cache compact --archive-format DbnPack
 databento-cache info
 ```
 
-Going back is the same run with `--archive-format Parquet`, or a restore of the backup.
+Going back is the same run with `--archive-format Parquet`, though the cache stays format version 4, or a restore of the backup, which brings the version back too.
 
 ### unpack
 
@@ -143,7 +145,7 @@ databento-cache unpack --dry-run
 
 ### backup
 
-The whole cache as one tar in `--backup-folder`, with a manifest of every file's size and SHA-256, read back before it is kept, beside a `.sha256` file that `sha256sum -c` checks without this tool. Backups are named by their UTC start time, `yyyyMMddTHHmmss`; `--keep-last`, 5 by default, deletes the older ones once the new one is in. A cache of more than 10,000 day files is refused, as each day file is a tar entry of its own: compact it first, or raise `--max-day-files`, or give `--force`.
+The whole cache as one tar in `--backup-folder`, with a manifest of every file's size and SHA-256, read back before it is kept, beside a `.sha256` file that `sha256sum -c`, run in that folder, checks without this tool. The tar is written in a staging folder beside the cache, or `--staging-folder`, with room for the whole cache. Backups are named by their UTC start time, `yyyyMMddTHHmmss`; `--keep-last`, 5 by default, deletes the older ones once the new one is in. A cache of more than 10,000 day files is refused, as each day file is a tar entry of its own: compact it first, or raise `--max-day-files`, or give `--force`.
 
 ```
 # Back up and keep the last 7
@@ -152,7 +154,7 @@ databento-cache backup --backup-folder E:\backups --keep-last 7
 
 ### restore
 
-Puts a backup back: the one named, or `latest`. It unpacks the backup beside the cache and checks every file before it touches the cache, then asks, unless given `--yes`. It works only on a cache named with `--cache-root` or `DATABENTO_CACHE_ROOT`, never one found from the current folder, and is refused while the cache's owner holds `owner.lock`. `--in-use-process` and `--in-use-file` refuse it too while a named process runs or a named file exists.
+Puts a backup back: the one named, or `latest`. It asks first, unless given `--yes`, and with its input redirected it needs `--yes`; it then unpacks the backup into a staging folder beside the cache, with room for the whole backup, and checks every file before it touches the cache. It works only on a cache named with `--cache-root` or `DATABENTO_CACHE_ROOT`, never one found from the current folder, and is refused while the cache's owner holds `owner.lock`. `--in-use-process` and `--in-use-file` refuse it too while a named process runs or a named file exists.
 
 `--existing-files` says what happens to the cache's files: `Keep`, the default, deletes the archive files and keeps the day files, which may be downloads made after the backup; `MoveAside` moves everything into a folder beside the root and `Delete` deletes it, for a cache whose files cannot be trusted. `--dry-run` unpacks and checks the backup into a folder of its own and changes nothing.
 
@@ -170,7 +172,7 @@ databento-cache restore latest --backup-folder E:\backups --cache-root F:\cache 
 
 - **Reports** go to the output as text, or with `--json` as the library's report object, for a script to read.
 - **Progress** goes to the error output, so it stays out of a report or records piped on; `--quiet` leaves it out.
-- **Ctrl+C** stops a command cleanly: a compaction, unpack or restore stopped halfway is finished or cleared by the next run.
+- **Ctrl+C** stops a command cleanly. A compaction stopped halfway leaves temporary files the next one deletes, and an unpack run again keeps the day files already written. A restore stopped before it starts swapping clears its staging folder, and once swapping it runs to the end.
 
 A nightly job that compacts, backs up and checks the cache, stopping at the first step that does not end cleanly:
 
