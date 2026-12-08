@@ -10,7 +10,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `DatabentoCacheInfo.ReadAsync` takes an `IProgress<CacheInfoProgress>`, in an overload of its own, told after each month folder it reads: the folders read and planned, the folder, the time taken, and the `CacheSchemaInfo` of a schema whose last folder it was, so a caller can show each schema as soon as it is read ([#170](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/170)).
 
 ### Changed
-- `databento-cache info` writes a progress line for each month folder to the error output, which `--quiet` leaves out, and as text writes each schema as soon as it is read, then the cache's format, state and total; it said nothing until the whole cache was read. `--json` still writes one report at the end ([#170](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/170)).
+- `databento-cache info` writes a progress line to the error output each time the whole percent of month folders read changes, which `--quiet` leaves out, also with `--json`, and as text writes each schema as soon as it is read, then the cache's format, state and total; it said nothing until the whole cache was read. `--json` still writes one report at the end ([#170](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/170)).
 
 ## [2.0.0] - 2026-12-08
 
