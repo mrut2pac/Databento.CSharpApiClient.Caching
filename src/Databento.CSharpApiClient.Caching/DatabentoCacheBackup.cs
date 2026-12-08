@@ -230,6 +230,7 @@ namespace Databento.CSharpApiClient.Caching
 
                 // a store that copies rather than moves leaves the staged tar behind
                 TryDeleteFile(tarPath);
+                BackupFolders.DeleteIfEmpty(this.options.StagingFolder);
 
                 // the backup is in the store, so nothing after this fails it, a cancellation included
                 int oldBackupsDeleted = await this.DeleteOldBackupsAsync(backupName).ConfigureAwait(false);

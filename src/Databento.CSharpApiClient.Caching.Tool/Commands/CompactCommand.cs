@@ -41,7 +41,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             };
             Option<string> dryRunFolder = new("--dry-run-folder")
             {
-                Description = "Where a dry run writes. Default: a folder beside the cache root.",
+                Description = "Where a dry run writes. Default: <cache root>.compact-dry-run beside the root.",
             };
 
             Command command = new("compact", "Fold the cache's day files into its archive files, checked before the day files are deleted.")
@@ -69,7 +69,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                         Verification = parseResult.GetValue(verification),
                         MaxParallelGroups = parseResult.GetValue(maxParallelGroups),
                         DryRun = parseResult.GetValue(dryRun),
-                        DryRunFolder = parseResult.GetValue(dryRunFolder),
+                        DryRunFolder = parseResult.GetValue(dryRunFolder) ?? BackupCommand.GetSiblingFolder(cacheRoot, ".compact-dry-run"),
                         Progress = ErrorProgress<ArchiveCompactionProgress>.Create(context, parseResult.GetValue(common.Quiet), FormatProgress),
                     };
                     ArchiveCompactionReport report = await new DatabentoArchiveCompactor(options).CompactAsync(cancellationToken).ConfigureAwait(false);

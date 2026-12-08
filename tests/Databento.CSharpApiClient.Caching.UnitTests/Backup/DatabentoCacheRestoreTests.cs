@@ -99,7 +99,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 CollectionAssert.AreEqual(file.Value, File.ReadAllBytes(this.CachePath(file.Key)), file.Key);
             }
 
-            Assert.AreEqual(0, Directory.GetFileSystemEntries(this.StagingFolder).Length, "the unpacked backup is moved out");
+            Assert.IsFalse(Directory.Exists(this.StagingFolder), "the unpacked backup is moved out, and the staging folder it left empty deleted");
             Assert.IsTrue(File.Exists(Path.Combine(this.StoreFolder, Name + ".tar")), "the backup stays in the store");
         }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 using Databento.CSharpApiClient.Caching.Cache;
@@ -33,6 +34,27 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 {
                     throw new ArgumentException(Invariant($"The cache root, the staging folder and the backup folder must not hold one another: {string.Join(", ", all)}."), paramName);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Deletes a staging folder a run has left empty, so none stays beside the cache once a backup or a restore is done; a folder holding anything else, or that cannot
+        /// be deleted, is kept as it is
+        /// </summary>
+        /// <param name="folder">The staging folder</param>
+        public static void DeleteIfEmpty(string folder)
+        {
+            try
+            {
+                // deleting a folder that is not empty throws, so a file put there meanwhile keeps it
+                if(Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+                {
+                    Directory.Delete(folder);
+                }
+            }
+            catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // kept, and used again by the next run
             }
         }
     }

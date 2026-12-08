@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Tool;
+using Databento.CSharpApiClient.Caching.Tool.Commands;
 using Databento.CSharpApiClient.Caching.UnitTests.Archive;
 using Databento.CSharpApiClient.Caching.UnitTests.Verify;
 using Databento.CSharpApiClient.DataModel;
@@ -128,6 +129,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
             int total = run.Output.IndexOf("Total ", StringComparison.Ordinal);
             Assert.IsTrue(cacheLine == 0 && minute > 0 && second > 0 && header > Math.Max(minute, second) && total > header, run.Output);
             Assert.AreEqual(1, CountOf(run.Output, "OPRA.PILLAR cbbo-1m:"), "each schema written once");
+            Assert.AreEqual(2, CountOf(run.Output, InfoCommand.SchemaSeparator), "a separator after each schema's block");
         }
 
         [TestMethod]
@@ -266,6 +268,20 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
                 Assert.IsTrue(report.RootElement.GetProperty("DryRun").GetBoolean());
                 Assert.AreEqual(1, report.RootElement.GetProperty("GroupsCompacted").GetInt32());
             }
+        }
+
+        [TestMethod]
+        public async Task Compact_DryRunWithoutAFolder_WritesBesideTheCacheRoot_AndChangesNothing()
+        {
+            string path = this.cache.SaveCbbo(Call, Day, 6600.5);
+            string besideTheRoot = this.cache.Root.TrimEnd(Path.DirectorySeparatorChar) + ".compact-dry-run";
+
+            ToolRun run = await this.RunAsync("compact", "--dry-run", "--archive-format", "DbnPack", "-q");
+
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            Assert.IsTrue(File.Exists(path), "the day file stays in the cache");
+            Assert.IsTrue(Directory.Exists(besideTheRoot) && Directory.EnumerateFiles(besideTheRoot, "*", SearchOption.AllDirectories).Any(), "the dry run writes beside the root");
+            StringAssert.Contains(run.Output, "1 group(s) compacted");
         }
 
         [TestMethod]

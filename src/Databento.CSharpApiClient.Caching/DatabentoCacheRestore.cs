@@ -196,6 +196,7 @@ namespace Databento.CSharpApiClient.Caching
                 // the cache is whole, so it may be used again; what is left in staging is the next restore's to delete
                 CacheRestoreMarker.Delete(this.options.CacheRoot);
                 TryDeleteDirectory(restoreDirectory);
+                BackupFolders.DeleteIfEmpty(this.options.StagingFolder);
                 this.options.Logger.Restored(this.options.CacheRoot, backupName, report.FileCount, report.FilesDeleted, report.DayFilesKept, report.FilesMovedAside);
                 return report;
             }

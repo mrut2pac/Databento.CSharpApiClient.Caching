@@ -13,6 +13,11 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
     /// </summary>
     internal static class InfoCommand
     {
+        /// <summary>
+        /// The line written after each schema's block
+        /// </summary>
+        internal static readonly string SchemaSeparator = new('-', 80);
+
         public static Command Create(ToolContext context, CommonOptions common)
         {
             Option<string> backupFolder = BackupCommand.CreateBackupFolderOption(false, "A folder of backups to list too.");
@@ -63,6 +68,9 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             }
 
             CommandText.WriteList(output, "  Archive files whose index could not be read", schema.UnreadableArchiveFiles, line => line);
+
+            // sets the block apart from the progress lines a console shows around it
+            output.WriteLine(SchemaSeparator);
         }
 
         /// <summary>

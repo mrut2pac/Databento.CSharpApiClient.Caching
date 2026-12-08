@@ -10,6 +10,12 @@ databento-cache --help
 databento-cache <command> --help
 ```
 
+Already installed? This brings it to the latest version; `install` again fails, as it is already there:
+
+```
+dotnet tool update --global Databento.CSharpApiClient.Caching.Tool
+```
+
 It needs the .NET 8 runtime or later.
 
 ## Finding the cache
@@ -193,11 +199,11 @@ SELECT * FROM read_parquet('E:/exports/spxw-sep*/**/*.parquet', hive_partitionin
 | `--verification` | `RecordsOrBlocks` | How each file written is read back before what it replaces is deleted: `RecordsOrBlocks`, `EveryRecord`, `CountsOnly` or `None`. |
 | `--max-parallel-groups` | 1 | How many groups are compacted at once. |
 | `--dry-run` | | Write and verify the new files into a folder of their own, changing nothing in the cache. |
-| `--dry-run-folder` | beside the cache root | Where a dry run writes. |
+| `--dry-run-folder` | `<cache root>.compact-dry-run` | Where a dry run writes. |
 
 Every command also takes `--cache-root`, `--json`, `--quiet` and `--help`: see [Options every command takes](#options-every-command-takes).
 
-Folds the cache's day files into archive files, one for each dataset, schema, group and month, each checked against its sources before the day files it replaces are deleted. The archive takes far fewer files and less disk, and backs up and restores in seconds. `--min-day-age-days` leaves out the days of the last N days. `--mode Rebuild` rewrites every archive file. `--dry-run` writes and checks the new files into a folder of their own and changes nothing in the cache. Exit code 4 means some groups were not compacted, or some day files could not be read and were left out; the report names them and the next run tries them again.
+Folds the cache's day files into archive files, one for each dataset, schema, group and month, each checked against its sources before the day files it replaces are deleted. The archive takes far fewer files and less disk, and backs up and restores in seconds. `--min-day-age-days` leaves out the days of the last N days. `--mode Rebuild` rewrites every archive file. `--dry-run` writes and checks the new files into a folder of their own, `<cache root>.compact-dry-run` beside the root unless `--dry-run-folder` names another, and changes nothing in the cache; that folder needs room for every file the run writes, the whole archive for a conversion, and is kept for you to look at or delete. Exit code 4 means some groups were not compacted, or some day files could not be read and were left out; the report names them and the next run tries them again.
 
 `--archive-format` changes the format of the archive: Parquet, which other tools can query, or DbnPack, which reads a contract's day faster and takes less disk. The run records the format in the cache's `metadata.json` before it writes anything, so later runs keep it without the option and a run stopped halfway is finished in the same format by the next. It converts every month it reaches, and the client reads both formats meanwhile. A cache set to DbnPack is format version 4, which versions before 1.10 refuse to open.
 

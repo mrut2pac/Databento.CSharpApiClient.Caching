@@ -6,6 +6,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+- `databento-cache compact --dry-run` without `--dry-run-folder` failed with "Value cannot be null. (Parameter 'dryRunFolder')", where `--help` and the README said it wrote into a folder beside the cache root. It now writes into `<cache root>.compact-dry-run`, as `restore --dry-run` writes into `<cache root>.restore-dry-run`.
+- A backup or a restore left its empty staging folder, `<cache root>.backup-staging` or `<cache root>.restore-staging` in the tool, beside the cache. Each now deletes its staging folder once a run that succeeded leaves it empty; a folder holding anything else is kept.
+
+### Changed
+- `databento-cache info` writes a line of dashes after each schema's block, so it stands apart from the progress lines a console shows around it.
+- The Tool's README gives the command that brings an installed tool to the latest version, `dotnet tool update --global Databento.CSharpApiClient.Caching.Tool`, and says how much room a compaction dry run needs.
+
 ## [2.1.1] - 2026-12-08
 
 **Upgrading:** nothing to do; a script that reads the tool's text reports rather than `--json` sees the new wording.
