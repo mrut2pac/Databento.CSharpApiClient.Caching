@@ -46,11 +46,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
         {
             try
             {
-                // deleting a folder that is not empty throws, so a file put there meanwhile keeps it
-                if(Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
-                {
-                    Directory.Delete(folder);
-                }
+                // not recursive: it deletes the folder only when empty, and throws when it holds anything or is gone, with no window between a check and the delete
+                Directory.Delete(folder);
             }
             catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
             {
