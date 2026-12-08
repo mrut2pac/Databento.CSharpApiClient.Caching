@@ -18,7 +18,7 @@ Every command works on one cache root: `--cache-root`, else the `DATABENTO_CACHE
 
 ## Using it while the cache is in use
 
-The application that owns the cache, the cached client holding `owner.lock` in its root, can keep running through `info`, `verify`, `show`, `export`, `compact`, `unpack` and `backup`: compaction and unpacking replace a file only once its new form is written and checked, so a reader always finds the old version or the new one. Only `restore` needs it stopped. `verify`, `compact`, `unpack`, `backup` and `restore` hold `cache.lock` in the root while they run, so one of them is refused while another runs on the same cache.
+The application that owns the cache, the cached client holding `owner.lock` in its root, can keep running through `info`, `verify`, `show`, `export`, `compact` and `backup`: compaction replaces a file only once its new form is written and checked, so a reader always finds the old version or the new one. Stop it for `unpack`, which does not check, and for `restore`, which refuses while it runs. `verify`, `compact`, `unpack`, `backup` and `restore` hold `cache.lock` in the root while they run, so one of them is refused while another runs on the same cache.
 
 ## Commands
 
@@ -137,7 +137,17 @@ Going back is the same run with `--archive-format Parquet`, though the cache sta
 
 ### unpack
 
-Writes the archive back as day files, each read back and checked before the archive file is deleted. `--dataset`, `--schema`, `--group`, `--first-month` and `--last-month` narrow it to part of the archive. `--dry-run` measures the day files it would write and changes nothing. A cache of day files takes many more files and more disk than its archive.
+Writes the archive back as day files. `--dataset`, `--schema`, `--group`, `--first-month` and `--last-month` narrow it to part of the archive. `--dry-run` measures the day files it would write, against the drive's free space, and changes nothing. A cache of day files takes many more files and more disk than its archive.
+
+It works a group-month at a time: it writes every day the archive file serves, empty days included, reads each back and checks it, and only then deletes that month's archive files, the older ones a stopped compaction left included. A day file already there and readable is kept, as it is what the cache serves. Archive files stay when:
+
+- **it is a dry run;**
+- **the run stops or fails partway through a month:** that month keeps its archive files beside the day files written so far, and a run again keeps those day files and finishes the month;
+- **a day file does not read back as written:** it is deleted, and the month fails and keeps its archive;
+- **an older archive file holds a day with records that no day file now has:** the month fails and keeps everything, as deleting the newer file would make the older one the version served; compact the group, then unpack it;
+- **a file cannot be deleted,** such as one open in another program: the report lists it as left.
+
+A month that failed is named in the report, and the run exits with 4. Stop the application that owns the cache first: a read that looked for a day file just before it was written and then finds the archive gone serves the day as not cached.
 
 ```
 # One month back as day files, to look at or replace them
