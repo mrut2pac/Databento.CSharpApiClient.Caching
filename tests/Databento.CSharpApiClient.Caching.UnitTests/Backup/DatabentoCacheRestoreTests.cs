@@ -302,7 +302,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             await Assert.ThrowsExceptionAsync<InvalidDataException>(() => this.CreateRestore().RestoreAsync(Name));
 
             this.AssertCacheIs(before);
-            Assert.AreEqual(0, Directory.GetFileSystemEntries(this.StagingFolder).Length, "the unpacked files are deleted");
+            Assert.IsFalse(Directory.Exists(this.StagingFolder), "the unpacked files are deleted, and the staging folder the run created with them");
         }
 
         [TestMethod]

@@ -161,6 +161,9 @@ namespace Databento.CSharpApiClient.Caching
                 string movedAsideFolder = this.GetMovedAsideFolder(startUtc);
                 BackupManifest manifest;
                 RestoreProgressTeller progress = new(this.options.Progress, this.options.Clock);
+
+                // only a staging folder this run creates is deleted after it: one that was there may be the caller's, shared, or a link to another drive
+                bool createsStagingFolder = !Directory.Exists(this.options.StagingFolder);
                 try
                 {
                     CacheRestoreMarker.Write(this.options.CacheRoot, backupName, startUtc);
@@ -181,6 +184,11 @@ namespace Databento.CSharpApiClient.Caching
                 catch
                 {
                     TryDeleteDirectory(restoreDirectory);
+                    if(createsStagingFolder)
+                    {
+                        BackupFolders.DeleteIfEmpty(this.options.StagingFolder);
+                    }
+
                     if(!markerWasLeft)
                     {
                         TryDeleteMarker(this.options.CacheRoot);
@@ -196,7 +204,10 @@ namespace Databento.CSharpApiClient.Caching
                 // the cache is whole, so it may be used again; what is left in staging is the next restore's to delete
                 CacheRestoreMarker.Delete(this.options.CacheRoot);
                 TryDeleteDirectory(restoreDirectory);
-                BackupFolders.DeleteIfEmpty(this.options.StagingFolder);
+                if(createsStagingFolder)
+                {
+                    BackupFolders.DeleteIfEmpty(this.options.StagingFolder);
+                }
                 this.options.Logger.Restored(this.options.CacheRoot, backupName, report.FileCount, report.FilesDeleted, report.DayFilesKept, report.FilesMovedAside);
                 return report;
             }

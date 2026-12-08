@@ -73,7 +73,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                         Progress = ErrorProgress<ArchiveCompactionProgress>.Create(context, parseResult.GetValue(common.Quiet), FormatProgress),
                     };
                     ArchiveCompactionReport report = await new DatabentoArchiveCompactor(options).CompactAsync(cancellationToken).ConfigureAwait(false);
-                    ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, cacheRoot, report));
+                    ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, cacheRoot, options.DryRunFolder, report));
                     return report.Canceled ? ExitCode.Canceled : report.FailedGroups.Count > 0 || report.UnreadableDayFiles.Count > 0 ? ExitCode.PartlyFailed : ExitCode.Success;
                 },
                 cancellationToken));
@@ -91,7 +91,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                     Invariant($"group {progress.GroupNumber:N0} of {progress.PlannedGroups:N0}: {progress.RelativeDirectory} {progress.Group}, {progress.DayFileCount:N0} day file(s)"));
         }
 
-        private static void WriteText(TextWriter output, string cacheRoot, ArchiveCompactionReport report)
+        private static void WriteText(TextWriter output, string cacheRoot, string dryRunFolder, ArchiveCompactionReport report)
         {
             output.WriteLine(Invariant($"Compaction of {cacheRoot}{(report.DryRun ? " (dry run)" : string.Empty)}{(report.Canceled ? ", canceled" : string.Empty)}:"));
             bool changedFiles = report.GroupsCompacted > 0 || report.DayFilesDeleted > 0 || report.DeltasFolded > 0 || report.FailedGroups.Count > 0 || report.FilesLeft.Count > 0;
@@ -126,6 +126,11 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             CommandText.WriteList(output, "Unreadable day files, left out", report.UnreadableDayFiles, file => Invariant($"{file.RelativePath}: {file.Error}"));
             CommandText.WriteList(output, "Suspect day files, archived", report.SuspectDayFiles, file => Invariant($"{file.RelativePath}: {file.Reason}"));
             CommandText.WriteList(output, "Files that could not be deleted", report.FilesLeft, path => path);
+            if(report.DryRun && Directory.Exists(dryRunFolder))
+            {
+                // the dry run's files stay, a canceled run's too, for the user to look at and delete
+                output.WriteLine(Invariant($"The dry run's files are in {dryRunFolder}, kept for you to look at or delete."));
+            }
         }
     }
 }

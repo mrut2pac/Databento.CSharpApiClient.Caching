@@ -156,7 +156,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             await Assert.ThrowsExceptionAsync<IOException>(() => this.CreateBackup(retention: BackupRetention.KeepLast(1), store: store).BackUpAsync());
 
             this.AssertStoreHolds("20261101T000000");
-            Assert.AreEqual(0, Directory.GetFileSystemEntries(this.StagingFolder).Length, "the staged tar is deleted");
+            Assert.IsFalse(Directory.Exists(this.StagingFolder), "the staged tar is deleted, and the staging folder the run created with it");
         }
 
         [TestMethod]
@@ -474,6 +474,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(Name, report.Name);
             Assert.IsTrue(progress.Reports.Count >= 3);
             this.AssertStoreHolds(Name);
+        }
+
+        [TestMethod]
+        public async Task BackUpAsync_StagingFolderThatWasThere_IsKept_EvenEmpty()
+        {
+            Directory.CreateDirectory(this.StagingFolder);
+
+            await this.CreateBackup().BackUpAsync();
+
+            Assert.IsTrue(Directory.Exists(this.StagingFolder), "a staging folder the run did not create may be the caller's, so it stays");
+            Assert.AreEqual(0, Directory.GetFileSystemEntries(this.StagingFolder).Length, "the staged tar is gone");
         }
 
         [TestMethod]

@@ -281,6 +281,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
             Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
             Assert.IsTrue(File.Exists(path), "the day file stays in the cache");
             Assert.IsTrue(Directory.Exists(besideTheRoot) && Directory.EnumerateFiles(besideTheRoot, "*", SearchOption.AllDirectories).Any(), "the dry run writes beside the root");
+            StringAssert.Contains(run.Output, "The dry run's files are in " + besideTheRoot + ", kept for you to look at or delete.");
             StringAssert.Contains(run.Output, "1 group(s) compacted");
         }
 
@@ -393,6 +394,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
             StringAssert.StartsWith(verify.Output, "Verify of " + this.cache.Root, verify.ToString());
             StringAssert.Contains(backup.Output, " of " + this.cache.Root + ":", backup.ToString());
             StringAssert.Contains(restore.Output, " into " + this.cache.Root, restore.ToString());
+            string root = this.cache.Root.TrimEnd(Path.DirectorySeparatorChar);
+            Assert.IsFalse(Directory.Exists(root + ".backup-staging"), "the backup's staging folder, which it created, is gone");
+            Assert.IsFalse(Directory.Exists(root + ".restore-staging"), "the restore's staging folder, which it created, is gone");
         }
 
         [TestMethod]

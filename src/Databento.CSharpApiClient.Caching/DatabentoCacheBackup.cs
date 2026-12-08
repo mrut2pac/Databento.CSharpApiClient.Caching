@@ -175,6 +175,9 @@ namespace Databento.CSharpApiClient.Caching
                 BackupName.TryParse(backupName, out startUtc);
                 string tarPath = Path.Combine(this.options.StagingFolder, backupName + StagingExtension);
                 BackupManifest manifest;
+
+                // only a staging folder this run creates is deleted after it: one that was there may be the caller's, shared, or a link to another drive
+                bool createsStagingFolder = !Directory.Exists(this.options.StagingFolder);
                 try
                 {
                     this.DeleteLeftStagingFiles();
@@ -199,6 +202,8 @@ namespace Databento.CSharpApiClient.Caching
                         writeProgress = new ByteProgress(cacheBytes, done => ReportProgress(CacheBackupPhase.WritingTar, done));
                     }
 
+                    // made again just before the tar is opened, as a run of another cache sharing the folder may have deleted it meanwhile
+                    Directory.CreateDirectory(this.options.StagingFolder);
                     manifest = await BackupTar.WriteAsync(this.options.CacheRoot, tarPath, startUtc, cancellationToken, writeProgress == null ? null : writeProgress.Add).ConfigureAwait(false);
                     this.options.Logger.TarWritten(manifest.FileCount, manifest.TotalBytes);
                     ByteProgress checkProgress = null;
@@ -225,12 +230,20 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     // a tar that does not read back as written included: the store is left as it was
                     TryDeleteFile(tarPath);
+                    if(createsStagingFolder)
+                    {
+                        BackupFolders.DeleteIfEmpty(this.options.StagingFolder);
+                    }
+
                     throw;
                 }
 
                 // a store that copies rather than moves leaves the staged tar behind
                 TryDeleteFile(tarPath);
-                BackupFolders.DeleteIfEmpty(this.options.StagingFolder);
+                if(createsStagingFolder)
+                {
+                    BackupFolders.DeleteIfEmpty(this.options.StagingFolder);
+                }
 
                 // the backup is in the store, so nothing after this fails it, a cancellation included
                 int oldBackupsDeleted = await this.DeleteOldBackupsAsync(backupName).ConfigureAwait(false);
