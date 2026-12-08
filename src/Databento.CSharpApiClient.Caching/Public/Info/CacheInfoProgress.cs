@@ -18,7 +18,7 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Gets the month folder just read, under the cache root, e.g. <c>OPRA.PILLAR\cbbo-1m\2026\10</c>.
+        /// Gets the month folder just read, relative to the cache root: its dataset, schema, year and month folders, joined with the platform's separator.
         /// </summary>
         public string RelativeDirectory { get; }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.ExceptionServices;
 using System.CommandLine;
 using System.IO;
 using System.Linq;
@@ -35,6 +36,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
 
                     InfoProgress progress = new(context, parseResult.GetValue(common.Quiet), json);
                     CacheInfoReport report = await DatabentoCacheInfo.ReadAsync(cacheRoot, store, progress, cancellationToken).ConfigureAwait(false);
+                    progress.ThrowIfWriteFailed();
                     ReportOutput.Write(context.Output, json, report, output => WriteRest(output, report));
                     return ExitCode.Success;
                 },
@@ -99,6 +101,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
 
             if(report.Schemas.Count > 0)
             {
+                output.WriteLine();
                 long totalBytes = report.Schemas.Sum(schema => schema.DayFileBytes + schema.ArchiveFileBytes);
                 output.WriteLine(Invariant($"Total {ReportOutput.FormatBytes(totalBytes)}"));
             }
@@ -120,8 +123,8 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
         }
 
         /// <summary>
-        /// Writes a progress line a month folder to the error output, unless quiet, and as text each schema to the output as it completes. The library tells it
-        /// synchronously, one folder after another, so the schemas are written in the report's order.
+        /// Writes each schema to the output as it completes, as text, and a progress line to the error output each time the whole percent of month folders read
+        /// changes, unless quiet. The library calls it one folder after another and ignores what it throws, so a failed schema write is kept and thrown after the read.
         /// </summary>
         private sealed class InfoProgress : IProgress<CacheInfoProgress>
         {
@@ -131,6 +134,10 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
 
             private readonly bool json;
 
+            private int lastPercent = -1;
+
+            private Exception writeError;
+
             public InfoProgress(ToolContext context, bool quiet, bool json)
             {
                 this.context = context;
@@ -139,7 +146,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                     context,
                     quiet,
                     progress => CommandText.FormatProgress(
-                        progress.PlannedFolders == 0 ? null : 100.0 * progress.FoldersRead / progress.PlannedFolders,
+                        100.0 * progress.FoldersRead / progress.PlannedFolders,
                         progress.Elapsed,
                         null,
                         progress.RelativeDirectory));
@@ -147,10 +154,34 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
 
             public void Report(CacheInfoProgress value)
             {
-                this.lines?.Report(value);
-                if(!this.json && value.CompletedSchema != null)
+                if(!this.json && value.CompletedSchema != null && this.writeError == null)
                 {
-                    WriteSchema(this.context.Output, value.CompletedSchema);
+                    try
+                    {
+                        WriteSchema(this.context.Output, value.CompletedSchema);
+                    }
+                    catch(Exception ex)
+                    {
+                        this.writeError = ex;
+                    }
+                }
+
+                int percent = 100 * value.FoldersRead / value.PlannedFolders;
+                if(percent != this.lastPercent)
+                {
+                    this.lastPercent = percent;
+                    this.lines?.Report(value);
+                }
+            }
+
+            /// <summary>
+            /// Throws what a schema's write threw, so a report is never left short without an error
+            /// </summary>
+            public void ThrowIfWriteFailed()
+            {
+                if(this.writeError != null)
+                {
+                    ExceptionDispatchInfo.Capture(this.writeError).Throw();
                 }
             }
         }

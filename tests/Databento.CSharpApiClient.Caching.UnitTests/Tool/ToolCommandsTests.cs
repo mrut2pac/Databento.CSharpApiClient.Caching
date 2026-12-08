@@ -131,6 +131,39 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
         }
 
         [TestMethod]
+        public async Task Info_Text_WritesEachSchemaAsItCompletes_BeforeTheReadEnds()
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5);
+            this.cache.SaveCbbo(Call, Day.AddMonths(-1), 6600.5);
+            this.cache.SaveDayFile(CacheFixture.Opra, Schema.ConsolidatedBBO1Sec, Put, Day, CacheFixture.CbboRecord(Day, 6600.5, 0));
+            using(StringWriter both = new())
+            {
+                // the output and the progress in one log, in the order they were written
+                ToolContext context = new()
+                {
+                    Output = both,
+                    Error = both,
+                    Input = new StringReader(string.Empty),
+                    IsInputRedirected = true,
+                    EnvironmentCacheRoot = null,
+                    CurrentDirectory = this.cache.Root,
+                    IsProcessRunning = _ => false,
+                };
+
+                int exitCode = await ToolApp.RunAsync(new[] { "info" }, context, CancellationToken.None);
+
+                string log = both.ToString();
+                Assert.AreEqual(ExitCode.Success, exitCode, log);
+                int minute = log.IndexOf("OPRA.PILLAR cbbo-1m:", StringComparison.Ordinal);
+                int second = log.IndexOf("OPRA.PILLAR cbbo-1s:", StringComparison.Ordinal);
+                int done = log.IndexOf("100.0%", StringComparison.Ordinal);
+                Assert.IsTrue(minute >= 0 && minute < done, "the minute schema is written while the second is still being read: " + log);
+                Assert.IsTrue(second >= 0 && second < done, log);
+                Assert.AreEqual(1, CountOf(log, "OPRA.PILLAR cbbo-1s:"), log);
+            }
+        }
+
+        [TestMethod]
         public async Task Info_Quiet_WritesNoProgress_ButEverySchema()
         {
             this.cache.SaveCbbo(Call, Day, 6600.5);

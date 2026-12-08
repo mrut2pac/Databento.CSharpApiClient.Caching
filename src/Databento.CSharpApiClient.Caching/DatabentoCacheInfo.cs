@@ -42,7 +42,8 @@ namespace Databento.CSharpApiClient.Caching
         /// </summary>
         /// <param name="cacheRoot">The cache's root folder</param>
         /// <param name="backupStore">A store whose backups are listed, or <c>null</c> to list none</param>
-        /// <param name="progress">Told synchronously after each month folder, on the reading thread, or <c>null</c>; a handler that throws loses its report and changes nothing</param>
+        /// <param name="progress">Called directly after each month folder, one folder after another, or <c>null</c>; a <see cref="Progress{T}"/> posts its reports elsewhere and may
+        /// reorder them. A handler that throws loses its report and changes nothing.</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>What the cache holds</returns>
         /// <exception cref="ArgumentException"><paramref name="cacheRoot"/> is <c>null</c> or empty</exception>
@@ -109,9 +110,9 @@ namespace Databento.CSharpApiClient.Caching
         private static async Task<IReadOnlyList<CacheSchemaInfo>> ReadSchemasAsync(string cacheRoot, string cutoff, IProgress<CacheInfoProgress> progress, CancellationToken cancellationToken)
         {
             // listed first, so progress can say how many folders there are and which one ends its schema
+            long startTimestamp = Stopwatch.GetTimestamp();
             List<MonthFolder> folders = MonthFolders.Enumerate(cacheRoot, _ => true, _ => true).ToList();
             List<CacheSchemaInfo> schemas = new();
-            long startTimestamp = Stopwatch.GetTimestamp();
             SchemaTally current = null;
             for(int i = 0; i < folders.Count; i++)
             {

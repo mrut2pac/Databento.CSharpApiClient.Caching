@@ -172,9 +172,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Info
             }
 
             CacheSchemaInfo[] completed = progress.Reports.Where(p => p.CompletedSchema != null).Select(p => p.CompletedSchema).ToArray();
-            CollectionAssert.AreEqual(report.Schemas.ToArray(), completed, "each schema once, in the report's order, as its last folder is read");
-            Assert.IsNotNull(progress.Reports[^1].CompletedSchema, "the last folder completes the last schema");
-            Assert.AreEqual(2, report.Schemas.Single(schema => schema.Schema == CacheFixture.Cbbo).SymbolDayCount, "both months counted");
+            CollectionAssert.AreEqual(report.Schemas.ToArray(), completed, "each schema once, in the report's order");
+            CollectionAssert.AreEqual(
+                new[] { null, "cbbo-1m 2", "cbbo-1s 1" },
+                progress.CompletedAsTold,
+                "the minute schema completes at its second month, with both counted as told, the second schema at the last folder");
         }
 
         [TestMethod]
@@ -221,9 +223,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Info
         {
             public List<T> Reports { get; } = new();
 
+            /// <summary>
+            /// Gets each report's completed schema and symbol-day count as they were when told, <c>null</c> for none
+            /// </summary>
+            public List<string> CompletedAsTold { get; } = new();
+
             public void Report(T value)
             {
                 this.Reports.Add(value);
+                CacheSchemaInfo completed = (value as CacheInfoProgress)?.CompletedSchema;
+                this.CompletedAsTold.Add(completed == null ? null : Invariant($"{completed.Schema} {completed.SymbolDayCount}"));
             }
         }
 
