@@ -68,7 +68,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                             progress => CommandText.FormatProgress(progress.PercentDone, progress.Elapsed, progress.EstimatedRemaining, progress.Phase.ToString())),
                     };
                     CacheBackupReport report = await new DatabentoCacheBackup(options).BackUpAsync(parseResult.GetValue(force), cancellationToken).ConfigureAwait(false);
-                    ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, report));
+                    ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, cacheRoot, report));
                     return ExitCode.Success;
                 },
                 cancellationToken));
@@ -83,9 +83,10 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             return Path.TrimEndingDirectorySeparator(Path.GetFullPath(cacheRoot)) + suffix;
         }
 
-        private static void WriteText(TextWriter output, CacheBackupReport report)
+        private static void WriteText(TextWriter output, string cacheRoot, CacheBackupReport report)
         {
-            output.WriteLine(Invariant($"Backup {report.Name}: {report.FileCount:N0} file(s), {ReportOutput.FormatBytes(report.TotalBytes)}, {report.DayFileCount:N0} of them day files"));
+            output.WriteLine(Invariant($"Backup {report.Name} of {cacheRoot}:"));
+            output.WriteLine(Invariant($"  {report.FileCount:N0} file(s), {ReportOutput.FormatBytes(report.TotalBytes)}, {report.DayFileCount:N0} of them day files"));
             if(report.OldBackupsDeleted > 0)
             {
                 output.WriteLine(Invariant($"  {report.OldBackupsDeleted:N0} older backup(s) deleted"));

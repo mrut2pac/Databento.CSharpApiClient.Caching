@@ -93,7 +93,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                             progress => CommandText.FormatProgress(progress.PercentDone, progress.Elapsed, progress.EstimatedRemaining, progress.Phase.ToString())),
                     };
                     CacheRestoreReport report = await new DatabentoCacheRestore(options).RestoreAsync(name, cancellationToken).ConfigureAwait(false);
-                    ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, report));
+                    ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, cacheRoot, report));
                     return ExitCode.Success;
                 },
                 cancellationToken,
@@ -130,9 +130,10 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             return string.Equals(context.Input.ReadLine()?.Trim(), "yes", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static void WriteText(TextWriter output, CacheRestoreReport report)
+        private static void WriteText(TextWriter output, string cacheRoot, CacheRestoreReport report)
         {
-            output.WriteLine(Invariant($"Restore of {report.BackupName}{(report.DryRun ? " (dry run)" : string.Empty)}: {report.FileCount:N0} file(s), {ReportOutput.FormatBytes(report.TotalBytes)}"));
+            output.WriteLine(Invariant($"Restore of {report.BackupName} into {cacheRoot}{(report.DryRun ? " (dry run)" : string.Empty)}:"));
+            output.WriteLine(Invariant($"  {report.FileCount:N0} file(s), {ReportOutput.FormatBytes(report.TotalBytes)}"));
             output.WriteLine(Invariant($"  the files are in {report.RestoredFolder}"));
             if(report.DayFilesKept > 0 || report.FilesDeleted > 0 || report.FilesMovedAside > 0)
             {

@@ -6,6 +6,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+- `databento-cache`'s text reports name the cache: `compact`, `unpack`, `backup`, `restore` and `verify` start with the cache root. A `compact` that changed no file and held none back says `Nothing to compact: no day file to archive.`, and an `unpack` with nothing in scope says so, where each printed a block of zeros; one that held day files back, could not read them or was stopped says nothing was done, then why. `compact`'s size line says what it measures, the files replaced and the files written, where `size 0 B before, 0 B after` read as an empty cache, and it reports the day files it deleted as already in the archive or empty ([#174](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/174)). `--json` is unchanged.
+
 ## [2.1.0] - 2026-12-08
 
 **Upgrading:** nothing to do.

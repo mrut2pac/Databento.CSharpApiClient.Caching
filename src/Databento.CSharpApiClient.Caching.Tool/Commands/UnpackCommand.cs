@@ -52,7 +52,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                         Progress = ErrorProgress<ArchiveUnpackProgress>.Create(context, parseResult.GetValue(common.Quiet), FormatProgress),
                     };
                     ArchiveUnpackReport report = await new DatabentoArchiveUnpacker(options).UnpackAsync(cancellationToken).ConfigureAwait(false);
-                    ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, report));
+                    ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, cacheRoot, report));
                     return report.Canceled ? ExitCode.Canceled : report.FailedGroups.Count > 0 ? ExitCode.PartlyFailed : ExitCode.Success;
                 },
                 cancellationToken));
@@ -70,11 +70,19 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                     Invariant($"group {progress.GroupNumber:N0} of {progress.PlannedGroups:N0}: {progress.RelativeDirectory} {progress.Group}"));
         }
 
-        private static void WriteText(TextWriter output, ArchiveUnpackReport report)
+        private static void WriteText(TextWriter output, string cacheRoot, ArchiveUnpackReport report)
         {
-            output.WriteLine(Invariant($"Unpack{(report.DryRun ? " (dry run)" : string.Empty)}{(report.Canceled ? ", canceled" : string.Empty)}:"));
-            output.WriteLine(Invariant($"  {report.GroupsUnpacked:N0} group-month(s) unpacked, {report.ArchiveFilesDeleted:N0} archive file(s) deleted"));
-            output.WriteLine(Invariant($"  {report.DayFilesWritten:N0} day file(s) written, {ReportOutput.FormatBytes(report.DayFileBytes)}; {report.DayFilesKept:N0} already there and kept"));
+            output.WriteLine(Invariant($"Unpack of {cacheRoot}{(report.DryRun ? " (dry run)" : string.Empty)}{(report.Canceled ? ", canceled" : string.Empty)}:"));
+            if(report.GroupsUnpacked == 0 && report.FailedGroups.Count == 0 && report.DayFilesWritten == 0 && report.DayFilesKept == 0)
+            {
+                output.WriteLine(report.Canceled ? "  Nothing unpacked." : "  Nothing to unpack: no archive file to unpack in scope.");
+            }
+            else
+            {
+                output.WriteLine(Invariant($"  {report.GroupsUnpacked:N0} group-month(s) unpacked, {report.ArchiveFilesDeleted:N0} archive file(s) deleted"));
+                output.WriteLine(Invariant($"  {report.DayFilesWritten:N0} day file(s) written, {ReportOutput.FormatBytes(report.DayFileBytes)}; {report.DayFilesKept:N0} already there and kept"));
+            }
+
             if(report.FreeBytes.HasValue)
             {
                 output.WriteLine(Invariant($"  {ReportOutput.FormatBytes(report.FreeBytes.Value)} free on the cache's drive when the run started"));

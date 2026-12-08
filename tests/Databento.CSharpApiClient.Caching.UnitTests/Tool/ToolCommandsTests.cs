@@ -285,6 +285,101 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
         }
 
         [TestMethod]
+        public async Task Compact_NothingToDo_SaysSo_AndNamesTheCache_NotZeroSizes()
+        {
+            ToolRun run = await this.RunAsync("compact", "-q");
+
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            StringAssert.StartsWith(run.Output, "Compaction of " + this.cache.Root);
+            StringAssert.Contains(run.Output, "Nothing to compact: no day file to archive.");
+            Assert.IsFalse(run.Output.Contains("0 B", StringComparison.Ordinal), run.Output);
+            Assert.IsFalse(run.Output.Contains("group(s) compacted", StringComparison.Ordinal), run.Output);
+        }
+
+        [TestMethod]
+        public async Task Compact_OnlyRecentDayFiles_SaysNothingWasCompacted_AndWhy()
+        {
+            this.cache.SaveCbbo(Call, DateTime.UtcNow.Date, 6600.5);
+
+            ToolRun run = await this.RunAsync("compact", "--min-day-age-days", "7", "-q");
+
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            StringAssert.Contains(run.Output, "Nothing compacted.");
+            StringAssert.Contains(run.Output, "1 day file(s) left as too recent");
+            Assert.IsFalse(run.Output.Contains("Nothing to compact", StringComparison.Ordinal), "a run that held files back is not one with nothing to do");
+        }
+
+        [TestMethod]
+        public async Task Compact_WithWork_SaysWhatTheSizesCover()
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5, 6601.5);
+
+            ToolRun run = await this.RunAsync("compact", "-q");
+
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            StringAssert.Contains(run.Output, "1 group(s) compacted");
+            StringAssert.Contains(run.Output, "the files replaced took ");
+            StringAssert.Contains(run.Output, "; the files written take ");
+            Assert.IsFalse(run.Output.Contains("  size ", StringComparison.Ordinal), run.Output);
+        }
+
+        [TestMethod]
+        public async Task Compact_DayFileMatchingTheArchive_IsReportedDeleted_NotNothingToDo()
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5, 6601.5);
+            ToolRun first = await this.RunAsync("compact", "-q");
+            this.cache.SaveCbbo(Call, Day, 6600.5, 6601.5);
+
+            ToolRun run = await this.RunAsync("compact", "-q");
+
+            Assert.AreEqual(ExitCode.Success, first.ExitCode, first.ToString());
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            Assert.AreEqual(0, this.cache.DayFiles(this.cache.CbboDirectory).Length, "the day file the archive already serves is deleted");
+            Assert.IsFalse(run.Output.Contains("Nothing", StringComparison.Ordinal), run.Output);
+            StringAssert.Contains(run.Output, "1 deleted");
+            StringAssert.Contains(run.Output, "1 day file(s) that held what the archive serves");
+        }
+
+        [TestMethod]
+        public async Task Compact_OnlyUnreadableDayFiles_SaysNothingWasCompacted_AndNamesThem()
+        {
+            string path = this.cache.WriteUnreadableCbbo(Call, Day);
+
+            ToolRun run = await this.RunAsync("compact", "-q");
+
+            Assert.AreEqual(ExitCode.PartlyFailed, run.ExitCode, run.ToString());
+            StringAssert.Contains(run.Output, "Nothing compacted.");
+            StringAssert.Contains(run.Output, Path.GetFileName(path));
+        }
+
+        [TestMethod]
+        public async Task Unpack_NothingInScope_SaysSo_AndNamesTheCache()
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5);
+
+            ToolRun run = await this.RunAsync("unpack", "-q");
+
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            StringAssert.StartsWith(run.Output, "Unpack of " + this.cache.Root);
+            StringAssert.Contains(run.Output, "Nothing to unpack: no archive file to unpack in scope.");
+            Assert.IsFalse(run.Output.Contains("group-month(s) unpacked", StringComparison.Ordinal), run.Output);
+        }
+
+        [TestMethod]
+        public async Task BackupRestoreAndVerify_NameTheCache()
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5);
+
+            ToolRun verify = await this.RunAsync("verify", "-q");
+            ToolRun backup = await this.RunAsync("backup", "--backup-folder", this.BackupFolder, "-q");
+            ToolRun restore = await this.RunAsync("restore", "latest", "--cache-root", this.cache.Root, "--backup-folder", this.BackupFolder, "--yes", "-q");
+
+            StringAssert.StartsWith(verify.Output, "Verify of " + this.cache.Root, verify.ToString());
+            StringAssert.Contains(backup.Output, " of " + this.cache.Root + ":", backup.ToString());
+            StringAssert.Contains(restore.Output, " into " + this.cache.Root, restore.ToString());
+        }
+
+        [TestMethod]
         public async Task Unpack_MonthNotAMonth_IsAUsageError()
         {
             ToolRun run = await this.RunAsync("unpack", "--first-month", "2026-13");

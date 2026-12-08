@@ -65,7 +65,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                                 Invariant($"{progress.RelativeDirectory}, {progress.FailureCount:N0} failure(s) so far"))),
                     };
                     CacheVerifyReport report = await new DatabentoCacheVerifier(options).VerifyAsync(cancellationToken).ConfigureAwait(false);
-                    ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, report));
+                    ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, cacheRoot, report));
                     if(report.DayFilesChecked == 0 && report.ArchiveFilesChecked == 0 && report.BackupsChecked == 0 && !report.Canceled)
                     {
                         context.Error.WriteLine("Nothing was in scope to read: check the dataset, schema and days given.");
@@ -77,9 +77,9 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             return command;
         }
 
-        private static void WriteText(TextWriter output, CacheVerifyReport report)
+        private static void WriteText(TextWriter output, string cacheRoot, CacheVerifyReport report)
         {
-            output.WriteLine(Invariant($"Verify{(report.CountsOnly ? " (counts only)" : string.Empty)}{(report.Canceled ? ", canceled" : string.Empty)}:"));
+            output.WriteLine(Invariant($"Verify of {cacheRoot}{(report.CountsOnly ? " (counts only)" : string.Empty)}{(report.Canceled ? ", canceled" : string.Empty)}:"));
             output.WriteLine(Invariant($"  {report.DayFilesChecked:N0} day file(s) and {report.ArchiveFilesChecked:N0} archive file(s) read"));
             if(!report.CountsOnly)
             {
