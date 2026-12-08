@@ -12,7 +12,7 @@ A disk cache and archive for [Databento.CSharpApiClient](https://github.com/mrut
 - **Archive:** a compactor folds the day files into Parquet that DuckDB, pandas or any Parquet reader can query, or into [DbnPack](#archive-formats), each symbol-day's DBN recoded into compact blocks, a 1-second day in 15-minute slices, that a client read finds in one positional read and decodes back to the exact DBN, reading only the slices a range covers. An unpacker turns the archive back into day files.
 - **Export:** the whole cache or a part of it, chosen by dataset, schema, group and date range, written fresh as Hive-partitioned Parquet by month or by day, for DuckDB, Spark or pandas; it reads a snapshot of the cache, so no compaction is needed first.
 - **Backup and restore:** the whole cache as one checked tar.
-- **Performance:** on a cache of real Databento data, about 0.3 ms to read a contract's day of 1-minute OPRA quotes from day files and 0.5 ms from a DbnPack archive, and 5.4 ms for a day of 1-second quotes from DbnPack; [measured](#performance) for day files and both archive formats, on real data and on 2 million synthetic contract-days.
+- **Performance:** on a cache of real Databento data, about 0.3 ms to read a contract's day of 1-minute OPRA quotes from day files and 0.4 ms from a DbnPack archive, and 4.6 ms for a day of 1-second quotes from DbnPack; [measured](#performance) for day files and both archive formats, on real data and on 2 million synthetic contract-days.
 
 See [CHANGELOG.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/CHANGELOG.md) for the version history.
 
@@ -49,7 +49,7 @@ The first call downloads the whole UTC day of 2026-10-15 for that symbol, saves 
 - **Methods:** cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d and statistics, async and sync, for one symbol or several, returning the client's record interfaces in time order.
 - **Only final days are saved:** a day is saved once it has ended plus `SettleDelay` (15 minutes by default), and an empty day, or a replacement of a cached one, only when Databento lists its condition as `available`. Anything else is served but not saved, and asked for again next time.
 - **Cache modes:** `CacheMode.Use`, the default, serves the cache and downloads what it lacks; `CacheOnly` never asks Databento, for working from a backup at no cost; `Bypass` downloads again and corrects a cached day.
-- **Interfaces:** the client is also an `IDatabentoTimeseriesClient`, the Databento client's own interface, so code written against it takes the cache unchanged.
+- **Interfaces:** the client is also an `IDatabentoTimeseriesClient`, the Databento client's own interface, so code written against it takes the cache unchanged; the interface's calls for schemas the cache does not hold, such as mbo and mbp-10, throw `NotSupportedException` and ask Databento nothing.
 - **Owner and readers:** one process owns a cache and downloads into it, holding `owner.lock` in its root, so a second owner fails when it opens. Other processes open it with `Role = CacheRole.Reader`: a reader serves only what is cached and never downloads or writes; its API key serves only Databento's metadata and symbology calls. `CacheRole.Offline` reads the same way with no key and no call to Databento at all.
 
 The [cached client reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/cached-client.md) has the saving rules, requests past the available end, `EnsureCachedAsync` for hydrating the cache without reading it, and when to change each option.
@@ -84,17 +84,17 @@ A cache root holds a day file per symbol and UTC day, as zstd-compressed DBN tha
     OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet
 ```
 
-Caches written by 1.x are read as they are, except the gzipped JSON day files of versions before 1.7.0: [Upgrading from 1.x](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/cache-files.md#upgrading-from-1x) says how to keep those days. The [cache files reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/cache-files.md) describes every file and format version.
+Caches written by 1.x are read as they are, except the gzipped JSON day files of versions before 1.7.0 and a cache of format version 1, or a backup of one, which is refused: [Upgrading from 1.x](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/cache-files.md#upgrading-from-1x) says how to keep those days. The [cache files reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/cache-files.md) describes every file and format version.
 
 ## Compaction
 
-**Compaction is optional.** The archive takes far fewer files and less disk, and backs up and restores in seconds. Which form reads a contract's day fastest depends on the data: on real quotes with 1.10.0, day files read 1-minute contract-days fastest ([DbnPack](#archive-formats) as fast on CME futures) and DbnPack read 1-second ones fastest; Parquet was the slowest at both resolutions. On the [benchmark](#performance)'s synthetic 1-minute cache, with 1.10.0:
+**Compaction is optional.** The archive takes far fewer files and less disk, and backs up and restores in seconds. Which form reads a contract's day fastest depends on the data: on real quotes with 2.0.0, day files read 1-minute options fastest ([DbnPack](#archive-formats) as fast on CME futures) and DbnPack read 1-second ones fastest; Parquet, measured with 1.10.0, was the slowest at both resolutions. On the [benchmark](#performance)'s synthetic 1-minute cache, with 2.0.0, and the Parquet archive with 1.10.0:
 
 | | Day files | Parquet archive | DbnPack archive |
 |---|--:|--:|--:|
-| A random read of a contract's day, 1 reader | 0.7 ms | 4.0 ms | 1.9 ms |
-| Random reads a second, 8 readers | 16,186 | 643 | 1,420 |
-| Peak working set, 8 random readers | 0.4 GB | 6.0 GB | 1.9 GB |
+| A random read of a contract's day, 1 reader | 0.6 ms | 4.0 ms | 1.5 ms |
+| Random reads a second, 8 readers | 17,990 | 643 | 1,945 |
+| Peak working set, 8 random readers | 0.4 GB | 6.0 GB | 1.8 GB |
 | Files | 2.07 million | 102 | 102 |
 | Disk | 17.9 GB | 10.1 GB | 8.6 GB |
 
@@ -115,7 +115,7 @@ Each new file is checked against its sources (record by record by default, or by
 - **`Parquet`**, the default: a column per field, for analytics with DuckDB, pandas or any Parquet reader, and for the client.
 - **`DbnPack`**: each symbol-day's DBN recoded into blocks, its records transformed word by word and shuffled before zstd, that decode back to the exact DBN bytes, with an index that finds a day in one positional read, for a cache read by contract-day. A 1-second schema's day is kept in 15-minute slices, decoded in parallel, and a read of part of a day reads only the slices it covers. The format is described in [docs/dbnpack-format.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/dbnpack-format.md), and how its blocks compare as a transport for historical data with DBN compressed with zstd and with day files sent as stored, measured on real data, in [docs/transport.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/transport.md).
 
-Set `ArchiveFormat` once: the cache records it, and a run converts each month it reaches. A cache set to DbnPack cannot be opened by versions before 1.10.0, once compacted by 1.10.0, as its files are then `DBNPK02`.
+Set `ArchiveFormat` once: the cache records it, and a run converts each month it reaches. A cache set to DbnPack cannot be opened by versions before 1.10.0, once compacted by 1.10.0 or later, as its files are then `DBNPK02`.
 
 ### Unpacking
 
@@ -196,7 +196,7 @@ CacheVerifyReport verify = await new DatabentoCacheVerifier(new CacheVerifierOpt
 
 ## Command-line tool
 
-`databento-cache`, the [Databento.CSharpApiClient.Caching.Tool](https://www.nuget.org/packages/Databento.CSharpApiClient.Caching.Tool) package, released with the library at the same version, runs these operations without a host program: `info`, `verify`, `compact`, `unpack`, `backup`, `restore`, `export parquet`, `show`, which prints a symbol's cached records as JSON lines or CSV, as Databento's JSON encoding names their fields, and `export dbn`, which writes them as one `.dbn.zst` file that Databento's `dbn` tool reads, both from the day file or the archive, never downloading. It is not made or endorsed by Databento.
+`databento-cache`, the [Databento.CSharpApiClient.Caching.Tool](https://www.nuget.org/packages/Databento.CSharpApiClient.Caching.Tool) package, released with the library at the same version, runs these operations without a host program: `info`, `verify`, `compact`, `unpack`, `backup`, `restore`, `export parquet`, `show`, which prints a symbol's cached records as JSON lines or CSV, as Databento's JSON encoding names their fields, and `export dbn`, which writes them as one DBN file that Databento's `dbn` tool reads, compressed with zstd when its name ends in `.zst`, both from the day file or the archive, never downloading. It is not made or endorsed by Databento.
 
 ```
 dotnet tool install --global Databento.CSharpApiClient.Caching.Tool
@@ -249,7 +249,7 @@ Every record read back after the restore and the unpack matched what was generat
 
 ## Logging
 
-The options of the client, the compactor, the unpacker, the export, the backup and the restore each take a `Microsoft.Extensions.Logging` `ILogger`, so the package's decisions show in the host's own logs:
+The options of the client, the compactor, the unpacker, the export, the backup, the restore and the verifier each take a `Microsoft.Extensions.Logging` `ILogger`, so the package's decisions show in the host's own logs:
 
 ```csharp
 using CachedDatabentoClient client = new CachedDatabentoClient(new CachedDatabentoClientOptions

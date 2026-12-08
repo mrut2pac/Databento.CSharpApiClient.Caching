@@ -74,7 +74,7 @@ A version 1 index has no slice length, and lists for each symbol its days: day o
 
 ### Slices
 
-The cache cuts the 1-second schemas (cbbo-1s, bbo-1s, ohlcv-1s) and the order book schemas (mbo, mbp-1, mbp-10) into 15-minute slices, 96 a day, and keeps every other schema's day in one slice. A record goes into the slice of its filter time, the time the cache trims a range by: `ts_recv`, or `ts_event` for a schema without it.
+The cache cuts the 1-second schemas (cbbo-1s, bbo-1s, ohlcv-1s) and the order book schemas (mbo, mbp-1, mbp-10), which its archive code handles though the cached client does not serve them, into 15-minute slices, 96 a day, and keeps every other schema's day in one slice. A record goes into the slice of its filter time, the time the cache trims a range by: `ts_recv`, or `ts_event` for a schema without it.
 
 #### Out-of-order records
 
