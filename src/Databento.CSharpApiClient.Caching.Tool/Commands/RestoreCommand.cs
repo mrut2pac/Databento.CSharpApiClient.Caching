@@ -132,7 +132,8 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
 
         private static void WriteText(TextWriter output, string cacheRoot, CacheRestoreReport report)
         {
-            output.WriteLine(Invariant($"Restore of {report.BackupName} into {cacheRoot}{(report.DryRun ? " (dry run)" : string.Empty)}: {report.FileCount:N0} file(s), {ReportOutput.FormatBytes(report.TotalBytes)}"));
+            output.WriteLine(Invariant($"Restore of {report.BackupName} into {cacheRoot}{(report.DryRun ? " (dry run)" : string.Empty)}:"));
+            output.WriteLine(Invariant($"  {report.FileCount:N0} file(s), {ReportOutput.FormatBytes(report.TotalBytes)}"));
             output.WriteLine(Invariant($"  the files are in {report.RestoredFolder}"));
             if(report.DayFilesKept > 0 || report.FilesDeleted > 0 || report.FilesMovedAside > 0)
             {

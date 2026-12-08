@@ -85,7 +85,8 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
 
         private static void WriteText(TextWriter output, string cacheRoot, CacheBackupReport report)
         {
-            output.WriteLine(Invariant($"Backup {report.Name} of {cacheRoot}: {report.FileCount:N0} file(s), {ReportOutput.FormatBytes(report.TotalBytes)}, {report.DayFileCount:N0} of them day files"));
+            output.WriteLine(Invariant($"Backup {report.Name} of {cacheRoot}:"));
+            output.WriteLine(Invariant($"  {report.FileCount:N0} file(s), {ReportOutput.FormatBytes(report.TotalBytes)}, {report.DayFileCount:N0} of them day files"));
             if(report.OldBackupsDeleted > 0)
             {
                 output.WriteLine(Invariant($"  {report.OldBackupsDeleted:N0} older backup(s) deleted"));

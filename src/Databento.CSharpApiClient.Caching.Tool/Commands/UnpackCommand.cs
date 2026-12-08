@@ -73,9 +73,9 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
         private static void WriteText(TextWriter output, string cacheRoot, ArchiveUnpackReport report)
         {
             output.WriteLine(Invariant($"Unpack of {cacheRoot}{(report.DryRun ? " (dry run)" : string.Empty)}{(report.Canceled ? ", canceled" : string.Empty)}:"));
-            if(report.GroupsUnpacked == 0 && report.FailedGroups.Count == 0)
+            if(report.GroupsUnpacked == 0 && report.FailedGroups.Count == 0 && report.DayFilesWritten == 0 && report.DayFilesKept == 0)
             {
-                output.WriteLine(report.Canceled ? "  Nothing unpacked." : "  Nothing to unpack: no archive file in scope.");
+                output.WriteLine(report.Canceled ? "  Nothing unpacked." : "  Nothing to unpack: no archive file to unpack in scope.");
             }
             else
             {

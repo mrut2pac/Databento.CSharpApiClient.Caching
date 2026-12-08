@@ -94,17 +94,27 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
         private static void WriteText(TextWriter output, string cacheRoot, ArchiveCompactionReport report)
         {
             output.WriteLine(Invariant($"Compaction of {cacheRoot}{(report.DryRun ? " (dry run)" : string.Empty)}{(report.Canceled ? ", canceled" : string.Empty)}:"));
-            if(report.GroupsCompacted == 0 && report.FailedGroups.Count == 0)
+            bool changedFiles = report.GroupsCompacted > 0 || report.DayFilesDeleted > 0 || report.DeltasFolded > 0 || report.FailedGroups.Count > 0 || report.FilesLeft.Count > 0;
+            bool heldBack = report.DayFilesTooRecent > 0 || report.UnreadableDayFiles.Count > 0 || report.Canceled;
+            if(!changedFiles)
             {
-                // a run that held files back, or could not read them, did not find nothing to do
-                bool heldBack = report.DayFilesTooRecent > 0 || report.UnreadableDayFiles.Count > 0 || report.Canceled;
-                output.WriteLine(heldBack ? "  Nothing compacted." : "  Nothing to compact: no day file outside the archive, and every archive file current.");
+                // a run that held files back, could not read them or was stopped did not find nothing to do
+                output.WriteLine(heldBack ? "  Nothing compacted." : "  Nothing to compact: no day file to archive.");
             }
             else
             {
                 output.WriteLine(Invariant($"  {report.GroupsCompacted:N0} group(s) compacted: {report.FullFilesWritten:N0} full file(s) and {report.DeltasWritten:N0} delta(s) written"));
                 output.WriteLine(Invariant($"  {report.DayFilesAbsorbed:N0} day file(s) absorbed, {report.DayFilesDeleted:N0} deleted; {report.SymbolDaysWritten:N0} symbol-day(s) written"));
-                output.WriteLine(Invariant($"  the files of the group(s) compacted took {ReportOutput.FormatBytes(report.BytesBefore)} before, {ReportOutput.FormatBytes(report.BytesAfter)} after"));
+                if(report.GroupsCompacted > 0)
+                {
+                    output.WriteLine(Invariant($"  the files replaced took {ReportOutput.FormatBytes(report.BytesBefore)}; the files written take {ReportOutput.FormatBytes(report.BytesAfter)}"));
+                }
+
+                if(report.DayFilesMatchingArchive > 0 || report.EmptyDayFilesDropped > 0)
+                {
+                    output.WriteLine(Invariant(
+                        $"  {report.DayFilesMatchingArchive:N0} day file(s) that held what the archive serves and {report.EmptyDayFilesDropped:N0} empty one(s) deleted, not archived"));
+                }
             }
 
             if(report.DayFilesTooRecent > 0)
