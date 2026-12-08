@@ -6,6 +6,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- `DatabentoCacheInfo.ReadAsync` takes an `IProgress<CacheInfoProgress>`, in an overload of its own, told after each month folder it reads: the folders read and planned, the folder, the time taken, and the `CacheSchemaInfo` of a schema whose last folder it was, so a caller can show each schema as soon as it is read ([#170](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/170)).
+
+### Changed
+- `databento-cache info` writes a progress line to the error output each time the whole percent of month folders read changes, which `--quiet` leaves out, also with `--json`, and as text writes each schema as soon as it is read, then the cache's format, state and total; it said nothing until the whole cache was read. `--json` still writes one report at the end ([#170](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/170)).
+
 ## [2.0.0] - 2026-12-08
 
 **Upgrading:** code that still uses a name 1.10.0 marked obsolete no longer compiles: use the name its warning gave, and delete any assignment of an options class's `TimeProvider`, which the warning said to leave unset. Delete any assignment of `CachedDatabentoClientOptions.Transport`: records are always downloaded as DBN, the default before. A `Transport` key in a host's configuration is no longer read, so `Json` there is ignored, with no warning. Code that passes arguments by name passes the cached client's cancellation token as `cancellationToken:`, where it was `ct:`, and `NotCachedException`'s symbol-days as `missingSymbolDays:`, where it was `missing:`. A log query that filters on a property of the events below filters on its new name. Rebuild an app that calls the cached client's synchronous time-series methods: they are extensions now, called the same way, with `using Databento.CSharpApiClient;` for a call without a `CacheMode`.
