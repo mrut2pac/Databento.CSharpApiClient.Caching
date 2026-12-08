@@ -18,7 +18,7 @@ Every command works on one cache root: `--cache-root`, else the `DATABENTO_CACHE
 | Command | What it does |
 |---|---|
 | `info` | What the cache holds: its format, each dataset's schemas with their day files, archive files, symbols, days and sizes, any restore in progress or lock file, and with `--backup-folder` its backups. Reads file names and archive indexes only, takes no lock. |
-| `verify` | Reads every day file and archive file, decodes every record, and reports each file that cannot be read or holds records of another symbol or day, or other counts than its index says. `--counts-only` reads only headers and indexes. `--backup-folder` checks each backup against its SHA-256. Changes nothing, and is refused while a restore is in progress. |
+| `verify` | Reads every day file and the files of each archive's current version, decodes every record, and reports each file that cannot be read or holds records of another symbol or day, or other counts than its index says. `--counts-only` reads only headers and indexes. `--backup-folder` checks each backup against its SHA-256. Changes nothing, and is refused while a restore is in progress. |
 | `show` | A symbol's records for a UTC day or range, read the way the cached client reads them: from the day file, else the archive. Never downloads and needs no API key. |
 | `export dbn` | The same records as one DBN file, zstd-compressed when its name ends in `.zst`, with the dataset, schema, range and symbol mapping in its metadata, so Databento's `dbn` tool and Python client read it as they read a download. |
 | `compact` | Folds day files into archive files, checked before the day files are deleted. |
