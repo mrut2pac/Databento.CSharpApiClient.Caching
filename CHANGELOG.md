@@ -6,6 +6,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-08
+
+**Upgrading:** nothing to do. A backup, restore or compaction dry run now deletes the staging or dry-run folder it created once it leaves it empty; a folder that was there before is kept.
+
 ### Fixed
 - `databento-cache compact --dry-run` without `--dry-run-folder` failed with "Value cannot be null. (Parameter 'dryRunFolder')", where `--help` and the README said it wrote into a folder beside the cache root. It now writes into `<cache root>.compact-dry-run`, as `restore --dry-run` writes into `<cache root>.restore-dry-run`.
 - A backup or a restore left its empty staging folder beside the cache, `<cache root>.backup-staging` or `<cache root>.restore-staging` in the tool. A run now deletes the staging folder it created once it leaves it empty, whether it succeeded, failed or was canceled; a folder that was there before, which may be the caller's, shared or a link to another drive, is kept as it is. The backup also makes its staging folder again just before it writes the tar.
@@ -347,7 +351,8 @@ The first release, built on `Databento.CSharpApiClient` 2.6.0.
 - `DatabentoArchiveCompactor`: folds day files into Parquet, one archive per dataset, schema, group and month, as a full file and at most one delta. OPRA options are grouped by their parent (`SPXW.OPT`) and CME futures by theirs (`MNQ.FUT`). Each new file is checked against its sources, record by record by default (`ArchiveVerification`), before it is published and the files it replaces are deleted. Optional `IArchiveDayCheck`s flag suspect days in the report.
 - `DatabentoCacheBackup` and `DatabentoCacheRestore`: the whole cache as one tar with a SHA-256 manifest, kept in an `IBackupStore` (`LocalDirectoryBackupStore` for a local or synced folder) under a `BackupRetention`. A restore checks every file before it touches the cache, says what happens to the cache's own files (`ExistingCacheFiles`), and refuses while an `ICacheInUseChecker` reports the cache in use. A dry run of a restore unpacks and checks a backup without touching the cache.
 
-[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.1.2...HEAD
+[2.1.2]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.11.0...v2.0.0
