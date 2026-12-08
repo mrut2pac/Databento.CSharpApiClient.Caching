@@ -73,7 +73,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                         Progress = ErrorProgress<ArchiveCompactionProgress>.Create(context, parseResult.GetValue(common.Quiet), FormatProgress),
                     };
                     ArchiveCompactionReport report = await new DatabentoArchiveCompactor(options).CompactAsync(cancellationToken).ConfigureAwait(false);
-                    ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, report));
+                    ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, cacheRoot, report));
                     return report.Canceled ? ExitCode.Canceled : report.FailedGroups.Count > 0 || report.UnreadableDayFiles.Count > 0 ? ExitCode.PartlyFailed : ExitCode.Success;
                 },
                 cancellationToken));
@@ -91,12 +91,22 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                     Invariant($"group {progress.GroupNumber:N0} of {progress.PlannedGroups:N0}: {progress.RelativeDirectory} {progress.Group}, {progress.DayFileCount:N0} day file(s)"));
         }
 
-        private static void WriteText(TextWriter output, ArchiveCompactionReport report)
+        private static void WriteText(TextWriter output, string cacheRoot, ArchiveCompactionReport report)
         {
-            output.WriteLine(Invariant($"Compaction{(report.DryRun ? " (dry run)" : string.Empty)}{(report.Canceled ? ", canceled" : string.Empty)}:"));
-            output.WriteLine(Invariant($"  {report.GroupsCompacted:N0} group(s) compacted: {report.FullFilesWritten:N0} full file(s) and {report.DeltasWritten:N0} delta(s) written"));
-            output.WriteLine(Invariant($"  {report.DayFilesAbsorbed:N0} day file(s) absorbed, {report.DayFilesDeleted:N0} deleted; {report.SymbolDaysWritten:N0} symbol-day(s) written"));
-            output.WriteLine(Invariant($"  size {ReportOutput.FormatBytes(report.BytesBefore)} before, {ReportOutput.FormatBytes(report.BytesAfter)} after"));
+            output.WriteLine(Invariant($"Compaction of {cacheRoot}{(report.DryRun ? " (dry run)" : string.Empty)}{(report.Canceled ? ", canceled" : string.Empty)}:"));
+            if(report.GroupsCompacted == 0 && report.FailedGroups.Count == 0)
+            {
+                // a run that held files back, or could not read them, did not find nothing to do
+                bool heldBack = report.DayFilesTooRecent > 0 || report.UnreadableDayFiles.Count > 0 || report.Canceled;
+                output.WriteLine(heldBack ? "  Nothing compacted." : "  Nothing to compact: no day file outside the archive, and every archive file current.");
+            }
+            else
+            {
+                output.WriteLine(Invariant($"  {report.GroupsCompacted:N0} group(s) compacted: {report.FullFilesWritten:N0} full file(s) and {report.DeltasWritten:N0} delta(s) written"));
+                output.WriteLine(Invariant($"  {report.DayFilesAbsorbed:N0} day file(s) absorbed, {report.DayFilesDeleted:N0} deleted; {report.SymbolDaysWritten:N0} symbol-day(s) written"));
+                output.WriteLine(Invariant($"  the files of the group(s) compacted took {ReportOutput.FormatBytes(report.BytesBefore)} before, {ReportOutput.FormatBytes(report.BytesAfter)} after"));
+            }
+
             if(report.DayFilesTooRecent > 0)
             {
                 output.WriteLine(Invariant($"  {report.DayFilesTooRecent:N0} day file(s) left as too recent"));
