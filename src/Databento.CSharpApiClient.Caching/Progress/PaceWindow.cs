@@ -4,7 +4,9 @@ using System.Collections.Generic;
 namespace Databento.CSharpApiClient.Caching.Progress
 {
     /// <summary>
-    /// Estimates a run's time left by its recent pace: the work done between the oldest and the newest of its last <see cref="DefaultSamples"/> samples, against the time between them.
+    /// Estimates a run's time left by its recent pace: the work done between the oldest and the newest of its last <see cref="DefaultSamples"/> samples, or of its last
+    /// <see cref="MinSpan"/> when those samples span less, against the time between them. A run of many quick steps, such as small groups compacted dozens a second, would
+    /// otherwise take its pace from its last few seconds, which one large step rules.
     /// A run's pace changes as it goes (small groups first, the file cache warming, other work on the machine), so its average since the start says less about what is left than its last steps.
     /// The work is a throughput (bytes, symbol-days, groups), not a time per step, so steps that overlap, as groups compacted at once do, are not counted twice.
     /// The run's start is a point only for its first few samples: steps run at once are in flight at every later sample, so the pace is taken between samples, each with about as much in flight.
@@ -16,6 +18,16 @@ namespace Databento.CSharpApiClient.Caching.Progress
         /// The samples the pace is taken over.
         /// </summary>
         public const int DefaultSamples = 200;
+
+        /// <summary>
+        /// The time the window spans at least, however many samples that takes, up to <see cref="MaxSamples"/>
+        /// </summary>
+        public static readonly TimeSpan MinSpan = TimeSpan.FromMinutes(2);
+
+        /// <summary>
+        /// The most samples the window keeps, so a run of very quick steps holds a bounded number
+        /// </summary>
+        public const int MaxSamples = 100_000;
 
         /// <summary>
         /// The samples after which the run's start leaves the window: steps run at once are in flight at every sample but the start, so a pace measured from the start counts too little work done,
@@ -65,10 +77,22 @@ namespace Databento.CSharpApiClient.Caching.Progress
                 this.holdsStart = false;
             }
 
-            while(this.samples.Count > this.capacity)
+            // the oldest sample leaves only once the window holds more than its samples and, without it, still spans its time
+            while(this.samples.Count > MaxSamples || (this.samples.Count > this.capacity && this.SpansMinSpanWithoutOldest()))
             {
                 this.samples.Dequeue();
                 this.holdsStart = false;
+            }
+        }
+
+        /// <summary>
+        /// Gets whether the samples after the oldest still span <see cref="MinSpan"/>
+        /// </summary>
+        private bool SpansMinSpanWithoutOldest()
+        {
+            using(Queue<(long Ticks, long Done)>.Enumerator enumerator = this.samples.GetEnumerator())
+            {
+                return enumerator.MoveNext() && enumerator.MoveNext() && this.newest.Ticks - enumerator.Current.Ticks >= MinSpan.Ticks;
             }
         }
 

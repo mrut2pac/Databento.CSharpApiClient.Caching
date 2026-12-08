@@ -20,6 +20,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         private const string Put = "SPXW  261016P06600000";
 
+        private const string OtherRootCall = "SPY   261016C00600000";
+
         private static readonly DateTime October16 = new(2026, 10, 16);
 
         private static readonly DateTime NowUtc = new(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc);
@@ -29,6 +31,30 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         private FakeTimeProvider clock;
 
         private string LockPath => Path.Combine(this.cache.Root, "cache.lock");
+
+        /// <summary>
+        /// Runs a dry run of one group at a time and cancels it as its second file is written, so the first group's file is in the dry run's folder
+        /// </summary>
+        private async Task<ArchiveCompactionReport> CancelDryRunAtItsSecondFileAsync()
+        {
+            DatabentoArchiveCompactor compactor = this.CreateCompactor(options =>
+            {
+                options.DryRun = true;
+                options.MaxParallelGroups = 1;
+            });
+            using(CancellationTokenSource cancellation = new())
+            {
+                int written = 0;
+                compactor.OnTemporaryFileWritten = _ =>
+                {
+                    if(++written == 2)
+                    {
+                        cancellation.Cancel();
+                    }
+                };
+                return await compactor.CompactAsync(cancellation.Token);
+            }
+        }
 
         [TestInitialize]
         public void TestInitialize()
@@ -132,6 +158,46 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             Assert.IsTrue(report.Canceled);
             this.AssertLockReleased();
+        }
+
+        [TestMethod]
+        public async Task Compact_DryRunCanceled_DeletesTheFilesItWrote_AndTheFolderItCreated()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            this.cache.SaveCbbo(OtherRootCall, October16, 600.5);
+            ArchiveCompactionReport report = await this.CancelDryRunAtItsSecondFileAsync();
+
+            Assert.IsTrue(report.Canceled);
+            Assert.IsFalse(Directory.Exists(this.cache.DryRunFolder), "the first group's file, the folders it left empty and the folder the run created are deleted");
+            Assert.IsNull(report.DryRunFolderLeft);
+            Assert.IsTrue(this.cache.DayFiles(this.cache.CbboDirectory).Length > 0, "a dry run changes nothing in the cache");
+        }
+
+        [TestMethod]
+        public async Task Compact_DryRunCanceled_KeepsAFolderThatWasThere_AndWhatElseItHolds()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+            this.cache.SaveCbbo(OtherRootCall, October16, 600.5);
+            Directory.CreateDirectory(this.cache.DryRunFolder);
+            string other = Path.Combine(this.cache.DryRunFolder, "notes.txt");
+            File.WriteAllText(other, "someone else's");
+
+            ArchiveCompactionReport report = await this.CancelDryRunAtItsSecondFileAsync();
+
+            Assert.IsTrue(report.Canceled);
+            CollectionAssert.AreEqual(new[] { other }, Directory.GetFileSystemEntries(this.cache.DryRunFolder), "only the run's own files and folders are deleted");
+            Assert.IsNull(report.DryRunFolderLeft);
+        }
+
+        [TestMethod]
+        public async Task Compact_DryRunFinished_KeepsItsFiles()
+        {
+            this.cache.SaveCbbo(Call, October16, 6600.5);
+
+            ArchiveCompactionReport report = await this.CreateCompactor(options => options.DryRun = true).CompactAsync();
+
+            Assert.IsFalse(report.Canceled);
+            Assert.AreEqual(1, Directory.GetFiles(this.cache.DryRunFolder, "*", SearchOption.AllDirectories).Length, "its files are kept to look at");
         }
 
         [TestMethod]

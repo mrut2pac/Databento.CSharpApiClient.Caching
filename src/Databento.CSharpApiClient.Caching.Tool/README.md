@@ -10,6 +10,12 @@ databento-cache --help
 databento-cache <command> --help
 ```
 
+Already installed? This brings it to the latest version:
+
+```
+dotnet tool update --global Databento.CSharpApiClient.Caching.Tool
+```
+
 It needs the .NET 8 runtime or later.
 
 ## Finding the cache
@@ -193,11 +199,11 @@ SELECT * FROM read_parquet('E:/exports/spxw-sep*/**/*.parquet', hive_partitionin
 | `--verification` | `RecordsOrBlocks` | How each file written is read back before what it replaces is deleted: `RecordsOrBlocks`, `EveryRecord`, `CountsOnly` or `None`. |
 | `--max-parallel-groups` | 1 | How many groups are compacted at once. |
 | `--dry-run` | | Write and verify the new files into a folder of their own, changing nothing in the cache. |
-| `--dry-run-folder` | beside the cache root | Where a dry run writes. |
+| `--dry-run-folder` | `<cache root>.compact-dry-run` | Where a dry run writes. |
 
 Every command also takes `--cache-root`, `--json`, `--quiet` and `--help`: see [Options every command takes](#options-every-command-takes).
 
-Folds the cache's day files into archive files, one for each dataset, schema, group and month, each checked against its sources before the day files it replaces are deleted. The archive takes far fewer files and less disk, and backs up and restores in seconds. `--min-day-age-days` leaves out the days of the last N days. `--mode Rebuild` rewrites every archive file. `--dry-run` writes and checks the new files into a folder of their own and changes nothing in the cache. Exit code 4 means some groups were not compacted, or some day files could not be read and were left out; the report names them and the next run tries them again.
+Folds the cache's day files into archive files, one for each dataset, schema, group and month, each checked against its sources before the day files it replaces are deleted. The archive takes far fewer files and less disk, and backs up and restores in seconds. `--min-day-age-days` leaves out the days of the last N days. `--mode Rebuild` rewrites every archive file. `--dry-run` writes and checks the new files into a folder of their own, `<cache root>.compact-dry-run` beside the root unless `--dry-run-folder` names another, and changes nothing in the cache; that folder needs room for every file the run writes, the whole archive for a conversion, and is kept for you to look at or delete: the report names it, with its files' count and size. A canceled dry run deletes the files it wrote, and the folder when it created it. Exit code 4 means some groups were not compacted, or some day files could not be read and were left out; the report names them and the next run tries them again.
 
 `--archive-format` changes the format of the archive: Parquet, which other tools can query, or DbnPack, which reads a contract's day faster and takes less disk. The run records the format in the cache's `metadata.json` before it writes anything, so later runs keep it without the option and a run stopped halfway is finished in the same format by the next. It converts every month it reaches, and the client reads both formats meanwhile. A cache set to DbnPack is format version 4, which versions before 1.10 refuse to open.
 
@@ -268,7 +274,7 @@ databento-cache unpack --dry-run
 
 Every command also takes `--cache-root`, `--json`, `--quiet` and `--help`: see [Options every command takes](#options-every-command-takes).
 
-The whole cache as one tar in `--backup-folder`, with a manifest of every file's size and SHA-256, read back before it is kept, beside a `.sha256` file that `sha256sum -c`, run in that folder, checks without this tool. The tar is written in a staging folder beside the cache, or `--staging-folder`, with room for the whole cache. Backups are named by their UTC start time, `yyyyMMddTHHmmss`; `--keep-last`, 5 by default, deletes the older ones once the new one is in. A cache of more than 10,000 day files is refused, as each day file is a tar entry of its own: compact it first, or raise `--max-day-files`, or give `--force`.
+The whole cache as one tar in `--backup-folder`, with a manifest of every file's size and SHA-256, read back before it is kept, beside a `.sha256` file that `sha256sum -c`, run in that folder, checks without this tool. The tar is written in a staging folder beside the cache, or `--staging-folder`, with room for the whole cache; a staging folder the run created is deleted when the run ends, one that was there is kept. Backups are named by their UTC start time, `yyyyMMddTHHmmss`; `--keep-last`, 5 by default, deletes the older ones once the new one is in. A cache of more than 10,000 day files is refused, as each day file is a tar entry of its own: compact it first, or raise `--max-day-files`, or give `--force`.
 
 ```
 # Back up and keep the last 7
@@ -294,7 +300,7 @@ databento-cache backup --backup-folder E:\backups --keep-last 7
 
 Every command also takes `--cache-root`, `--json`, `--quiet` and `--help`: see [Options every command takes](#options-every-command-takes).
 
-Puts a backup back: the one named, or `latest`. It asks first, unless given `--yes`, and with its input redirected it needs `--yes`; it then unpacks the backup into a staging folder beside the cache, with room for the whole backup, and checks every file before it touches the cache. It works only on a cache named with `--cache-root` or `DATABENTO_CACHE_ROOT`, never one found from the current folder, and is refused while the cache's owner holds `owner.lock`. `--in-use-process` and `--in-use-file` refuse it too while a named process runs or a named file exists.
+Puts a backup back: the one named, or `latest`. It asks first, unless given `--yes`, and with its input redirected it needs `--yes`; it then unpacks the backup into a staging folder beside the cache, with room for the whole backup, and checks every file before it touches the cache; a staging folder the run created is deleted when the run ends, one that was there is kept. It works only on a cache named with `--cache-root` or `DATABENTO_CACHE_ROOT`, never one found from the current folder, and is refused while the cache's owner holds `owner.lock`. `--in-use-process` and `--in-use-file` refuse it too while a named process runs or a named file exists.
 
 `--existing-files` says what happens to the cache's files: `Keep`, the default, deletes the archive files and keeps the day files, which may be downloads made after the backup; `MoveAside` moves everything into a folder beside the root and `Delete` deletes it, for a cache whose files cannot be trusted. `--dry-run` unpacks and checks the backup into a folder of its own and changes nothing.
 

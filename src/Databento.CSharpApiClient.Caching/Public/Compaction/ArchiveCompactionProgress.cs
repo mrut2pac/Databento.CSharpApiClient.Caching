@@ -104,7 +104,8 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the run should still take, by its recent pace (about its last 100 groups, or since the first group finished until then) over the measure <see cref="PercentDone"/> goes by.
+        /// Gets the time the run should still take, by its recent pace (about its last 100 groups, or its last two minutes when they took less, or since the first group finished until then) over
+        /// the measure <see cref="PercentDone"/> goes by.
         /// <c>null</c> until a group that read bytes has finished, or, for a run that goes by groups, until any group has finished.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }

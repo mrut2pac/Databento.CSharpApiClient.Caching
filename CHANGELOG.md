@@ -6,6 +6,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+- `databento-cache compact --dry-run` without `--dry-run-folder` failed with "Value cannot be null. (Parameter 'dryRunFolder')", where `--help` and the README said it wrote into a folder beside the cache root. It now writes into `<cache root>.compact-dry-run`, as `restore --dry-run` writes into `<cache root>.restore-dry-run`.
+- A backup or a restore left its empty staging folder beside the cache, `<cache root>.backup-staging` or `<cache root>.restore-staging` in the tool. A run now deletes the staging folder it created once it leaves it empty, whether it succeeded, failed or was canceled; a folder that was there before, which may be the caller's, shared or a link to another drive, is kept as it is. The backup also makes its staging folder again just before it writes the tar.
+
+### Changed
+- The time left that the progress of a compaction, unpack, export, backup, restore or `EnsureCachedAsync` reports goes by its last 200 samples or its last two minutes, whichever spans longer. A compaction of many small groups, dozens a second, took its pace from its last few seconds, so one large group swung the estimate from an hour to twelve and back.
+- A compaction dry run that is canceled or fails deletes the files it wrote, the folders they leave empty, and the dry run's folder when it created it and left it empty; one that finishes keeps its files to look at. `ArchiveCompactionReport.DryRunFolderLeft` names what it could not delete, and event 3022 logs it.
+- A backup or restore that created its staging folder and could not delete it, as files were left in it, says so: `CacheBackupReport.StagingFolderLeft` and `CacheRestoreReport.StagingFolderLeft`, a `LeftFolder` of its path, file count and bytes, and events 4014 and 5012.
+- `databento-cache compact --dry-run` names the folder its files are in, with their count and size; a canceled one says its files were deleted. `backup`, `restore` and `compact` name a folder left with files in it, with their count and size, a failed or canceled `backup` or `restore` on the error output.
+- `databento-cache info` writes a line of dashes after each schema's block, so it stands apart from the progress lines a console shows around it.
+- The Tool's README gives the command that brings an installed tool to the latest version, `dotnet tool update --global Databento.CSharpApiClient.Caching.Tool`, says how much room a compaction dry run needs, and which staging folders a backup or restore deletes.
+
 ## [2.1.1] - 2026-12-08
 
 **Upgrading:** nothing to do; a script that reads the tool's text reports rather than `--json` sees the new wording.

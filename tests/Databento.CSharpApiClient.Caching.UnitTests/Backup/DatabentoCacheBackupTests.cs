@@ -110,7 +110,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(manifest.TotalBytes, report.TotalBytes);
             Assert.AreEqual(2, report.DayFileCount, "the two day files; the archive file and metadata.json are no day files");
             Assert.AreEqual(0, report.OldBackupsDeleted);
-            Assert.AreEqual(0, Directory.GetFileSystemEntries(this.StagingFolder).Length, "the staging folder is emptied by the move");
+            Assert.IsFalse(Directory.Exists(this.StagingFolder), "the staging folder, left empty, is deleted");
             Assert.IsFalse(File.Exists(Path.Combine(this.cache.Root, CacheRootLock.FileName)), "the lock is released");
         }
 
@@ -156,7 +156,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             await Assert.ThrowsExceptionAsync<IOException>(() => this.CreateBackup(retention: BackupRetention.KeepLast(1), store: store).BackUpAsync());
 
             this.AssertStoreHolds("20261101T000000");
-            Assert.AreEqual(0, Directory.GetFileSystemEntries(this.StagingFolder).Length, "the staged tar is deleted");
+            Assert.IsFalse(Directory.Exists(this.StagingFolder), "the staged tar is deleted, and the staging folder the run created with it");
         }
 
         [TestMethod]
@@ -390,7 +390,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             await this.CreateBackup(store: store).BackUpAsync();
 
             this.AssertStoreHolds(Name);
-            Assert.AreEqual(0, Directory.GetFileSystemEntries(this.StagingFolder).Length);
+            Assert.IsFalse(Directory.Exists(this.StagingFolder), "the copied tar is deleted, and the staging folder it left empty");
         }
 
         [TestMethod]
@@ -474,6 +474,46 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.AreEqual(Name, report.Name);
             Assert.IsTrue(progress.Reports.Count >= 3);
             this.AssertStoreHolds(Name);
+        }
+
+        [TestMethod]
+        public async Task BackUpAsync_StagingFolderThatWasThere_IsKept_EvenEmpty()
+        {
+            Directory.CreateDirectory(this.StagingFolder);
+
+            await this.CreateBackup().BackUpAsync();
+
+            Assert.IsTrue(Directory.Exists(this.StagingFolder), "a staging folder the run did not create may be the caller's, so it stays");
+            Assert.AreEqual(0, Directory.GetFileSystemEntries(this.StagingFolder).Length, "the staged tar is gone");
+        }
+
+        [TestMethod]
+        public async Task BackUpAsync_StagingFolderItCreated_LeftWithAFile_IsReported()
+        {
+            // a file put there while the run went on, as one another program holds would stay
+            FakeBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder))
+            {
+                Putting = () => File.WriteAllBytes(Path.Combine(this.StagingFolder, "held.bin"), new byte[] { 1, 2, 3 }),
+            };
+
+            CacheBackupReport report = await this.CreateBackup(store: store).BackUpAsync();
+
+            Assert.IsNotNull(report.StagingFolderLeft);
+            Assert.AreEqual(Path.GetFullPath(this.StagingFolder), report.StagingFolderLeft.Path);
+            Assert.AreEqual(1, report.StagingFolderLeft.FileCount);
+            Assert.AreEqual(3L, report.StagingFolderLeft.TotalBytes);
+        }
+
+        [TestMethod]
+        public async Task BackUpAsync_StagingFolderHoldingAnotherFile_IsKept()
+        {
+            Directory.CreateDirectory(this.StagingFolder);
+            string other = Path.Combine(this.StagingFolder, "notes.txt");
+            File.WriteAllText(other, "someone else's");
+
+            await this.CreateBackup().BackUpAsync();
+
+            Assert.IsTrue(File.Exists(other), "a staging folder is deleted only when the run leaves it empty");
         }
 
         private DatabentoCacheBackup CreateBackup(

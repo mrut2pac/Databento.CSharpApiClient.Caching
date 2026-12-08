@@ -72,5 +72,10 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets the folder the cache's files were moved into with <see cref="ExistingCacheFiles.MoveAside"/>, or would be for a dry run; <c>null</c> otherwise.
         /// </summary>
         public string MovedAsideFolder { get; }
+
+        /// <summary>
+        /// Gets the staging folder this run created and could not delete, as files were left in it, or <c>null</c> when it left none; the run logs it as a warning too.
+        /// </summary>
+        public LeftFolder StagingFolderLeft { get; internal set; }
     }
 }

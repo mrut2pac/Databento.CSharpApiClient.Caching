@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -24,6 +25,8 @@ namespace Databento.CSharpApiClient.Caching
         private readonly List<string> foldersSkipped = new();
 
         private readonly List<SuspectDayFile> suspects = new();
+
+        private readonly ConcurrentQueue<string> dryRunFilesWritten = new();
 
         internal ArchiveCompactionReport(bool dryRun)
         {
@@ -176,6 +179,22 @@ namespace Databento.CSharpApiClient.Caching
                 this.BytesBefore += bytesBefore;
                 this.BytesAfter += bytesAfter;
             }
+        }
+
+        /// <summary>
+        /// Gets the dry run's folder when this run, canceled or failed, could not delete what it wrote there, or <c>null</c>: a canceled or failed dry run deletes the files it wrote,
+        /// the folders they leave empty, and the dry run's folder when the run created it and left it empty. A dry run that finishes keeps its files.
+        /// </summary>
+        public LeftFolder DryRunFolderLeft { get; internal set; }
+
+        /// <summary>
+        /// Gets the files a dry run wrote into its folder, so a canceled or failed one can delete them
+        /// </summary>
+        internal IReadOnlyCollection<string> DryRunFilesWritten => this.dryRunFilesWritten;
+
+        internal void DryRunFileWritten(string path)
+        {
+            this.dryRunFilesWritten.Enqueue(path);
         }
 
         internal void RunCanceled()

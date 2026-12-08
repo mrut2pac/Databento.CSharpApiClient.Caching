@@ -24,6 +24,7 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Gets or sets the folder a backup's tar is written and checked in before it goes into the store, with room for the whole cache; it neither holds nor is inside the cache root.
+        /// A folder the run creates is deleted again once the run leaves it empty; one that was there before is kept.
         /// </summary>
         public string StagingFolder { get; set; }
 

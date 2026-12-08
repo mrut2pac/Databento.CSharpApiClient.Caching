@@ -112,6 +112,20 @@ namespace Databento.CSharpApiClient.Caching
             }
         }
 
+        /// <summary>
+        /// Deletes the staging folder when this run created it, and logs it when files are left in it
+        /// </summary>
+        private LeftFolder DeleteCreatedStagingFolder(bool createdByTheRun)
+        {
+            LeftFolder left = BackupFolders.DeleteCreatedFolder(this.options.StagingFolder, createdByTheRun);
+            if(left != null)
+            {
+                this.options.Logger.BackupStagingFolderLeft(left.Path, left.FileCount, left.TotalBytes);
+            }
+
+            return left;
+        }
+
         private static void TryDeleteFile(string path)
         {
             try
@@ -175,6 +189,9 @@ namespace Databento.CSharpApiClient.Caching
                 BackupName.TryParse(backupName, out startUtc);
                 string tarPath = Path.Combine(this.options.StagingFolder, backupName + StagingExtension);
                 BackupManifest manifest;
+
+                // only a staging folder this run creates is deleted after it: one that was there may be the caller's, shared, or a link to another drive
+                bool createsStagingFolder = !Directory.Exists(this.options.StagingFolder);
                 try
                 {
                     this.DeleteLeftStagingFiles();
@@ -199,6 +216,8 @@ namespace Databento.CSharpApiClient.Caching
                         writeProgress = new ByteProgress(cacheBytes, done => ReportProgress(CacheBackupPhase.WritingTar, done));
                     }
 
+                    // made again just before the tar is opened, as a run of another cache sharing the folder may have deleted it meanwhile
+                    Directory.CreateDirectory(this.options.StagingFolder);
                     manifest = await BackupTar.WriteAsync(this.options.CacheRoot, tarPath, startUtc, cancellationToken, writeProgress == null ? null : writeProgress.Add).ConfigureAwait(false);
                     this.options.Logger.TarWritten(manifest.FileCount, manifest.TotalBytes);
                     ByteProgress checkProgress = null;
@@ -225,16 +244,21 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     // a tar that does not read back as written included: the store is left as it was
                     TryDeleteFile(tarPath);
+                    this.DeleteCreatedStagingFolder(createsStagingFolder);
                     throw;
                 }
 
                 // a store that copies rather than moves leaves the staged tar behind
                 TryDeleteFile(tarPath);
+                LeftFolder stagingFolderLeft = this.DeleteCreatedStagingFolder(createsStagingFolder);
 
                 // the backup is in the store, so nothing after this fails it, a cancellation included
                 int oldBackupsDeleted = await this.DeleteOldBackupsAsync(backupName).ConfigureAwait(false);
                 this.options.Logger.BackupStored(backupName, this.options.Store, manifest.FileCount, manifest.TotalBytes, dayFileCount, oldBackupsDeleted);
-                return new CacheBackupReport(backupName, manifest.FileCount, manifest.TotalBytes, dayFileCount, oldBackupsDeleted);
+                return new CacheBackupReport(backupName, manifest.FileCount, manifest.TotalBytes, dayFileCount, oldBackupsDeleted)
+                {
+                    StagingFolderLeft = stagingFolderLeft,
+                };
             }
         }
 

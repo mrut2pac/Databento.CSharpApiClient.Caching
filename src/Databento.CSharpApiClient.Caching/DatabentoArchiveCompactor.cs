@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Archive.DbnPack;
+using Databento.CSharpApiClient.Caching.Backup;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Common;
 using Databento.CSharpApiClient.Caching.Compaction;
@@ -158,6 +159,9 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             ArchiveCompactionReport report = new(this.options.DryRun);
+
+            // only a dry run's folder this run creates is deleted after it: one that was there may hold other files
+            bool createsDryRunFolder = this.options.DryRun && !Directory.Exists(this.options.DryRunFolder);
             CacheMetadata metadata = CacheMetadata.Read(this.options.CacheRoot);
             if(metadata == null)
             {
@@ -196,6 +200,17 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     report.RunCanceled();
                 }
+                catch when(this.options.DryRun)
+                {
+                    // a failed dry run's files are only part of a run, as a canceled one's are
+                    this.DeleteDryRunFiles(report, createsDryRunFolder);
+                    throw;
+                }
+
+                if(report.Canceled && this.options.DryRun)
+                {
+                    report.DryRunFolderLeft = this.DeleteDryRunFiles(report, createsDryRunFolder);
+                }
             }
 
             if(report.Canceled)
@@ -214,6 +229,56 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             return report;
+        }
+
+        /// <summary>
+        /// Deletes what a canceled or failed dry run wrote: its files, the folders under the dry run's folder they leave empty, and the dry run's folder when this run created it
+        /// and it is left empty; what cannot be deleted is logged and returned
+        /// </summary>
+        private LeftFolder DeleteDryRunFiles(ArchiveCompactionReport report, bool createdByTheRun)
+        {
+            string dryRunFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(this.options.DryRunFolder));
+            int filesLeft = 0;
+            long bytesLeft = 0;
+            foreach(string path in report.DryRunFilesWritten.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    File.Delete(path);
+                }
+                catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    FileInfo file = new(path);
+                    ++filesLeft;
+                    bytesLeft += file.Exists ? file.Length : 0;
+                    continue;
+                }
+
+                // not recursive: a folder goes only when empty, so an earlier run's files keep theirs
+                for(string folder = Path.GetDirectoryName(Path.GetFullPath(path));
+                    folder != null && folder.Length > dryRunFolder.Length && CacheFolders.IsInside(folder, dryRunFolder);
+                    folder = Path.GetDirectoryName(folder))
+                {
+                    try
+                    {
+                        Directory.Delete(folder);
+                    }
+                    catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            LeftFolder left = filesLeft > 0
+                ? new LeftFolder(dryRunFolder, filesLeft, bytesLeft)
+                : BackupFolders.DeleteCreatedFolder(dryRunFolder, createdByTheRun);
+            if(left != null)
+            {
+                this.options.Logger.DryRunFilesLeft(left.Path, left.FileCount, left.TotalBytes);
+            }
+
+            return left;
         }
 
         private static async Task CompactGroupAsync(GroupToCompact group, CompactionRun run, CancellationToken cancellationToken)

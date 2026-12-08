@@ -54,7 +54,8 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time the downloads should still take, by their recent pace (their last 200 downloads, or since the start until then); <c>null</c> until a symbol-day is done.
+        /// Gets the time the downloads should still take, by their recent pace (their last 200 downloads, or last two minutes when they took less, or since the start until then); <c>null</c>
+        /// until a symbol-day is done.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
     }

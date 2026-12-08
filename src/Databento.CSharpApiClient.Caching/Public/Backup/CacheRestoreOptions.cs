@@ -24,7 +24,7 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Gets or sets the folder a backup is unpacked and checked in before it is moved into the cache, on the cache root's volume so each file moves by a rename;
-        /// it neither holds nor is inside the cache root.
+        /// it neither holds nor is inside the cache root. A folder the run creates is deleted again once the run leaves it empty; one that was there before is kept.
         /// </summary>
         public string StagingFolder { get; set; }
 

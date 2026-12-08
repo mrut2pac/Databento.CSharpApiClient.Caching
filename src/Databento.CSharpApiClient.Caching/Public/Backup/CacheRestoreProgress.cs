@@ -50,7 +50,8 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan Elapsed { get; }
 
         /// <summary>
-        /// Gets the time reading the backup should still take, by its recent pace (its last 200 reports, or since the start until then); <c>null</c> until a byte is read,
+        /// Gets the time reading the backup should still take, by its recent pace (its last 200 reports, or last two minutes when they took less, or since the start until then); <c>null</c>
+        /// until a byte is read,
         /// or when the size is not known.
         /// </summary>
         public TimeSpan? EstimatedRemaining { get; }
