@@ -488,6 +488,23 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task BackUpAsync_StagingFolderItCreated_LeftWithAFile_IsReported()
+        {
+            // a file put there while the run went on, as one another program holds would stay
+            FakeBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder))
+            {
+                Putting = () => File.WriteAllBytes(Path.Combine(this.StagingFolder, "held.bin"), new byte[] { 1, 2, 3 }),
+            };
+
+            CacheBackupReport report = await this.CreateBackup(store: store).BackUpAsync();
+
+            Assert.IsNotNull(report.StagingFolderLeft);
+            Assert.AreEqual(Path.GetFullPath(this.StagingFolder), report.StagingFolderLeft.Path);
+            Assert.AreEqual(1, report.StagingFolderLeft.FileCount);
+            Assert.AreEqual(3L, report.StagingFolderLeft.TotalBytes);
+        }
+
+        [TestMethod]
         public async Task BackUpAsync_StagingFolderHoldingAnotherFile_IsKept()
         {
             Directory.CreateDirectory(this.StagingFolder);

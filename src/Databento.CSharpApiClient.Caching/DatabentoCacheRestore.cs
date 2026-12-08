@@ -184,10 +184,7 @@ namespace Databento.CSharpApiClient.Caching
                 catch
                 {
                     TryDeleteDirectory(restoreDirectory);
-                    if(createsStagingFolder)
-                    {
-                        BackupFolders.DeleteIfEmpty(this.options.StagingFolder);
-                    }
+                    this.DeleteCreatedStagingFolder(createsStagingFolder);
 
                     if(!markerWasLeft)
                     {
@@ -204,10 +201,7 @@ namespace Databento.CSharpApiClient.Caching
                 // the cache is whole, so it may be used again; what is left in staging is the next restore's to delete
                 CacheRestoreMarker.Delete(this.options.CacheRoot);
                 TryDeleteDirectory(restoreDirectory);
-                if(createsStagingFolder)
-                {
-                    BackupFolders.DeleteIfEmpty(this.options.StagingFolder);
-                }
+                report.StagingFolderLeft = this.DeleteCreatedStagingFolder(createsStagingFolder);
                 this.options.Logger.Restored(this.options.CacheRoot, backupName, report.FileCount, report.FilesDeleted, report.DayFilesKept, report.FilesMovedAside);
                 return report;
             }
@@ -516,6 +510,20 @@ namespace Databento.CSharpApiClient.Caching
             return Directory.EnumerateFileSystemEntries(this.options.CacheRoot)
                 .Where(entry => !CacheRootLock.IsLockFile(entry) && !string.Equals(Path.GetFileName(entry), CacheRestoreMarker.FileName, StringComparison.Ordinal))
                 .ToList();
+        }
+
+        /// <summary>
+        /// Deletes the staging folder when this run created it, and logs it when files are left in it
+        /// </summary>
+        private LeftFolder DeleteCreatedStagingFolder(bool createdByTheRun)
+        {
+            LeftFolder left = BackupFolders.DeleteCreatedFolder(this.options.StagingFolder, createdByTheRun);
+            if(left != null)
+            {
+                this.options.Logger.RestoreStagingFolderLeft(left.Path, left.FileCount, left.TotalBytes);
+            }
+
+            return left;
         }
 
         /// <summary>

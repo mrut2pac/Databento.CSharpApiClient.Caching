@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Threading.Tasks;
 
 namespace Databento.CSharpApiClient.Caching.Tool.Commands
 {
@@ -18,6 +19,59 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             string percent = percentDone.HasValue ? Invariant($"{percentDone.Value,5:F1}%") : "     ";
             string remaining = estimatedRemaining.HasValue ? Invariant($", {FormatDuration(estimatedRemaining.Value)} left") : string.Empty;
             return Invariant($"{percent} {FormatDuration(elapsed)}{remaining}  {detail}");
+        }
+
+        /// <summary>
+        /// Writes the line naming a folder a run left files in, with their count and size, for its user to delete
+        /// </summary>
+        public static void WriteLeftFolder(TextWriter output, LeftFolder folder)
+        {
+            output.WriteLine(Invariant($"Left {folder.Path}, with {folder.FileCount:N0} file(s), {ReportOutput.FormatBytes(folder.TotalBytes)} in it; delete it once nothing uses them."));
+        }
+
+        /// <summary>
+        /// Describes what a folder holds, those of its subfolders included, as far as they can be listed: <c>12 file(s), 3.4 GB</c>
+        /// </summary>
+        public static string DescribeFolderFiles(string folder)
+        {
+            int fileCount = 0;
+            long totalBytes = 0;
+            try
+            {
+                foreach(FileInfo file in new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories))
+                {
+                    ++fileCount;
+                    totalBytes += file.Length;
+                }
+            }
+            catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // what could be listed is told
+            }
+
+            return Invariant($"{fileCount:N0} file(s), {ReportOutput.FormatBytes(totalBytes)}");
+        }
+
+        /// <summary>
+        /// Runs a backup or a restore and, when it fails or is canceled after creating its staging folder and leaving files in it, says so on the error output before
+        /// the failure goes on, as no report is written then
+        /// </summary>
+        public static async Task<T> RunNamingLeftStagingFolderAsync<T>(ToolContext context, string stagingFolder, Func<Task<T>> run)
+        {
+            bool existedBefore = Directory.Exists(stagingFolder);
+            try
+            {
+                return await run().ConfigureAwait(false);
+            }
+            catch
+            {
+                if(!existedBefore && Directory.Exists(stagingFolder))
+                {
+                    context.Error.WriteLine(Invariant($"Left {Path.GetFullPath(stagingFolder)}, with {DescribeFolderFiles(stagingFolder)} in it; delete it once nothing uses them."));
+                }
+
+                throw;
+            }
         }
 
         /// <summary>

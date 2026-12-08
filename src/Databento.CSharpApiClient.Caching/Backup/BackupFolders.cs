@@ -38,21 +38,53 @@ namespace Databento.CSharpApiClient.Caching.Backup
         }
 
         /// <summary>
-        /// Deletes a staging folder a run has left empty, so none stays beside the cache once a backup or a restore is done; a folder holding anything else, or that cannot
-        /// be deleted, is kept as it is
+        /// Deletes the staging folder a run created, which it has emptied; a folder that was there before the run is never touched, as it may be the caller's, shared, or a link
+        /// to another drive
         /// </summary>
         /// <param name="folder">The staging folder</param>
-        public static void DeleteIfEmpty(string folder)
+        /// <param name="createdByTheRun">Whether the run created it</param>
+        /// <returns>The folder, with what is left in it, when the run created it and files are left in it; <c>null</c> when it was deleted, was gone, or was there before</returns>
+        public static LeftFolder DeleteCreatedFolder(string folder, bool createdByTheRun)
         {
+            if(!createdByTheRun)
+            {
+                return null;
+            }
+
             try
             {
                 // not recursive: it deletes the folder only when empty, and throws when it holds anything or is gone, with no window between a check and the delete
                 Directory.Delete(folder);
+                return null;
+            }
+            catch(DirectoryNotFoundException)
+            {
+                return null;
             }
             catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
             {
-                // kept, and used again by the next run
+                return Measure(folder);
             }
+        }
+
+        private static LeftFolder Measure(string folder)
+        {
+            int fileCount = 0;
+            long totalBytes = 0;
+            try
+            {
+                foreach(FileInfo file in new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories))
+                {
+                    ++fileCount;
+                    totalBytes += file.Length;
+                }
+            }
+            catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // what could be listed is told
+            }
+
+            return new LeftFolder(Path.GetFullPath(folder), fileCount, totalBytes);
         }
     }
 }

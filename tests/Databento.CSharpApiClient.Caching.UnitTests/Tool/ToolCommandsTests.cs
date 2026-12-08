@@ -281,7 +281,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
             Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
             Assert.IsTrue(File.Exists(path), "the day file stays in the cache");
             Assert.IsTrue(Directory.Exists(besideTheRoot) && Directory.EnumerateFiles(besideTheRoot, "*", SearchOption.AllDirectories).Any(), "the dry run writes beside the root");
-            StringAssert.Contains(run.Output, "The dry run's files are in " + besideTheRoot + ", kept for you to look at or delete.");
+            StringAssert.Contains(run.Output, "The dry run's files are in " + besideTheRoot + ", 1 file(s), ");
+            StringAssert.Contains(run.Output, ", kept for you to look at or delete.");
             StringAssert.Contains(run.Output, "1 group(s) compacted");
         }
 

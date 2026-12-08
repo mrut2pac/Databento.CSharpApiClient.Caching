@@ -112,6 +112,20 @@ namespace Databento.CSharpApiClient.Caching
             }
         }
 
+        /// <summary>
+        /// Deletes the staging folder when this run created it, and logs it when files are left in it
+        /// </summary>
+        private LeftFolder DeleteCreatedStagingFolder(bool createdByTheRun)
+        {
+            LeftFolder left = BackupFolders.DeleteCreatedFolder(this.options.StagingFolder, createdByTheRun);
+            if(left != null)
+            {
+                this.options.Logger.BackupStagingFolderLeft(left.Path, left.FileCount, left.TotalBytes);
+            }
+
+            return left;
+        }
+
         private static void TryDeleteFile(string path)
         {
             try
@@ -230,25 +244,21 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     // a tar that does not read back as written included: the store is left as it was
                     TryDeleteFile(tarPath);
-                    if(createsStagingFolder)
-                    {
-                        BackupFolders.DeleteIfEmpty(this.options.StagingFolder);
-                    }
-
+                    this.DeleteCreatedStagingFolder(createsStagingFolder);
                     throw;
                 }
 
                 // a store that copies rather than moves leaves the staged tar behind
                 TryDeleteFile(tarPath);
-                if(createsStagingFolder)
-                {
-                    BackupFolders.DeleteIfEmpty(this.options.StagingFolder);
-                }
+                LeftFolder stagingFolderLeft = this.DeleteCreatedStagingFolder(createsStagingFolder);
 
                 // the backup is in the store, so nothing after this fails it, a cancellation included
                 int oldBackupsDeleted = await this.DeleteOldBackupsAsync(backupName).ConfigureAwait(false);
                 this.options.Logger.BackupStored(backupName, this.options.Store, manifest.FileCount, manifest.TotalBytes, dayFileCount, oldBackupsDeleted);
-                return new CacheBackupReport(backupName, manifest.FileCount, manifest.TotalBytes, dayFileCount, oldBackupsDeleted);
+                return new CacheBackupReport(backupName, manifest.FileCount, manifest.TotalBytes, dayFileCount, oldBackupsDeleted)
+                {
+                    StagingFolderLeft = stagingFolderLeft,
+                };
             }
         }
 

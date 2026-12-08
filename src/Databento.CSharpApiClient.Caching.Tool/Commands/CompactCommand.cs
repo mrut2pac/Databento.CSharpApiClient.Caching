@@ -126,10 +126,18 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             CommandText.WriteList(output, "Unreadable day files, left out", report.UnreadableDayFiles, file => Invariant($"{file.RelativePath}: {file.Error}"));
             CommandText.WriteList(output, "Suspect day files, archived", report.SuspectDayFiles, file => Invariant($"{file.RelativePath}: {file.Reason}"));
             CommandText.WriteList(output, "Files that could not be deleted", report.FilesLeft, path => path);
-            if(report.DryRun && Directory.Exists(dryRunFolder))
+            if(report.DryRunFolderLeft != null)
             {
-                // the dry run's files stay, a canceled run's too, for the user to look at and delete
-                output.WriteLine(Invariant($"The dry run's files are in {dryRunFolder}, kept for you to look at or delete."));
+                CommandText.WriteLeftFolder(output, report.DryRunFolderLeft);
+            }
+            else if(report.DryRun && report.Canceled)
+            {
+                output.WriteLine("The dry run's files were deleted, as it was canceled.");
+            }
+            else if(report.DryRun && Directory.Exists(dryRunFolder))
+            {
+                // a dry run that finishes keeps its files, for the user to look at and delete
+                output.WriteLine(Invariant($"The dry run's files are in {dryRunFolder}, {CommandText.DescribeFolderFiles(dryRunFolder)}, kept for you to look at or delete."));
             }
         }
     }

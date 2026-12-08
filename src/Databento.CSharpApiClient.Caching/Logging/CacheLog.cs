@@ -285,6 +285,9 @@ namespace Databento.CSharpApiClient.Caching.Logging
             Message = "Recorded archive format {ArchiveFormat} for {CacheRoot}, as format version 3; each group is converted when a compaction reaches it")]
         public static partial void ArchiveFormatRecorded(this ILogger logger, string cacheRoot, ArchiveFormat archiveFormat);
 
+        [LoggerMessage(EventId = 3022, Level = LogLevel.Warning, Message = "Left {Path}, the dry run's folder, with {FileCount} file(s) the run wrote, {TotalBytes} bytes, in it; delete them once nothing uses them")]
+        public static partial void DryRunFilesLeft(this ILogger logger, string path, int fileCount, long totalBytes);
+
         // the backup
 
         [LoggerMessage(EventId = 4001, Level = LogLevel.Information, Message = "Backing up {CacheRoot} into {Store} ...")]
@@ -329,6 +332,9 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 4013, Level = LogLevel.Information, Message = "Backing up {CacheRoot} canceled; the store is left as it was")]
         public static partial void BackupCanceled(this ILogger logger, string cacheRoot);
 
+        [LoggerMessage(EventId = 4014, Level = LogLevel.Warning, Message = "Left {Path}, the staging folder the backup created, with {FileCount} file(s), {TotalBytes} bytes, in it; delete it once nothing uses them")]
+        public static partial void BackupStagingFolderLeft(this ILogger logger, string path, int fileCount, long totalBytes);
+
         // the restore
 
         [LoggerMessage(EventId = 5001, Level = LogLevel.Information, Message = "Restoring {CacheRoot} from backup {Name} in {Store}: existing files {ExistingFiles}, dry run {DryRun} ...")]
@@ -372,6 +378,9 @@ namespace Databento.CSharpApiClient.Caching.Logging
 
         [LoggerMessage(EventId = 5011, Level = LogLevel.Information, Message = "Restoring {CacheRoot} from {Name} canceled")]
         public static partial void RestoreCanceled(this ILogger logger, string cacheRoot, string name);
+
+        [LoggerMessage(EventId = 5012, Level = LogLevel.Warning, Message = "Left {Path}, the staging folder the restore created, with {FileCount} file(s), {TotalBytes} bytes, in it; delete it once nothing uses them")]
+        public static partial void RestoreStagingFolderLeft(this ILogger logger, string path, int fileCount, long totalBytes);
 
         // unpacking
 

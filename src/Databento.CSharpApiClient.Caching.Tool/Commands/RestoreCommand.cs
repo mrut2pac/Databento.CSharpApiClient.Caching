@@ -92,7 +92,11 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                             parseResult.GetValue(common.Quiet),
                             progress => CommandText.FormatProgress(progress.PercentDone, progress.Elapsed, progress.EstimatedRemaining, progress.Phase.ToString())),
                     };
-                    CacheRestoreReport report = await new DatabentoCacheRestore(options).RestoreAsync(name, cancellationToken).ConfigureAwait(false);
+                    CacheRestoreReport report = await CommandText.RunNamingLeftStagingFolderAsync(
+                            context,
+                            options.StagingFolder,
+                            () => new DatabentoCacheRestore(options).RestoreAsync(name, cancellationToken))
+                        .ConfigureAwait(false);
                     ReportOutput.Write(context.Output, parseResult.GetValue(common.Json), report, output => WriteText(output, cacheRoot, report));
                     return ExitCode.Success;
                 },
@@ -143,6 +147,11 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             if(report.MovedAsideFolder != null)
             {
                 output.WriteLine(Invariant($"  moved aside into {report.MovedAsideFolder}"));
+            }
+
+            if(report.StagingFolderLeft != null)
+            {
+                CommandText.WriteLeftFolder(output, report.StagingFolderLeft);
             }
         }
 

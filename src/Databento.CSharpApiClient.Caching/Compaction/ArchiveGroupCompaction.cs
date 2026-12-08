@@ -271,6 +271,10 @@ namespace Databento.CSharpApiClient.Caching.Compaction
 
                 // a dry run's folder is never read, so its file is named as a real one would be, for a query to find
                 File.Move(temporaryPath, publishedPath, overwrite: this.options.DryRun);
+                if(this.options.DryRun)
+                {
+                    this.run.Report.DryRunFileWritten(publishedPath);
+                }
             }
             finally
             {
