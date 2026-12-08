@@ -6,6 +6,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-08
+
 **Upgrading:** code that still uses a name 1.10.0 marked obsolete no longer compiles: use the name its warning gave, and delete any assignment of an options class's `TimeProvider`, which the warning said to leave unset. Delete any assignment of `CachedDatabentoClientOptions.Transport`: records are always downloaded as DBN, the default before. A `Transport` key in a host's configuration is no longer read, so `Json` there is ignored, with no warning. Code that passes arguments by name passes the cached client's cancellation token as `cancellationToken:`, where it was `ct:`, and `NotCachedException`'s symbol-days as `missingSymbolDays:`, where it was `missing:`. A log query that filters on a property of the events below filters on its new name. Rebuild an app that calls the cached client's synchronous time-series methods: they are extensions now, called the same way, with `using Databento.CSharpApiClient;` for a call without a `CacheMode`.
 
 **Upgrading a cache:** 2.0.0 no longer reads the gzipped JSON day files (`.json.gz`) versions before 1.7.0 wrote. It ignores them, so their days are downloaded again when asked for, and it refuses a cache, or a backup, of format version 1. Any cache created before 1.7.0 may still hold some, whatever its format version: search its root for `*.json.gz`. To keep those days, compact the cache with 1.11.0, with no client running and `MinDayAgeDays` 0, which moves them into the archive, check that none is left, take a backup, then upgrade to 2.0.0. [Upgrading from 1.x](docs/cache-files.md#upgrading-from-1x) has the steps.
@@ -314,7 +316,8 @@ The first release, built on `Databento.CSharpApiClient` 2.6.0.
 - `DatabentoArchiveCompactor`: folds day files into Parquet, one archive per dataset, schema, group and month, as a full file and at most one delta. OPRA options are grouped by their parent (`SPXW.OPT`) and CME futures by theirs (`MNQ.FUT`). Each new file is checked against its sources, record by record by default (`ArchiveVerification`), before it is published and the files it replaces are deleted. Optional `IArchiveDayCheck`s flag suspect days in the report.
 - `DatabentoCacheBackup` and `DatabentoCacheRestore`: the whole cache as one tar with a SHA-256 manifest, kept in an `IBackupStore` (`LocalDirectoryBackupStore` for a local or synced folder) under a `BackupRetention`. A restore checks every file before it touches the cache, says what happens to the cache's own files (`ExistingCacheFiles`), and refuses while an `ICacheInUseChecker` reports the cache in use. A dry run of a restore unpacks and checks a backup without touching the cache.
 
-[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.11.0...v2.0.0
 [1.11.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v1.9.0...v1.9.1
