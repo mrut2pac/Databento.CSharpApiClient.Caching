@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -9,6 +10,7 @@ using System.Threading.Tasks;
 using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Common;
+using Databento.CSharpApiClient.Caching.Progress;
 
 namespace Databento.CSharpApiClient.Caching
 {
@@ -30,7 +32,22 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>What the cache holds</returns>
         /// <exception cref="ArgumentException"><paramref name="cacheRoot"/> is <c>null</c> or empty</exception>
         /// <exception cref="DirectoryNotFoundException">The cache root does not exist</exception>
-        public static async Task<CacheInfoReport> ReadAsync(string cacheRoot, IBackupStore backupStore = null, CancellationToken cancellationToken = default)
+        public static Task<CacheInfoReport> ReadAsync(string cacheRoot, IBackupStore backupStore = null, CancellationToken cancellationToken = default)
+        {
+            return ReadAsync(cacheRoot, backupStore, null, cancellationToken);
+        }
+
+        /// <summary>
+        /// Reads a cache, telling <paramref name="progress"/> as each month folder is read and each schema completes, so a caller can show the schemas as they are read
+        /// </summary>
+        /// <param name="cacheRoot">The cache's root folder</param>
+        /// <param name="backupStore">A store whose backups are listed, or <c>null</c> to list none</param>
+        /// <param name="progress">Told synchronously after each month folder, on the reading thread, or <c>null</c>; a handler that throws loses its report and changes nothing</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>What the cache holds</returns>
+        /// <exception cref="ArgumentException"><paramref name="cacheRoot"/> is <c>null</c> or empty</exception>
+        /// <exception cref="DirectoryNotFoundException">The cache root does not exist</exception>
+        public static async Task<CacheInfoReport> ReadAsync(string cacheRoot, IBackupStore backupStore, IProgress<CacheInfoProgress> progress, CancellationToken cancellationToken = default)
         {
             ArgumentException.ThrowIfNullOrEmpty(cacheRoot);
             if(!Directory.Exists(cacheRoot))
@@ -61,7 +78,7 @@ namespace Databento.CSharpApiClient.Caching
                 report.FormatVersion = metadata.FormatVersion;
                 report.DayCutoff = metadata.DayCutoff;
                 report.ArchiveFormat = metadata.ArchiveFormat;
-                report.Schemas = await ReadSchemasAsync(cacheRoot, metadata.DayCutoff, cancellationToken).ConfigureAwait(false);
+                report.Schemas = await ReadSchemasAsync(cacheRoot, metadata.DayCutoff, progress, cancellationToken).ConfigureAwait(false);
             }
             else if(report.MetadataError == null)
             {
@@ -89,18 +106,20 @@ namespace Databento.CSharpApiClient.Caching
             }
         }
 
-        private static async Task<IReadOnlyList<CacheSchemaInfo>> ReadSchemasAsync(string cacheRoot, string cutoff, CancellationToken cancellationToken)
+        private static async Task<IReadOnlyList<CacheSchemaInfo>> ReadSchemasAsync(string cacheRoot, string cutoff, IProgress<CacheInfoProgress> progress, CancellationToken cancellationToken)
         {
-            List<SchemaTally> tallies = new();
+            // listed first, so progress can say how many folders there are and which one ends its schema
+            List<MonthFolder> folders = MonthFolders.Enumerate(cacheRoot, _ => true, _ => true).ToList();
+            List<CacheSchemaInfo> schemas = new();
+            long startTimestamp = Stopwatch.GetTimestamp();
             SchemaTally current = null;
-            foreach(MonthFolder folder in MonthFolders.Enumerate(cacheRoot, _ => true, _ => true))
+            for(int i = 0; i < folders.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if(current == null || !string.Equals(current.Info.Dataset, folder.Dataset, StringComparison.Ordinal)
-                    || !string.Equals(current.Info.Schema, folder.Handler.Schema, StringComparison.Ordinal))
+                MonthFolder folder = folders[i];
+                if(current == null || !IsSameSchema(current.Info, folder))
                 {
                     current = new SchemaTally(new CacheSchemaInfo(folder.Dataset, folder.Handler.Schema));
-                    tallies.Add(current);
                 }
 
                 try
@@ -111,9 +130,25 @@ namespace Databento.CSharpApiClient.Caching
                 {
                     // deleted since the listing, as a restore clearing the root deletes folders; what it held before is counted or not
                 }
+
+                CacheSchemaInfo completed = null;
+                if(i == folders.Count - 1 || !IsSameSchema(current.Info, folders[i + 1]))
+                {
+                    completed = current.Finish();
+                    schemas.Add(completed);
+                }
+
+                ProgressMath.ReportIgnoringErrors(
+                    progress,
+                    new CacheInfoProgress(Path.GetRelativePath(cacheRoot, folder.DirectoryPath), i + 1, folders.Count, Stopwatch.GetElapsedTime(startTimestamp), completed));
             }
 
-            return tallies.Select(tally => tally.Finish()).ToArray();
+            return schemas;
+        }
+
+        private static bool IsSameSchema(CacheSchemaInfo info, MonthFolder folder)
+        {
+            return string.Equals(info.Dataset, folder.Dataset, StringComparison.Ordinal) && string.Equals(info.Schema, folder.Handler.Schema, StringComparison.Ordinal);
         }
 
         private static async Task<IReadOnlyList<CacheBackupInfo>> ListBackupsAsync(IBackupStore backupStore, CancellationToken cancellationToken)

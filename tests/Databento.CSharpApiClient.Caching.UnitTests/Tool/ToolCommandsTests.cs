@@ -11,6 +11,7 @@ using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Tool;
 using Databento.CSharpApiClient.Caching.UnitTests.Archive;
 using Databento.CSharpApiClient.Caching.UnitTests.Verify;
+using Databento.CSharpApiClient.DataModel;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -104,6 +105,69 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
             Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
             StringAssert.Contains(run.Output, "OPRA.PILLAR cbbo-1m: 1 symbol(s), 1 symbol-day(s), 2026-10-16 to 2026-10-16");
             StringAssert.Contains(run.Output, "No backups.");
+        }
+
+        [TestMethod]
+        public async Task Info_Text_WritesProgressToTheErrorOutput_AndEachSchemaBeforeTheHeaderAndTotal()
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5);
+            this.cache.SaveCbbo(Call, Day.AddMonths(-1), 6600.5);
+            this.cache.SaveDayFile(CacheFixture.Opra, Schema.ConsolidatedBBO1Sec, Put, Day, CacheFixture.CbboRecord(Day, 6600.5, 0));
+
+            ToolRun run = await this.RunAsync("info");
+
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            string[] progressLines = run.Error.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.AreEqual(3, progressLines.Length, "a progress line a month folder: " + run.Error);
+            StringAssert.Contains(progressLines[^1], "100.0%");
+            StringAssert.Contains(progressLines[^1], CacheFixture.Opra);
+            int cacheLine = run.Output.IndexOf("Cache ", StringComparison.Ordinal);
+            int minute = run.Output.IndexOf("OPRA.PILLAR cbbo-1m: 1 symbol(s), 2 symbol-day(s)", StringComparison.Ordinal);
+            int second = run.Output.IndexOf("OPRA.PILLAR cbbo-1s: 1 symbol(s), 1 symbol-day(s)", StringComparison.Ordinal);
+            int header = run.Output.IndexOf("format version", StringComparison.Ordinal);
+            int total = run.Output.IndexOf("Total ", StringComparison.Ordinal);
+            Assert.IsTrue(cacheLine == 0 && minute > 0 && second > 0 && header > Math.Max(minute, second) && total > header, run.Output);
+            Assert.AreEqual(1, CountOf(run.Output, "OPRA.PILLAR cbbo-1m:"), "each schema written once");
+        }
+
+        [TestMethod]
+        public async Task Info_Quiet_WritesNoProgress_ButEverySchema()
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5);
+
+            ToolRun run = await this.RunAsync("info", "--quiet");
+
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            Assert.AreEqual(string.Empty, run.Error);
+            StringAssert.Contains(run.Output, "OPRA.PILLAR cbbo-1m: 1 symbol(s), 1 symbol-day(s)");
+        }
+
+        [TestMethod]
+        public async Task Info_Json_WritesOneDocument_WithEverySchema_AndProgressOnlyToTheErrorOutput()
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5);
+            this.cache.SaveDayFile(CacheFixture.Opra, Schema.ConsolidatedBBO1Sec, Put, Day, CacheFixture.CbboRecord(Day, 6600.5, 0));
+
+            ToolRun run = await this.RunAsync("info", "--json");
+
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            using(JsonDocument report = JsonDocument.Parse(run.Output))
+            {
+                Assert.AreEqual(2, report.RootElement.GetProperty("Schemas").GetArrayLength());
+            }
+
+            StringAssert.Contains(run.Error, "100.0%");
+        }
+
+        private static int CountOf(string text, string value)
+        {
+            int count = 0;
+            for(int at = text.IndexOf(value, StringComparison.Ordinal); at >= 0; at = text.IndexOf(value, at + value.Length, StringComparison.Ordinal))
+            {
+                count++;
+            }
+
+            return count;
         }
 
         [TestMethod]

@@ -1,13 +1,16 @@
 // Ignore Spelling: Cbbo
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.UnitTests.Archive;
 using Databento.CSharpApiClient.Caching.UnitTests.Verify;
+using Databento.CSharpApiClient.DataModel;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -146,6 +149,114 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Info
         {
             await Assert.ThrowsExceptionAsync<DirectoryNotFoundException>(() => DatabentoCacheInfo.ReadAsync(Path.Combine(this.cache.Folder, "None")));
             await Assert.ThrowsExceptionAsync<ArgumentException>(() => DatabentoCacheInfo.ReadAsync(string.Empty));
+        }
+
+        [TestMethod]
+        public async Task ReadAsync_Progress_TellsEachMonthFolder_AndEachSchemaOnceAsItsLastFolderIsRead()
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5);
+            this.cache.SaveCbbo(Call, Day.AddMonths(-1), 6600.5);
+            this.cache.SaveDayFile(CacheFixture.Opra, Schema.ConsolidatedBBO1Sec, Put, Day, CacheFixture.CbboRecord(Day, 6600.5, 0));
+            RecordingProgress<CacheInfoProgress> progress = new();
+
+            CacheInfoReport report = await DatabentoCacheInfo.ReadAsync(this.cache.Root, null, progress);
+
+            Assert.AreEqual(2, report.Schemas.Count);
+            Assert.AreEqual(3, progress.Reports.Count, "one report a month folder");
+            for(int i = 0; i < progress.Reports.Count; i++)
+            {
+                Assert.AreEqual(i + 1, progress.Reports[i].FoldersRead);
+                Assert.AreEqual(3, progress.Reports[i].PlannedFolders);
+                Assert.IsFalse(string.IsNullOrEmpty(progress.Reports[i].RelativeDirectory));
+                Assert.IsFalse(Path.IsPathRooted(progress.Reports[i].RelativeDirectory));
+            }
+
+            CacheSchemaInfo[] completed = progress.Reports.Where(p => p.CompletedSchema != null).Select(p => p.CompletedSchema).ToArray();
+            CollectionAssert.AreEqual(report.Schemas.ToArray(), completed, "each schema once, in the report's order, as its last folder is read");
+            Assert.IsNotNull(progress.Reports[^1].CompletedSchema, "the last folder completes the last schema");
+            Assert.AreEqual(2, report.Schemas.Single(schema => schema.Schema == CacheFixture.Cbbo).SymbolDayCount, "both months counted");
+        }
+
+        [TestMethod]
+        public async Task ReadAsync_ProgressThatThrows_LosesItsReports_AndTheReadGoesOn()
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5);
+
+            CacheInfoReport report = await DatabentoCacheInfo.ReadAsync(this.cache.Root, null, new ThrowingProgress());
+
+            Assert.AreEqual(1, report.Schemas.Single().SymbolDayCount);
+        }
+
+        [TestMethod]
+        public async Task ReadAsync_Progress_NoMetadata_TellsNothing()
+        {
+            File.Delete(Path.Combine(this.cache.Root, "metadata.json"));
+            RecordingProgress<CacheInfoProgress> progress = new();
+
+            CacheInfoReport report = await DatabentoCacheInfo.ReadAsync(this.cache.Root, null, progress);
+
+            Assert.IsFalse(report.HasMetadata);
+            Assert.AreEqual(0, progress.Reports.Count);
+        }
+
+        [TestMethod]
+        public async Task ReadAsync_Progress_Canceled_Throws_AndReadsNoFurtherFolder()
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5);
+            this.cache.SaveCbbo(Call, Day.AddMonths(-1), 6600.5);
+            using(CancellationTokenSource cancellation = new())
+            {
+                CancelingProgress progress = new(cancellation);
+
+                await Assert.ThrowsExceptionAsync<OperationCanceledException>(() => DatabentoCacheInfo.ReadAsync(this.cache.Root, null, progress, cancellation.Token));
+
+                Assert.AreEqual(1, progress.Count);
+            }
+        }
+
+        /// <summary>
+        /// Keeps every report, told synchronously, as the run tells them
+        /// </summary>
+        private sealed class RecordingProgress<T> : IProgress<T>
+        {
+            public List<T> Reports { get; } = new();
+
+            public void Report(T value)
+            {
+                this.Reports.Add(value);
+            }
+        }
+
+        /// <summary>
+        /// Throws on every report
+        /// </summary>
+        private sealed class ThrowingProgress : IProgress<CacheInfoProgress>
+        {
+            public void Report(CacheInfoProgress value)
+            {
+                throw new InvalidOperationException("The handler failed.");
+            }
+        }
+
+        /// <summary>
+        /// Cancels the run at its first report
+        /// </summary>
+        private sealed class CancelingProgress : IProgress<CacheInfoProgress>
+        {
+            private readonly CancellationTokenSource cancellation;
+
+            public CancelingProgress(CancellationTokenSource cancellation)
+            {
+                this.cancellation = cancellation;
+            }
+
+            public int Count { get; private set; }
+
+            public void Report(CacheInfoProgress value)
+            {
+                this.Count++;
+                this.cancellation.Cancel();
+            }
         }
     }
 }
