@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>1.11.0</Version>
+    <Version>2.0.0</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query or into DbnPack, built for reading a contract's day, an export of the cache as Hive-partitioned Parquet, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;dbn;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,43 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v2.0.0 - 2026-12-08
+
+Upgrading: code that uses a name 1.10.0 marked obsolete no longer compiles: use the name its warning gave, and delete
+any assignment of an options class's TimeProvider and of CachedDatabentoClientOptions.Transport, as records are always
+downloaded as DBN; a Transport key in a host's configuration is no longer read, so Json there is ignored, with no
+warning. Arguments passed by name are cancellationToken:, where it was ct:, and NotCachedException's
+missingSymbolDays:, where it was missing:. Log queries filter on the renamed properties by their new names. Rebuild an
+app that calls the cached client's synchronous time-series methods: they are extensions now, called the same way, with
+using Databento.CSharpApiClient; for a call without a CacheMode.
+
+Upgrading a cache: 2.0.0 no longer reads the gzipped JSON day files (.json.gz) of versions before 1.7.0, so their days
+are downloaded again when asked for, and it refuses a cache of format version 1, or a backup of one. To keep those days,
+compact the cache with 1.11.0 first; docs/cache-files.md has the steps.
+
+Added
+- databento-cache, a command-line tool in its own package, Databento.CSharpApiClient.Caching.Tool, at the same
+  version: info, verify, compact, unpack, backup, restore, export parquet, show and export dbn.
+- DatabentoCacheInfo.ReadAsync: what a cache holds, from file names and archive indexes, with its state and backups.
+- DatabentoCacheVerifier: reads every day file and archive file, and each backup against its SHA-256, and reports each
+  file that fails.
+
+Changed
+- Databento.CSharpApiClient 2.10.0. The cached client does not cache its new mbo, mbp-1, mbp-10, tbbo, cmbp-1,
+  imbalance, status and definition calls: they throw NotSupportedException and ask Databento nothing.
+- CachedDatabentoClient names its cancellation token cancellationToken, and NotCachedException its symbol-days
+  missingSymbolDays.
+- Log properties are named for what they hold: File is Path, and most counts end in Count; the CHANGELOG lists each
+  event.
+- A symbol-day of more than 2,097,152 records is streamed into its day file and compacted a few slices at a time,
+  where it failed past 2 GB of DBN.
+
+Removed
+- CachedDatabentoClient's synchronous time-series methods, which copied the extensions.
+- The names 1.10.0 marked obsolete, and the TimeProvider property of the options classes.
+- Reading the gzipped JSON day files of versions before 1.7.0.
+- DatabentoTransport and CachedDatabentoClientOptions.Transport: records are downloaded as DBN only.
+
 v1.11.0 - 2026-12-06
 
 Upgrading: nothing to do. Compaction writes each DbnPack slice in one encoding instead of both; 1.10 reads the files it
