@@ -129,6 +129,10 @@ databento-cache compact --archive-format DbnPack
 databento-cache info
 ```
 
+When it changes: as soon as the run holds `cache.lock`, before it writes any archive file, the run writes the new format into `metadata.json`; a `--dry-run` writes nothing there. From then on the cache is set to DbnPack, and each run converts every month it reaches, so later runs keep converting without the option.
+
+If the run is stopped, by Ctrl+C, a crash or a reboot, the cache is left part DbnPack and part Parquet, which is safe: each month's new file replaces the old one only once it is written and checked, and the client reads both formats. A month being written when it stopped keeps its Parquet file, and the temporary file is deleted by the next compaction. Run `databento-cache compact` again, with or without `--archive-format`, to convert the rest; `info` shows the formats each schema's archive files are in.
+
 Going back is the same run with `--archive-format Parquet`, though the cache stays format version 4, or a restore of the backup, which brings the version back too.
 
 ### unpack
