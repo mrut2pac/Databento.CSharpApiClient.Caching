@@ -34,9 +34,11 @@ v2.0.0 - 2026-12-08
 
 Upgrading: code that uses a name 1.10.0 marked obsolete no longer compiles: use the name its warning gave, and delete
 any assignment of an options class's TimeProvider and of CachedDatabentoClientOptions.Transport, as records are always
-downloaded as DBN. Arguments passed by name are cancellationToken:, where it was ct:, and NotCachedException's
+downloaded as DBN; a Transport key in a host's configuration is no longer read, so Json there is ignored, with no
+warning. Arguments passed by name are cancellationToken:, where it was ct:, and NotCachedException's
 missingSymbolDays:, where it was missing:. Log queries filter on the renamed properties by their new names. Rebuild an
-app that calls the cached client's synchronous time-series methods: they are extensions now, called the same way.
+app that calls the cached client's synchronous time-series methods: they are extensions now, called the same way, with
+using Databento.CSharpApiClient; for a call without a CacheMode.
 
 Upgrading a cache: 2.0.0 no longer reads the gzipped JSON day files (.json.gz) of versions before 1.7.0, so their days
 are downloaded again when asked for, and it refuses a cache of format version 1, or a backup of one. To keep those days,
@@ -54,7 +56,7 @@ Changed
   imbalance, status and definition calls: they throw NotSupportedException and ask Databento nothing.
 - CachedDatabentoClient names its cancellation token cancellationToken, and NotCachedException its symbol-days
   missingSymbolDays.
-- Log properties are named for what they hold: File is Path, and counts end in Count; the CHANGELOG lists each event.
+- Log properties are named for what they hold: File is Path, and most counts end in Count; the CHANGELOG lists each event.
 - A symbol-day of more than 2,097,152 records is streamed into its day file and compacted a few slices at a time,
   where it failed past 2 GB of DBN.
 
