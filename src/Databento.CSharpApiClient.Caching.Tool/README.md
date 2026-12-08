@@ -298,6 +298,8 @@ Puts a backup back: the one named, or `latest`. It asks first, unless given `--y
 
 `--existing-files` says what happens to the cache's files: `Keep`, the default, deletes the archive files and keeps the day files, which may be downloads made after the backup; `MoveAside` moves everything into a folder beside the root and `Delete` deletes it, for a cache whose files cannot be trusted. `--dry-run` unpacks and checks the backup into a folder of its own and changes nothing.
 
+A restore puts back the cache as it was backed up, its archive format included, whatever the cache is set to now: the backup's `metadata.json` and archive files replace the cache's. A cache backed up in Parquet and converted to DbnPack since is Parquet again after a restore of that backup, at the format version it had then, and the next `compact` keeps Parquet. Run `compact --archive-format DbnPack` again to convert it.
+
 ```
 # Rehearse, then restore the latest backup, refused while MyService runs
 databento-cache restore latest --backup-folder E:\backups --dry-run
