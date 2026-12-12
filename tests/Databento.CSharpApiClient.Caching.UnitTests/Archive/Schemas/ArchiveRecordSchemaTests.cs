@@ -154,6 +154,27 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         }
 
         [TestMethod]
+        public async Task Status_JsonFlagsYesNoAndNotAvailable_ReadBackAsTrueFalseAndNull()
+        {
+            StatusRecordJson record = new()
+            {
+                Header = Header(RType.Status),
+                TsReceivedUtc = TsEvent.AddTicks(1234567),
+                Action = 8,
+                IsTrading = "N",
+                IsQuoting = "~",
+                IsShortSellRestricted = "Y",
+            };
+
+            IStatusRecord read = (await ArchiveTestRecords.RoundTripAsync(new StatusArchiveSchema(RType.Status), new IStatusRecord[] { record })).Single();
+
+            Assert.AreEqual(false, read.IsTrading);
+            Assert.IsNull(read.IsQuoting);
+            Assert.AreEqual(true, read.IsShortSellRestricted);
+            Assert.AreEqual((ushort)8, read.Action);
+        }
+
+        [TestMethod]
         public void Imbalance_CodeOutsideAscii_IsRefusedBeforeAnyWrite()
         {
             // DBN keeps a code in one ASCII byte, so a JSON record's other character cannot be archived, though it fits a byte

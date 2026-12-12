@@ -236,8 +236,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
             if(underlying == typeof(bool))
             {
-                // one flag in three set, a different one in each record seeded 100 apart, so swapped flags fail
-                return value % 3 == 0;
+                // one flag in three set, one clear and one not available where it can be (null), a different one in each record seeded 100 apart, so swapped flags fail
+                int kind = value % 3;
+                return kind == 0 ? true : kind == 1 && type != underlying ? null : false;
             }
 
             if(underlying == typeof(double))

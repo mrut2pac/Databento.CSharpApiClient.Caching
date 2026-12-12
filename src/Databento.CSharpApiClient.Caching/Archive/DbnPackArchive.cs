@@ -257,13 +257,12 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Gets the encoding a schema's slice blocks are written in when the compactor's options name none: plain zstd for statistics, whose symbol-days mostly hold a record or a few,
-        /// smaller as they are than in encoding 2, and encoding 2 for the rest. A schema of a record or a few a day the cache comes to hold, such as definitions, belongs with statistics.
-        /// Status, though a symbol-day holds a few records, stays in encoding 2: with its table, its measured days took 98.7 % of their size in plain zstd.
+        /// Gets the encoding a schema's slice blocks are written in when the compactor's options name none: plain zstd for statistics and status, whose symbol-days hold a record or a few,
+        /// a few hundred bytes that no transform shrinks, and encoding 2 for the rest. A schema of a record or a few a day the cache comes to hold, such as definitions, belongs with them.
         /// </summary>
         internal static DbnBlockEncodingChoice GetBlockEncoding(string schema)
         {
-            return schema == Schema.Statistics ? DbnBlockEncodingChoice.ZstdOnly : DbnBlockEncodingChoice.WordTransformShuffleZstd;
+            return schema == Schema.Statistics || schema == Schema.Status ? DbnBlockEncodingChoice.ZstdOnly : DbnBlockEncodingChoice.WordTransformShuffleZstd;
         }
 
         /// <summary>

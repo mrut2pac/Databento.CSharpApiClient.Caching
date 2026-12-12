@@ -373,7 +373,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
         [TestMethod]
         [DataRow(Schema.Statistics, DbnBlockEncodingChoice.ZstdOnly, DisplayName = "statistics: a record or a few a day, smaller in plain zstd")]
-        [DataRow(Schema.Status, DbnBlockEncodingChoice.WordTransformShuffleZstd, DisplayName = "status: a few records a day, but smaller in all with its table")]
+        [DataRow(Schema.Status, DbnBlockEncodingChoice.ZstdOnly, DisplayName = "status: a few records a symbol-day, a few hundred bytes")]
         [DataRow(Schema.ConsolidatedBBO1Min, DbnBlockEncodingChoice.WordTransformShuffleZstd)]
         [DataRow(Schema.ConsolidatedBBO1Sec, DbnBlockEncodingChoice.WordTransformShuffleZstd)]
         [DataRow("no-such-schema", DbnBlockEncodingChoice.WordTransformShuffleZstd)]
