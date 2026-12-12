@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>2.1.2</Version>
+    <Version>2.2.0</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query or into DbnPack, built for reading a contract's day, an export of the cache as Hive-partitioned Parquet, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;dbn;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,20 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v2.2.0 - 2026-12-12
+
+Upgrading: requires Databento.CSharpApiClient 3.0.0, which NuGet brings in. Its one breaking change is IStatusRecord's
+three flags, now bool?: an app that reads status flags from the client directly handles null.
+
+Added
+- The cached client caches tbbo, imbalance and status: GetTbboAsync, GetImbalanceAsync and GetStatusAsync with a
+  CacheMode, their sync forms, the client's interface calls for them, and EnsureCachedAsync and batch jobs taking
+  them. A status flag sent as not available is kept as null. cmbp-1 and definition stay out of the cache.
+- databento-cache show and export dbn take tbbo, imbalance and status.
+
+Changed
+- Databento.CSharpApiClient 3.0.0.
+
 v2.1.2 - 2026-12-08
 
 Upgrading: nothing to do. A backup, restore or compaction dry run now deletes the staging or dry-run folder it created
