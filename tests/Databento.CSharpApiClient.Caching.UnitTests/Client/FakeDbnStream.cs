@@ -21,42 +21,54 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
     {
         public static byte[] Build(FakeRequest request, string schema, IReadOnlyList<IRecord> records)
         {
+            return Build(request.Fields["dataset"], schema, request.Symbols, request.StartUtc, request.EndUtc, records);
+        }
+
+        /// <summary>
+        /// Writes the DBN of a request for the symbols over the range, as Databento answers it or as a batch job's data file holds it
+        /// </summary>
+        public static byte[] Build(string dataset, string schema, string[] symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, IReadOnlyList<IRecord> records)
+        {
+            DbnQuery query = new(dataset, symbols, startUtc, endUtc);
             return schema switch
             {
-                Schema.ConsolidatedBBO1Sec => Build(DayFileFormats.Cbbo1Sec, request, records),
-                Schema.ConsolidatedBBO1Min => Build(DayFileFormats.Cbbo1Min, request, records),
-                Schema.Bbo1Sec => Build(DayFileFormats.Bbo1Sec, request, records),
-                Schema.Bbo1Min => Build(DayFileFormats.Bbo1Min, request, records),
-                Schema.Tcbbo => Build(DayFileFormats.Tcbbo, request, records),
-                Schema.Trades => Build(DayFileFormats.Trades, request, records),
-                Schema.Mbo => Build(DayFileFormats.Mbo, request, records),
-                Schema.Mbp1 => Build(DayFileFormats.Mbp1, request, records),
-                Schema.Mbp10 => Build(DayFileFormats.Mbp10, request, records),
-                Schema.Ohlcv1Sec => Build(DayFileFormats.Ohlcv1Sec, request, records),
-                Schema.Ohlcv1Min => Build(DayFileFormats.Ohlcv1Min, request, records),
-                Schema.Ohlcv1Hour => Build(DayFileFormats.Ohlcv1Hour, request, records),
-                Schema.Ohlcv1Day => Build(DayFileFormats.Ohlcv1Day, request, records),
-                Schema.Statistics => Build(DayFileFormats.Statistics, request, records),
+                Schema.ConsolidatedBBO1Sec => Build(DayFileFormats.Cbbo1Sec, query, records),
+                Schema.ConsolidatedBBO1Min => Build(DayFileFormats.Cbbo1Min, query, records),
+                Schema.Bbo1Sec => Build(DayFileFormats.Bbo1Sec, query, records),
+                Schema.Bbo1Min => Build(DayFileFormats.Bbo1Min, query, records),
+                Schema.Tcbbo => Build(DayFileFormats.Tcbbo, query, records),
+                Schema.Trades => Build(DayFileFormats.Trades, query, records),
+                Schema.Mbo => Build(DayFileFormats.Mbo, query, records),
+                Schema.Mbp1 => Build(DayFileFormats.Mbp1, query, records),
+                Schema.Mbp10 => Build(DayFileFormats.Mbp10, query, records),
+                Schema.Ohlcv1Sec => Build(DayFileFormats.Ohlcv1Sec, query, records),
+                Schema.Ohlcv1Min => Build(DayFileFormats.Ohlcv1Min, query, records),
+                Schema.Ohlcv1Hour => Build(DayFileFormats.Ohlcv1Hour, query, records),
+                Schema.Ohlcv1Day => Build(DayFileFormats.Ohlcv1Day, query, records),
+                Schema.Statistics => Build(DayFileFormats.Statistics, query, records),
+                Schema.Tbbo => Build(DayFileFormats.Tbbo, query, records),
+                Schema.Imbalance => Build(DayFileFormats.Imbalance, query, records),
+                Schema.Status => Build(DayFileFormats.Status, query, records),
                 _ => throw new ArgumentOutOfRangeException(nameof(schema), schema, "No DBN for this schema."),
             };
         }
 
-        private static byte[] Build<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, FakeRequest request, IReadOnlyList<IRecord> records)
+        private static byte[] Build<TSource, TRecord>(DayFileFormat<TSource, TRecord> format, DbnQuery query, IReadOnlyList<IRecord> records)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            string[] symbols = request.Symbols;
+            string[] symbols = query.Symbols;
             Dictionary<string, uint> instrumentIds = symbols.Select((symbol, i) => new KeyValuePair<string, uint>(symbol, (uint)(1001 + i)))
                 .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-            DateTime firstDay = request.StartUtc.UtcDateTime.Date;
-            DateTime endDay = request.EndUtc.UtcDateTime.AddTicks(-1).Date.AddDays(1);
+            DateTime firstDay = query.StartUtc.UtcDateTime.Date;
+            DateTime endDay = query.EndUtc.UtcDateTime.AddTicks(-1).Date.AddDays(1);
             DbnMetadata metadata = new()
             {
                 Version = 2,
-                Dataset = request.Fields["dataset"],
+                Dataset = query.Dataset,
                 Schema = format.DbnSchema,
-                Start = request.StartUtc,
-                End = request.EndUtc,
+                Start = query.StartUtc,
+                End = query.EndUtc,
                 STypeIn = DbnSType.RawSymbol,
                 STypeOut = DbnSType.InstrumentId,
                 Symbols = symbols.ToList(),
@@ -109,5 +121,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         {
             return (uint)((date.Year * 10000) + (date.Month * 100) + date.Day);
         }
+
+        /// <summary>
+        /// What a DBN stream answers: its dataset, symbols and range
+        /// </summary>
+        private sealed record DbnQuery(string Dataset, string[] Symbols, DateTimeOffset StartUtc, DateTimeOffset EndUtc);
     }
 }

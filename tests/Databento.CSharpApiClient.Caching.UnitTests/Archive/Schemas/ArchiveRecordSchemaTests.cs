@@ -112,6 +112,65 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         }
 
         [TestMethod]
+        public async Task Tbbo_FullyPopulatedRecords_RoundTripExactly()
+        {
+            await AssertFullRoundTripAsync<ITbboRecord, TbboRecordDbn>(new TbboArchiveSchema(RType.Mbp1));
+        }
+
+        [TestMethod]
+        public async Task Imbalance_FullyPopulatedRecords_RoundTripExactly()
+        {
+            await AssertFullRoundTripAsync<IImbalanceRecord, ImbalanceRecordDbn>(new ImbalanceArchiveSchema(RType.Imbalance));
+        }
+
+        [TestMethod]
+        public async Task Status_FullyPopulatedRecords_RoundTripExactly()
+        {
+            await AssertFullRoundTripAsync<IStatusRecord, StatusRecordDbn>(new StatusArchiveSchema(RType.Status));
+        }
+
+        [TestMethod]
+        public async Task Imbalance_JsonRecordWithoutCodesOrAuctionTime_ReadsBackNulAndNull()
+        {
+            // XNAS.ITCH sets no auction time, and a venue leaves codes it does not use unset
+            ImbalanceRecordJson record = new()
+            {
+                Header = Header(RType.Imbalance),
+                TsReceivedUtc = TsEvent.AddTicks(1234567),
+                RefPrice = 512.25,
+                IndicativeMatchPrice = double.NaN,
+                PairedQty = 1500,
+                Side = "B",
+            };
+
+            IImbalanceRecord read = (await ArchiveTestRecords.RoundTripAsync(new ImbalanceArchiveSchema(RType.Imbalance), new IImbalanceRecord[] { record })).Single();
+
+            Assert.IsNull(read.AuctionTime);
+            Assert.IsNull(read.IndicativeMatchPrice);
+            Assert.AreEqual('\0', read.AuctionType);
+            Assert.AreEqual('B', read.Side);
+            Assert.AreEqual(512.25, read.RefPrice);
+            Assert.AreEqual(1500u, read.PairedQty);
+        }
+
+        [TestMethod]
+        public void Imbalance_CodeOutsideAscii_IsRefusedBeforeAnyWrite()
+        {
+            // DBN keeps a code in one ASCII byte, so a JSON record's other character cannot be archived, though it fits a byte
+            ImbalanceRecordJson record = new()
+            {
+                Header = Header(RType.Imbalance),
+                TsReceivedUtc = TsEvent,
+                Side = "\u00e9",
+            };
+
+            string problem = new ImbalanceArchiveSchema(RType.Imbalance).FindUnwritableValue(record);
+
+            Assert.IsNotNull(problem);
+            StringAssert.Contains(problem, "side");
+        }
+
+        [TestMethod]
         public async Task Cbbo_JsonRecordsOfADayFile_RoundTrip()
         {
             // a day file holds JSON records, which name their symbol only when the request covered more than one

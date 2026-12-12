@@ -373,6 +373,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
 
         [TestMethod]
         [DataRow(Schema.Statistics, DbnBlockEncodingChoice.ZstdOnly, DisplayName = "statistics: a record or a few a day, smaller in plain zstd")]
+        [DataRow(Schema.Status, DbnBlockEncodingChoice.WordTransformShuffleZstd, DisplayName = "status: a few records a day, but smaller in all with its table")]
         [DataRow(Schema.ConsolidatedBBO1Min, DbnBlockEncodingChoice.WordTransformShuffleZstd)]
         [DataRow(Schema.ConsolidatedBBO1Sec, DbnBlockEncodingChoice.WordTransformShuffleZstd)]
         [DataRow("no-such-schema", DbnBlockEncodingChoice.WordTransformShuffleZstd)]
@@ -427,6 +428,27 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             await AssertTableFitsAsync(DayFileFormats.Ohlcv1Day);
             await AssertTableFitsAsync(DayFileFormats.OhlcvEod);
             await AssertTableFitsAsync(DayFileFormats.Statistics);
+            await AssertTableFitsAsync(DayFileFormats.Tbbo);
+            await AssertTableFitsAsync(DayFileFormats.Imbalance);
+            await AssertTableFitsAsync(DayFileFormats.Status);
+        }
+
+        [TestMethod]
+        [DataRow(Schema.Tbbo, "DDZNDDZZNN")]
+        [DataRow(Schema.Imbalance, "DDDZNZZNNNNNNN")]
+        [DataRow(Schema.Status, "ZNNNZ")]
+        public void GetWordTransforms_TbboImbalanceAndStatus_AreTheTablesMeasuredOnTheirDays(string schema, string expected)
+        {
+            // N none, D delta, Z zigzag delta, as docs/dbnpack-format.md writes the measured tables
+            string table = string.Concat(DbnPackArchive.GetWordTransforms(schema).Select(transform => transform switch
+            {
+                DbnWordTransform.None => 'N',
+                DbnWordTransform.Delta => 'D',
+                _ => 'Z',
+            }));
+
+            Assert.IsTrue(DbnPackArchive.HasWordTransforms(schema));
+            Assert.AreEqual(expected, table);
         }
 
         [TestMethod]
@@ -436,6 +458,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         [DataRow(Schema.Mbp10, nameof(DbnPackSliceLength.FifteenMinutes))]
         [DataRow(Schema.ConsolidatedBBO1Min, nameof(DbnPackSliceLength.Day))]
         [DataRow(Schema.Trades, nameof(DbnPackSliceLength.Day))]
+        [DataRow(Schema.Tbbo, nameof(DbnPackSliceLength.Day))]
+        [DataRow(Schema.Imbalance, nameof(DbnPackSliceLength.Day))]
+        [DataRow(Schema.Status, nameof(DbnPackSliceLength.Day))]
         public void GetSliceLength_Schema_IsTheLengthItsDaysAreCutInto(string schema, string expected)
         {
             Assert.AreEqual(expected, DbnPackArchive.GetSliceLength(schema).ToString());
@@ -447,6 +472,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             await this.AssertRoundTripsAsync(DayFileFormats.Mbo);
             await this.AssertRoundTripsAsync(DayFileFormats.Mbp1);
             await this.AssertRoundTripsAsync(DayFileFormats.Mbp10);
+        }
+
+        [TestMethod]
+        public async Task WriteThenOpen_TbboImbalanceAndStatus_ReadEveryValueBack()
+        {
+            await this.AssertRoundTripsAsync(DayFileFormats.Tbbo);
+            await this.AssertRoundTripsAsync(DayFileFormats.Imbalance);
+            await this.AssertRoundTripsAsync(DayFileFormats.Status);
         }
 
         [TestMethod]
