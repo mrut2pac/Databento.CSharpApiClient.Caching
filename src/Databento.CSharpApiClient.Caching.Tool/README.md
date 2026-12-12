@@ -89,7 +89,7 @@ databento-cache verify --counts-only --backup-folder E:\backups
 | Argument | What it is |
 |---|---|
 | `dataset` | The dataset, e.g. `OPRA.PILLAR`. |
-| `schema` | The schema: cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d or statistics. |
+| `schema` | The schema: cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, tbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d, statistics, imbalance or status. |
 | `symbol` | The raw symbol, quoted when it holds spaces, e.g. `"SPXW  250908C06475000"`. |
 | `first-day` | The first UTC day, yyyy-MM-dd. |
 | `last-day` | The last UTC day, yyyy-MM-dd, inclusive. Optional: the first day. |
@@ -133,7 +133,7 @@ if ($LASTEXITCODE -eq 5) { "Some of that week is not cached" }
 | Argument | What it is |
 |---|---|
 | `dataset` | The dataset, e.g. `OPRA.PILLAR`. |
-| `schema` | The schema: cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d or statistics. |
+| `schema` | The schema: cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, tbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d, statistics, imbalance or status. |
 | `symbol` | The raw symbol, quoted when it holds spaces, e.g. `"SPXW  250908C06475000"`. |
 | `first-day` | The first UTC day, yyyy-MM-dd. |
 | `last-day` | The last UTC day, yyyy-MM-dd, inclusive. Optional: the first day. |

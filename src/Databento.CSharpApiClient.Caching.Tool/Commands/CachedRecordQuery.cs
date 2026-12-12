@@ -54,7 +54,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
 
             private readonly Argument<string> schema = new("schema")
             {
-                Description = "The schema: cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d or statistics.",
+                Description = "The schema: cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, tbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d, statistics, imbalance or status.",
             };
 
             private readonly Argument<string> symbol = new("symbol") { Description = "The raw symbol, quoted when it holds spaces, e.g. \"SPXW  250908C06475000\"." };
@@ -171,6 +171,9 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                     "ohlcv-1h" => await client.GetOhlcv1hAsync(dataset, symbol, startUtc, endUtc, CacheOnly, cancellationToken).ConfigureAwait(false),
                     "ohlcv-1d" => await client.GetOhlcv1dAsync(dataset, symbol, startUtc, endUtc, CacheOnly, cancellationToken).ConfigureAwait(false),
                     "statistics" => await client.GetStatisticsAsync(dataset, symbol, startUtc, endUtc, CacheOnly, cancellationToken).ConfigureAwait(false),
+                    "tbbo" => await client.GetTbboAsync(dataset, symbol, startUtc, endUtc, CacheOnly, cancellationToken).ConfigureAwait(false),
+                    "imbalance" => await client.GetImbalanceAsync(dataset, symbol, startUtc, endUtc, CacheOnly, cancellationToken).ConfigureAwait(false),
+                    "status" => await client.GetStatusAsync(dataset, symbol, startUtc, endUtc, CacheOnly, cancellationToken).ConfigureAwait(false),
                     _ => throw new UsageException(Invariant($"The cache keeps no schema {this.Schema}: give one of the schemas the command's --help lists.")),
                 };
             }

@@ -79,6 +79,9 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                 TradeRecordDbn trade => trade.ToJsonRecord(),
                 OhlcvRecordDbn ohlcv => ohlcv.ToJsonRecord(),
                 StatisticsRecordDbn statistics => statistics.ToJsonRecord(),
+                TbboRecordDbn tbbo => tbbo.ToJsonRecord(),
+                ImbalanceRecordDbn imbalance => imbalance.ToJsonRecord(),
+                StatusRecordDbn status => status.ToJsonRecord(),
                 _ => throw new NotSupportedException(Invariant($"Records of type {record.GetType().Name} are of no schema the cache keeps.")),
             };
             return JsonSerializer.SerializeToNode(jsonRecord, jsonRecord.GetType(), JsonOptions).AsObject();
