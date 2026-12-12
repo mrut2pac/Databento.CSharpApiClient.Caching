@@ -101,15 +101,6 @@ namespace Databento.CSharpApiClient.Caching.Cache
             DbnReader.ReadImbalanceAsync,
             DbnWriter.WriteImbalanceAsync);
 
-        public static readonly DayFileFormat<IStatusRecord, StatusRecordDbn> Status = new(
-            Schema.Status,
-            DbnSchema.Status,
-            new StatusArchiveSchema(RType.Status),
-            record => record.TsReceivedUtc ?? record.TsEventUtc,
-            JsonRecordReader.ReadStatusAsync,
-            DbnReader.ReadStatusAsync,
-            DbnWriter.WriteStatusAsync);
-
         private static DayFileFormat<ICbboRecord, CbboRecordDbn> Cbbo(string schema, DbnSchema dbnSchema, RType recordType)
         {
             return new DayFileFormat<ICbboRecord, CbboRecordDbn>(

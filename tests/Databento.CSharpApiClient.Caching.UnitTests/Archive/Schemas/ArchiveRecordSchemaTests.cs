@@ -124,12 +124,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive.Schemas
         }
 
         [TestMethod]
-        public async Task Status_FullyPopulatedRecords_RoundTripExactly()
-        {
-            await AssertFullRoundTripAsync<IStatusRecord, StatusRecordDbn>(new StatusArchiveSchema(RType.Status));
-        }
-
-        [TestMethod]
         public async Task Imbalance_JsonRecordWithoutCodesOrAuctionTime_ReadsBackNulAndNull()
         {
             // XNAS.ITCH sets no auction time, and a venue leaves codes it does not use unset

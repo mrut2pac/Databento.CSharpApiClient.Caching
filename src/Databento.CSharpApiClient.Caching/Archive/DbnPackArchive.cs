@@ -97,12 +97,6 @@ namespace Databento.CSharpApiClient.Caching.Archive
         internal static readonly DbnWordTransform[] ImbalanceWordTransforms = { Delta, Delta, Delta, ZigzagDelta, None, ZigzagDelta, ZigzagDelta, None, None, None, None, None, None, None };
 
         /// <summary>
-        /// The transforms of a status record's five words, measured on a bought day of every XNAS.ITCH symbol, by word: 0 header: zigzag; 1 <c>ts_event</c>: none; 2 <c>ts_recv</c>: none;
-        /// 3 <c>action</c>, <c>reason</c>, <c>trading_event</c>, <c>is_trading</c>, <c>is_quoting</c>: none; 4 <c>is_short_sell_restricted</c>: zigzag
-        /// </summary>
-        internal static readonly DbnWordTransform[] StatusWordTransforms = { ZigzagDelta, None, None, None, ZigzagDelta };
-
-        /// <summary>
         /// Where a DBN header keeps its version: after "DBN"
         /// </summary>
         private const int DbnVersionOffset = 3;
@@ -129,7 +123,6 @@ namespace Databento.CSharpApiClient.Caching.Archive
             [Schema.Statistics] = StatisticsWordTransforms,
             [Schema.Tbbo] = TbboWordTransforms,
             [Schema.Imbalance] = ImbalanceWordTransforms,
-            [Schema.Status] = StatusWordTransforms,
         };
 
         /// <summary>
@@ -259,7 +252,6 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <summary>
         /// Gets the encoding a schema's slice blocks are written in when the compactor's options name none: plain zstd for statistics, whose symbol-days mostly hold a record or a few,
         /// smaller as they are than in encoding 2, and encoding 2 for the rest. A schema of a record or a few a day the cache comes to hold, such as definitions, belongs with statistics.
-        /// Status, though a symbol-day holds a few records, stays in encoding 2: with its table, its measured days took 98.7 % of their size in plain zstd.
         /// </summary>
         internal static DbnBlockEncodingChoice GetBlockEncoding(string schema)
         {

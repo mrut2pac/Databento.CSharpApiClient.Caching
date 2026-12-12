@@ -35,7 +35,6 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             Create(DayFileFormats.Statistics, (client, dataset, symbols, start, end, ct) => client.GetStatisticsAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
             Create(DayFileFormats.Tbbo, (client, dataset, symbols, start, end, ct) => client.GetTbboAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
             Create(DayFileFormats.Imbalance, (client, dataset, symbols, start, end, ct) => client.GetImbalanceAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
-            Create(DayFileFormats.Status, (client, dataset, symbols, start, end, ct) => client.GetStatusAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
         }.ToDictionary(schema => schema.Name, StringComparer.Ordinal);
 
         private readonly Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task> startCached;

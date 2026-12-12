@@ -28,7 +28,6 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         [DataRow(Datasets.XnasItch, "ohlcv-1d", "SPY")]
         [DataRow(Datasets.XnasItch, "tbbo", "QQQM")]
         [DataRow(Datasets.XnasItch, "imbalance", "QQQ")]
-        [DataRow(Datasets.XnasItch, "status", "SPY")]
         public async Task WholeDay_HoldsExactlyTheRecordsDatabentoCountsForTheDay(string dataset, string schema, string symbol)
         {
             DateTimeOffset end = Day.AddDays(1);

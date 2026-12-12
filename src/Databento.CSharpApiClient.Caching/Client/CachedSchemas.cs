@@ -81,11 +81,6 @@ namespace Databento.CSharpApiClient.Caching.Client
             (record, symbol) => record.Symbol = symbol,
             (client, request) => client.GetImbalanceAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
-        public static readonly CachedSchema<IStatusRecord, StatusRecordDbn> Status = new(
-            DayFileFormats.Status,
-            (record, symbol) => record.Symbol = symbol,
-            (client, request) => client.GetStatusAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
-
         private static readonly Dictionary<string, ICachedSchema> ByName = new ICachedSchema[]
         {
             Cbbo1Sec,
@@ -101,7 +96,6 @@ namespace Databento.CSharpApiClient.Caching.Client
             Statistics,
             Tbbo,
             Imbalance,
-            Status,
         }.ToDictionary(schema => schema.Name, StringComparer.Ordinal);
 
         /// <summary>

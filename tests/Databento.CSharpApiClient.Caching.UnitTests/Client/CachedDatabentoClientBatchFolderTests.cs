@@ -184,8 +184,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         [DataRow(Schema.Tbbo)]
         [DataRow(Schema.Imbalance)]
-        [DataRow(Schema.Status)]
-        public async Task IngestBatchFolderAsync_TbboImbalanceOrStatus_SavesEachSymbolDay(string schema)
+        public async Task IngestBatchFolderAsync_TbboOrImbalance_SavesEachSymbolDay(string schema)
         {
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
@@ -475,7 +474,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 Schema.Tbbo => CreateRecordReceivedAt<TbboRecordDbn>(symbol, receivedUtc, seed),
                 Schema.Imbalance => CreateRecordReceivedAt<ImbalanceRecordDbn>(symbol, receivedUtc, seed),
-                Schema.Status => CreateRecordReceivedAt<StatusRecordDbn>(symbol, receivedUtc, seed),
                 _ => throw new ArgumentOutOfRangeException(nameof(schema), schema, "No records for this schema."),
             };
         }

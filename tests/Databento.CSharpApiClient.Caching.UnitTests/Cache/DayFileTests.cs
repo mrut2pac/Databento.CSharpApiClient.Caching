@@ -201,7 +201,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             await this.AssertFullyPopulatedRoundTripAsync<IStatisticsRecord, StatisticsRecordDbn>(DayFileFormats.Statistics);
             await this.AssertFullyPopulatedRoundTripAsync<ITbboRecord, TbboRecordDbn>(DayFileFormats.Tbbo);
             await this.AssertFullyPopulatedRoundTripAsync<IImbalanceRecord, ImbalanceRecordDbn>(DayFileFormats.Imbalance);
-            await this.AssertFullyPopulatedRoundTripAsync<IStatusRecord, StatusRecordDbn>(DayFileFormats.Status);
         }
 
         [TestMethod]
