@@ -1,4 +1,4 @@
-// Ignore Spelling: Bbo Cbbo Tcbbo Ohlcv
+// Ignore Spelling: Bbo Cbbo Tcbbo Tbbo Ohlcv
 
 using System;
 using System.Collections.Generic;
@@ -71,6 +71,21 @@ namespace Databento.CSharpApiClient.Caching.Client
             (record, symbol) => record.Symbol = symbol,
             (client, request) => client.GetStatisticsAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
+        public static readonly CachedSchema<ITbboRecord, TbboRecordDbn> Tbbo = new(
+            DayFileFormats.Tbbo,
+            (record, symbol) => record.Symbol = symbol,
+            (client, request) => client.GetTbboAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
+
+        public static readonly CachedSchema<IImbalanceRecord, ImbalanceRecordDbn> Imbalance = new(
+            DayFileFormats.Imbalance,
+            (record, symbol) => record.Symbol = symbol,
+            (client, request) => client.GetImbalanceAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
+
+        public static readonly CachedSchema<IStatusRecord, StatusRecordDbn> Status = new(
+            DayFileFormats.Status,
+            (record, symbol) => record.Symbol = symbol,
+            (client, request) => client.GetStatusAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
+
         private static readonly Dictionary<string, ICachedSchema> ByName = new ICachedSchema[]
         {
             Cbbo1Sec,
@@ -84,6 +99,9 @@ namespace Databento.CSharpApiClient.Caching.Client
             Ohlcv1Hour,
             Ohlcv1Day,
             Statistics,
+            Tbbo,
+            Imbalance,
+            Status,
         }.ToDictionary(schema => schema.Name, StringComparer.Ordinal);
 
         /// <summary>

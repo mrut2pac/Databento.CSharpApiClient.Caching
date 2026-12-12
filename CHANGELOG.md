@@ -6,6 +6,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- The cached client caches `tbbo`, `imbalance` and `status` as it caches the other schemas ([#168](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/168)): `GetTbboAsync`, `GetImbalanceAsync` and `GetStatusAsync` with a `CacheMode`, for one symbol or several, their synchronous forms as extensions, `IDatabentoTimeseriesClient`'s calls for the three served from the cache, and `EnsureCachedAsync`, `RunBatchJobAsync` and `IngestBatchFolderAsync` taking them. Each day is cut by `ts_recv`. Their day files, Parquet columns under Databento's names and DbnPack files compact, unpack, export, back up and restore as the others'. A DbnPack file keeps each one's day in one slice, with the word transforms measured on bought days ([dbnpack-format.md](docs/dbnpack-format.md)); status is written in encoding 2, as its table took 98.7 % of plain zstd's size in all. An `ICachedDatabentoClient` implemented elsewhere keeps compiling: the three new calls throw `NotSupportedException` unless it implements them.
+
 ## [2.1.2] - 2026-12-08
 
 **Upgrading:** nothing to do. A backup, restore or compaction dry run now deletes the staging or dry-run folder it created once it leaves it empty; a folder that was there before is kept.

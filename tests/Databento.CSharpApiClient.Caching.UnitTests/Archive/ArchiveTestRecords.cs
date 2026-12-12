@@ -42,6 +42,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             [typeof(Mbp10RecordDbn)] = RType.Mbp10,
             [typeof(OhlcvRecordDbn)] = RType.Ohlcv1M,
             [typeof(StatisticsRecordDbn)] = RType.Statistics,
+            [typeof(TbboRecordDbn)] = RType.Mbp1,
+            [typeof(ImbalanceRecordDbn)] = RType.Imbalance,
+            [typeof(StatusRecordDbn)] = RType.Status,
         };
 
         /// <summary>
@@ -182,6 +185,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 Mbp10ArchiveSchema => new SchemaTarget(Datasets.GlbxMdp3, Schema.Mbp10, "MNQZ6", "MNQ.FUT"),
                 TcbboArchiveSchema => new SchemaTarget(Datasets.OpraPillar, Schema.Tcbbo, "SPXW  261016C06600000", "SPXW.OPT"),
                 StatisticsArchiveSchema => new SchemaTarget(Datasets.OpraPillar, Schema.Statistics, "SPXW  261016C06600000", "SPXW.OPT"),
+                TbboArchiveSchema => new SchemaTarget(Datasets.XnasItch, Schema.Tbbo, "QQQ", "QQQ"),
+                ImbalanceArchiveSchema => new SchemaTarget(Datasets.XnasItch, Schema.Imbalance, "QQQ", "QQQ"),
+                StatusArchiveSchema => new SchemaTarget(Datasets.XnasItch, Schema.Status, "QQQ", "QQQ"),
                 _ => new SchemaTarget(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW  261016C06600000", "SPXW.OPT"),
             };
         }
@@ -220,6 +226,18 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             {
                 // odd ticks, so the 100 ns digit is exercised
                 return BaseTimeUtc.AddTicks((value * 10_000_019L) + 7);
+            }
+
+            if(underlying == typeof(char))
+            {
+                // a venue's code is one ASCII byte in DBN: a capital letter of its own
+                return (char)('A' + (value % 26));
+            }
+
+            if(underlying == typeof(bool))
+            {
+                // one flag in three set, a different one in each record seeded 100 apart, so swapped flags fail
+                return value % 3 == 0;
             }
 
             if(underlying == typeof(double))

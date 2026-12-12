@@ -1,4 +1,4 @@
-// Ignore Spelling: Cbbo Bbo Ohlcv Mbo Mbp
+// Ignore Spelling: Cbbo Bbo Tbbo Ohlcv Mbo Mbp
 
 using System;
 using System.Collections.Generic;
@@ -83,6 +83,26 @@ namespace Databento.CSharpApiClient.Caching.Archive
         internal static readonly DbnWordTransform[] StatisticsWordTransforms = { None, None, None, None, None, None, None, None, None, None };
 
         /// <summary>
+        /// The transforms of a TBBO (trade with the venue's best bid and offer) record's ten words, measured on a bought day of QQQ on XNAS.ITCH, by word: 0 header: delta; 1 <c>ts_event</c>: delta;
+        /// 2 <c>price</c>: zigzag; 3 size, action, side, flags, depth: none; 4 <c>ts_recv</c>: delta; 5 <c>ts_in_delta</c>, <c>sequence</c>: delta; 6 <c>bid_px_00</c>: zigzag;
+        /// 7 <c>ask_px_00</c>: zigzag; 8 sizes: none; 9 counts: none
+        /// </summary>
+        internal static readonly DbnWordTransform[] TbboWordTransforms = { Delta, Delta, ZigzagDelta, None, Delta, Delta, ZigzagDelta, ZigzagDelta, None, None };
+
+        /// <summary>
+        /// The transforms of an imbalance record's fourteen words, measured on a bought day of QQQ on XNAS.ITCH, of 528 records only, by word: 0 header: delta; 1 <c>ts_event</c>: delta;
+        /// 2 <c>ts_recv</c>: delta; 3 <c>ref_price</c>: zigzag; 4 <c>auction_time</c>: none; 5 <c>cont_book_clr_price</c>: zigzag; 6 <c>auct_interest_clr_price</c>: zigzag;
+        /// 7-13 the other prices, the quantities and the codes: none
+        /// </summary>
+        internal static readonly DbnWordTransform[] ImbalanceWordTransforms = { Delta, Delta, Delta, ZigzagDelta, None, ZigzagDelta, ZigzagDelta, None, None, None, None, None, None, None };
+
+        /// <summary>
+        /// The transforms of a status record's five words, measured on a bought day of every XNAS.ITCH symbol, by word: 0 header: zigzag; 1 <c>ts_event</c>: none; 2 <c>ts_recv</c>: none;
+        /// 3 <c>action</c>, <c>reason</c>, <c>trading_event</c>, <c>is_trading</c>, <c>is_quoting</c>: none; 4 <c>is_short_sell_restricted</c>: zigzag
+        /// </summary>
+        internal static readonly DbnWordTransform[] StatusWordTransforms = { ZigzagDelta, None, None, None, ZigzagDelta };
+
+        /// <summary>
         /// Where a DBN header keeps its version: after "DBN"
         /// </summary>
         private const int DbnVersionOffset = 3;
@@ -107,6 +127,9 @@ namespace Databento.CSharpApiClient.Caching.Archive
             [Schema.Ohlcv1Day] = OhlcvWordTransforms,
             [Schema.OhlcvEod] = OhlcvWordTransforms,
             [Schema.Statistics] = StatisticsWordTransforms,
+            [Schema.Tbbo] = TbboWordTransforms,
+            [Schema.Imbalance] = ImbalanceWordTransforms,
+            [Schema.Status] = StatusWordTransforms,
         };
 
         /// <summary>
@@ -236,6 +259,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <summary>
         /// Gets the encoding a schema's slice blocks are written in when the compactor's options name none: plain zstd for statistics, whose symbol-days mostly hold a record or a few,
         /// smaller as they are than in encoding 2, and encoding 2 for the rest. A schema of a record or a few a day the cache comes to hold, such as definitions, belongs with statistics.
+        /// Status, though a symbol-day holds a few records, stays in encoding 2: with its table, its measured days took 98.7 % of their size in plain zstd.
         /// </summary>
         internal static DbnBlockEncodingChoice GetBlockEncoding(string schema)
         {

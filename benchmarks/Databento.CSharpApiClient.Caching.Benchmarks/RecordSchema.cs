@@ -1,4 +1,4 @@
-// Ignore Spelling: Bbo Cbbo Tcbbo Ohlcv
+// Ignore Spelling: Bbo Cbbo Tcbbo Tbbo Ohlcv
 
 using System;
 using System.Collections.Generic;
@@ -33,6 +33,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             Create(DayFileFormats.Ohlcv1Hour, (client, dataset, symbols, start, end, ct) => client.GetOhlcv1hAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
             Create(DayFileFormats.Ohlcv1Day, (client, dataset, symbols, start, end, ct) => client.GetOhlcv1dAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
             Create(DayFileFormats.Statistics, (client, dataset, symbols, start, end, ct) => client.GetStatisticsAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Tbbo, (client, dataset, symbols, start, end, ct) => client.GetTbboAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Imbalance, (client, dataset, symbols, start, end, ct) => client.GetImbalanceAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
+            Create(DayFileFormats.Status, (client, dataset, symbols, start, end, ct) => client.GetStatusAsync(dataset, symbols, start, end, CacheMode.CacheOnly, ct)),
         }.ToDictionary(schema => schema.Name, StringComparer.Ordinal);
 
         private readonly Func<CachedDatabentoClient, string, IReadOnlyList<string>, DateTimeOffset, DateTimeOffset, CancellationToken, Task> startCached;

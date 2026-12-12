@@ -1,4 +1,4 @@
-// Ignore Spelling: Bbo Cbbo Tcbbo Ohlcv Mbo Mbp
+// Ignore Spelling: Bbo Cbbo Tcbbo Tbbo Ohlcv Mbo Mbp
 
 using Databento.CSharpApiClient.Caching.Archive.Schemas;
 using Databento.CSharpApiClient.DataModel;
@@ -82,6 +82,33 @@ namespace Databento.CSharpApiClient.Caching.Cache
             JsonRecordReader.ReadStatisticsAsync,
             DbnReader.ReadStatisticsAsync,
             DbnWriter.WriteStatisticsAsync);
+
+        public static readonly DayFileFormat<ITbboRecord, TbboRecordDbn> Tbbo = new(
+            Schema.Tbbo,
+            DbnSchema.Tbbo,
+            new TbboArchiveSchema(RType.Mbp1),
+            record => record.TsReceivedUtc ?? record.TsEventUtc,
+            JsonRecordReader.ReadTbboAsync,
+            DbnReader.ReadTbboAsync,
+            DbnWriter.WriteTbboAsync);
+
+        public static readonly DayFileFormat<IImbalanceRecord, ImbalanceRecordDbn> Imbalance = new(
+            Schema.Imbalance,
+            DbnSchema.Imbalance,
+            new ImbalanceArchiveSchema(RType.Imbalance),
+            record => record.TsReceivedUtc ?? record.TsEventUtc,
+            JsonRecordReader.ReadImbalanceAsync,
+            DbnReader.ReadImbalanceAsync,
+            DbnWriter.WriteImbalanceAsync);
+
+        public static readonly DayFileFormat<IStatusRecord, StatusRecordDbn> Status = new(
+            Schema.Status,
+            DbnSchema.Status,
+            new StatusArchiveSchema(RType.Status),
+            record => record.TsReceivedUtc ?? record.TsEventUtc,
+            JsonRecordReader.ReadStatusAsync,
+            DbnReader.ReadStatusAsync,
+            DbnWriter.WriteStatusAsync);
 
         private static DayFileFormat<ICbboRecord, CbboRecordDbn> Cbbo(string schema, DbnSchema dbnSchema, RType recordType)
         {

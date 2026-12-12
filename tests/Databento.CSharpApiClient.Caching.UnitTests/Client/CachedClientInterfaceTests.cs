@@ -34,7 +34,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             MethodInfo[] calls = typeof(ICachedDatabentoClient).GetMethods().Where(TakesACacheMode).ToArray();
             Type[] parameters = { typeof(string), typeof(IReadOnlyList<string>), typeof(DateTimeOffset), typeof(DateTimeOffset), typeof(CacheMode), typeof(CancellationToken) };
 
-            Assert.AreEqual(11, calls.Length);
+            Assert.AreEqual(14, calls.Length);
             Assert.IsTrue(calls.All(call => call.Name.EndsWith("Async", StringComparison.Ordinal) && Parameters(call).SequenceEqual(parameters)), string.Join("; ", calls.Select(Signature)));
             Assert.IsTrue(typeof(ICachedDatabentoClient).IsAssignableFrom(typeof(CachedDatabentoClient)));
         }
@@ -56,9 +56,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 .Select(Signature).ToList();
 
             Assert.AreEqual(
-                42,
+                48,
                 calls.Count,
-                "22 async time-series calls, their sync forms being extensions, the batch calls, async and sync, "
+                "28 async time-series calls, their sync forms being extensions, the batch calls, async and sync, "
                     + "EnsureCachedAsync, the 3 async calls with a progress, and 12 metadata and symbology calls, async");
             Assert.AreEqual(0, missing.Count, "Not offered: " + string.Join("; ", missing));
             Assert.AreEqual(0, extra.Count, "Not on the client: " + string.Join("; ", extra));
@@ -75,7 +75,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
             string[] withoutSyncForm = asyncCalls.Where(call => !extensions.Any(extension => IsSyncFormOfAClassCall(extension, new[] { call }))).Select(Signature).ToArray();
 
-            Assert.AreEqual(22, asyncCalls.Length, "11 schemas, for one symbol and several");
+            Assert.AreEqual(28, asyncCalls.Length, "14 schemas, for one symbol and several");
             Assert.AreEqual(0, withoutSyncForm.Length, "No sync extension: " + string.Join("; ", withoutSyncForm));
         }
 

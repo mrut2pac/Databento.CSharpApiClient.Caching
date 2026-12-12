@@ -1,4 +1,4 @@
-// Ignore Spelling: Cbbo Tcbbo Glbx dbn
+// Ignore Spelling: Cbbo Tcbbo Tbbo Glbx dbn
 
 using System;
 using System.Collections.Generic;
@@ -10,6 +10,8 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Cache;
+using Databento.CSharpApiClient.Caching.UnitTests.Archive;
+using Databento.CSharpApiClient.Caching.UnitTests.Cache;
 using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.DataModel.Dbn;
 using Databento.CSharpApiClient.DataModel.Json;
@@ -176,6 +178,24 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(4, report.SymbolDaysSaved);
                 StatisticsRecordDbn[] records = await DayFile.ReadAsync(fixture.DayFilePath(Schema.Statistics, Put, Second), DayFileFormats.Statistics, CancellationToken.None);
                 Assert.AreEqual(9, records.Length);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(Schema.Tbbo)]
+        [DataRow(Schema.Imbalance)]
+        [DataRow(Schema.Status)]
+        public async Task IngestBatchFolderAsync_TbboImbalanceOrStatus_SavesEachSymbolDay(string schema)
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                BatchReport report = await client.IngestBatchFolderAsync(WriteFolderOfOneRecordASymbolDay(fixture, schema));
+
+                Assert.AreEqual(4, report.SymbolDaysSaved, schema);
+                IRecord[] records = TestDayFiles.Read(fixture.DayFilePath(schema, Put, Second), schema);
+                Assert.AreEqual(1, records.Length, schema);
+                Assert.AreEqual(Put, records[0].Symbol, schema);
             }
         }
 
@@ -384,9 +404,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Rewrite(Path.Combine(parent, "metadata.json"), "\"stype_in\": \"raw_symbol\"", "\"stype_in\": \"parent\"");
                 await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(parent));
 
-                string status = CopySample(fixture, "A_dbn_zstd_day", Schema.Status);
-                Rewrite(Path.Combine(status, "metadata.json"), "\"schema\": \"cbbo-1m\"", "\"schema\": \"status\"");
-                await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(status));
+                string definition = CopySample(fixture, "A_dbn_zstd_day", Schema.Definition);
+                Rewrite(Path.Combine(definition, "metadata.json"), "\"schema\": \"cbbo-1m\"", "\"schema\": \"definition\"");
+                await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(definition));
 
                 // the archive code knows mbo, but the cache offers no call for it, so no batch folder of it is taken either
                 string mbo = CopySample(fixture, "A_dbn_zstd_day", "mbo");
@@ -413,6 +433,60 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         internal static string Sample(string name)
         {
             return Path.Combine(FakeDatabento.SamplesFolder, name);
+        }
+
+        /// <summary>
+        /// Writes a job folder of a schema as sample A's, the call and the put over its two days: a zstd DBN file a day holding one invented record a symbol, received at noon,
+        /// and a manifest listing the files at their sizes
+        /// </summary>
+        private static string WriteFolderOfOneRecordASymbolDay(CachedClientFixture fixture, string schema)
+        {
+            string folder = CopySample(fixture, "A_dbn_zstd_day", schema);
+            foreach(string sampleDataPath in Directory.GetFiles(folder, "*.dbn.zst"))
+            {
+                File.Delete(sampleDataPath);
+            }
+
+            Rewrite(Path.Combine(folder, "metadata.json"), "\"schema\": \"cbbo-1m\"", "\"schema\": \"" + schema + "\"");
+            string[] symbols = { Call, Put };
+            List<string> fileEntries = new();
+            foreach(DateTime day in new[] { First, Second })
+            {
+                IRecord[] records = symbols.Select((symbol, i) => CreateRecordReceivedAt(schema, symbol, day.AddHours(12), i + 1)).ToArray();
+                byte[] dbnBytes = FakeDbnStream.Build(Datasets.OpraPillar, schema, symbols, new DateTimeOffset(day), new DateTimeOffset(day.AddDays(1)), records);
+                byte[] compressedBytes;
+                using(Compressor compressor = new())
+                {
+                    compressedBytes = compressor.Wrap(dbnBytes).ToArray();
+                }
+
+                string fileName = Invariant($"opra-pillar-{day:yyyyMMdd}.{schema}.dbn.zst");
+                File.WriteAllBytes(Path.Combine(folder, fileName), compressedBytes);
+                fileEntries.Add(Invariant($"{{ \"filename\": \"{fileName}\", \"size\": {compressedBytes.Length} }}"));
+            }
+
+            File.WriteAllText(Path.Combine(folder, "manifest.json"), "{ \"job_id\": \"OPRA-20261124-SAMPLEJOBA\", \"files\": [ " + string.Join(", ", fileEntries) + " ] }");
+            return folder;
+        }
+
+        private static IRecord CreateRecordReceivedAt(string schema, string symbol, DateTime receivedUtc, int seed)
+        {
+            return schema switch
+            {
+                Schema.Tbbo => CreateRecordReceivedAt<TbboRecordDbn>(symbol, receivedUtc, seed),
+                Schema.Imbalance => CreateRecordReceivedAt<ImbalanceRecordDbn>(symbol, receivedUtc, seed),
+                Schema.Status => CreateRecordReceivedAt<StatusRecordDbn>(symbol, receivedUtc, seed),
+                _ => throw new ArgumentOutOfRangeException(nameof(schema), schema, "No records for this schema."),
+            };
+        }
+
+        private static TRecord CreateRecordReceivedAt<TRecord>(string symbol, DateTime receivedUtc, int seed) where TRecord : class, IRecord, new()
+        {
+            TRecord record = ArchiveTestRecords.CreateFullyPopulated<TRecord>(seed);
+            typeof(TRecord).GetProperty(nameof(IRecord.Symbol)).SetValue(record, symbol);
+            typeof(TRecord).GetProperty(nameof(IRecord.TsEventUtc)).SetValue(record, receivedUtc.AddTicks(-10));
+            typeof(TRecord).GetProperty("TsReceivedUtc").SetValue(record, receivedUtc);
+            return record;
         }
 
         private static string CopySample(CachedClientFixture fixture, string name, string copy = null)
