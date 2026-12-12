@@ -48,6 +48,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Schema.Statistics => Build(DayFileFormats.Statistics, query, records),
                 Schema.Tbbo => Build(DayFileFormats.Tbbo, query, records),
                 Schema.Imbalance => Build(DayFileFormats.Imbalance, query, records),
+                Schema.Status => Build(DayFileFormats.Status, query, records),
                 _ => throw new ArgumentOutOfRangeException(nameof(schema), schema, "No DBN for this schema."),
             };
         }

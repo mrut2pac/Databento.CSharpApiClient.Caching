@@ -93,6 +93,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 c => c.GetImbalanceAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
                 c => c.GetImbalance(Datasets.OpraPillar, Call, DayStart, DayEnd),
                 c => c.GetImbalance(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Status] = Of(
+                c => c.GetStatusAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetStatusAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetStatus(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetStatus(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
         };
 
         [TestMethod]
@@ -115,17 +120,19 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task TbboAndImbalance_RecordReceivedJustAfterMidnight_IsCachedUnderTheDayItWasReceived()
+        public async Task TbboImbalanceAndStatus_RecordReceivedJustAfterMidnight_IsCachedUnderTheDayItWasReceived()
         {
             // sent a microsecond before midnight and received one after: Databento and the cache both cut the day by ts_recv
             await AssertCutByReceiveTimeAsync<ITbboRecord, TbboRecordDbn>(Schema.Tbbo, (client, start, end) => client.GetTbboAsync(Datasets.XnasItch, Call, start, end));
             await AssertCutByReceiveTimeAsync<IImbalanceRecord, ImbalanceRecordDbn>(Schema.Imbalance, (client, start, end) => client.GetImbalanceAsync(Datasets.XnasItch, Call, start, end));
+            await AssertCutByReceiveTimeAsync<IStatusRecord, StatusRecordDbn>(Schema.Status, (client, start, end) => client.GetStatusAsync(Datasets.XnasItch, Call, start, end));
         }
 
         [TestMethod]
         [DataRow(Schema.Tbbo)]
         [DataRow(Schema.Imbalance)]
-        public async Task EnsureCachedAsync_TbboOrImbalance_SavesTheDay(string schema)
+        [DataRow(Schema.Status)]
+        public async Task EnsureCachedAsync_TbboImbalanceOrStatus_SavesTheDay(string schema)
         {
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))

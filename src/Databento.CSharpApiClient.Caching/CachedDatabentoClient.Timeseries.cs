@@ -616,5 +616,47 @@ namespace Databento.CSharpApiClient.Caching
         {
             return this.timeseries.GetAsync(CachedSchemas.Imbalance, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
         }
+
+        /// <summary>
+        /// Gets trading status changes, such as halts, for one symbol, from the cache where it holds them
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order</returns>
+        public Task<IStatusRecord[]> GetStatusAsync(
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
+        {
+            return this.timeseries.GetAsync(CachedSchemas.Status, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets trading status changes, such as halts, for several symbols, from the cache where it holds them; only the symbol-days it does not hold are downloaded
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order</returns>
+        public Task<IStatusRecord[]> GetStatusAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
+        {
+            return this.timeseries.GetAsync(CachedSchemas.Status, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
+        }
     }
 }

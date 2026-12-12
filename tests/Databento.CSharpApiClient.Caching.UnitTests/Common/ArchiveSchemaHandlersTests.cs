@@ -26,6 +26,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Common
         [DataRow(Schema.Statistics)]
         [DataRow(Schema.Tbbo)]
         [DataRow(Schema.Imbalance)]
+        [DataRow(Schema.Status)]
         public void TryGet_ArchivedSchema_IsHandledUnderItsDatabentoName(string schema)
         {
             Assert.IsTrue(ArchiveSchemaHandlers.TryGet(schema, out IArchiveSchemaHandler handler));
@@ -35,7 +36,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Common
 
         [TestMethod]
         [DataRow(Schema.Cmbp1)]
-        [DataRow(Schema.Status)]
         [DataRow(Schema.Definition)]
         [DataRow("CBBO-1M")]
         [DataRow("CBBO1-Min")]

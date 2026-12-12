@@ -44,6 +44,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             [typeof(StatisticsRecordDbn)] = RType.Statistics,
             [typeof(TbboRecordDbn)] = RType.Mbp1,
             [typeof(ImbalanceRecordDbn)] = RType.Imbalance,
+            [typeof(StatusRecordDbn)] = RType.Status,
         };
 
         /// <summary>
@@ -186,6 +187,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
                 StatisticsArchiveSchema => new SchemaTarget(Datasets.OpraPillar, Schema.Statistics, "SPXW  261016C06600000", "SPXW.OPT"),
                 TbboArchiveSchema => new SchemaTarget(Datasets.XnasItch, Schema.Tbbo, "QQQ", "QQQ"),
                 ImbalanceArchiveSchema => new SchemaTarget(Datasets.XnasItch, Schema.Imbalance, "QQQ", "QQQ"),
+                StatusArchiveSchema => new SchemaTarget(Datasets.XnasItch, Schema.Status, "QQQ", "QQQ"),
                 _ => new SchemaTarget(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, "SPXW  261016C06600000", "SPXW.OPT"),
             };
         }
@@ -230,6 +232,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             {
                 // a venue's code is one ASCII byte in DBN: a capital letter of its own
                 return (char)('A' + (value % 26));
+            }
+
+            if(underlying == typeof(bool))
+            {
+                // one flag in three set, a different one in each record seeded 100 apart, so swapped flags fail
+                return value % 3 == 0;
             }
 
             if(underlying == typeof(double))
