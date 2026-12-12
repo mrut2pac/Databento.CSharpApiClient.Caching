@@ -25,6 +25,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
 
         private const string Put = "SPXW  261016P06600000";
 
+        private const string Stock = "QQQ";
+
         private static readonly DateTime Day = new(2026, 10, 16);
 
         private CacheFixture cache;
@@ -604,6 +606,82 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
         }
 
         [TestMethod]
+        [DataRow(Schema.Tbbo, "price", "512.25")]
+        [DataRow(Schema.Imbalance, "ref_price", "512.25")]
+        [DataRow(Schema.Status, "is_quoting", "~")]
+        public async Task Show_TbboImbalanceOrStatus_WritesEachRecordInDatabentosFieldNames(string schema, string field, string expected)
+        {
+            this.cache.SaveDayFile(Datasets.XnasItch, schema, Stock, Day, StockRecords(schema));
+
+            ToolRun run = await this.RunAsync("show", Datasets.XnasItch, schema, Stock, "2026-10-16");
+
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            string[] lines = run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.AreEqual(2, lines.Length);
+            using(JsonDocument record = JsonDocument.Parse(lines[0]))
+            {
+                JsonElement value = record.RootElement.GetProperty(field);
+                Assert.AreEqual(expected, value.ValueKind == JsonValueKind.Number ? Invariant($"{value.GetDouble()}") : value.GetString());
+            }
+        }
+
+        [TestMethod]
+        [DataRow(Schema.Tbbo, "bid_px_00", "512.2")]
+        [DataRow(Schema.Imbalance, "paired_qty", "1500")]
+        [DataRow(Schema.Status, "is_quoting", "~")]
+        public async Task Show_Csv_TbboImbalanceOrStatus_HeaderNamesTheirColumns(string schema, string column, string expected)
+        {
+            this.cache.SaveDayFile(Datasets.XnasItch, schema, Stock, Day, StockRecords(schema));
+
+            ToolRun run = await this.RunAsync("show", Datasets.XnasItch, schema, Stock, "2026-10-16", "--csv");
+
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            string[] lines = run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r')).ToArray();
+            Assert.AreEqual(3, lines.Length);
+            string[] columns = lines[0].Split(',');
+            Assert.AreEqual(expected, lines[1].Split(',')[Array.IndexOf(columns, column)]);
+        }
+
+        [TestMethod]
+        [DataRow(Schema.Tbbo, DataModel.Dbn.DbnSchema.Tbbo)]
+        [DataRow(Schema.Imbalance, DataModel.Dbn.DbnSchema.Imbalance)]
+        [DataRow(Schema.Status, DataModel.Dbn.DbnSchema.Status)]
+        public async Task ExportDbn_TbboImbalanceOrStatus_ReadsBackAsTheRecordsCached_UnderTheirSchema(string schema, DataModel.Dbn.DbnSchema dbnSchema)
+        {
+            IRecord[] cached = StockRecords(schema);
+            this.cache.SaveDayFile(Datasets.XnasItch, schema, Stock, Day, cached);
+            string outputPath = Path.Combine(this.cache.Folder, "stock.dbn.zst");
+
+            ToolRun run = await this.RunAsync("export", "dbn", Datasets.XnasItch, schema, Stock, "2026-10-16", "-o", outputPath);
+
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            StringAssert.Contains(run.Output, "2 record(s) written");
+            using(FileStream fileStream = File.OpenRead(outputPath))
+            using(ZstdSharp.DecompressionStream dbnStream = new(fileStream))
+            using(BinaryReader reader = new(dbnStream))
+            {
+                Assert.AreEqual(dbnSchema, DataModel.Dbn.DbnMetadata.FromBinaryReader(reader).Schema);
+            }
+
+            using(FileStream fileStream = File.OpenRead(outputPath))
+            using(ZstdSharp.DecompressionStream dbnStream = new(fileStream))
+            {
+                switch(schema)
+                {
+                    case Schema.Tbbo:
+                        ArchiveTestRecords.AssertSameValues(cached.Cast<ITbboRecord>().ToArray(), DbnReader.ReadTbbo(dbnStream).ToArray<ITbboRecord>(), Stock);
+                        break;
+                    case Schema.Imbalance:
+                        ArchiveTestRecords.AssertSameValues(cached.Cast<IImbalanceRecord>().ToArray(), DbnReader.ReadImbalance(dbnStream).ToArray<IImbalanceRecord>(), Stock);
+                        break;
+                    default:
+                        ArchiveTestRecords.AssertSameValues(cached.Cast<IStatusRecord>().ToArray(), DbnReader.ReadStatus(dbnStream).ToArray<IStatusRecord>(), Stock);
+                        break;
+                }
+            }
+        }
+
+        [TestMethod]
         public async Task ExportDbn_NameNotEndingInZst_WritesPlainDbn_AndKeepsAFileUnlessForced()
         {
             this.cache.SaveCbbo(Call, Day, 6600.5);
@@ -678,6 +756,57 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
         {
             record.Header.InstrumentId = instrumentId;
             return record;
+        }
+
+        // two records of a stock's day on a single-venue feed, a status record's quoting flag not available
+        private static IRecord[] StockRecords(string schema)
+        {
+            DateTime first = Day.AddHours(13).AddMinutes(30);
+            return Enumerable.Range(0, 2).Select(i => StockRecord(schema, first.AddMinutes(i), i)).ToArray();
+        }
+
+        private static IRecord StockRecord(string schema, DateTime receivedUtc, int index)
+        {
+            return schema switch
+            {
+                Schema.Tbbo => new DataModel.Dbn.TbboRecordDbn
+                {
+                    RecordType = RType.Mbp1,
+                    PublisherId = 2,
+                    InstrumentId = 15144,
+                    TsEventUtc = receivedUtc.AddTicks(-10),
+                    TsReceivedUtc = receivedUtc,
+                    Price = 512.25 + index,
+                    Size = 100,
+                    Action = OrderBookAction.Trade,
+                    Side = TradeAggressor.Buyer,
+                    Sequence = 7 + (uint)index,
+                    Level = new DataModel.Dbn.Mbp1LevelDbn { BidPrice = 512.2, AskPrice = 512.3, BidSize = 5, AskSize = 7, BidCount = 1, AskCount = 2 },
+                },
+                Schema.Imbalance => new DataModel.Dbn.ImbalanceRecordDbn
+                {
+                    RecordType = RType.Imbalance,
+                    PublisherId = 2,
+                    InstrumentId = 15144,
+                    TsEventUtc = receivedUtc.AddTicks(-10),
+                    TsReceivedUtc = receivedUtc,
+                    RefPrice = 512.25 + index,
+                    PairedQty = 1500,
+                    Side = 'B',
+                },
+                _ => new DataModel.Dbn.StatusRecordDbn
+                {
+                    RecordType = RType.Status,
+                    PublisherId = 2,
+                    InstrumentId = 15144,
+                    TsEventUtc = receivedUtc.AddTicks(-10),
+                    TsReceivedUtc = receivedUtc,
+                    Action = 7,
+                    IsTrading = true,
+                    IsQuoting = null,
+                    IsShortSellRestricted = false,
+                },
+            };
         }
 
         private Task<ToolRun> RunAsync(params string[] args)

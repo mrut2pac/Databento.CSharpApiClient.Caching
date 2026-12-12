@@ -152,6 +152,9 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                 "ohlcv-1h" => DbnSchema.Ohlcv1H,
                 "ohlcv-1d" => DbnSchema.Ohlcv1D,
                 "statistics" => DbnSchema.Statistics,
+                "tbbo" => DbnSchema.Tbbo,
+                "imbalance" => DbnSchema.Imbalance,
+                "status" => DbnSchema.Status,
                 _ => throw new UsageException(Invariant($"The cache keeps no schema {schema}.")),
             };
         }
@@ -177,9 +180,23 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                 case "statistics":
                     DbnWriter.WriteStatistics(dbnStream, metadata, records.Cast<StatisticsRecordDbn>());
                     break;
-                default:
+                case "tbbo":
+                    DbnWriter.WriteTbbo(dbnStream, metadata, records.Cast<TbboRecordDbn>());
+                    break;
+                case "imbalance":
+                    DbnWriter.WriteImbalance(dbnStream, metadata, records.Cast<ImbalanceRecordDbn>());
+                    break;
+                case "status":
+                    DbnWriter.WriteStatus(dbnStream, metadata, records.Cast<StatusRecordDbn>());
+                    break;
+                case "ohlcv-1s":
+                case "ohlcv-1m":
+                case "ohlcv-1h":
+                case "ohlcv-1d":
                     DbnWriter.WriteOhlcv(dbnStream, metadata, records.Cast<OhlcvRecordDbn>());
                     break;
+                default:
+                    throw new UsageException(Invariant($"The cache keeps no schema {schema}."));
             }
         }
     }
