@@ -234,6 +234,69 @@ namespace Databento.CSharpApiClient.Caching
             CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Gets trades, each with the venue's best bid and offer just before it, for several symbols, from the cache where it holds them; only the symbol-days it does not hold are downloaded
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        Task<ITbboRecord[]> GetTbboAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException("GetTbboAsync is not implemented.");
+        }
+
+        /// <summary>
+        /// Gets auction imbalances for several symbols, from the cache where it holds them; only the symbol-days it does not hold are downloaded
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        Task<IImbalanceRecord[]> GetImbalanceAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException("GetImbalanceAsync is not implemented.");
+        }
+
+        /// <summary>
+        /// Gets trading status changes, such as halts, for several symbols, from the cache where it holds them; only the symbol-days it does not hold are downloaded
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        Task<IStatusRecord[]> GetStatusAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException("GetStatusAsync is not implemented.");
+        }
+
+        /// <summary>
         /// Saves the symbol-days a range lacks through Databento batch jobs, and returns once they are saved
         /// </summary>
         /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
@@ -451,6 +514,36 @@ namespace Databento.CSharpApiClient.Caching
             CancellationToken cancellationToken)
         {
             return this.GetStatisticsAsync(dataset, symbols, startUtc, endUtc, CacheMode.Use, cancellationToken);
+        }
+
+        Task<ITbboRecord[]> IDatabentoTimeseriesClient.GetTbboAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CancellationToken cancellationToken)
+        {
+            return this.GetTbboAsync(dataset, symbols, startUtc, endUtc, CacheMode.Use, cancellationToken);
+        }
+
+        Task<IImbalanceRecord[]> IDatabentoTimeseriesClient.GetImbalanceAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CancellationToken cancellationToken)
+        {
+            return this.GetImbalanceAsync(dataset, symbols, startUtc, endUtc, CacheMode.Use, cancellationToken);
+        }
+
+        Task<IStatusRecord[]> IDatabentoTimeseriesClient.GetStatusAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CancellationToken cancellationToken)
+        {
+            return this.GetStatusAsync(dataset, symbols, startUtc, endUtc, CacheMode.Use, cancellationToken);
         }
 
         /// <summary>

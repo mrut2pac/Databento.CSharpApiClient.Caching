@@ -46,10 +46,10 @@ ICbboRecord[] quotes = await client.GetCbbo1mAsync(
 
 The first call downloads the whole UTC day of 2026-10-15 for that symbol, saves it and returns the records in the range. Any later call that touches that day, from this process or another one on the same cache root, reads it from disk.
 
-- **Methods:** cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d and statistics, async and sync, for one symbol or several, returning the client's record interfaces in time order.
+- **Methods:** cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, tbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d, statistics, imbalance and status, async and sync, for one symbol or several, returning the client's record interfaces in time order.
 - **Only final days are saved:** a day is saved once it has ended plus `SettleDelay` (15 minutes by default), and an empty day, or a replacement of a cached one, only when Databento lists its condition as `available`. Anything else is served but not saved, and asked for again next time.
 - **Cache modes:** `CacheMode.Use`, the default, serves the cache and downloads what it lacks; `CacheOnly` never asks Databento, for working from a backup at no cost; `Bypass` downloads again and corrects a cached day.
-- **Interfaces:** the client is also an `IDatabentoTimeseriesClient`, the Databento client's own interface, so code written against it takes the cache unchanged; the interface's calls for schemas the cache does not hold, such as mbo and mbp-10, throw `NotSupportedException` and ask Databento nothing.
+- **Interfaces:** the client is also an `IDatabentoTimeseriesClient`, the Databento client's own interface, so code written against it takes the cache unchanged; the interface's calls for schemas the cache does not hold, such as mbo and definition, throw `NotSupportedException` and ask Databento nothing.
 - **Owner and readers:** one process owns a cache and downloads into it, holding `owner.lock` in its root, so a second owner fails when it opens. Other processes open it with `Role = CacheRole.Reader`: a reader serves only what is cached and never downloads or writes; its API key serves only Databento's metadata and symbology calls. `CacheRole.Offline` reads the same way with no key and no call to Databento at all.
 
 The [cached client reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/cached-client.md) has the saving rules, requests past the available end, `EnsureCachedAsync` for hydrating the cache without reading it, and when to change each option.

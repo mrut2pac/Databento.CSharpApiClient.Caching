@@ -6,6 +6,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- The cached client caches `tbbo`, `imbalance` and `status` as it caches the other schemas ([#168](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/168)): `GetTbboAsync`, `GetImbalanceAsync` and `GetStatusAsync` with a `CacheMode`, for one symbol or several, their synchronous forms as extensions, `IDatabentoTimeseriesClient`'s calls for the three served from the cache, and `EnsureCachedAsync`, `RunBatchJobAsync` and `IngestBatchFolderAsync` taking them. Each day is cut by `ts_recv`. Their day files, Parquet columns under Databento's names and DbnPack files compact, unpack, export, back up and restore as the others'. A DbnPack file keeps each one's day in one slice, with the word transforms measured on bought days ([dbnpack-format.md](docs/dbnpack-format.md)); status, a few records a symbol-day, is written in plain zstd, as statistics is. Status flags Databento sends as not available (`~`) are kept: they read as `null`, in Parquet as in DBN. An `ICachedDatabentoClient` implemented elsewhere keeps compiling: the three new calls throw `NotSupportedException` unless it implements them.
+
+### Changed
+- Databento.CSharpApiClient 3.0.0, whose status records keep a flag sent as not available as `null` ([Databento.CSharpApiClient#77](https://github.com/mrut2pac/Databento.CSharpApiClient/issues/77)). Its one breaking change is `IStatusRecord`'s three flags, now `bool?`: an app that reads them from the client directly handles `null` when it moves to this version. Nothing else the cache uses changed.
+
 ## [2.1.2] - 2026-12-08
 
 **Upgrading:** nothing to do. A backup, restore or compaction dry run now deletes the staging or dry-run folder it created once it leaves it empty; a folder that was there before is kept.

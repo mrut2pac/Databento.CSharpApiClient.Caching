@@ -239,6 +239,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 IMbp1Record mbp1 => mbp1.TsReceivedUtc ?? mbp1.TsEventUtc,
                 IMbp10Record mbp10 => mbp10.TsReceivedUtc ?? mbp10.TsEventUtc,
                 IStatisticsRecord statistics => statistics.TsReceivedUtc ?? statistics.TsEventUtc,
+                ITbboRecord tbbo => tbbo.TsReceivedUtc ?? tbbo.TsEventUtc,
+                IImbalanceRecord imbalance => imbalance.TsReceivedUtc ?? imbalance.TsEventUtc,
+                IStatusRecord status => status.TsReceivedUtc ?? status.TsEventUtc,
                 _ => record.Record.TsEventUtc,
             };
         }

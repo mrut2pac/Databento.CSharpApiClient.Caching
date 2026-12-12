@@ -274,7 +274,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                ArgumentException refused = await Assert.ThrowsExceptionAsync<ArgumentException>(() => client.EnsureCachedAsync(Datasets.OpraPillar, Schema.Status, new[] { Call }, DayStart, DayEnd));
+                ArgumentException refused = await Assert.ThrowsExceptionAsync<ArgumentException>(
+                    () => client.EnsureCachedAsync(Datasets.OpraPillar, Schema.Definition, new[] { Call }, DayStart, DayEnd));
 
                 Assert.AreEqual("schema", refused.ParamName);
                 await Assert.ThrowsExceptionAsync<ArgumentException>(() => client.EnsureCachedAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { "ALL_SYMBOLS" }, DayStart, DayEnd));

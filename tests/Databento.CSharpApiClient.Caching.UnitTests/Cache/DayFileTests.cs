@@ -199,6 +199,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             await this.AssertFullyPopulatedRoundTripAsync<IMbp10Record, Mbp10RecordDbn>(DayFileFormats.Mbp10);
             await this.AssertFullyPopulatedRoundTripAsync<IOhlcvRecord, OhlcvRecordDbn>(DayFileFormats.Ohlcv1Min);
             await this.AssertFullyPopulatedRoundTripAsync<IStatisticsRecord, StatisticsRecordDbn>(DayFileFormats.Statistics);
+            await this.AssertFullyPopulatedRoundTripAsync<ITbboRecord, TbboRecordDbn>(DayFileFormats.Tbbo);
+            await this.AssertFullyPopulatedRoundTripAsync<IImbalanceRecord, ImbalanceRecordDbn>(DayFileFormats.Imbalance);
+            await this.AssertFullyPopulatedRoundTripAsync<IStatusRecord, StatusRecordDbn>(DayFileFormats.Status);
         }
 
         [TestMethod]

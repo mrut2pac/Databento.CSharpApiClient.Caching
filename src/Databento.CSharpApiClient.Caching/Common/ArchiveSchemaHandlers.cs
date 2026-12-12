@@ -44,6 +44,9 @@ namespace Databento.CSharpApiClient.Caching.Common
                 new ArchiveSchemaHandler<IOhlcvRecord, OhlcvRecordDbn>(DayFileFormats.Ohlcv1Day),
                 new ArchiveSchemaHandler<IOhlcvRecord, OhlcvRecordDbn>(DayFileFormats.OhlcvEod),
                 new ArchiveSchemaHandler<IStatisticsRecord, StatisticsRecordDbn>(DayFileFormats.Statistics),
+                new ArchiveSchemaHandler<ITbboRecord, TbboRecordDbn>(DayFileFormats.Tbbo),
+                new ArchiveSchemaHandler<IImbalanceRecord, ImbalanceRecordDbn>(DayFileFormats.Imbalance),
+                new ArchiveSchemaHandler<IStatusRecord, StatusRecordDbn>(DayFileFormats.Status),
             };
 
             Dictionary<string, IArchiveSchemaHandler> byName = new(StringComparer.Ordinal);

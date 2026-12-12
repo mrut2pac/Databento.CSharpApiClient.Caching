@@ -630,6 +630,189 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
+        /// Gets trades, each with the venue's best bid and offer just before it, for one symbol, from the cache where it holds them
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static Task<ITbboRecord[]> GetTbboAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetTbboAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets trades, each with the venue's best bid and offer just before it, for one symbol, from the cache where it holds them, synchronously
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static ITbboRecord[] GetTbbo(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode)
+        {
+            return client.GetTbboAsync(dataset, symbol, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Gets trades, each with the venue's best bid and offer just before it, for several symbols, from the cache where it holds them, synchronously
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static ITbboRecord[] GetTbbo(
+            this ICachedDatabentoClient client,
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetTbboAsync(dataset, symbols, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Gets auction imbalances for one symbol, from the cache where it holds them
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static Task<IImbalanceRecord[]> GetImbalanceAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetImbalanceAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets auction imbalances for one symbol, from the cache where it holds them, synchronously
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static IImbalanceRecord[] GetImbalance(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode)
+        {
+            return client.GetImbalanceAsync(dataset, symbol, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Gets auction imbalances for several symbols, from the cache where it holds them, synchronously
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static IImbalanceRecord[] GetImbalance(
+            this ICachedDatabentoClient client,
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetImbalanceAsync(dataset, symbols, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Gets trading status changes, such as halts, for one symbol, from the cache where it holds them
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static Task<IStatusRecord[]> GetStatusAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetStatusAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets trading status changes, such as halts, for one symbol, from the cache where it holds them, synchronously
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static IStatusRecord[] GetStatus(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode)
+        {
+            return client.GetStatusAsync(dataset, symbol, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Gets trading status changes, such as halts, for several symbols, from the cache where it holds them, synchronously
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in time order: a new array the caller owns</returns>
+        public static IStatusRecord[] GetStatus(
+            this ICachedDatabentoClient client,
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetStatusAsync(dataset, symbols, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
         /// Saves the symbol-days a range lacks through Databento batch jobs, synchronously;
         /// see <see cref="ICachedDatabentoClient.RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/>
         /// </summary>

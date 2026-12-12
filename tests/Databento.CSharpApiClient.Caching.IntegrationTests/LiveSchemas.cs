@@ -25,6 +25,9 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
                 "ohlcv-1h" => await client.GetOhlcv1hAsync(dataset, symbol, startUtc, endUtc).ConfigureAwait(false),
                 "ohlcv-1d" => await client.GetOhlcv1dAsync(dataset, symbol, startUtc, endUtc).ConfigureAwait(false),
                 "statistics" => await client.GetStatisticsAsync(dataset, symbol, startUtc, endUtc).ConfigureAwait(false),
+                "tbbo" => await client.GetTbboAsync(dataset, symbol, startUtc, endUtc).ConfigureAwait(false),
+                "imbalance" => await client.GetImbalanceAsync(dataset, symbol, startUtc, endUtc).ConfigureAwait(false),
+                "status" => await client.GetStatusAsync(dataset, symbol, startUtc, endUtc).ConfigureAwait(false),
                 _ => throw new ArgumentException(Invariant($"No cached call for {schema}."), nameof(schema)),
             };
         }

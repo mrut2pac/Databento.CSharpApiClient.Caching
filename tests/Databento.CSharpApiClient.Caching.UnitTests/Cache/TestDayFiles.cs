@@ -53,6 +53,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
                 Schema.Ohlcv1Day => new Format<IOhlcvRecord, OhlcvRecordDbn>(DayFileFormats.Ohlcv1Day),
                 Schema.OhlcvEod => new Format<IOhlcvRecord, OhlcvRecordDbn>(DayFileFormats.OhlcvEod),
                 Schema.Statistics => new Format<IStatisticsRecord, StatisticsRecordDbn>(DayFileFormats.Statistics),
+                Schema.Tbbo => new Format<ITbboRecord, TbboRecordDbn>(DayFileFormats.Tbbo),
+                Schema.Imbalance => new Format<IImbalanceRecord, ImbalanceRecordDbn>(DayFileFormats.Imbalance),
+                Schema.Status => new Format<IStatusRecord, StatusRecordDbn>(DayFileFormats.Status),
                 _ => throw new ArgumentOutOfRangeException(nameof(schema), schema, "No day files for this schema."),
             };
         }
