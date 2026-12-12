@@ -150,7 +150,7 @@ In encoding 2 a statistics symbol-day's block takes more than its records compre
 
 ### The schemas the client added in 2.10.0
 
-They were measured the same way on one bought day of each, one instrument a day as the cache would keep it: XLU for mbo, mbp-1 and mbp-10 and QQQ for tbbo and imbalance on XNAS.ITCH, an SPXW option for cmbp-1, every SPXW option for definition and every XNAS.ITCH symbol for status. The archive code has the tables of mbo, mbp-1, mbp-10, tbbo, imbalance and status, the cache's tables above, though the cached client does not offer mbo, mbp-1 and mbp-10 ([#94](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/94)); the tables of cmbp-1 and definition wait for the cache to hold those schemas, and a block names its own transforms, so adding them changes no format.
+They were measured the same way on one bought day of each, one instrument a day as the cache would keep it: XLU for mbo, mbp-1 and mbp-10 and QQQ for tbbo and imbalance on XNAS.ITCH, an SPXW option for cmbp-1, every SPXW option for definition and every XNAS.ITCH symbol for status. The archive code has the tables of mbo, mbp-1, mbp-10, tbbo, imbalance and status, the cache's tables above, though the cached client does not offer mbo, mbp-1 and mbp-10 ([#94](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/94)); the cache leaves cmbp-1 and definition out ([#168](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/168)), so their rows are measurements only. A block names its own transforms, so adding a table later changes no format.
 
 | Schema | Transforms, from word 0 (N none, D delta, Z zigzag delta) | Zigzag on every word | The table |
 |---|---|--:|--:|
