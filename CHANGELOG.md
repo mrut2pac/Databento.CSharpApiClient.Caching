@@ -6,6 +6,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-12
+
+**Upgrading:** requires Databento.CSharpApiClient 3.0.0, which NuGet brings in. Its one breaking change is `IStatusRecord`'s three flags, now `bool?`: an app that reads status flags from the client directly handles `null`. Nothing else changes for an app that uses the cache.
+
 ### Added
 - The cached client caches `tbbo`, `imbalance` and `status` as it caches the other schemas ([#168](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/168)): `GetTbboAsync`, `GetImbalanceAsync` and `GetStatusAsync` with a `CacheMode`, for one symbol or several, their synchronous forms as extensions, `IDatabentoTimeseriesClient`'s calls for the three served from the cache, and `EnsureCachedAsync`, `RunBatchJobAsync` and `IngestBatchFolderAsync` taking them. Each day is cut by `ts_recv`. Their day files, Parquet columns under Databento's names and DbnPack files compact, unpack, export, back up and restore as the others'. A DbnPack file keeps each one's day in one slice, with the word transforms measured on bought days ([dbnpack-format.md](docs/dbnpack-format.md)); status, a few records a symbol-day, is written in plain zstd, as statistics is. Status flags Databento sends as not available (`~`) are kept: they read as `null`, in Parquet as in DBN. An `ICachedDatabentoClient` implemented elsewhere keeps compiling: the three new calls throw `NotSupportedException` unless it implements them. `cmbp-1` and `definition` stay out, their calls still throwing `NotSupportedException`: cmbp-1 is as large as the order book schemas, which the cache also leaves out, and a definition symbol-day is a single record, which day files don't suit.
 - `databento-cache show` and `databento-cache export dbn` take `tbbo`, `imbalance` and `status`. `show` writes them as JSON lines or CSV in Databento's field names, a status flag not available as `"~"`, and `export dbn` writes their DBN ([#168](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/168)).
@@ -358,7 +362,8 @@ The first release, built on `Databento.CSharpApiClient` 2.6.0.
 - `DatabentoArchiveCompactor`: folds day files into Parquet, one archive per dataset, schema, group and month, as a full file and at most one delta. OPRA options are grouped by their parent (`SPXW.OPT`) and CME futures by theirs (`MNQ.FUT`). Each new file is checked against its sources, record by record by default (`ArchiveVerification`), before it is published and the files it replaces are deleted. Optional `IArchiveDayCheck`s flag suspect days in the report.
 - `DatabentoCacheBackup` and `DatabentoCacheRestore`: the whole cache as one tar with a SHA-256 manifest, kept in an `IBackupStore` (`LocalDirectoryBackupStore` for a local or synced folder) under a `BackupRetention`. A restore checks every file before it touches the cache, says what happens to the cache's own files (`ExistingCacheFiles`), and refuses while an `ICacheInUseChecker` reports the cache in use. A dry run of a restore unpacks and checks a backup without touching the cache.
 
-[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.1.2...HEAD
+[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.1.2...v2.2.0
 [2.1.2]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.0.0...v2.1.0
