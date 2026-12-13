@@ -2,9 +2,11 @@
 
 Every release is measured with the benchmark app in [`benchmarks/`](../benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md) on the same machine. Since 1.10.0 it reads a copy of a cache of real Databento data first; every release also runs on the same synthetic data: 740 trading days of SPXW and SPY options (cbbo-1m) and MES futures (bbo-1m), 2,074,220 contract-days and 811 million records. The machine is an AMD Ryzen 9 3900X (24 logical cores) with 64 GB RAM and a Corsair MP600 PRO LPX NVMe SSD, on Windows 10, .NET 8 and Server GC. The app generates the synthetic data from a seed, reads real data only from a copy of an existing cache, and never calls Databento; run it to get the same report for your machine.
 
-This page shows the current release and compares it with earlier ones. Since 1.8.0 the suite runs twice, once for each archive format the compactor writes, Parquet and DbnPack, on the same day files. 1.11.0 and 2.0.0 ran only the DbnPack suites, as neither changed the Parquet archive; the Parquet figures are 1.10.0's. Each release's full reports, with every pass, repeat passes, allocations, garbage collections and committed memory, are [listed at the end](#full-reports).
+This page shows the current release and compares it with earlier ones. Since 1.8.0 the suite runs twice, once for each archive format the compactor writes, Parquet and DbnPack, on the same day files. 1.11.0 and 2.0.0 ran only the DbnPack suites, as neither changed the Parquet archive; the Parquet figures are 1.10.0's. 2.2.0 changed neither archive's paths, so its figures are 2.0.0's. Each release's full reports, with every pass, repeat passes, allocations, garbage collections and committed memory, are [listed at the end](#full-reports).
 
 2.0.0 changes two paths measured here: the client no longer looks for a gzipped JSON day file in the month folder before it reads a day from the archive, one file check less on each day not in a day file, and compaction cuts a symbol-day's slices from a list of record ranges, so it can encode a day of more than 2,097,152 records a few slices at a time ([#152](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/152), [#159](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/159)). The figures below are from a run on an idle machine; a first run of 2.0.0, while other programs were busy on it, read slower across the board and was set aside.
+
+2.2.0 caches three more schemas, tbbo, imbalance and status, and moves to Databento.CSharpApiClient 3.0.0; it changes none of the paths measured here ([#168](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/168)). The express A/B in [`benchmarks/express/`](../benchmarks/express/express.ps1), which runs 2.1.2 and 2.2.0 one after the other twice each on the real data below and reads every day back from both, found the two read alike: in three runs, a few of the 24 figures each time came out faster or slower beyond the noise, in both directions, and none did so twice, while every read matched. The full suites were run for 2.2.0 too, but Windows' scheduled drive optimization of the SSD ran every other hour that night and slowed reads that 2.2.0 did not touch, day files included, so their figures were set aside and those below are still 2.0.0's.
 
 ## 2.0.0 on real data
 
@@ -89,7 +91,7 @@ Since 1.8.0, day files are written as one zstd frame that states its size and re
 
 ## Full reports
 
-- 2.0.0, the current release: [on real data](../benchmarks/results/2.0.0-real-dbnpack.md) and [on synthetic data](../benchmarks/results/2.0.0-dbnpack.md), DbnPack archive
+- 2.0.0, also the figures of 2.2.0: [on real data](../benchmarks/results/2.0.0-real-dbnpack.md) and [on synthetic data](../benchmarks/results/2.0.0-dbnpack.md), DbnPack archive
 - 1.11.0: [on real data](../benchmarks/results/1.11.0-real-dbnpack.md) and [on synthetic data](../benchmarks/results/1.11.0-dbnpack.md), DbnPack archive
 - 1.10.0: on real data, [Parquet archive](../benchmarks/results/1.10.0-real.md) and [DbnPack archive](../benchmarks/results/1.10.0-real-dbnpack.md); on synthetic data, [Parquet archive](../benchmarks/results/1.10.0.md) and [DbnPack archive](../benchmarks/results/1.10.0-dbnpack.md)
 - [1.8.0, Parquet archive](../benchmarks/results/1.8.0.md) and [1.8.0, DbnPack archive](../benchmarks/results/1.8.0-dbnpack.md)
