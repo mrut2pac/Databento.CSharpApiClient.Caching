@@ -53,7 +53,7 @@ Two interfaces let a host plug in its own pieces: `IBackupStore`, where backups 
 - **`DeleteAsync` deletes every part, and unlists the backup as soon as it starts,** even if the delete then fails part way.
 - **`Location`** names the store in messages and reports.
 
-Before 2.3 the calls had no part: `PutAsync(name, tarPath, sha256)`, `OpenReadAsync(name)` and `GetSha256Async(name)`. They are obsolete and leave `IBackupStore` in 3.0.0; until then a store implements them too, forwarding to the part calls as below. A store that forwards them so must implement every part call: their default implementations call the calls without a part, and the two would call each other without end. A store written before 2.3 keeps compiling and working: the part calls' default implementations serve it for a backup of one tar, and a split put into it throws `NotSupportedException`.
+A store also implements the calls without a part, `PutAsync(name, tarPath, sha256)`, `OpenReadAsync(name)` and `GetSha256Async(name)`, which keep a backup as one tar. A store of one tar implements only those: the part calls' default implementations call them for a backup of one tar, and a split put into it throws `NotSupportedException`, so a store written before 2.3 keeps compiling and working. A store that keeps split backups implements the part calls, and may forward the calls without a part to them as below; it must then implement every part call, or the two would call each other without end.
 
 A store on Azure Blob Storage, with each part a blob and its hash in the blob's metadata. A backup of one tar stays `<name>.tar`, as before parts, so the backups already there are still listed and restored, and a split one is `<name>.part001.tar` and on. An upload is committed whole, and part 1 goes up last with the number of parts, so a half-put backup is never listed:
 
@@ -164,7 +164,7 @@ public sealed class AzureBlobBackupStore : IBackupStore
         }
     }
 
-    // the calls without a part, which leave IBackupStore in 3.0.0
+    // the calls without a part, for a backup of one tar
     public Task PutAsync(string name, string tarPath, string sha256, CancellationToken cancellationToken = default)
     {
         return this.PutAsync(name, new[] { new BackupPart(tarPath, sha256) }, cancellationToken);

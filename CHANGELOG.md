@@ -6,19 +6,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
-**Upgrading:** nothing to do. A store of your own keeps compiling and working for backups of one tar; implement `IBackupStore`'s part calls to keep split backups, and the calls without a part go in 3.0.0.
+**Upgrading:** nothing to do. A store of your own keeps compiling and working for backups of one tar; implement `IBackupStore`'s part calls to keep split backups.
 
 ### Added
 - A backup can be split into tars of at most a given size, for a store or file system that caps a file's size or copies large files poorly ([#24](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/24)): `CacheBackupOptions.MaxTarBytes`, 0 by default for no limit. Each part is a tar of its own, ending in a manifest of its files that says which part it is of how many, and every part is written and read back in the staging folder before any goes into the store; no file is split across parts, so a cache holding a file too large for a part of its own is refused before anything is written. A backup without a limit, or one that fits under it, is one tar as before. A restore reads every part and checks each against its manifest and its stored SHA-256, and the parts against each other: a part missing, damaged or of another backup refuses the restore before the cache is touched. Retention counts a split backup once and deletes every part, and `DatabentoCacheVerifier` checks each part's SHA-256. `CacheBackupReport.PartCount` and `CacheBackupInfo.PartCount` give the number of parts, and `CacheBackupInfo.TarBytes` is the parts' bytes together.
-- `IBackupStore` keeps a backup as its parts: `PutAsync(name, parts)` with a `BackupPart` (a staged tar and its SHA-256) for each, `GetPartCountAsync(name)`, and `OpenReadAsync(name, part)` and `GetSha256Async(name, part)` with the part from 1. Their default implementations serve a store written before parts for a backup of one tar; a split put into such a store throws `NotSupportedException`. `LocalDirectoryBackupStore` keeps a split backup of three parts as `<name>.part001of003.tar`, `<name>.part002of003.tar` and `<name>.part003of003.tar`, each beside its `.sha256`, part 1 renamed in last so a half-put backup is never listed, and lists it once.
+- `IBackupStore` keeps a backup as its parts: `PutAsync(name, parts)` with a `BackupPart` (a staged tar and its SHA-256) for each, `GetPartCountAsync(name)`, and `OpenReadAsync(name, part)` and `GetSha256Async(name, part)` with the part from 1. Their default implementations serve a store written before parts for a backup of one tar; a split put into such a store throws `NotSupportedException`. `LocalDirectoryBackupStore` keeps a split backup of three parts as `<name>.part001of003.tar`, `<name>.part002of003.tar` and `<name>.part003of003.tar`, each beside its `.sha256`, part 1 renamed in last so a half-put backup is never listed, and lists it once; its calls without a part refuse a split backup, so no part is read as the whole.
 - `databento-cache backup --max-tar-size`, as `4000M` or `4G` and at least `100M` so a backup comes to a few tars, splits the backup under it; `backup` says how many tars it wrote, and `info --backup-folder` lists a split backup once with its parts.
 - Log events 4015 and 4016 take the place of 4005 and 4006 for a split backup: the tars written, then the tars checked and put into the store.
 
 ### Changed
 - `DatabentoCacheVerifier` and `databento-cache verify --backup-folder` read each backup as a tar in the pass that hashes it, so besides its SHA-256 they check every file against its manifest and, for a split backup, that each part says the backup has as many parts as the store keeps: a backup a restore would refuse is reported, a lost part included.
-
-### Deprecated
-- `IBackupStore.PutAsync(name, tarPath, sha256)`, `OpenReadAsync(name)` and `GetSha256Async(name)`, and their `LocalDirectoryBackupStore` forms: use `PutAsync(name, parts)`, `OpenReadAsync(name, part)` and `GetSha256Async(name, part)`. They are removed in 3.0.0; until then a store implements them too, forwarding to the part calls, as the [backup and restore reference](docs/backup-restore.md#your-own-backup-store) shows.
 
 ## [2.2.0] - 2026-12-12
 
