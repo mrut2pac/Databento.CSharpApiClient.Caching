@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>2.2.0</Version>
+    <Version>2.3.0</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query or into DbnPack, built for reading a contract's day, an export of the cache as Hive-partitioned Parquet, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;dbn;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,31 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v2.3.0 - 2026-12-16
+
+Upgrading: nothing to do. A store of your own keeps compiling and working for backups of one tar; implement
+IBackupStore's part calls to keep split backups, and the calls without a part go in 3.0.0.
+
+Added
+- CacheBackupOptions.MaxTarBytes splits a backup into tars of at most that size, for a store or file system that caps
+  a file's size; 0, the default, keeps one tar. Each part ends in a manifest saying which part it is of how many, every
+  part is checked before any is stored, and no file is split across parts. A restore checks every part and refuses a
+  backup with a part missing, damaged or of another backup before it touches the cache. Retention counts a split
+  backup once. CacheBackupReport.PartCount and CacheBackupInfo.PartCount give the number of parts.
+- IBackupStore part calls: PutAsync(name, parts) with a BackupPart for each tar, GetPartCountAsync, and OpenReadAsync
+  and GetSha256Async with the part. LocalDirectoryBackupStore keeps a split backup as &lt;name&gt;.part001of003.tar and on,
+  each beside its .sha256.
+- databento-cache backup --max-tar-size, as 4000M or 4G, at least 100M; info lists a split backup once with its parts.
+- Log events 4015 and 4016 for a split backup, in place of 4005 and 4006.
+
+Changed
+- DatabentoCacheVerifier and databento-cache verify --backup-folder read each backup as a tar while they hash it, and
+  check every file against its manifest and a split backup's parts against each other.
+
+Deprecated
+- IBackupStore.PutAsync(name, tarPath, sha256), OpenReadAsync(name) and GetSha256Async(name), and their
+  LocalDirectoryBackupStore forms: use the part calls. They are removed in 3.0.0.
+
 v2.2.0 - 2026-12-12
 
 Upgrading: requires Databento.CSharpApiClient 3.0.0, which NuGet brings in. Its one breaking change is IStatusRecord's
