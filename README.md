@@ -11,7 +11,7 @@ A disk cache and archive for [Databento.CSharpApiClient](https://github.com/mrut
 - **Batch jobs:** ranges too large for the time-series calls. They check what the cache already holds and buy only the missing days, priced first and kept under a cost cap.
 - **Archive:** a compactor folds the day files into Parquet that DuckDB, pandas or any Parquet reader can query, or into [DbnPack](#archive-formats), each symbol-day's DBN recoded into compact blocks, a 1-second day in 15-minute slices, that a client read finds in one positional read and decodes back to the exact DBN, reading only the slices a range covers. An unpacker turns the archive back into day files.
 - **Export:** the whole cache or a part of it, chosen by dataset, schema, group and date range, written fresh as Hive-partitioned Parquet by month or by day, for DuckDB, Spark or pandas; it reads a snapshot of the cache, so no compaction is needed first.
-- **Backup and restore:** the whole cache as one checked tar.
+- **Backup and restore:** the whole cache as one checked tar, or split into tars of a maximum size.
 - **Performance:** on a cache of real Databento data, about 0.3 ms to read a contract's day of 1-minute OPRA quotes from day files and 0.4 ms from a DbnPack archive, and 4.6 ms for a day of 1-second quotes from DbnPack; [measured](#performance) for day files and both archive formats, on real data and on 2 million synthetic contract-days.
 
 See [CHANGELOG.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/CHANGELOG.md) for the version history.
@@ -189,7 +189,7 @@ CacheVerifyReport verify = await new DatabentoCacheVerifier(new CacheVerifierOpt
 {
     CacheRoot = @"D:\MarketData\Databento",
     CountsOnly = false,                              // true reads only each file's header and index
-    BackupStore = store,                             // each backup checked against its SHA-256 too; null for none
+    BackupStore = store,                             // each backup read and checked against its SHA-256 and manifest too; null for none
 }).VerifyAsync(cancellationToken);
 ```
 
