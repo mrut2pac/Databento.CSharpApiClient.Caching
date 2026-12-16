@@ -31,7 +31,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
         /// <param name="args">The command line</param>
         /// <param name="typed">What a person types at the console, or <c>null</c> for an input that is not a console</param>
         /// <param name="cancellationToken">Stops the command, as Ctrl+C does</param>
-        public static async Task<ToolRun> RunAsync(string currentDirectory, string[] args, string typed = null, CancellationToken cancellationToken = default)
+        /// <param name="minMaxTarBytes">The least <c>backup --max-tar-size</c> takes; 1 MiB by default, so a test splits a small cache</param>
+        public static async Task<ToolRun> RunAsync(string currentDirectory, string[] args, string typed = null, CancellationToken cancellationToken = default, long minMaxTarBytes = 1L << 20)
         {
             using(StringWriter output = new())
             using(StringWriter error = new())
@@ -45,6 +46,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
                     EnvironmentCacheRoot = null,
                     CurrentDirectory = currentDirectory,
                     IsProcessRunning = name => name == "running-service",
+                    MinMaxTarBytes = minMaxTarBytes,
                 };
                 int exitCode = await ToolApp.RunAsync(args, context, cancellationToken);
                 return new ToolRun(exitCode, output.ToString(), error.ToString());

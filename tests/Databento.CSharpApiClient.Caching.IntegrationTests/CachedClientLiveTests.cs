@@ -16,7 +16,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
 {
     /// <summary>
     /// Live checks of the cached client beyond one day of one schema: a range across UTC midnight, empty days, batch jobs, the parent symbols the archive groups by,
-    /// and a cache that goes through compaction, backup and restore
+    /// and a cache that goes through compaction, a backup split into parts, and restore
     /// </summary>
     [TestClass]
     public sealed class CachedClientLiveTests : LiveTestBase
@@ -177,12 +177,17 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
                 .ToArray();
 
             ArchiveCompactionReport compaction = await new DatabentoArchiveCompactor(new ArchiveCompactorOptions { CacheRoot = root }).CompactAsync().ConfigureAwait(false);
-            LocalDirectoryBackupStore store = new(this.NewFolder());
+            string storeFolder = this.NewFolder();
+            LocalDirectoryBackupStore store = new(storeFolder);
+
+            // room for the largest file with its headers and a manifest, so it takes a part of its own and the backup is split
+            long maxTarBytes = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Max(path => new FileInfo(path).Length) + (6 * 1024);
             CacheBackupReport backup = await new DatabentoCacheBackup(new CacheBackupOptions
             {
                 CacheRoot = root,
                 Store = store,
                 StagingFolder = this.NewFolder(),
+                MaxTarBytes = maxTarBytes,
             }).BackUpAsync().ConfigureAwait(false);
             string restoredRoot = this.NewFolder();
             CacheRestoreReport restore = await new DatabentoCacheRestore(new CacheRestoreOptions
@@ -200,8 +205,10 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
 
             Assert.AreEqual(2, compaction.DayFilesAbsorbed, "Both day files go into the archive.");
             Assert.AreEqual(0, compaction.FailedGroups.Count);
+            Assert.IsTrue(backup.PartCount > 1, Invariant($"The backup is split under {maxTarBytes:N0} bytes, not {backup.PartCount} part."));
+            Assert.IsTrue(Directory.GetFiles(storeFolder, "*.tar").All(path => new FileInfo(path).Length <= maxTarBytes), "Every part is under the limit.");
             Assert.AreEqual(backup.FileCount, restore.FileCount);
-            Assert.AreEqual(0, requests.Total, "The restored cache serves both days from its archive.");
+            Assert.AreEqual(0, requests.Total, "The restored cache serves the split backup's days from its archive.");
             CollectionAssert.AreEqual(AsText(downloaded), AsText(served));
         }
 

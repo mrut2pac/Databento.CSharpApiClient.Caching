@@ -142,6 +142,26 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Info
             Assert.AreEqual(DateTimeKind.Utc, listed.StartUtc.Value.Kind);
             Assert.AreEqual(backup.Name, listed.StartUtc.Value.ToString("yyyyMMdd'T'HHmmss", System.Globalization.CultureInfo.InvariantCulture));
             Assert.IsTrue(listed.TarBytes > 0);
+            Assert.AreEqual(1, listed.PartCount);
+        }
+
+        [TestMethod]
+        public async Task ReadAsync_SplitBackup_ListsItOnceWithItsPartsTogether()
+        {
+            const string Name = "20261119T021530";
+            string storeFolder = Path.Combine(this.cache.Folder, "Backups");
+            Directory.CreateDirectory(storeFolder);
+            File.WriteAllBytes(Path.Combine(storeFolder, Name + ".part001of002.tar"), new byte[3]);
+            File.WriteAllText(Path.Combine(storeFolder, Name + ".part001of002.tar.sha256"), "00");
+            File.WriteAllBytes(Path.Combine(storeFolder, Name + ".part002of002.tar"), new byte[5]);
+            File.WriteAllText(Path.Combine(storeFolder, Name + ".part002of002.tar.sha256"), "00");
+
+            CacheInfoReport report = await DatabentoCacheInfo.ReadAsync(this.cache.Root, new LocalDirectoryBackupStore(storeFolder));
+
+            CacheBackupInfo listed = report.Backups.Single();
+            Assert.AreEqual(Name, listed.Name);
+            Assert.AreEqual(2, listed.PartCount);
+            Assert.AreEqual(8L, listed.TarBytes, "the parts' bytes together");
         }
 
         [TestMethod]

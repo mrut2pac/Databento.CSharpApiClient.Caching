@@ -94,6 +94,19 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Backup
         }
 
         /// <summary>
+        /// Writes one part of a split backup: a tar of the given files with a manifest that lists exactly them and says which part it is of how many
+        /// </summary>
+        public static byte[] CreatePartTar(IEnumerable<KeyValuePair<string, byte[]>> files, int part, int partCount, DateTime? startUtc = null)
+        {
+            List<KeyValuePair<string, byte[]>> list = files.ToList();
+            BackupManifest manifest = CreateManifest(list);
+            manifest.Part = part;
+            manifest.PartCount = partCount;
+            manifest.RunStartUtc = startUtc ?? StartUtc;
+            return CreateTar(list, manifest);
+        }
+
+        /// <summary>
         /// Gets a tar entry of the given name and bytes
         /// </summary>
         public static KeyValuePair<string, byte[]> Entry(string path, params byte[] bytes)

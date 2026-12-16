@@ -45,6 +45,11 @@ namespace Databento.CSharpApiClient.Caching.Tool
         /// </summary>
         public Func<string, bool> IsProcessRunning { get; set; } = IsAnyProcessRunning;
 
+        /// <summary>
+        /// Gets or sets the least <c>backup --max-tar-size</c> takes, 100 MiB: a split is for a cap of hundreds of MB or more, so a backup comes to a few tars, not thousands.
+        /// </summary>
+        public long MinMaxTarBytes { get; set; } = 100L << 20;
+
         private static bool IsAnyProcessRunning(string processName)
         {
             Process[] processes = Process.GetProcessesByName(processName);

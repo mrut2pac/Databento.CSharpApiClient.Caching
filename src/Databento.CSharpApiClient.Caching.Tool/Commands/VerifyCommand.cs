@@ -19,7 +19,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             {
                 Description = "Read only each day file's zstd header and each archive file's index, no record: fast, but a bad block is found only without it.",
             };
-            Option<string> backupFolder = BackupCommand.CreateBackupFolderOption(false, "A folder of backups, each read whole and checked against its SHA-256 too.");
+            Option<string> backupFolder = BackupCommand.CreateBackupFolderOption(false, "A folder of backups, each read whole and checked against its SHA-256 and its manifest too.");
             Option<int> maxParallelFolders = new("--max-parallel-folders")
             {
                 Description = "How many month folders are read at once.",

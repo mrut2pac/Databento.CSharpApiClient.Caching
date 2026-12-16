@@ -166,20 +166,30 @@ namespace Databento.CSharpApiClient.Caching
                     ? parsed
                     : null;
                 long? bytes = null;
+                int? partCount = null;
                 try
                 {
-                    Stream tarStream = await backupStore.OpenReadAsync(backupName, cancellationToken).ConfigureAwait(false);
-                    await using(tarStream.ConfigureAwait(false))
+                    partCount = await backupStore.GetPartCountAsync(backupName, cancellationToken).ConfigureAwait(false);
+                    bytes = 0;
+                    for(int part = 1; part <= partCount && bytes.HasValue; ++part)
                     {
-                        bytes = tarStream.CanSeek ? tarStream.Length : null;
+                        Stream tarStream = await backupStore.OpenReadAsync(backupName, part, cancellationToken).ConfigureAwait(false);
+                        await using(tarStream.ConfigureAwait(false))
+                        {
+                            bytes = tarStream.CanSeek ? bytes + tarStream.Length : null;
+                        }
                     }
                 }
                 catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)
                 {
                     // listed without its size
+                    bytes = null;
                 }
 
-                backups.Add(new CacheBackupInfo(backupName, startUtc, bytes));
+                backups.Add(new CacheBackupInfo(backupName, startUtc, bytes)
+                {
+                    PartCount = partCount,
+                });
             }
 
             return backups;

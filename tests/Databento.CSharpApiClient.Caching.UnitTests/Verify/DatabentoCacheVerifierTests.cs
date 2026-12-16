@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.UnitTests.Archive;
+using Databento.CSharpApiClient.Caching.UnitTests.Backup;
 using Databento.CSharpApiClient.DataModel;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -21,6 +22,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Verify
         private const string Call = "SPXW  261016C06600000";
 
         private const string Put = "SPXW  261016P06600000";
+
+        private const string SplitBackupName = "20261119T021530";
 
         /// <summary>
         /// The most bytes of a day file's zstd frame header, which a counts-only run reads: past them a file can be spoiled unseen by such a run
@@ -226,6 +229,59 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Verify
             CacheVerifyFailure failure = tampered.Failures.Single();
             Assert.AreEqual(CacheVerifyFileKind.Backup, failure.FileKind);
             Assert.AreEqual(backup.Name, failure.RelativePath);
+        }
+
+        [TestMethod]
+        public async Task VerifyAsync_SplitBackup_EachPartIsCheckedAgainstItsSha256()
+        {
+            string storeFolder = this.PutSplitBackup();
+            LocalDirectoryBackupStore store = new(storeFolder);
+
+            CacheVerifyReport clean = await this.CreateVerifier(options => options.BackupStore = store).VerifyAsync();
+            File.WriteAllText(Path.Combine(storeFolder, SplitBackupName + ".part002of002.tar.sha256"), new string('0', 64));
+            CacheVerifyReport tampered = await this.CreateVerifier(options => options.BackupStore = store).VerifyAsync();
+
+            Assert.IsTrue(clean.IsClean, string.Join("; ", clean.Failures.Select(failure => failure.Error)));
+            Assert.AreEqual(1, clean.BackupsChecked, "a backup counts once, whatever its parts");
+            CacheVerifyFailure failure = tampered.Failures.Single();
+            Assert.AreEqual(SplitBackupName, failure.RelativePath);
+            StringAssert.Contains(failure.Error, "part 2");
+        }
+
+        [TestMethod]
+        public async Task VerifyAsync_SplitBackupMissingItsLastPart_Fails()
+        {
+            string storeFolder = this.PutSplitBackup();
+            File.Delete(Path.Combine(storeFolder, SplitBackupName + ".part002of002.tar"));
+            File.Delete(Path.Combine(storeFolder, SplitBackupName + ".part002of002.tar.sha256"));
+
+            CacheVerifyReport report = await this.CreateVerifier(options => options.BackupStore = new LocalDirectoryBackupStore(storeFolder)).VerifyAsync();
+
+            CacheVerifyFailure failure = report.Failures.Single();
+            Assert.AreEqual(SplitBackupName, failure.RelativePath);
+            StringAssert.Contains(failure.Error, ".part002of002.tar");
+        }
+
+        /// <summary>
+        /// Puts a backup split in two parts into a store folder, as the local store keeps one
+        /// </summary>
+        private string PutSplitBackup()
+        {
+            string storeFolder = Path.Combine(this.cache.Folder, "Backups");
+            Directory.CreateDirectory(storeFolder);
+            byte[][] parts =
+            {
+                BackupTarTestFiles.CreatePartTar(new[] { BackupTarTestFiles.Metadata }, 1, 2),
+                BackupTarTestFiles.CreatePartTar(new[] { BackupTarTestFiles.Entry("XNAS.ITCH/ohlcv-1d/2026/10/16/SPY_2026-10-16.UTC.dbn.zst", 5) }, 2, 2),
+            };
+            for(int part = 1; part <= parts.Length; ++part)
+            {
+                string partPath = Path.Combine(storeFolder, Invariant($"{SplitBackupName}.part{part:000}of{parts.Length:000}.tar"));
+                File.WriteAllBytes(partPath, parts[part - 1]);
+                File.WriteAllText(partPath + ".sha256", BackupTarTestFiles.Sha256(parts[part - 1]));
+            }
+
+            return storeFolder;
         }
 
         [TestMethod]

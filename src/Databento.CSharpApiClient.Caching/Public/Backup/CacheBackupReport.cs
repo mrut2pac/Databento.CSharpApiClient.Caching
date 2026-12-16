@@ -40,6 +40,11 @@ namespace Databento.CSharpApiClient.Caching
         public int OldBackupsDeleted { get; }
 
         /// <summary>
+        /// Gets the number of tars the backup was put into the store as: 1 unless <see cref="CacheBackupOptions.MaxTarBytes"/> split it into parts.
+        /// </summary>
+        public int PartCount { get; internal set; } = 1;
+
+        /// <summary>
         /// Gets the staging folder this run created and could not delete, as files were left in it, or <c>null</c> when it left none; the run logs it as a warning too.
         /// </summary>
         public LeftFolder StagingFolderLeft { get; internal set; }

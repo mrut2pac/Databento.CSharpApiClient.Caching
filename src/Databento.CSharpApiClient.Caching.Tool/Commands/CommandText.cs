@@ -144,5 +144,38 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
 
             return month;
         }
+
+        /// <summary>
+        /// Parses a size of a whole number of MiB or GiB, as <c>4000M</c> or <c>4G</c>, of at least <paramref name="minBytes"/>, or 0 for no text
+        /// </summary>
+        /// <exception cref="UsageException">The text is no such size, or a smaller one</exception>
+        public static long ParseOptionalByteSize(string text, string optionName, long minBytes)
+        {
+            if(text == null)
+            {
+                return 0;
+            }
+
+            string digits = text.Trim();
+            int shift = digits.Length == 0 ? 0 : char.ToUpperInvariant(digits[^1]) switch
+            {
+                'M' => 20,
+                'G' => 30,
+                _ => 0,
+            };
+
+            if(shift == 0 || !long.TryParse(digits[..^1], NumberStyles.None, CultureInfo.InvariantCulture, out long count) || count > long.MaxValue >> shift)
+            {
+                throw new UsageException(Invariant($"{optionName} {text} is no size: give it in MiB or GiB, as 4000M or 4G."));
+            }
+
+            long bytes = count << shift;
+            if(bytes < minBytes)
+            {
+                throw new UsageException(Invariant($"{optionName} {text} is less than {minBytes >> 20}M: a split is for a cap of hundreds of MB or more, so a backup comes to a few tars."));
+            }
+
+            return bytes;
+        }
     }
 }

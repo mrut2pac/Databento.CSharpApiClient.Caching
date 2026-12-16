@@ -25,8 +25,13 @@ namespace Databento.CSharpApiClient.Caching
         public DateTime? StartUtc { get; }
 
         /// <summary>
-        /// Gets the size of the backup's tar, in bytes, or <c>null</c> when its store cannot tell it without reading it.
+        /// Gets the size of the backup's tar, its parts' together when it is split, in bytes, or <c>null</c> when its store cannot tell it without reading it.
         /// </summary>
         public long? TarBytes { get; }
+
+        /// <summary>
+        /// Gets the number of tars the backup is kept in: 1 unless <see cref="CacheBackupOptions.MaxTarBytes"/> split it, or <c>null</c> when its store could not tell.
+        /// </summary>
+        public int? PartCount { get; internal set; }
     }
 }

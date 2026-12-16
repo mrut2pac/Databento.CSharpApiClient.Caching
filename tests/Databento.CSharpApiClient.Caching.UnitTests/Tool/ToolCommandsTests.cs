@@ -430,6 +430,66 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
         }
 
         [TestMethod]
+        public async Task Backup_MaxTarSize_SplitsTheBackupIntoPartsThatRestore()
+        {
+            string path = this.cache.SaveCbbo(Call, Day, 6600.5);
+
+            // three files of 700 KiB, too many for one part of 1 MiB together
+            for(int file = 0; file < 3; ++file)
+            {
+                string largePath = Path.Combine(this.cache.Root, "XNAS.ITCH", "trades", "2026", "10", Invariant($"Large{file}.bin"));
+                Directory.CreateDirectory(Path.GetDirectoryName(largePath));
+                File.WriteAllBytes(largePath, Enumerable.Range(0, 700 * 1024).Select(i => (byte)(i * (file + 1))).ToArray());
+            }
+
+            ToolRun backup = await this.RunAsync("backup", "--backup-folder", this.BackupFolder, "--max-tar-size", "1M", "-q");
+            ToolRun info = await this.RunAsync("info", "--backup-folder", this.BackupFolder, "-q");
+            File.Delete(path);
+            ToolRun restore = await this.RunAsync("restore", "latest", "--cache-root", this.cache.Root, "--backup-folder", this.BackupFolder, "--yes", "-q");
+
+            Assert.AreEqual(ExitCode.Success, backup.ExitCode, backup.ToString());
+            StringAssert.Contains(backup.Output, "split into ", backup.ToString());
+            string[] tars = Directory.GetFiles(this.BackupFolder, "*.tar");
+            Assert.IsTrue(tars.Length > 1, string.Join(", ", tars));
+            Assert.IsTrue(tars.All(tar => new FileInfo(tar).Length <= 1024 * 1024), "every part under the limit");
+            StringAssert.Contains(info.Output, Invariant($" in {tars.Length} parts"), info.ToString());
+            Assert.AreEqual(ExitCode.Success, restore.ExitCode, restore.ToString());
+            Assert.IsTrue(File.Exists(path));
+        }
+
+        [TestMethod]
+        [DataRow("4X")]
+        [DataRow("G")]
+        [DataRow("1.5G")]
+        [DataRow("104857600", DisplayName = "bytes without a unit")]
+        [DataRow("8K")]
+        [DataRow("1T")]
+        [DataRow("99M", DisplayName = "less than the 100M floor")]
+        [DataRow("99999999999G")]
+        public async Task Backup_MaxTarSizeNotASize_IsAUsageError(string size)
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5);
+
+            ToolRun run = await ToolRun.RunAsync(this.cache.Root, new[] { "backup", "--backup-folder", this.BackupFolder, "--max-tar-size", size, "-q" }, minMaxTarBytes: 100L << 20);
+
+            Assert.AreEqual(ExitCode.Usage, run.ExitCode, run.ToString());
+            StringAssert.Contains(run.Error, "--max-tar-size");
+            Assert.IsFalse(Directory.Exists(this.BackupFolder));
+        }
+
+        [TestMethod]
+        public async Task Backup_MaxTarSizeAtTheFloor_BacksUpInOneTar()
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5);
+
+            ToolRun run = await ToolRun.RunAsync(this.cache.Root, new[] { "backup", "--backup-folder", this.BackupFolder, "--max-tar-size", "100m", "-q" }, minMaxTarBytes: 100L << 20);
+
+            Assert.AreEqual(ExitCode.Success, run.ExitCode, run.ToString());
+            Assert.AreEqual(1, Directory.GetFiles(this.BackupFolder, "*.tar").Length);
+            Assert.AreEqual(100L << 20, new ToolContext().MinMaxTarBytes, "the tool's own floor");
+        }
+
+        [TestMethod]
         public async Task Restore_NoYesAndNoConsole_IsAUsageError_AndChangesNothing()
         {
             await this.BackUpAsync();

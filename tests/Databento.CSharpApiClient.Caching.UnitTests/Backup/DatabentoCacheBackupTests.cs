@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -96,6 +97,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             BackupManifest manifest = JsonSerializer.Deserialize<BackupManifest>(entries[^1].Value);
             Assert.AreEqual(new DateTime(2026, 11, 19, 2, 15, 30, DateTimeKind.Utc), manifest.RunStartUtc, "to the second, as the name");
+            Assert.IsFalse(Encoding.UTF8.GetString(entries[^1].Value).Contains("part", StringComparison.Ordinal), "a backup of one tar has the manifest of before parts");
             CollectionAssert.AreEqual(cacheFiles, manifest.Files.Select(file => file.RelativePath).ToArray());
             foreach(BackupManifestFile file in manifest.Files)
             {
@@ -177,6 +179,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             Directory.CreateDirectory(this.StagingFolder);
             File.WriteAllBytes(Path.Combine(this.StagingFolder, "20261118T021530.tar.staging"), new byte[] { 1 });
+            File.WriteAllBytes(Path.Combine(this.StagingFolder, "20261118T021530.part002.tar.staging"), new byte[] { 1 });
             string other = Path.Combine(this.StagingFolder, "Notes", "keep.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(other));
             File.WriteAllBytes(other, new byte[] { 1 });
@@ -188,6 +191,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             await this.CreateBackup().BackUpAsync();
 
             Assert.IsFalse(File.Exists(Path.Combine(this.StagingFolder, "20261118T021530.tar.staging")));
+            Assert.IsFalse(File.Exists(Path.Combine(this.StagingFolder, "20261118T021530.part002.tar.staging")), "a part a stopped split backup left");
             Assert.IsTrue(File.Exists(other));
             Assert.IsTrue(File.Exists(Path.Combine(this.StagingFolder, "20261118T021530.tar")));
         }
@@ -412,6 +416,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.ThrowsException<ArgumentException>(() => this.CreateBackup(change: options => options.Retention = null));
             Assert.ThrowsException<ArgumentException>(() => this.CreateBackup(change: options => options.Clock = null));
             Assert.ThrowsException<ArgumentOutOfRangeException>(() => this.CreateBackup(change: options => options.MaxBackupDayFiles = -1));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => this.CreateBackup(change: options => options.MaxTarBytes = -1));
         }
 
         [TestMethod]
@@ -516,6 +521,213 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.IsTrue(File.Exists(other), "a staging folder is deleted only when the run leaves it empty");
         }
 
+        [TestMethod]
+        public async Task BackUp_LimitTheCacheFitsUnder_IsTheTarWrittenWithoutALimit()
+        {
+            this.WriteCacheFiles();
+            await this.CreateBackup().BackUpAsync();
+            string limitedStoreFolder = Path.Combine(this.cache.Folder, "LimitedBackups");
+
+            CacheBackupReport report = await this.CreateBackup(store: new LocalDirectoryBackupStore(limitedStoreFolder), change: options => options.MaxTarBytes = 1024 * 1024).BackUpAsync();
+
+            Assert.AreEqual(1, report.PartCount);
+            CollectionAssert.AreEquivalent(new[] { Name + ".tar", Name + ".tar.sha256" }, Directory.GetFiles(limitedStoreFolder).Select(Path.GetFileName).ToArray());
+            List<KeyValuePair<string, byte[]>> unlimitedEntries = BackupTarTestFiles.ReadEntries(this.BackupTar);
+            List<KeyValuePair<string, byte[]>> limitedEntries = BackupTarTestFiles.ReadEntries(Path.Combine(limitedStoreFolder, Name + ".tar"));
+
+            // the tars differ only in the access and change times the PAX headers take from the clock, as two backups without a limit do
+            CollectionAssert.AreEqual(unlimitedEntries.Select(entry => entry.Key).ToArray(), limitedEntries.Select(entry => entry.Key).ToArray());
+            for(int i = 0; i < unlimitedEntries.Count; ++i)
+            {
+                CollectionAssert.AreEqual(unlimitedEntries[i].Value, limitedEntries[i].Value, unlimitedEntries[i].Key + ", the manifest included");
+            }
+        }
+
+        [TestMethod]
+        public async Task BackUp_CachePastTheLimit_IsSplitIntoCheckedPartsUnderIt()
+        {
+            const long MaxTarBytes = 12_000;
+            this.WriteLargerCacheFiles();
+            string[] cacheFiles = this.RelativeCacheFiles();
+
+            CacheBackupReport report = await this.CreateBackup(change: options => options.MaxTarBytes = MaxTarBytes).BackUpAsync();
+
+            Assert.IsTrue(report.PartCount > 2, Invariant($"{report.PartCount} part(s)"));
+            CollectionAssert.AreEquivalent(
+                Enumerable.Range(1, report.PartCount)
+                    .SelectMany(part => new[] { Path.GetFileName(this.PartPath(part, report.PartCount)), Path.GetFileName(this.PartPath(part, report.PartCount)) + ".sha256" })
+                    .ToArray(),
+                Directory.GetFiles(this.StoreFolder).Select(Path.GetFileName).ToArray());
+            this.AssertStoreHolds(Name);
+            List<string> backedUpFiles = new();
+            for(int part = 1; part <= report.PartCount; ++part)
+            {
+                string partPath = this.PartPath(part, report.PartCount);
+                byte[] partBytes = File.ReadAllBytes(partPath);
+                Assert.IsTrue(partBytes.Length <= MaxTarBytes, Invariant($"part {part} is {partBytes.Length} bytes"));
+                Assert.AreEqual(BackupTarTestFiles.Sha256(partBytes) + "  " + Path.GetFileName(partPath) + "\n", File.ReadAllText(partPath + ".sha256"));
+                List<KeyValuePair<string, byte[]>> entries = BackupTarTestFiles.ReadEntries(partPath);
+                Assert.AreEqual("manifest.json", entries[^1].Key, "each part ends in its manifest");
+                BackupManifest manifest = JsonSerializer.Deserialize<BackupManifest>(entries[^1].Value);
+                Assert.AreEqual(part, manifest.Part);
+                Assert.AreEqual(report.PartCount, manifest.PartCount);
+                Assert.AreEqual(BackupTarTestFiles.StartUtc, manifest.RunStartUtc);
+                string[] partFiles = entries.Take(entries.Count - 1).Select(entry => entry.Key).ToArray();
+                Assert.IsTrue(partFiles.Length > 0, Invariant($"part {part} holds a file"));
+                CollectionAssert.AreEqual(partFiles, manifest.Files.Select(file => file.RelativePath).ToArray(), "the part's manifest lists the part's files");
+                foreach(KeyValuePair<string, byte[]> entry in entries.Take(entries.Count - 1))
+                {
+                    CollectionAssert.AreEqual(File.ReadAllBytes(this.CachePath(entry.Key)), entry.Value, entry.Key);
+                }
+
+                backedUpFiles.AddRange(partFiles);
+            }
+
+            CollectionAssert.AreEqual(cacheFiles, backedUpFiles, "every file once, in order, none split");
+            Assert.AreEqual(cacheFiles.Length, report.FileCount);
+            Assert.AreEqual(cacheFiles.Sum(file => new FileInfo(this.CachePath(file)).Length), report.TotalBytes);
+            Assert.IsFalse(Directory.Exists(this.StagingFolder), "every staged part is gone");
+        }
+
+        [TestMethod]
+        public async Task BackUp_LongAndNonAsciiNames_StayUnderTheLimit()
+        {
+            // names past 100 bytes take a PAX path record, and each non-ASCII character escapes to 6 bytes in the manifest
+            const long MaxTarBytes = 14_000;
+            string longFolder = "OPRA.PILLAR/cbbo-1m/2026/10/" + new string('\u00e9', 60);
+            for(int day = 1; day <= 6; ++day)
+            {
+                this.WriteCacheFile(Invariant($"{longFolder}/{new string('\u00fc', 40)}_{day:00}.dbn.zst"), Enumerable.Range(0, 3_000).Select(i => (byte)(i * day)).ToArray());
+            }
+
+            CacheBackupReport report = await this.CreateBackup(change: options => options.MaxTarBytes = MaxTarBytes).BackUpAsync();
+
+            Assert.IsTrue(report.PartCount > 1);
+            for(int part = 1; part <= report.PartCount; ++part)
+            {
+                long partBytes = new FileInfo(this.PartPath(part, report.PartCount)).Length;
+                Assert.IsTrue(partBytes <= MaxTarBytes, Invariant($"part {part} is {partBytes} bytes"));
+            }
+
+            Assert.AreEqual(this.RelativeCacheFiles().Length, report.FileCount);
+        }
+
+        [TestMethod]
+        public async Task BackUp_SplitThenRestored_GivesBackTheCache()
+        {
+            this.WriteLargerCacheFiles();
+            Dictionary<string, byte[]> backedUp = this.RelativeCacheFiles().ToDictionary(file => file, file => File.ReadAllBytes(this.CachePath(file)));
+            CacheBackupReport report = await this.CreateBackup(change: options => options.MaxTarBytes = 12_000).BackUpAsync();
+            Assert.IsTrue(report.PartCount > 1);
+            Directory.Delete(this.cache.Root, recursive: true);
+
+            CacheRestoreReport restored = await new DatabentoCacheRestore(new CacheRestoreOptions
+            {
+                CacheRoot = this.cache.Root,
+                Store = new LocalDirectoryBackupStore(this.StoreFolder),
+                StagingFolder = this.StagingFolder,
+            }).RestoreAsync(Name);
+
+            Assert.AreEqual(backedUp.Count, restored.FileCount);
+            CollectionAssert.AreEqual(backedUp.Keys.ToArray(), this.RelativeCacheFiles());
+            foreach(KeyValuePair<string, byte[]> file in backedUp)
+            {
+                CollectionAssert.AreEqual(file.Value, File.ReadAllBytes(this.CachePath(file.Key)), file.Key);
+            }
+        }
+
+        [TestMethod]
+        public async Task BackUp_FileTooLargeForAPartOfItsOwn_IsRefusedBeforeWritingAndLeavesTheStore()
+        {
+            this.WriteFakeBackup("20261101T000000");
+            this.WriteCacheFiles();
+            this.WriteCacheFile(FullFile, new byte[20_000]);
+
+            InvalidOperationException refusal = await Assert.ThrowsExceptionAsync<InvalidOperationException>(
+                () => this.CreateBackup(retention: BackupRetention.KeepLast(1), change: options => options.MaxTarBytes = 12_000).BackUpAsync());
+
+            StringAssert.Contains(refusal.Message, FullFile);
+            StringAssert.Contains(refusal.Message, "MaxTarBytes");
+            this.AssertStoreHolds("20261101T000000");
+            Assert.IsFalse(Directory.Exists(this.StagingFolder), "nothing was staged");
+        }
+
+        [TestMethod]
+        public async Task BackUp_SplitIntoAStoreOfOneTar_ThrowsNotSupportedAndLeavesTheStore()
+        {
+            this.WriteFakeBackup("20261101T000000");
+            this.WriteLargerCacheFiles();
+            FakeOneTarBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder));
+
+            await Assert.ThrowsExceptionAsync<NotSupportedException>(
+                () => this.CreateBackup(retention: BackupRetention.KeepLast(1), store: store, change: options => options.MaxTarBytes = 12_000).BackUpAsync());
+
+            this.AssertStoreHolds("20261101T000000");
+            Assert.IsFalse(Directory.Exists(this.StagingFolder), "every staged part is deleted");
+        }
+
+        [TestMethod]
+        public async Task BackUp_IntoAStoreWrittenBeforeParts_IsPutAndRestores()
+        {
+            this.WriteCacheFiles();
+            Dictionary<string, byte[]> backedUp = this.RelativeCacheFiles().ToDictionary(file => file, file => File.ReadAllBytes(this.CachePath(file)));
+            FakeOneTarBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder));
+
+            CacheBackupReport report = await this.CreateBackup(store: store).BackUpAsync();
+            Directory.Delete(this.cache.Root, recursive: true);
+            await new DatabentoCacheRestore(new CacheRestoreOptions
+            {
+                CacheRoot = this.cache.Root,
+                Store = store,
+                StagingFolder = this.StagingFolder,
+            }).RestoreAsync(Name);
+
+            Assert.AreEqual(1, report.PartCount);
+            Assert.IsTrue(File.Exists(this.BackupTar));
+            CollectionAssert.AreEqual(backedUp.Keys.ToArray(), this.RelativeCacheFiles());
+        }
+
+        [TestMethod]
+        public async Task BackUp_RetentionOverSplitBackups_DeletesEveryPartOfThem()
+        {
+            this.WriteFakeSplitBackup("20261101T000000", 3);
+            this.WriteFakeSplitBackup("20261102T000000", 2);
+            this.WriteCacheFiles();
+
+            CacheBackupReport report = await this.CreateBackup(retention: BackupRetention.KeepLast(2)).BackUpAsync();
+
+            Assert.AreEqual(1, report.OldBackupsDeleted, "a backup counts once, whatever its parts");
+            CollectionAssert.AreEquivalent(
+                new[]
+                {
+                    "20261102T000000.part001of002.tar", "20261102T000000.part001of002.tar.sha256", "20261102T000000.part002of002.tar", "20261102T000000.part002of002.tar.sha256",
+                    Name + ".tar", Name + ".tar.sha256",
+                },
+                Directory.GetFiles(this.StoreFolder).Select(Path.GetFileName).ToArray());
+        }
+
+        [TestMethod]
+        public async Task BackUp_ProgressOfASplitBackup_NeverGoesBackAndEndsAtTheWhole()
+        {
+            this.WriteLargerCacheFiles();
+            long cacheBytes = this.RelativeCacheFiles().Sum(file => new FileInfo(this.CachePath(file)).Length);
+            FakeProgress<CacheBackupProgress> progress = new();
+
+            await this.CreateBackup(change: options =>
+            {
+                options.MaxTarBytes = 12_000;
+                options.Progress = progress;
+            }).BackUpAsync();
+
+            IReadOnlyList<CacheBackupProgress> reports = progress.Reports;
+            Assert.AreEqual(cacheBytes, reports.First(report => report.Phase == CacheBackupPhase.CheckingTar).BytesDone, "every part is written before any is checked");
+            Assert.AreEqual(100.0, reports[^1].PercentDone);
+            for(int i = 1; i < reports.Count; ++i)
+            {
+                Assert.IsTrue(reports[i].PercentDone >= reports[i - 1].PercentDone, Invariant($"report {i} goes back from {reports[i - 1].PercentDone} to {reports[i].PercentDone}"));
+            }
+        }
+
         private DatabentoCacheBackup CreateBackup(
             BackupRetention retention = null,
             int maxBackupDayFiles = 10_000,
@@ -570,6 +782,36 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             string path = this.CachePath(relativePath);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllBytes(path, bytes);
+        }
+
+        /// <summary>
+        /// Fills the cache with files of a few thousand bytes each, beside its metadata.json, so a limit of a few times that splits the backup
+        /// </summary>
+        private void WriteLargerCacheFiles()
+        {
+            for(int day = 1; day <= 8; ++day)
+            {
+                byte[] dayFileBytes = Enumerable.Range(0, 2_500 + (day * 100)).Select(i => (byte)(i * day)).ToArray();
+                this.WriteCacheFile(Invariant($"OPRA.PILLAR/cbbo-1m/2026/10/{day:00}/SPXW%20%20261016C06600000_2026-10-{day:00}.UTC.dbn.zst"), dayFileBytes);
+            }
+        }
+
+        private string PartPath(int part, int partCount)
+        {
+            return Path.Combine(this.StoreFolder, Invariant($"{Name}.part{part:000}of{partCount:000}.tar"));
+        }
+
+        /// <summary>
+        /// Puts a stand-in split backup into the store's folder, as the local store keeps one
+        /// </summary>
+        private void WriteFakeSplitBackup(string name, int partCount)
+        {
+            Directory.CreateDirectory(this.StoreFolder);
+            for(int part = 1; part <= partCount; ++part)
+            {
+                File.WriteAllBytes(Path.Combine(this.StoreFolder, Invariant($"{name}.part{part:000}of{partCount:000}.tar")), new byte[] { 1 });
+                File.WriteAllText(Path.Combine(this.StoreFolder, Invariant($"{name}.part{part:000}of{partCount:000}.tar.sha256")), "00");
+            }
         }
 
         /// <summary>

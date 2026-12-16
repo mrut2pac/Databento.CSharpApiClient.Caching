@@ -8,9 +8,17 @@ A backup is one uncompressed tar of the whole cache root with a manifest of ever
 
 Backups go wherever an `IBackupStore` keeps them. `LocalDirectoryBackupStore` is a local or synced folder, holding each backup's tar beside its hash in `sha256sum`'s format, so `sha256sum -c 20261119T021530.tar.sha256` checks one without the package. `Retention` keeps the last few (`BackupRetention.KeepLast`) or this month's and then one a month (`BackupRetention.Calendar`).
 
+### Splitting a backup into parts
+
+A store or file system may cap a file's size (FAT32 at 4 GiB less a byte, many cloud uploads at a few GB), or copy large files poorly. `MaxTarBytes` splits a backup that would pass it into several tars, its parts, each at most that many bytes. Each part is a tar of its own, ending in a manifest of the files it holds that also says which part it is of how many, so any one part shows how many there should be. A file is never split across parts, so a cache holding a file too large for a part of its own, with its headers and a manifest, is refused before anything is written; compacted archive files are the largest, a month of a schema each. `MaxTarBytes` is 0 by default, for no limit: the backup is one tar, as before parts, and so is a backup that fits under the limit.
+
+`LocalDirectoryBackupStore` keeps a split backup of three parts as `20261119T021530.part001of003.tar`, `.part002of003.tar` and `.part003of003.tar`, each beside its own `.sha256`, so a part gone is plain to see in the folder and so `sha256sum -c` checks each part. It lists the backup once, by its name, and retention counts it once and deletes every part. Every part is written and read back in the staging folder before any goes into the store, so the staging folder still needs room for the whole cache.
+
+A restore reads every part into the staging folder and checks each against its manifest and its stored hash, and checks the parts against each other: all of the one backup, numbered in order, each saying the backup has as many parts as the store keeps, and none holding a file another holds. A part missing, damaged or of another backup refuses the restore before it touches the cache. Backups written before parts, and split backups from a store that kept them, restore the same way.
+
 ## Restores
 
-A restore unpacks the backup into the staging folder and checks every file and the tar's hash before it touches the cache. Then it clears the cache as `ExistingFiles` says and moves the backup's files in:
+A restore unpacks the backup into the staging folder, every part of a split one, and checks every file and each tar's hash before it touches the cache. Then it clears the cache as `ExistingFiles` says and moves the backup's files in:
 
 - **`Keep`**, the default: deletes the archive files and keeps the cache's own day files, since they are served first and may be downloads made after the backup.
 - **`MoveAside`**: moves everything into `<root>.bak_<yyyyMMddTHHmmss>` beside it, for a cache whose files can't be trusted, such as ones a faulty release wrote.
@@ -22,8 +30,8 @@ A restore unpacks the backup into the staging folder and checks every file and t
 
 Set `Progress` on either run's options to follow it; a handler that throws loses its report and changes nothing. Both estimate the time left by their recent pace, the bytes of their last 200 reports, or last two minutes when they took less.
 
-- **A backup** tells a `CacheBackupProgress` as each step starts, and about a thousand times within each step that reads bytes. The steps (`Phase`) are `WritingTar`, `CheckingTar` and `Storing`. It goes by the cache's bytes, read twice: once as the files go into the tar, and once more as the tar is read back, counted in proportion to the files it holds. So `PercentDone` is 50 when the tar is written, and `BytesDone` of `PlannedBytes`, `Elapsed` and `EstimatedRemaining` follow from it. `IBackupStore.PutAsync` tells no progress, so `Storing` is told once, as it starts, at 100%, and the store's time is not in the estimate.
-- **A restore** tells a `CacheRestoreProgress` as it starts reading the backup, about a thousand times while it reads, and as it starts moving the files in. The steps are `ReadingBackup` and `SwappingIn`; a dry run has only the first. It goes by the bytes of the backup's tar. `PlannedBytes`, `PercentDone` and `EstimatedRemaining` are `null` when the store's stream does not tell its length; `LocalDirectoryBackupStore`'s does.
+- **A backup** tells a `CacheBackupProgress` as each step starts, and about a thousand times within each step that reads bytes. The steps (`Phase`) are `WritingTar`, `CheckingTar` and `Storing`. It goes by the cache's bytes, read twice: once as the files go into the tar, or into each part in turn, and once more as the tars are read back, counted in proportion to the files they hold. So `PercentDone` is 50 when every tar is written, and `BytesDone` of `PlannedBytes`, `Elapsed` and `EstimatedRemaining` follow from it. The store's `PutAsync` tells no progress, so `Storing` is told once, as it starts, at 100%, and the store's time is not in the estimate.
+- **A restore** tells a `CacheRestoreProgress` as it starts reading the backup, or each part, about a thousand times while it reads, and as it starts moving the files in. The steps are `ReadingBackup` and `SwappingIn`; a dry run has only the first. It goes by the bytes of the backup's tars, which for a split backup it opens once each before reading to add up. `PlannedBytes`, `PercentDone` and `EstimatedRemaining` are `null` when the store's streams do not tell their length; `LocalDirectoryBackupStore`'s do.
 
 ## Shut the application down first
 
@@ -35,18 +43,23 @@ Two interfaces let a host plug in its own pieces: `IBackupStore`, where backups 
 
 ### Your own backup store
 
-`LocalDirectoryBackupStore` keeps backups in a folder. To keep them elsewhere, in cloud storage or on a backup server, implement `IBackupStore`. A backup reaches the store as a finished, checked tar in the staging folder, with its name (its start, UTC, `yyyyMMddTHHmmss`) and its SHA-256. The store must keep to this contract:
+`LocalDirectoryBackupStore` keeps backups in a folder. To keep them elsewhere, in cloud storage or on a backup server, implement `IBackupStore`. A backup reaches the store as its finished, checked tars in the staging folder, one unless `MaxTarBytes` split it, each with its SHA-256, under the backup's name (its start, UTC, `yyyyMMddTHHmmss`). The store must keep to this contract:
 
-- **A backup is there whole or not at all.** On return from `PutAsync` it is complete; on a failure nothing of it is. A reader never sees one half put or half deleted.
-- **`PutAsync` refuses a name the store already holds,** and may move the tar out of the staging folder rather than copy it.
-- **`ListAsync` lists backup names only, oldest first,** and nothing else the store holds. The names sort by time, so ordinal order is oldest first.
-- **`GetSha256Async` returns the hash given to `PutAsync`,** lowercase hex. A restore checks the tar against it.
-- **`DeleteAsync` unlists the backup as soon as it starts,** even if the delete then fails part way.
+- **A backup is there whole or not at all, every part.** On return from `PutAsync` it is complete; on a failure nothing of it is. A reader never sees one half put or half deleted.
+- **`PutAsync` refuses a name the store already holds,** and may move the tars out of the staging folder rather than copy them.
+- **`ListAsync` lists backup names only, oldest first, each once however many parts it has,** and nothing else the store holds. The names sort by time, so ordinal order is oldest first.
+- **`GetPartCountAsync` returns the number of parts,** 1 for a backup that is not split. Counting to the highest part kept is enough: a part missing below it fails its read, and one missing after it is found by the manifests.
+- **`OpenReadAsync` and `GetSha256Async` take the part, from 1,** and return its bytes and the hash given to `PutAsync` with it, lowercase hex. A restore checks each part against it.
+- **`DeleteAsync` deletes every part, and unlists the backup as soon as it starts,** even if the delete then fails part way.
 - **`Location`** names the store in messages and reports.
 
-A store on Azure Blob Storage, with each tar a blob and its hash in the blob's metadata. An upload is committed whole, so a half-put backup is never listed:
+Before 2.3 the calls had no part: `PutAsync(name, tarPath, sha256)`, `OpenReadAsync(name)` and `GetSha256Async(name)`. They are obsolete and leave `IBackupStore` in 3.0.0; until then a store implements them too, forwarding to the part calls as below. A store that forwards them so must implement every part call: their default implementations call the calls without a part, and the two would call each other without end. A store written before 2.3 keeps compiling and working: the part calls' default implementations serve it for a backup of one tar, and a split put into it throws `NotSupportedException`.
+
+A store on Azure Blob Storage, with each part a blob and its hash in the blob's metadata. A backup of one tar stays `<name>.tar`, as before parts, so the backups already there are still listed and restored, and a split one is `<name>.part001.tar` and on. An upload is committed whole, and part 1 goes up last with the number of parts, so a half-put backup is never listed:
 
 ```csharp
+using System.Globalization;
+
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
@@ -62,14 +75,41 @@ public sealed class AzureBlobBackupStore : IBackupStore
 
     public string Location => this.container.Uri.ToString();
 
-    public async Task PutAsync(string name, string tarPath, string sha256, CancellationToken cancellationToken = default)
+    public async Task PutAsync(string name, IReadOnlyList<BackupPart> parts, CancellationToken cancellationToken = default)
     {
-        BlobUploadOptions options = new()
+        if(await this.Blob(name, 1, 1).ExistsAsync(cancellationToken) || await this.Blob(name, 1, 2).ExistsAsync(cancellationToken))
         {
-            Metadata = new Dictionary<string, string> { ["sha256"] = sha256 },
-            Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All },   // refuses a name already there
-        };
-        await this.Blob(name).UploadAsync(tarPath, options, cancellationToken);
+            throw new IOException($"{this.Location} already holds a backup named {name}.");
+        }
+
+        try
+        {
+            // part 1 last: the backup is listed once it is there
+            for(int part = parts.Count; part >= 1; --part)
+            {
+                Dictionary<string, string> metadata = new() { ["sha256"] = parts[part - 1].Sha256 };
+                if(part == 1)
+                {
+                    metadata["parts"] = parts.Count.ToString(CultureInfo.InvariantCulture);
+                }
+
+                BlobUploadOptions options = new()
+                {
+                    Metadata = metadata,
+                    Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All },   // refuses a name already there
+                };
+                await this.Blob(name, part, parts.Count).UploadAsync(parts[part - 1].TarPath, options, cancellationToken);
+            }
+        }
+        catch
+        {
+            for(int part = 2; part <= parts.Count; ++part)
+            {
+                await this.Blob(name, part, parts.Count).DeleteIfExistsAsync();
+            }
+
+            throw;
+        }
     }
 
     public async Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default)
@@ -77,9 +117,13 @@ public sealed class AzureBlobBackupStore : IBackupStore
         List<string> names = new();
         await foreach(BlobItem item in this.container.GetBlobsAsync(cancellationToken: cancellationToken))
         {
-            if(item.Name.EndsWith(".tar", StringComparison.Ordinal))
+            // "<name>.tar" for a backup of one tar, "<name>.part001.tar" for a split one's first part
+            string stem = item.Name.EndsWith(".part001.tar", StringComparison.Ordinal) ? item.Name[..^".part001.tar".Length]
+                : item.Name.EndsWith(".tar", StringComparison.Ordinal) && !item.Name.Contains(".part", StringComparison.Ordinal) ? item.Name[..^".tar".Length]
+                : null;
+            if(stem != null)
             {
-                names.Add(item.Name[..^".tar".Length]);
+                names.Add(stem);
             }
         }
 
@@ -87,25 +131,64 @@ public sealed class AzureBlobBackupStore : IBackupStore
         return names;
     }
 
-    public async Task<Stream> OpenReadAsync(string name, CancellationToken cancellationToken = default)
+    public async Task<int> GetPartCountAsync(string name, CancellationToken cancellationToken = default)
     {
-        return await this.Blob(name).OpenReadAsync(cancellationToken: cancellationToken);
+        if(await this.Blob(name, 1, 1).ExistsAsync(cancellationToken))
+        {
+            return 1;
+        }
+
+        BlobProperties properties = await this.Blob(name, 1, 2).GetPropertiesAsync(cancellationToken: cancellationToken);
+        return int.Parse(properties.Metadata["parts"], CultureInfo.InvariantCulture);
     }
 
-    public async Task<string> GetSha256Async(string name, CancellationToken cancellationToken = default)
+    public async Task<Stream> OpenReadAsync(string name, int part, CancellationToken cancellationToken = default)
     {
-        BlobProperties properties = await this.Blob(name).GetPropertiesAsync(cancellationToken: cancellationToken);
+        return await (await this.StoredBlobAsync(name, part, cancellationToken)).OpenReadAsync(cancellationToken: cancellationToken);
+    }
+
+    public async Task<string> GetSha256Async(string name, int part, CancellationToken cancellationToken = default)
+    {
+        BlobProperties properties = await (await this.StoredBlobAsync(name, part, cancellationToken)).GetPropertiesAsync(cancellationToken: cancellationToken);
         return properties.Metadata["sha256"];
     }
 
     public async Task DeleteAsync(string name, CancellationToken cancellationToken = default)
     {
-        await this.Blob(name).DeleteIfExistsAsync(cancellationToken: cancellationToken);
+        // the first tar first, which unlists the backup, then whatever parts are left, so a delete that stopped part way finishes the next time
+        await this.Blob(name, 1, 1).DeleteIfExistsAsync(cancellationToken: cancellationToken);
+        await this.Blob(name, 1, 2).DeleteIfExistsAsync(cancellationToken: cancellationToken);
+        await foreach(BlobItem item in this.container.GetBlobsAsync(prefix: name + ".part", cancellationToken: cancellationToken))
+        {
+            await this.container.DeleteBlobIfExistsAsync(item.Name, cancellationToken: cancellationToken);
+        }
     }
 
-    private BlobClient Blob(string name)
+    // the calls without a part, which leave IBackupStore in 3.0.0
+    public Task PutAsync(string name, string tarPath, string sha256, CancellationToken cancellationToken = default)
     {
-        return this.container.GetBlobClient(name + ".tar");
+        return this.PutAsync(name, new[] { new BackupPart(tarPath, sha256) }, cancellationToken);
+    }
+
+    public Task<Stream> OpenReadAsync(string name, CancellationToken cancellationToken = default)
+    {
+        return this.OpenReadAsync(name, 1, cancellationToken);
+    }
+
+    public Task<string> GetSha256Async(string name, CancellationToken cancellationToken = default)
+    {
+        return this.GetSha256Async(name, 1, cancellationToken);
+    }
+
+    private async Task<BlobClient> StoredBlobAsync(string name, int part, CancellationToken cancellationToken)
+    {
+        BlobClient oneTar = this.Blob(name, 1, 1);
+        return part == 1 && await oneTar.ExistsAsync(cancellationToken) ? oneTar : this.Blob(name, part, 2);
+    }
+
+    private BlobClient Blob(string name, int part, int partCount)
+    {
+        return this.container.GetBlobClient(partCount == 1 ? $"{name}.tar" : $"{name}.part{part:000}.tar");
     }
 }
 ```
