@@ -14,7 +14,8 @@ using Databento.CSharpApiClient.Caching.Progress;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// Restores a cache root from a backup in the store. The tar is unpacked into the staging folder and every file, the tar's SHA-256 and its <c>metadata.json</c> checked there;
+    /// Restores a cache root from a backup in the store. The tar, or every part of a split backup, is unpacked into the staging folder and every file, each tar's SHA-256 and the backup's
+    /// <c>metadata.json</c> checked there, a split backup's parts all of the one backup and none missing;
     /// only then is the cache cleared as <see cref="CacheRestoreOptions.ExistingFiles"/> says and the backup's files moved in: by default its archive and temporary files are deleted and its day files
     /// kept. Throughout, the root's lock keeps compactions and backups off and the marker <c>RESTORE_IN_PROGRESS</c> keeps new cached clients off. The restore holds <c>owner.lock</c> while it runs,
     /// so it does not start beside a running owner and no owner opens during it; a reader, which takes no lock, is what <see cref="CacheRestoreOptions.InUseChecker"/> is for.
@@ -369,29 +370,56 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Unpacks the backup into the restore directory, checking every file against the manifest, the tar against its stored SHA-256 and its <c>metadata.json</c> against what this package accepts
+        /// Unpacks the backup into the restore directory, every part of it, checking every file against its part's manifest, each tar against its stored SHA-256, the parts against each other
+        /// and the backup's <c>metadata.json</c> against what this package accepts
         /// </summary>
+        /// <returns>The backup's manifest, its parts' files together</returns>
         private async Task<BackupManifest> UnpackCheckedAsync(string backupName, string restoreDirectory, RestoreProgressTeller progress, CancellationToken cancellationToken)
         {
             this.options.Logger.Unpacking(backupName, restoreDirectory);
-            string expectedSha256 = await this.options.Store.GetSha256Async(backupName, cancellationToken).ConfigureAwait(false);
-            Stream tarStream = await this.options.Store.OpenReadAsync(backupName, cancellationToken).ConfigureAwait(false);
-            BackupManifest manifest;
-            ByteProgress readProgress = progress.StartReading(tarStream);
-            HashingReadStream hashingStream = new(tarStream, onBytesRead: readProgress == null ? null : readProgress.Add);
-            await using(hashingStream.ConfigureAwait(false))
+            int partCount = await this.options.Store.GetPartCountAsync(backupName, cancellationToken).ConfigureAwait(false);
+            if(partCount < 1)
             {
-                manifest = await BackupTar.ReadAsync(hashingStream, restoreDirectory, cancellationToken).ConfigureAwait(false);
-                if(BackupName.Format(manifest.RunStartUtc) != backupName)
+                throw new InvalidDataException(Invariant($"{this.options.Store.Location} says the backup {backupName} has {partCount} parts."));
+            }
+
+            long? splitBackupBytes = partCount > 1 && progress.IsTelling ? await this.MeasureSplitBackupBytesAsync(backupName, partCount, cancellationToken).ConfigureAwait(false) : null;
+            BackupManifest backupManifest = null;
+            HashSet<string> heldPaths = new(StringComparer.OrdinalIgnoreCase);
+            for(int part = 1; part <= partCount; ++part)
+            {
+                string partLabel = partCount == 1 ? Invariant($"The backup {backupName}") : Invariant($"Part {part} of the backup {backupName}");
+                string expectedSha256 = await this.options.Store.GetSha256Async(backupName, part, cancellationToken).ConfigureAwait(false);
+                Stream tarStream = await this.options.Store.OpenReadAsync(backupName, part, cancellationToken).ConfigureAwait(false);
+                BackupManifest partManifest;
+                ByteProgress readProgress = progress.StartReading(tarStream, partCount, splitBackupBytes);
+                HashingReadStream hashingStream = new(tarStream, onBytesRead: readProgress == null ? null : readProgress.Add);
+                await using(hashingStream.ConfigureAwait(false))
                 {
-                    throw new InvalidDataException(Invariant($"The backup {backupName} holds the manifest of the backup started {manifest.RunStartUtc:yyyy-MM-dd HH:mm:ss} UTC."));
+                    partManifest = await BackupTar.ReadAsync(hashingStream, restoreDirectory, cancellationToken, heldPaths).ConfigureAwait(false);
+                    if(BackupName.Format(partManifest.RunStartUtc) != backupName)
+                    {
+                        throw new InvalidDataException(Invariant($"{partLabel} holds the manifest of the backup started {partManifest.RunStartUtc:yyyy-MM-dd HH:mm:ss} UTC."));
+                    }
+
+                    BackupTar.ThrowIfNotThePart(partManifest, partLabel, part, partCount);
+                    progress.FinishReading(hashingStream.BytesRead);
+                    string sha256 = hashingStream.GetHashHex();
+                    if(!string.Equals(sha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException(Invariant($"{partLabel} has SHA-256 {sha256}, but was stored with {expectedSha256}."));
+                    }
                 }
 
-                progress.FinishReading(hashingStream.BytesRead);
-                string sha256 = hashingStream.GetHashHex();
-                if(!string.Equals(sha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                if(backupManifest == null)
                 {
-                    throw new InvalidDataException(Invariant($"The backup {backupName} has SHA-256 {sha256}, but was stored with {expectedSha256}."));
+                    backupManifest = partManifest;
+                }
+                else
+                {
+                    backupManifest.Files.AddRange(partManifest.Files);
+                    backupManifest.FileCount += partManifest.FileCount;
+                    backupManifest.TotalBytes += partManifest.TotalBytes;
                 }
             }
 
@@ -400,8 +428,39 @@ namespace Databento.CSharpApiClient.Caching
                 throw new InvalidDataException(Invariant($"The backup {backupName} holds no {CacheMetadata.FileName}, so it is no backup of a cache this package wrote."));
             }
 
-            this.options.Logger.BackupChecked(backupName, manifest.FileCount, manifest.TotalBytes);
-            return manifest;
+            this.options.Logger.BackupChecked(backupName, backupManifest.FileCount, backupManifest.TotalBytes);
+            return backupManifest;
+        }
+
+        /// <summary>
+        /// Gets the bytes of a split backup's parts together, for the progress, from what each part's stream tells, or <c>null</c> when one does not tell or cannot be opened
+        /// </summary>
+        private async Task<long?> MeasureSplitBackupBytesAsync(string backupName, int partCount, CancellationToken cancellationToken)
+        {
+            long backupBytes = 0;
+            for(int part = 1; part <= partCount; ++part)
+            {
+                try
+                {
+                    Stream tarStream = await this.options.Store.OpenReadAsync(backupName, part, cancellationToken).ConfigureAwait(false);
+                    await using(tarStream.ConfigureAwait(false))
+                    {
+                        if(!tarStream.CanSeek)
+                        {
+                            return null;
+                        }
+
+                        backupBytes += tarStream.Length;
+                    }
+                }
+                catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)
+                {
+                    // a part that cannot be opened fails the reading that follows, which says why
+                    return null;
+                }
+            }
+
+            return backupBytes;
         }
 
         /// <summary>
@@ -555,6 +614,11 @@ namespace Databento.CSharpApiClient.Caching
 
             private long bytesDone;
 
+            /// <summary>
+            /// The bytes of the parts read before the one being read
+            /// </summary>
+            private long earlierPartBytes;
+
             private long? plannedBytes;
 
             private readonly PaceWindow pace = new();
@@ -567,39 +631,50 @@ namespace Databento.CSharpApiClient.Caching
             }
 
             /// <summary>
-            /// Tells the reading's start, with the tar's size when its stream tells it
+            /// Gets whether a handler is told the progress.
             /// </summary>
-            /// <returns>The counter of the bytes read, or <c>null</c> with no handler</returns>
-            public ByteProgress StartReading(Stream tarStream)
+            public bool IsTelling => this.progress != null;
+
+            /// <summary>
+            /// Tells the reading of a part's start, with the bytes planned: the tar's size, when its stream tells it, for a backup of one tar, and the parts' sizes together for a split one
+            /// </summary>
+            /// <param name="tarStream">The part's stream</param>
+            /// <param name="partCount">The number of parts the backup has</param>
+            /// <param name="splitBackupBytes">The bytes of a split backup's parts together, or <c>null</c> when not known</param>
+            /// <returns>The counter of the part's bytes read, or <c>null</c> with no handler</returns>
+            public ByteProgress StartReading(Stream tarStream, int partCount, long? splitBackupBytes)
             {
                 if(this.progress == null)
                 {
                     return null;
                 }
 
+                long? partBytes;
                 try
                 {
-                    this.plannedBytes = tarStream.CanSeek ? tarStream.Length : null;
+                    partBytes = tarStream.CanSeek ? tarStream.Length : null;
                 }
                 catch(Exception ex) when(ex is NotSupportedException || ex is IOException)
                 {
-                    this.plannedBytes = null;
+                    partBytes = null;
                 }
 
+                this.earlierPartBytes = this.bytesDone;
+                this.plannedBytes = partCount == 1 ? partBytes : splitBackupBytes;
                 this.ReportPhase(CacheRestorePhase.ReadingBackup);
-                return new ByteProgress(this.plannedBytes, done =>
+                return new ByteProgress(partBytes, done =>
                 {
-                    this.bytesDone = done;
+                    this.bytesDone = this.earlierPartBytes + done;
                     this.ReportPhase(CacheRestorePhase.ReadingBackup);
                 });
             }
 
             /// <summary>
-            /// Counts the whole tar as read, once it is
+            /// Counts the whole part as read, once it is
             /// </summary>
             public void FinishReading(long bytesRead)
             {
-                this.bytesDone = bytesRead;
+                this.bytesDone = this.earlierPartBytes + bytesRead;
             }
 
             /// <summary>

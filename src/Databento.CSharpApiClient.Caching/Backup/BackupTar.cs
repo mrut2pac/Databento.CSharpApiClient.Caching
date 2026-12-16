@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Formats.Tar;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,6 +31,28 @@ namespace Databento.CSharpApiClient.Caching.Backup
 
         private const int FileStreamBufferSize = 1024 * 1024;
 
+        /// <summary>
+        /// Size of a tar block, which every header takes and every entry's data is padded to
+        /// </summary>
+        private const int TarBlockBytes = 512;
+
+        /// <summary>
+        /// The two zero blocks that end a tar
+        /// </summary>
+        private const int TarEndBytes = 2 * TarBlockBytes;
+
+        /// <summary>
+        /// The most a PAX entry's extended header adds besides the entry's name: its times, and its size past 8 GB
+        /// </summary>
+        private const int MaxPaxRecordBytes = 256;
+
+        /// <summary>
+        /// The most a manifest's JSON takes besides its files, and the most each file adds besides its escaped path
+        /// </summary>
+        private const int MaxManifestHeadJsonBytes = 512;
+
+        private const int MaxManifestFileJsonBytes = 200;
+
         private static readonly JsonSerializerOptions ManifestJsonOptions = new()
         {
             WriteIndented = true,
@@ -55,57 +78,152 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// <returns>The manifest written</returns>
         public static async Task<BackupManifest> WriteAsync(string cacheRoot, string tarPath, DateTime startUtc, CancellationToken cancellationToken, Action<int> onBytesRead = null)
         {
-            BackupManifest manifest = new()
-            {
-                FormatVersion = ManifestFormatVersion,
-                RunStartUtc = startUtc,
-            };
+            IReadOnlyList<BackupManifest> manifests = await WritePartsAsync(cacheRoot, _ => tarPath, startUtc, 0, cancellationToken, onBytesRead).ConfigureAwait(false);
+            return manifests[0];
+        }
 
-            FileStream tarStream = new(tarPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, FileStreamBufferSize, useAsync: true);
-            await using(tarStream.ConfigureAwait(false))
+        /// <summary>
+        /// Writes every file under the cache root as <see cref="WriteAsync"/> does, into one tar or, past <paramref name="maxTarBytes"/>, into parts of at most that many bytes, each ending
+        /// in a manifest of its own files that says which part it is; a file is never split across parts. A backup that fits in one tar is written as without a limit.
+        /// </summary>
+        /// <param name="cacheRoot">The cache root to back up</param>
+        /// <param name="getPartPath">Gets the tar to create for a part, from 1; one already there is not overwritten</param>
+        /// <param name="startUtc">When the backup started, recorded in each manifest</param>
+        /// <param name="maxTarBytes">The most bytes a tar may take, or 0 for no limit</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <param name="onBytesRead">What is told the bytes of each read of a cache file, for the run's progress, or <c>null</c></param>
+        /// <returns>The manifests written, part 1 first</returns>
+        /// <exception cref="InvalidOperationException">A file is too large for a part of its own</exception>
+        public static async Task<IReadOnlyList<BackupManifest>> WritePartsAsync(
+            string cacheRoot,
+            Func<int, string> getPartPath,
+            DateTime startUtc,
+            long maxTarBytes,
+            CancellationToken cancellationToken,
+            Action<int> onBytesRead = null)
+        {
+            List<BackupManifest> manifests = new();
+            PartWriter partWriter = null;
+            try
             {
-                TarWriter writer = new(tarStream, TarEntryFormat.Pax, leaveOpen: true);
-                await using(writer.ConfigureAwait(false))
+                foreach(string sourcePath in Directory.EnumerateFiles(cacheRoot, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
                 {
-                    foreach(string sourcePath in Directory.EnumerateFiles(cacheRoot, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+                    cancellationToken.ThrowIfCancellationRequested();
+                    string entryName = Path.GetRelativePath(cacheRoot, sourcePath).Replace(Path.DirectorySeparatorChar, '/');
+                    if(IsLeftOut(sourcePath, entryName))
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        string entryName = Path.GetRelativePath(cacheRoot, sourcePath).Replace(Path.DirectorySeparatorChar, '/');
-                        if(IsLeftOut(sourcePath, entryName))
-                        {
-                            continue;
-                        }
-
-                        if(entryName == ManifestEntryName)
-                        {
-                            throw new IOException(Invariant($"{sourcePath} has the name of the backup's manifest, so the cache root cannot be backed up."));
-                        }
-
-                        BackupManifestFile file = await WriteEntryAsync(writer, sourcePath, entryName, onBytesRead, cancellationToken).ConfigureAwait(false);
-                        if(file != null)
-                        {
-                            manifest.Files.Add(file);
-                            ++manifest.FileCount;
-                            manifest.TotalBytes += file.Size;
-                        }
+                        continue;
                     }
 
-                    using(MemoryStream manifestStream = new(JsonSerializer.SerializeToUtf8Bytes(manifest, ManifestJsonOptions)))
+                    if(entryName == ManifestEntryName)
                     {
-                        PaxTarEntry manifestEntry = new(TarEntryType.RegularFile, ManifestEntryName)
-                        {
-                            DataStream = manifestStream,
-                        };
+                        throw new IOException(Invariant($"{sourcePath} has the name of the backup's manifest, so the cache root cannot be backed up."));
+                    }
 
-                        await writer.WriteEntryAsync(manifestEntry, cancellationToken).ConfigureAwait(false);
+                    FileStream sourceFileStream = OpenCacheFileOrNull(sourcePath);
+                    if(sourceFileStream == null)
+                    {
+                        continue;
+                    }
+
+                    await using(sourceFileStream.ConfigureAwait(false))
+                    {
+                        long fileBytes = sourceFileStream.Length;
+                        if(maxTarBytes > 0 && partWriter != null && !partWriter.HasRoomFor(entryName, fileBytes, maxTarBytes))
+                        {
+                            manifests.Add(await partWriter.FinishAsync(manifests.Count + 1, lastPart: false, maxTarBytes, cancellationToken).ConfigureAwait(false));
+                            await partWriter.DisposeAsync().ConfigureAwait(false);
+                            partWriter = null;
+                        }
+
+                        if(partWriter == null)
+                        {
+                            if(maxTarBytes > 0 && !PartWriter.FitsInAPartOfItsOwn(entryName, fileBytes, maxTarBytes))
+                            {
+                                throw CreateFileTooLargeException(entryName, fileBytes, maxTarBytes);
+                            }
+
+                            partWriter = new PartWriter(getPartPath(manifests.Count + 1), startUtc);
+                        }
+
+                        await partWriter.WriteFileAsync(sourcePath, sourceFileStream, entryName, onBytesRead, cancellationToken).ConfigureAwait(false);
                     }
                 }
 
-                await tarStream.FlushAsync(cancellationToken).ConfigureAwait(false);
-                tarStream.Flush(flushToDisk: true);
+                // a backup that fits in one tar has the manifest of before parts
+                partWriter ??= new PartWriter(getPartPath(manifests.Count + 1), startUtc);
+                manifests.Add(manifests.Count == 0
+                    ? await partWriter.FinishAsync(null, null, maxTarBytes, cancellationToken).ConfigureAwait(false)
+                    : await partWriter.FinishAsync(manifests.Count + 1, lastPart: true, maxTarBytes, cancellationToken).ConfigureAwait(false));
+            }
+            finally
+            {
+                if(partWriter != null)
+                {
+                    await partWriter.DisposeAsync().ConfigureAwait(false);
+                }
             }
 
-            return manifest;
+            return manifests;
+        }
+
+        /// <summary>
+        /// Throws when a file under the cache root is too large for a part of <paramref name="maxTarBytes"/> of its own, with its headers and manifest, before any is written
+        /// </summary>
+        /// <exception cref="InvalidOperationException">A file is too large for a part of its own</exception>
+        public static void ThrowIfAFileExceedsAPart(string cacheRoot, long maxTarBytes)
+        {
+            foreach(string sourcePath in Directory.EnumerateFiles(cacheRoot, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            {
+                string entryName = Path.GetRelativePath(cacheRoot, sourcePath).Replace(Path.DirectorySeparatorChar, '/');
+                if(IsLeftOut(sourcePath, entryName))
+                {
+                    continue;
+                }
+
+                long fileBytes;
+                try
+                {
+                    fileBytes = new FileInfo(sourcePath).Length;
+                }
+                catch(Exception ex) when(ex is FileNotFoundException || ex is DirectoryNotFoundException)
+                {
+                    // a day file replaced, or an archive file a run retired, since the listing
+                    continue;
+                }
+
+                if(!PartWriter.FitsInAPartOfItsOwn(entryName, fileBytes, maxTarBytes))
+                {
+                    throw CreateFileTooLargeException(entryName, fileBytes, maxTarBytes);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Throws unless a tar's manifest says it is the part the store keeps it as: a tar of a backup of one tar says nothing, and of a split backup each part says its number
+        /// and only the last says it is the last, so a part the store lost after any other is found
+        /// </summary>
+        /// <exception cref="InvalidDataException">The manifest is of another part, or the part is not where the parts end as the store keeps them</exception>
+        public static void ThrowIfNotThePart(BackupManifest partManifest, string partLabel, int part, int partCount)
+        {
+            int statedPart = partManifest.Part ?? 1;
+            bool statedLast = partManifest.LastPart ?? partManifest.Part == null;
+            if(partCount > 1 && partManifest.Part == null)
+            {
+                throw new InvalidDataException(Invariant($"{partLabel} is a tar of a backup that is not split, but the store keeps {partCount} parts."));
+            }
+
+            if(statedPart != part)
+            {
+                throw new InvalidDataException(Invariant($"{partLabel} holds the manifest of part {statedPart}."));
+            }
+
+            if(statedLast != (part == partCount))
+            {
+                throw new InvalidDataException(statedLast
+                    ? Invariant($"{partLabel} is its last part, but the store keeps {partCount}.")
+                    : Invariant($"{partLabel} is not its last part, but the store keeps only {partCount}: a later part is missing."));
+            }
         }
 
         /// <summary>
@@ -142,13 +260,14 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// <param name="tarStream">The tar's bytes</param>
         /// <param name="extractFolder">The folder the files are written into under their relative paths, or <c>null</c> to only check them</param>
         /// <param name="cancellationToken">Cancellation token</param>
+        /// <param name="earlierPartPaths">The paths the earlier parts of a split backup held, compared ignoring case, which this tar's are added to; <c>null</c> for a backup of one tar</param>
         /// <returns>The tar's manifest</returns>
-        /// <exception cref="InvalidDataException">The tar is damaged, or differs from its manifest</exception>
-        public static async Task<BackupManifest> ReadAsync(Stream tarStream, string extractFolder, CancellationToken cancellationToken)
+        /// <exception cref="InvalidDataException">The tar is damaged, differs from its manifest, or holds a file an earlier part held</exception>
+        public static async Task<BackupManifest> ReadAsync(Stream tarStream, string extractFolder, CancellationToken cancellationToken, HashSet<string> earlierPartPaths = null)
         {
             // paths match exactly, as a case-sensitive disk reads them; two differing only in case would collide on a case-insensitive one
             Dictionary<string, BackupManifestFile> found = new(StringComparer.Ordinal);
-            HashSet<string> foundIgnoringCase = new(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> foundIgnoringCase = earlierPartPaths ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             BackupManifest manifest = null;
             try
             {
@@ -207,36 +326,29 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 || string.Equals(entryName, CacheRestoreMarker.FileName, StringComparison.Ordinal);
         }
 
-        private static async Task<BackupManifestFile> WriteEntryAsync(TarWriter writer, string sourcePath, string entryName, Action<int> onBytesRead, CancellationToken cancellationToken)
+        private static FileStream OpenCacheFileOrNull(string sourcePath)
         {
-            FileStream sourceFileStream;
             try
             {
-                sourceFileStream = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileStreamBufferSize, useAsync: true);
+                return new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileStreamBufferSize, useAsync: true);
             }
             catch(Exception ex) when(ex is FileNotFoundException || ex is DirectoryNotFoundException)
             {
                 // a day file replaced, or an archive file a run retired, between the listing and the copy
                 return null;
             }
+        }
 
-            HashingReadStream hashingStream = new(sourceFileStream, sourceLength: sourceFileStream.Length, onBytesRead: onBytesRead);
-            await using(hashingStream.ConfigureAwait(false))
-            {
-                PaxTarEntry entry = new(TarEntryType.RegularFile, entryName)
-                {
-                    DataStream = hashingStream,
-                    ModificationTime = File.GetLastWriteTimeUtc(sourceFileStream.SafeFileHandle),
-                };
+        private static InvalidOperationException CreateFileTooLargeException(string entryName, long fileBytes, long maxTarBytes)
+        {
+            return new InvalidOperationException(
+                Invariant($"{entryName} is {fileBytes:N0} bytes, which with its tar headers and its part's manifest is more than MaxTarBytes ({maxTarBytes:N0}) allows a part, and a file is ")
+                    + Invariant($"never split across parts, so the cache was not backed up: raise MaxTarBytes."));
+        }
 
-                await writer.WriteEntryAsync(entry, cancellationToken).ConfigureAwait(false);
-                return new BackupManifestFile
-                {
-                    RelativePath = entryName,
-                    Size = hashingStream.BytesRead,
-                    Sha256 = hashingStream.GetHashHex(),
-                };
-            }
+        private static long RoundUpToTarBlock(long bytes)
+        {
+            return (bytes + TarBlockBytes - 1) / TarBlockBytes * TarBlockBytes;
         }
 
         private static async Task<BackupManifest> ReadManifestAsync(TarEntry entry, CancellationToken cancellationToken)
@@ -369,6 +481,140 @@ namespace Databento.CSharpApiClient.Caching.Backup
             if(manifest.FileCount != manifest.Files.Count || manifest.TotalBytes != manifest.Files.Sum(file => file.Size))
             {
                 throw new InvalidDataException(Invariant($"The backup's manifest counts {manifest.FileCount:N0} files, {manifest.TotalBytes:N0} bytes, but lists {manifest.Files.Count:N0}."));
+            }
+        }
+
+        /// <summary>
+        /// Writes one tar of a backup: its files, then its manifest, keeping count of the bytes its manifest may take, so a split backup can tell whether the next file still fits
+        /// </summary>
+        private sealed class PartWriter : IAsyncDisposable
+        {
+            private readonly FileStream tarStream;
+
+            private readonly TarWriter writer;
+
+            private readonly BackupManifest manifest;
+
+            private long maxManifestJsonBytes = MaxManifestHeadJsonBytes;
+
+            private bool disposed;
+
+            public PartWriter(string tarPath, DateTime startUtc)
+            {
+                this.manifest = new BackupManifest
+                {
+                    FormatVersion = ManifestFormatVersion,
+                    RunStartUtc = startUtc,
+                };
+
+                this.tarStream = new FileStream(tarPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, FileStreamBufferSize, useAsync: true);
+                this.writer = new TarWriter(this.tarStream, TarEntryFormat.Pax, leaveOpen: true);
+            }
+
+            /// <summary>
+            /// Gets whether a file fits in a part with nothing else but its manifest
+            /// </summary>
+            public static bool FitsInAPartOfItsOwn(string entryName, long fileBytes, long maxTarBytes)
+            {
+                return GetMaxEntryBytes(entryName, fileBytes) + GetMaxManifestEntryBytes(MaxManifestHeadJsonBytes + GetMaxManifestFileJsonBytes(entryName)) + TarEndBytes <= maxTarBytes;
+            }
+
+            /// <summary>
+            /// Gets whether the file still fits in this part, with the part's manifest listing it and the tar's end
+            /// </summary>
+            public bool HasRoomFor(string entryName, long fileBytes, long maxTarBytes)
+            {
+                long manifestBytes = GetMaxManifestEntryBytes(this.maxManifestJsonBytes + GetMaxManifestFileJsonBytes(entryName));
+                return this.tarStream.Position + GetMaxEntryBytes(entryName, fileBytes) + manifestBytes + TarEndBytes <= maxTarBytes;
+            }
+
+            /// <summary>
+            /// Writes a cache file into the tar, hashing it as it goes in, and lists it in the manifest
+            /// </summary>
+            public async Task WriteFileAsync(string sourcePath, FileStream sourceFileStream, string entryName, Action<int> onBytesRead, CancellationToken cancellationToken)
+            {
+                HashingReadStream hashingStream = new(sourceFileStream, leaveOpen: true, sourceLength: sourceFileStream.Length, onBytesRead: onBytesRead);
+                await using(hashingStream.ConfigureAwait(false))
+                {
+                    PaxTarEntry entry = new(TarEntryType.RegularFile, entryName)
+                    {
+                        DataStream = hashingStream,
+                        ModificationTime = File.GetLastWriteTimeUtc(sourceFileStream.SafeFileHandle),
+                    };
+
+                    await this.writer.WriteEntryAsync(entry, cancellationToken).ConfigureAwait(false);
+                    this.manifest.Files.Add(new BackupManifestFile
+                    {
+                        RelativePath = entryName,
+                        Size = hashingStream.BytesRead,
+                        Sha256 = hashingStream.GetHashHex(),
+                    });
+                    ++this.manifest.FileCount;
+                    this.manifest.TotalBytes += hashingStream.BytesRead;
+                    this.maxManifestJsonBytes += GetMaxManifestFileJsonBytes(entryName);
+                }
+            }
+
+            /// <summary>
+            /// Writes the manifest as the tar's last entry, ends the tar and flushes it to disk
+            /// </summary>
+            /// <param name="part">Which part of a split backup the tar is, or <c>null</c> for a backup of one tar</param>
+            /// <param name="lastPart">Whether it is the split backup's last part, or <c>null</c> for a backup of one tar</param>
+            /// <param name="maxTarBytes">The most bytes the tar may take, or 0 for no limit</param>
+            /// <param name="cancellationToken">Cancellation token</param>
+            /// <returns>The manifest written</returns>
+            public async Task<BackupManifest> FinishAsync(int? part, bool? lastPart, long maxTarBytes, CancellationToken cancellationToken)
+            {
+                this.manifest.Part = part;
+                this.manifest.LastPart = lastPart;
+                using(MemoryStream manifestStream = new(JsonSerializer.SerializeToUtf8Bytes(this.manifest, ManifestJsonOptions)))
+                {
+                    PaxTarEntry manifestEntry = new(TarEntryType.RegularFile, ManifestEntryName)
+                    {
+                        DataStream = manifestStream,
+                    };
+
+                    await this.writer.WriteEntryAsync(manifestEntry, cancellationToken).ConfigureAwait(false);
+                }
+
+                await this.writer.DisposeAsync().ConfigureAwait(false);
+                await this.tarStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                this.tarStream.Flush(flushToDisk: true);
+                if(maxTarBytes > 0 && this.tarStream.Length > maxTarBytes)
+                {
+                    // the room each file was given is an upper bound, so this is a bug
+                    throw new InvalidOperationException(Invariant($"Part {part} of the backup came to {this.tarStream.Length:N0} bytes, more than MaxTarBytes ({maxTarBytes:N0})."));
+                }
+
+                return this.manifest;
+            }
+
+            public async ValueTask DisposeAsync()
+            {
+                if(!this.disposed)
+                {
+                    this.disposed = true;
+                    await this.writer.DisposeAsync().ConfigureAwait(false);
+                    await this.tarStream.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+
+            /// <summary>
+            /// Gets the most a file's entry takes: its header, its PAX extended header with its name and times, and its data padded to a block
+            /// </summary>
+            private static long GetMaxEntryBytes(string entryName, long fileBytes)
+            {
+                return TarBlockBytes + RoundUpToTarBlock(Encoding.UTF8.GetByteCount(entryName) + MaxPaxRecordBytes) + TarBlockBytes + RoundUpToTarBlock(fileBytes);
+            }
+
+            private static long GetMaxManifestEntryBytes(long manifestJsonBytes)
+            {
+                return GetMaxEntryBytes(ManifestEntryName, manifestJsonBytes);
+            }
+
+            private static long GetMaxManifestFileJsonBytes(string entryName)
+            {
+                return MaxManifestFileJsonBytes + JsonEncodedText.Encode(entryName).EncodedUtf8Bytes.Length;
             }
         }
     }

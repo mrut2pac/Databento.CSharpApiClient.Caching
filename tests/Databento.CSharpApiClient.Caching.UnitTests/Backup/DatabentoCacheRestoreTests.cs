@@ -306,6 +306,116 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Restore_SplitBackup_RestoresTheFilesOfEveryPart()
+        {
+            this.PutSplitBackup(
+                BackupTarTestFiles.CreatePartTar(BackupFiles.Take(2), 1, lastPart: false),
+                BackupTarTestFiles.CreatePartTar(BackupFiles.Skip(2).Take(1), 2, lastPart: false),
+                BackupTarTestFiles.CreatePartTar(BackupFiles.Skip(3), 3, lastPart: true));
+
+            CacheRestoreReport report = await this.CreateRestore().RestoreAsync(Name);
+
+            Assert.AreEqual(BackupFiles.Length, report.FileCount);
+            Assert.AreEqual(BackupFiles.Sum(file => (long)file.Value.Length), report.TotalBytes);
+            foreach(KeyValuePair<string, byte[]> file in BackupFiles)
+            {
+                CollectionAssert.AreEqual(file.Value, File.ReadAllBytes(this.CachePath(file.Key)), file.Key);
+            }
+
+            Assert.IsFalse(File.Exists(this.MarkerPath));
+        }
+
+        [TestMethod]
+        public async Task Restore_SplitBackupDryRun_UnpacksEveryPartIntoItsFolderOnly()
+        {
+            this.PutSplitBackup(BackupTarTestFiles.CreatePartTar(BackupFiles.Take(2), 1, lastPart: false), BackupTarTestFiles.CreatePartTar(BackupFiles.Skip(2), 2, lastPart: true));
+            Dictionary<string, byte[]> before = this.CacheContents();
+
+            CacheRestoreReport report = await this.CreateRestore(dryRun: true).RestoreAsync(Name);
+
+            Assert.AreEqual(BackupFiles.Length, report.FileCount);
+            CollectionAssert.AreEquivalent(BackupFiles.Select(file => file.Key).ToArray(), Files(this.DryRunRestoreFolder));
+            this.AssertCacheIs(before);
+        }
+
+        [TestMethod]
+        [DataRow("middle", DisplayName = "a part missing between others")]
+        [DataRow("last", DisplayName = "the last part missing")]
+        [DataRow("damaged", DisplayName = "a part differing from its stored hash")]
+        [DataRow("other", DisplayName = "a part of another backup")]
+        [DataRow("twice", DisplayName = "a file in two parts")]
+        [DataRow("order", DisplayName = "parts swapped")]
+        [DataRow("early", DisplayName = "a part before the last saying it is the last")]
+        [DataRow("whole", DisplayName = "a tar of a backup not split among parts")]
+        public async Task Restore_SplitBackupWithABadPart_ThrowsAndLeavesTheCacheAsItWas(string fault)
+        {
+            KeyValuePair<string, byte[]>[] firstFiles = BackupFiles.Take(2).ToArray();
+            KeyValuePair<string, byte[]>[] secondFiles = BackupFiles.Skip(2).Take(1).ToArray();
+            KeyValuePair<string, byte[]>[] lastFiles = BackupFiles.Skip(3).ToArray();
+            List<byte[]> parts = new()
+            {
+                BackupTarTestFiles.CreatePartTar(firstFiles, 1, lastPart: fault == "early"),
+                fault switch
+                {
+                    "other" => BackupTarTestFiles.CreatePartTar(secondFiles, 2, lastPart: false, BackupTarTestFiles.StartUtc.AddDays(-1)),
+                    "twice" => BackupTarTestFiles.CreatePartTar(secondFiles.Append(BackupFiles[1]), 2, lastPart: false),
+                    "whole" => BackupTarTestFiles.CreateTar(secondFiles),
+                    _ => BackupTarTestFiles.CreatePartTar(secondFiles, 2, lastPart: false),
+                },
+                BackupTarTestFiles.CreatePartTar(lastFiles, 3, lastPart: true),
+            };
+
+            if(fault == "order")
+            {
+                (parts[0], parts[1]) = (parts[1], parts[0]);
+            }
+
+            this.PutSplitBackup(parts.ToArray());
+            if(fault == "middle" || fault == "last")
+            {
+                string partPath = this.SplitPartPath(fault == "middle" ? 2 : 3);
+                File.Delete(partPath);
+                File.Delete(partPath + ".sha256");
+            }
+            else if(fault == "damaged")
+            {
+                string partPath = this.SplitPartPath(2);
+                byte[] partBytes = File.ReadAllBytes(partPath);
+                partBytes[FindBytes(partBytes, secondFiles[0].Value)] ^= 0xFF;
+                File.WriteAllBytes(partPath, partBytes);
+            }
+
+            Dictionary<string, byte[]> before = this.CacheContents();
+
+            Exception refusal = await AssertThrowsAnyAsync(() => this.CreateRestore().RestoreAsync(Name));
+
+            Assert.IsTrue(refusal is InvalidDataException || (fault == "middle" && refusal is FileNotFoundException), refusal.ToString());
+            this.AssertCacheIs(before);
+            Assert.IsFalse(Directory.Exists(this.StagingFolder), "the unpacked parts are deleted, and the staging folder the run created with them");
+        }
+
+        [TestMethod]
+        public async Task Restore_ProgressOfASplitBackup_CountsEveryPartAndNeverGoesBack()
+        {
+            byte[][] parts = { BackupTarTestFiles.CreatePartTar(BackupFiles.Take(2), 1, lastPart: false), BackupTarTestFiles.CreatePartTar(BackupFiles.Skip(2), 2, lastPart: true) };
+            this.PutSplitBackup(parts);
+            FakeProgress<CacheRestoreProgress> progress = new();
+
+            await this.CreateRestore(change: options => options.Progress = progress).RestoreAsync(Name);
+
+            IReadOnlyList<CacheRestoreProgress> reports = progress.Reports;
+            CacheRestoreProgress swap = reports[^1];
+            Assert.AreEqual(CacheRestorePhase.SwappingIn, swap.Phase);
+            Assert.AreEqual(parts.Sum(part => (long)part.Length), swap.BytesDone, "both parts read");
+            Assert.AreEqual(100.0, swap.PercentDone);
+            for(int i = 1; i < reports.Count; ++i)
+            {
+                Assert.IsTrue(reports[i].BytesDone >= reports[i - 1].BytesDone, Invariant($"report {i} goes back"));
+                Assert.IsTrue(reports[i].PercentDone >= reports[i - 1].PercentDone, Invariant($"report {i} goes back from {reports[i - 1].PercentDone} to {reports[i].PercentDone}"));
+            }
+        }
+
+        [TestMethod]
         public async Task Restore_CacheInUse_ThrowsBeforeWritingTheMarker()
         {
             this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles));
@@ -783,6 +893,21 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.Fail("No I/O failure was thrown.");
         }
 
+        private static async Task<Exception> AssertThrowsAnyAsync(Func<Task> action)
+        {
+            try
+            {
+                await action();
+            }
+            catch(Exception ex)
+            {
+                return ex;
+            }
+
+            Assert.Fail("Nothing was thrown.");
+            return null;
+        }
+
         private static async Task AssertCanceledAsync(Func<Task> action)
         {
             try
@@ -882,6 +1007,25 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Directory.CreateDirectory(this.StoreFolder);
             File.WriteAllBytes(Path.Combine(this.StoreFolder, Name + ".tar"), tar);
             File.WriteAllText(Path.Combine(this.StoreFolder, Name + ".tar.sha256"), sha256 ?? BackupTarTestFiles.Sha256(tar));
+        }
+
+        /// <summary>
+        /// Puts the parts of a split backup into the store's folder as the store keeps them, each with its own hash
+        /// </summary>
+        private void PutSplitBackup(params byte[][] parts)
+        {
+            Directory.CreateDirectory(this.StoreFolder);
+            for(int part = 1; part <= parts.Length; ++part)
+            {
+                string partPath = this.SplitPartPath(part);
+                File.WriteAllBytes(partPath, parts[part - 1]);
+                File.WriteAllText(partPath + ".sha256", BackupTarTestFiles.Sha256(parts[part - 1]));
+            }
+        }
+
+        private string SplitPartPath(int part)
+        {
+            return Path.Combine(this.StoreFolder, Invariant($"{Name}.part{part:000}.tar"));
         }
 
         private string CachePath(string relativePath)

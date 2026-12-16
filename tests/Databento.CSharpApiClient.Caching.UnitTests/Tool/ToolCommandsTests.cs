@@ -430,6 +430,43 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
         }
 
         [TestMethod]
+        public async Task Backup_MaxTarSize_SplitsTheBackupIntoPartsThatRestore()
+        {
+            string path = this.cache.SaveCbbo(Call, Day, 6600.5);
+            this.cache.SaveCbbo(Call, Day.AddDays(1), 6601.5);
+
+            ToolRun backup = await this.RunAsync("backup", "--backup-folder", this.BackupFolder, "--max-tar-size", "8K", "-q");
+            ToolRun info = await this.RunAsync("info", "--backup-folder", this.BackupFolder, "-q");
+            File.Delete(path);
+            ToolRun restore = await this.RunAsync("restore", "latest", "--cache-root", this.cache.Root, "--backup-folder", this.BackupFolder, "--yes", "-q");
+
+            Assert.AreEqual(ExitCode.Success, backup.ExitCode, backup.ToString());
+            StringAssert.Contains(backup.Output, "split into ", backup.ToString());
+            string[] tars = Directory.GetFiles(this.BackupFolder, "*.tar");
+            Assert.IsTrue(tars.Length > 1, string.Join(", ", tars));
+            Assert.IsTrue(tars.All(tar => new FileInfo(tar).Length <= 8 * 1024), "every part under the limit");
+            StringAssert.Contains(info.Output, Invariant($" in {tars.Length} parts"), info.ToString());
+            Assert.AreEqual(ExitCode.Success, restore.ExitCode, restore.ToString());
+            Assert.IsTrue(File.Exists(path));
+        }
+
+        [TestMethod]
+        [DataRow("4X")]
+        [DataRow("G")]
+        [DataRow("1.5G")]
+        [DataRow("99999999999T")]
+        public async Task Backup_MaxTarSizeNotASize_IsAUsageError(string size)
+        {
+            this.cache.SaveCbbo(Call, Day, 6600.5);
+
+            ToolRun run = await this.RunAsync("backup", "--backup-folder", this.BackupFolder, "--max-tar-size", size, "-q");
+
+            Assert.AreEqual(ExitCode.Usage, run.ExitCode, run.ToString());
+            StringAssert.Contains(run.Error, "--max-tar-size");
+            Assert.IsFalse(Directory.Exists(this.BackupFolder));
+        }
+
+        [TestMethod]
         public async Task Restore_NoYesAndNoConsole_IsAUsageError_AndChangesNothing()
         {
             await this.BackUpAsync();

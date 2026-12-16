@@ -4,9 +4,10 @@ namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
     /// Where a backup is, told through <see cref="CacheBackupOptions.Progress"/> as each step starts and about a thousand times within each step that streams bytes.
-    /// The run reads the cache's bytes twice: its files into the tar, then the tar back to check it, counted in proportion to the files it holds;
-    /// <see cref="PercentDone"/> and <see cref="EstimatedRemaining"/> go by them. The store's <see cref="IBackupStore.PutAsync"/> tells no progress, so <see cref="CacheBackupPhase.Storing"/> is told
-    /// once, as it starts, and is not in the estimate.
+    /// The run reads the cache's bytes twice: its files into the tar, or the parts of a split backup, then the tars back to check them, counted in proportion to the files they hold;
+    /// <see cref="PercentDone"/> and <see cref="EstimatedRemaining"/> go by them. The store's put,
+    /// <see cref="IBackupStore.PutAsync(string, System.Collections.Generic.IReadOnlyList{BackupPart}, System.Threading.CancellationToken)"/>, tells no progress,
+    /// so <see cref="CacheBackupPhase.Storing"/> is told once, as it starts, and is not in the estimate.
     /// </summary>
     public sealed class CacheBackupProgress
     {

@@ -39,6 +39,13 @@ namespace Databento.CSharpApiClient.Caching
         public int MaxBackupDayFiles { get; set; } = 10_000;
 
         /// <summary>
+        /// Gets or sets the most bytes one tar of a backup may take, for a store or file system that caps a file's size; 0, the default, for no limit, which writes the backup as one tar.
+        /// A backup past it is split into parts, each a tar with its own manifest, and a file is never split across parts: a cache holding a file too large for a part of its own is refused.
+        /// The store must keep parts, as <see cref="LocalDirectoryBackupStore"/> does.
+        /// </summary>
+        public long MaxTarBytes { get; set; }
+
+        /// <summary>
         /// Gets or sets the clock that names each backup by its start.
         /// </summary>
         internal TimeProvider Clock { get; set; } = TimeProvider.System;

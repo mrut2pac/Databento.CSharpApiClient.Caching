@@ -51,7 +51,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         public string Location => this.LocationFailure == null ? this.inner.Location : throw this.LocationFailure;
 
+        [Obsolete("The one-tar call, kept until 3.0.0")]
         public Task PutAsync(string name, string tarPath, string sha256, CancellationToken cancellationToken = default)
+        {
+            return this.PutAsync(name, new[] { new BackupPart(tarPath, sha256) }, cancellationToken);
+        }
+
+        public Task PutAsync(string name, IReadOnlyList<BackupPart> parts, CancellationToken cancellationToken = default)
         {
             this.Putting?.Invoke();
             if(this.FailPuts)
@@ -61,12 +67,18 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             if(this.CopyPuts)
             {
-                string copy = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".tar");
-                File.Copy(tarPath, copy);
-                return this.inner.PutAsync(name, copy, sha256, cancellationToken);
+                List<BackupPart> copies = new();
+                foreach(BackupPart part in parts)
+                {
+                    string copy = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".tar");
+                    File.Copy(part.TarPath, copy);
+                    copies.Add(new BackupPart(copy, part.Sha256));
+                }
+
+                return this.inner.PutAsync(name, copies, cancellationToken);
             }
 
-            return this.inner.PutAsync(name, tarPath, sha256, cancellationToken);
+            return this.inner.PutAsync(name, parts, cancellationToken);
         }
 
         public Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default)
@@ -80,14 +92,31 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             return Task.FromResult(names);
         }
 
-        public Task<Stream> OpenReadAsync(string name, CancellationToken cancellationToken = default)
+        public Task<int> GetPartCountAsync(string name, CancellationToken cancellationToken = default)
         {
-            return this.inner.OpenReadAsync(name, cancellationToken);
+            return this.inner.GetPartCountAsync(name, cancellationToken);
         }
 
+        [Obsolete("The one-tar call, kept until 3.0.0")]
+        public Task<Stream> OpenReadAsync(string name, CancellationToken cancellationToken = default)
+        {
+            return this.OpenReadAsync(name, 1, cancellationToken);
+        }
+
+        public Task<Stream> OpenReadAsync(string name, int part, CancellationToken cancellationToken = default)
+        {
+            return this.inner.OpenReadAsync(name, part, cancellationToken);
+        }
+
+        [Obsolete("The one-tar call, kept until 3.0.0")]
         public Task<string> GetSha256Async(string name, CancellationToken cancellationToken = default)
         {
-            return this.inner.GetSha256Async(name, cancellationToken);
+            return this.GetSha256Async(name, 1, cancellationToken);
+        }
+
+        public Task<string> GetSha256Async(string name, int part, CancellationToken cancellationToken = default)
+        {
+            return this.inner.GetSha256Async(name, part, cancellationToken);
         }
 
         public Task DeleteAsync(string name, CancellationToken cancellationToken = default)

@@ -42,7 +42,8 @@ namespace Databento.CSharpApiClient.Caching
         public bool CountsOnly { get; set; }
 
         /// <summary>
-        /// Gets or sets a backup store whose every backup is read whole and checked against the SHA-256 it was stored with; <c>null</c> to check no backups.
+        /// Gets or sets a backup store whose every backup is read whole as a tar and checked against the SHA-256 it was stored with and against its manifest, the parts of a split one
+        /// against each other; <c>null</c> to check no backups.
         /// </summary>
         public IBackupStore BackupStore { get; set; }
 

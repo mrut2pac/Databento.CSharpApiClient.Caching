@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace Databento.CSharpApiClient.Caching.Backup
 {
     /// <summary>
-    /// The last entry of a backup tar: when the backup was taken and every file it holds, with its size and SHA-256
+    /// The last entry of a backup tar: when the backup was taken and every file it holds, with its size and SHA-256; in a split backup, the files of its part and which part it is
     /// </summary>
     internal sealed class BackupManifest
     {
@@ -32,6 +32,20 @@ namespace Databento.CSharpApiClient.Caching.Backup
         /// </summary>
         [JsonPropertyName("total_bytes")]
         public long TotalBytes { get; set; }
+
+        /// <summary>
+        /// Gets or sets which part of a split backup this tar is, from 1, or <c>null</c> for a backup of one tar, whose manifest leaves it out, as before parts.
+        /// </summary>
+        [JsonPropertyName("part")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? Part { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether this tar is the last part of a split backup, or <c>null</c> for a backup of one tar. The last part says so, as a store may lose the parts after any other.
+        /// </summary>
+        [JsonPropertyName("last_part")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? LastPart { get; set; }
 
         /// <summary>
         /// Gets or sets the files, in the order they are in the tar.

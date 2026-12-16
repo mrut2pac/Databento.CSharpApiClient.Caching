@@ -13,8 +13,9 @@ using Databento.CSharpApiClient.Caching.Progress;
 namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
-    /// A full backup of a cache root: every file in one uncompressed tar, named by the backup's start, with a manifest of each file's size and SHA-256 as its last entry.
-    /// The tar is written and read back in the staging folder, then put into the store; the older backups <see cref="CacheBackupOptions.Retention"/> does not keep are deleted after.
+    /// A full backup of a cache root: every file in one uncompressed tar, named by the backup's start, with a manifest of each file's size and SHA-256 as its last entry; past
+    /// <see cref="CacheBackupOptions.MaxTarBytes"/>, in several such tars, its parts. The tars are written and read back in the staging folder, then put into the store together;
+    /// the older backups <see cref="CacheBackupOptions.Retention"/> does not keep are deleted after.
     /// A backup holds the root's lock, so no compaction or restore of the root runs alongside it; a cached client may keep saving day files, which are taken as they are found.
     /// </summary>
     public sealed class DatabentoCacheBackup
@@ -25,6 +26,11 @@ namespace Databento.CSharpApiClient.Caching
         /// Extension of a tar being staged, so the staging folder's clean-up never takes a backup some other store keeps there
         /// </summary>
         private const string StagingExtension = ".tar.staging";
+
+        /// <summary>
+        /// What follows the backup's name in the staged tar of a part after the first, before its number
+        /// </summary>
+        private const string StagedPartInfix = ".part";
 
         private readonly CacheBackupOptions options;
 
@@ -46,6 +52,7 @@ namespace Databento.CSharpApiClient.Caching
                 StagingFolder = options.StagingFolder,
                 Retention = options.Retention,
                 MaxBackupDayFiles = options.MaxBackupDayFiles,
+                MaxTarBytes = options.MaxTarBytes,
                 Clock = options.Clock,
                 Logger = NonThrowingLogger.Wrap(options.Logger),
                 Progress = options.Progress,
@@ -54,6 +61,7 @@ namespace Databento.CSharpApiClient.Caching
             ArgumentException.ThrowIfNullOrEmpty(this.options.CacheRoot, nameof(options));
             ArgumentException.ThrowIfNullOrEmpty(this.options.StagingFolder, nameof(options));
             ArgumentOutOfRangeException.ThrowIfNegative(this.options.MaxBackupDayFiles, nameof(options));
+            ArgumentOutOfRangeException.ThrowIfNegative(this.options.MaxTarBytes, nameof(options));
             if(this.options.Store == null || this.options.Retention == null || this.options.Clock == null)
             {
                 throw new ArgumentException("Store, Retention and Clock are required.", nameof(options));
@@ -63,15 +71,17 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Backs the cache root up into a new tar in the store, then deletes the older backups the retention does not keep. A failure leaves nothing in the store and deletes no backup;
-        /// an old backup that cannot be deleted is left for the next run.
+        /// Backs the cache root up into a new tar in the store, or several past <see cref="CacheBackupOptions.MaxTarBytes"/>, then deletes the older backups the retention does not keep.
+        /// A failure leaves nothing in the store and deletes no backup; an old backup that cannot be deleted is left for the next run.
         /// </summary>
         /// <param name="force">Backs the cache up however many day files it holds</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>What the backup put into the store</returns>
         /// <exception cref="DirectoryNotFoundException">The cache root does not exist</exception>
         /// <exception cref="InvalidOperationException">A restore of the cache is in progress or was stopped before it finished; a compaction, backup, restore or unpack holds the root's lock;
-        /// the root holds files but no <c>metadata.json</c>; or it holds more day files than <see cref="CacheBackupOptions.MaxBackupDayFiles"/> and the backup is not forced</exception>
+        /// the root holds files but no <c>metadata.json</c>; it holds more day files than <see cref="CacheBackupOptions.MaxBackupDayFiles"/> and the backup is not forced; or it holds a file too large
+        /// for a part of <see cref="CacheBackupOptions.MaxTarBytes"/> of its own</exception>
+        /// <exception cref="NotSupportedException">The backup is split, and the store keeps a backup as one tar only</exception>
         /// <exception cref="InvalidDataException">The root's <c>metadata.json</c> is not one this package accepts, or the tar does not read back as written</exception>
         /// <exception cref="IOException">The cache root holds no files, or the tar could not be written or put into the store</exception>
         /// <remarks>
@@ -138,10 +148,60 @@ namespace Databento.CSharpApiClient.Caching
             }
         }
 
+        /// <summary>
+        /// Gets whether a file in the staging folder is the staged tar of a backup, of its first part or a later one
+        /// </summary>
         private static bool IsLeftBackupFile(string path)
         {
-            string fileName = Path.GetFileName(path);
-            return fileName.EndsWith(StagingExtension, StringComparison.Ordinal) && BackupName.IsValid(fileName[..^StagingExtension.Length]);
+            return GetStagedBackupName(Path.GetFileName(path)) != null;
+        }
+
+        /// <summary>
+        /// Gets the name of the backup a staged tar is of, or <c>null</c> when the file is no staged tar: <c>&lt;name&gt;.tar.staging</c>, or <c>&lt;name&gt;.partNNN.tar.staging</c> for a later part
+        /// </summary>
+        private static string GetStagedBackupName(string fileName)
+        {
+            if(!fileName.EndsWith(StagingExtension, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            string stem = fileName[..^StagingExtension.Length];
+            int partInfixIndex = stem.IndexOf(StagedPartInfix, StringComparison.Ordinal);
+            if(partInfixIndex < 0)
+            {
+                return BackupName.IsValid(stem) ? stem : null;
+            }
+
+            string name = stem[..partInfixIndex];
+            string digits = stem[(partInfixIndex + StagedPartInfix.Length)..];
+            return BackupName.IsValid(name) && digits.Length >= 3 && digits.All(char.IsAsciiDigit) ? name : null;
+        }
+
+        /// <summary>
+        /// Gets where a part of a backup is staged: <c>&lt;name&gt;.tar.staging</c> for the first, as a backup of one tar is, and <c>&lt;name&gt;.partNNN.tar.staging</c> for each later one
+        /// </summary>
+        private string GetStagingPath(string backupName, int part)
+        {
+            return Path.Combine(this.options.StagingFolder, part == 1 ? backupName + StagingExtension : Invariant($"{backupName}{StagedPartInfix}{part:000}{StagingExtension}"));
+        }
+
+        /// <summary>
+        /// Deletes the staged tars of a backup, each part's, that are still in the staging folder
+        /// </summary>
+        private void DeleteStagedParts(string backupName)
+        {
+            if(!Directory.Exists(this.options.StagingFolder))
+            {
+                return;
+            }
+
+            foreach(string stagedPath in Directory.EnumerateFiles(this.options.StagingFolder, backupName + "*")
+                .Where(path => string.Equals(GetStagedBackupName(Path.GetFileName(path)), backupName, StringComparison.Ordinal))
+                .ToList())
+            {
+                TryDeleteFile(stagedPath);
+            }
         }
 
         /// <summary>
@@ -182,20 +242,33 @@ namespace Databento.CSharpApiClient.Caching
                             + Invariant($"up: compact it first, or back it up as it is with force.")));
                 }
 
+                if(this.options.MaxTarBytes > 0)
+                {
+                    try
+                    {
+                        // before any tar is written, so a cache that cannot be split under the limit is refused at once
+                        BackupTar.ThrowIfAFileExceedsAPart(this.options.CacheRoot, this.options.MaxTarBytes);
+                    }
+                    catch(InvalidOperationException ex)
+                    {
+                        throw refusal.Refuse(ex);
+                    }
+                }
+
                 this.options.Logger.DayFilesCounted(dayFileCount, this.options.CacheRoot);
 
                 DateTime startUtc = this.options.Clock.GetUtcNow().UtcDateTime;
                 string backupName = BackupName.Format(startUtc);
                 BackupName.TryParse(backupName, out startUtc);
-                string tarPath = Path.Combine(this.options.StagingFolder, backupName + StagingExtension);
-                BackupManifest manifest;
+                IReadOnlyList<BackupManifest> manifests;
+                int fileCount;
+                long totalBytes;
 
                 // only a staging folder this run creates is deleted after it: one that was there may be the caller's, shared, or a link to another drive
                 bool createsStagingFolder = !Directory.Exists(this.options.StagingFolder);
                 try
                 {
                     this.DeleteLeftStagingFiles();
-                    this.options.Logger.WritingTar(tarPath);
 
                     // the cache's files are read into the tar, then the tar is read back; the store tells nothing
                     long progressStart = this.options.Clock.GetTimestamp();
@@ -218,46 +291,83 @@ namespace Databento.CSharpApiClient.Caching
 
                     // made again just before the tar is opened, as a run of another cache sharing the folder may have deleted it meanwhile
                     Directory.CreateDirectory(this.options.StagingFolder);
-                    manifest = await BackupTar.WriteAsync(this.options.CacheRoot, tarPath, startUtc, cancellationToken, writeProgress == null ? null : writeProgress.Add).ConfigureAwait(false);
-                    this.options.Logger.TarWritten(manifest.FileCount, manifest.TotalBytes);
+                    manifests = await BackupTar.WritePartsAsync(
+                        this.options.CacheRoot,
+                        part =>
+                        {
+                            string partPath = this.GetStagingPath(backupName, part);
+                            this.options.Logger.WritingTar(partPath);
+                            return partPath;
+                        },
+                        startUtc,
+                        this.options.MaxTarBytes,
+                        cancellationToken,
+                        writeProgress == null ? null : writeProgress.Add).ConfigureAwait(false);
+                    fileCount = manifests.Sum(manifest => manifest.FileCount);
+                    totalBytes = manifests.Sum(manifest => manifest.TotalBytes);
+                    if(manifests.Count == 1)
+                    {
+                        this.options.Logger.TarWritten(fileCount, totalBytes);
+                    }
+                    else
+                    {
+                        this.options.Logger.TarPartsWritten(fileCount, totalBytes, manifests.Count, this.options.MaxTarBytes);
+                    }
+
+                    string[] partPaths = Enumerable.Range(1, manifests.Count).Select(part => this.GetStagingPath(backupName, part)).ToArray();
                     ByteProgress checkProgress = null;
                     long bytesWritten = writeProgress?.BytesDone ?? 0;
                     if(this.options.Progress != null)
                     {
-                        // the tar is larger than its files by its headers, so its check counts in their bytes and the percent never falls back
-                        long tarBytes = new FileInfo(tarPath).Length;
+                        // the tars are larger than their files by their headers, so their check counts in the files' bytes and the percent never falls back
+                        long tarBytes = partPaths.Sum(partPath => new FileInfo(partPath).Length);
                         plannedBytes = 2 * bytesWritten;
                         ReportProgress(CacheBackupPhase.CheckingTar, bytesWritten);
                         checkProgress = new ByteProgress(tarBytes, done => ReportProgress(CacheBackupPhase.CheckingTar, bytesWritten + (long)((double)bytesWritten * done / tarBytes)));
                     }
 
-                    string sha256 = await ReadBackTarSha256Async(tarPath, checkProgress == null ? null : checkProgress.Add, cancellationToken).ConfigureAwait(false);
+                    List<BackupPart> parts = new();
+                    foreach(string partPath in partPaths)
+                    {
+                        string partSha256 = await ReadBackTarSha256Async(partPath, checkProgress == null ? null : checkProgress.Add, cancellationToken).ConfigureAwait(false);
+                        parts.Add(new BackupPart(partPath, partSha256));
+                    }
+
                     if(this.options.Progress != null)
                     {
                         ReportProgress(CacheBackupPhase.Storing, plannedBytes);
                     }
 
-                    this.options.Logger.StoringBackup(sha256, backupName, this.options.Store);
-                    await this.options.Store.PutAsync(backupName, tarPath, sha256, cancellationToken).ConfigureAwait(false);
+                    if(parts.Count == 1)
+                    {
+                        this.options.Logger.StoringBackup(parts[0].Sha256, backupName, this.options.Store);
+                    }
+                    else
+                    {
+                        this.options.Logger.StoringBackupParts(parts.Count, backupName, this.options.Store);
+                    }
+
+                    await this.options.Store.PutAsync(backupName, parts, cancellationToken).ConfigureAwait(false);
                 }
                 catch
                 {
                     // a tar that does not read back as written included: the store is left as it was
-                    TryDeleteFile(tarPath);
+                    this.DeleteStagedParts(backupName);
                     this.DeleteCreatedStagingFolder(createsStagingFolder);
                     throw;
                 }
 
-                // a store that copies rather than moves leaves the staged tar behind
-                TryDeleteFile(tarPath);
+                // a store that copies rather than moves leaves the staged tars behind
+                this.DeleteStagedParts(backupName);
                 LeftFolder stagingFolderLeft = this.DeleteCreatedStagingFolder(createsStagingFolder);
 
                 // the backup is in the store, so nothing after this fails it, a cancellation included
                 int oldBackupsDeleted = await this.DeleteOldBackupsAsync(backupName).ConfigureAwait(false);
-                this.options.Logger.BackupStored(backupName, this.options.Store, manifest.FileCount, manifest.TotalBytes, dayFileCount, oldBackupsDeleted);
-                return new CacheBackupReport(backupName, manifest.FileCount, manifest.TotalBytes, dayFileCount, oldBackupsDeleted)
+                this.options.Logger.BackupStored(backupName, this.options.Store, fileCount, totalBytes, dayFileCount, oldBackupsDeleted);
+                return new CacheBackupReport(backupName, fileCount, totalBytes, dayFileCount, oldBackupsDeleted)
                 {
                     StagingFolderLeft = stagingFolderLeft,
+                    PartCount = manifests.Count,
                 };
             }
         }

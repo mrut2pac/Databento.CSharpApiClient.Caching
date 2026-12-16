@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 namespace Databento.CSharpApiClient.Caching.Tool.Commands
 {
     /// <summary>
-    /// <c>backup</c>: the whole cache as one checked tar in a folder, with <see cref="DatabentoCacheBackup"/>
+    /// <c>backup</c>: the whole cache as one checked tar in a folder, or several of at most a given size, with <see cref="DatabentoCacheBackup"/>
     /// </summary>
     internal static class BackupCommand
     {
@@ -23,7 +23,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
 
         public static Command Create(ToolContext context, CommonOptions common)
         {
-            Option<string> backupFolder = CreateBackupFolderOption(true, "The folder the backups are kept in, one tar each with its SHA-256.");
+            Option<string> backupFolder = CreateBackupFolderOption(true, "The folder the backups are kept in, one tar each, or its parts under --max-tar-size, with its SHA-256.");
             Option<string> stagingFolder = new("--staging-folder")
             {
                 Description = "Where the tar is written and checked before it goes into the backup folder, with room for the whole cache. "
@@ -39,14 +39,19 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                 Description = "Refuse when the cache holds more day files than this, which a compaction folds into a few archive files first.",
                 DefaultValueFactory = _ => 10_000,
             };
+            Option<string> maxTarSize = new("--max-tar-size")
+            {
+                Description = "The most a tar may take, as 4000M or 4G (1024-based); a larger backup is split into parts under it, no file split across parts. Default: no limit, one tar.",
+            };
             Option<bool> force = new("--force") { Description = "Back up even when the cache holds more day files than --max-day-files." };
 
-            Command command = new("backup", "Back up the whole cache as one tar, checked against the cache before it is kept.")
+            Command command = new("backup", "Back up the whole cache as one tar, or parts under --max-tar-size, checked against the cache before it is kept.")
             {
                 backupFolder,
                 stagingFolder,
                 keepLast,
                 maxDayFiles,
+                maxTarSize,
                 force,
             };
             command.SetAction((parseResult, cancellationToken) => ToolApp.RunCommandAsync(
@@ -62,6 +67,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                         StagingFolder = parseResult.GetValue(stagingFolder) ?? GetSiblingFolder(cacheRoot, ".backup-staging"),
                         Retention = BackupRetention.KeepLast(parseResult.GetValue(keepLast)),
                         MaxBackupDayFiles = parseResult.GetValue(maxDayFiles),
+                        MaxTarBytes = CommandText.ParseOptionalByteSize(parseResult.GetValue(maxTarSize), "--max-tar-size"),
                         Progress = ErrorProgress<CacheBackupProgress>.Create(
                             context,
                             parseResult.GetValue(common.Quiet),
@@ -91,6 +97,10 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
         {
             output.WriteLine(Invariant($"Backup {report.Name} of {cacheRoot}:"));
             output.WriteLine(Invariant($"  {report.FileCount:N0} file(s), {ReportOutput.FormatBytes(report.TotalBytes)}, {report.DayFileCount:N0} of them day files"));
+            if(report.PartCount > 1)
+            {
+                output.WriteLine(Invariant($"  split into {report.PartCount:N0} tars"));
+            }
             if(report.OldBackupsDeleted > 0)
             {
                 output.WriteLine(Invariant($"  {report.OldBackupsDeleted:N0} older backup(s) deleted"));

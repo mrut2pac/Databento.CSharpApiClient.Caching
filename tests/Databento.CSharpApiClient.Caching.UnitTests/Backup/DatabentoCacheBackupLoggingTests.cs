@@ -200,6 +200,27 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.IsTrue(File.Exists(Path.Combine(this.StoreFolder, Name + ".tar")));
         }
 
+        [TestMethod]
+        public async Task BackUp_SplitBackup_LogsEachPartAndThePartCount()
+        {
+            CacheBackupReport report = await new DatabentoCacheBackup(new CacheBackupOptions
+            {
+                CacheRoot = this.cache.Root,
+                Store = new LocalDirectoryBackupStore(this.StoreFolder),
+                StagingFolder = this.StagingFolder,
+                MaxTarBytes = 8_000,
+                Clock = new FakeTimeProvider(NowUtc),
+                Logger = this.logger,
+            }).BackUpAsync();
+
+            Assert.AreEqual(2, report.PartCount);
+            this.logger.AssertLogged(LogLevel.Information, "Writing the backup tar", Name + ".tar.staging");
+            this.logger.AssertLogged(LogLevel.Information, "Writing the backup tar", Name + ".part002.tar.staging");
+            this.logger.AssertLogged(LogLevel.Information, Invariant($"Wrote {report.FileCount} file(s)"), "into 2 tars of at most 8000 bytes each", "reading them back");
+            this.logger.AssertLogged(LogLevel.Information, "Checked the 2 tars", "putting " + Name + " into " + this.StoreFolder);
+            Assert.IsTrue(this.logger.Entries.All(entry => entry.Level <= LogLevel.Information));
+        }
+
         private DatabentoCacheBackup CreateBackup(BackupRetention retention = null, int maxBackupDayFiles = 10_000, IBackupStore store = null)
         {
             return new DatabentoCacheBackup(new CacheBackupOptions

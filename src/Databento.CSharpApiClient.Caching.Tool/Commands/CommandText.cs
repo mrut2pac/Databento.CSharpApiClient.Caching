@@ -144,5 +144,40 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
 
             return month;
         }
+
+        /// <summary>
+        /// Parses a size in bytes, a whole number with an optional suffix <c>K</c>, <c>M</c>, <c>G</c> or <c>T</c> for 1024 to the first to fourth power, as <c>split -b</c> reads it,
+        /// or 0 for no text
+        /// </summary>
+        /// <exception cref="UsageException">The text is no such size</exception>
+        public static long ParseOptionalByteSize(string text, string optionName)
+        {
+            if(text == null)
+            {
+                return 0;
+            }
+
+            string digits = text.Trim();
+            int shift = digits.Length == 0 ? 0 : char.ToUpperInvariant(digits[^1]) switch
+            {
+                'K' => 10,
+                'M' => 20,
+                'G' => 30,
+                'T' => 40,
+                _ => 0,
+            };
+
+            if(shift > 0)
+            {
+                digits = digits[..^1];
+            }
+
+            if(!long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out long count) || count > long.MaxValue >> shift)
+            {
+                throw new UsageException(Invariant($"{optionName} {text} is no size: give it in bytes, or with K, M, G or T, as 4000M or 4G."));
+            }
+
+            return count << shift;
+        }
     }
 }

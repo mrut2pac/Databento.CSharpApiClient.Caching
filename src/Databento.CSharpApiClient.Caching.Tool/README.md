@@ -266,19 +266,25 @@ databento-cache unpack --dry-run
 
 | Option | Default | What it does |
 |---|---|---|
-| `--backup-folder` | required | The folder the backups are kept in, one tar each with its SHA-256. |
+| `--backup-folder` | required | The folder the backups are kept in, one tar each, or its parts under `--max-tar-size`, with its SHA-256. |
 | `--keep-last` | 5 | How many backups are kept; older ones are deleted once this one is in. |
 | `--staging-folder` | `<cache root>.backup-staging` | Where the tar is written and checked before it goes into the backup folder, with room for the whole cache. |
 | `--max-day-files` | 10,000 | Refuse when the cache holds more day files than this, which a compaction folds into a few archive files first. |
+| `--max-tar-size` | no limit | The most a tar may take, in bytes or with `K`, `M`, `G` or `T` (1024-based), as `4000M` or `4G`; a larger backup is split into parts under it. |
 | `--force` | | Back up even when the cache holds more day files than `--max-day-files`. |
 
 Every command also takes `--cache-root`, `--json`, `--quiet` and `--help`: see [Options every command takes](#options-every-command-takes).
 
-The whole cache as one tar in `--backup-folder`, with a manifest of every file's size and SHA-256, read back before it is kept, beside a `.sha256` file that `sha256sum -c`, run in that folder, checks without this tool. The tar is written in a staging folder beside the cache, or `--staging-folder`, with room for the whole cache; a staging folder the run created is deleted when the run ends, one that was there is kept. Backups are named by their UTC start time, `yyyyMMddTHHmmss`; `--keep-last`, 5 by default, deletes the older ones once the new one is in. A cache of more than 10,000 day files is refused, as each day file is a tar entry of its own: compact it first, or raise `--max-day-files`, or give `--force`.
+The whole cache as one tar in `--backup-folder`, or as parts under `--max-tar-size`, with a manifest of every file's size and SHA-256, read back before it is kept, beside a `.sha256` file that `sha256sum -c`, run in that folder, checks without this tool. The tar is written in a staging folder beside the cache, or `--staging-folder`, with room for the whole cache; a staging folder the run created is deleted when the run ends, one that was there is kept. Backups are named by their UTC start time, `yyyyMMddTHHmmss`; `--keep-last`, 5 by default, deletes the older ones once the new one is in. A cache of more than 10,000 day files is refused, as each day file is a tar entry of its own: compact it first, or raise `--max-day-files`, or give `--force`.
+
+`--max-tar-size` splits a backup larger than it into parts, `<name>.part001.tar`, `<name>.part002.tar` and on, each under the size with its own `.sha256`, for a drive or a sync service that caps a file's size: FAT32 takes 4 GiB less a byte, so give it `4000M`. No file is split across parts, so a cache holding a file too large for a part of its own is refused before anything is written. `info` lists a split backup once, with its parts, `restore` reads every part and checks each before it touches the cache, and `--keep-last` deletes every part of an old backup.
 
 ```
 # Back up and keep the last 7
 databento-cache backup --backup-folder E:\backups --keep-last 7
+
+# Back up onto a FAT32 drive, in parts under its 4 GiB file limit
+databento-cache backup --backup-folder F:\backups --max-tar-size 4000M
 ```
 
 ### restore

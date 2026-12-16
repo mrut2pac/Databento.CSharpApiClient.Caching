@@ -121,7 +121,8 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                     output,
                     "Backups",
                     report.Backups,
-                    backup => Invariant($"{backup.Name}  {(backup.TarBytes.HasValue ? ReportOutput.FormatBytes(backup.TarBytes.Value) : "size unknown")}"),
+                    backup => Invariant($"{backup.Name}  {(backup.TarBytes.HasValue ? ReportOutput.FormatBytes(backup.TarBytes.Value) : "size unknown")}")
+                        + (backup.PartCount > 1 ? Invariant($" in {backup.PartCount:N0} parts") : string.Empty),
                     maxItems: 50);
                 if(report.Backups.Count == 0)
                 {

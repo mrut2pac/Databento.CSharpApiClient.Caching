@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Databento.CSharpApiClient.Caching.Backup;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Common;
 using Databento.CSharpApiClient.Caching.Logging;
@@ -201,17 +201,40 @@ namespace Databento.CSharpApiClient.Caching
 
         private async Task<string> FindBackupProblemAsync(string backupName, CancellationToken cancellationToken)
         {
-            string storedSha256 = await this.options.BackupStore.GetSha256Async(backupName, cancellationToken).ConfigureAwait(false);
-            Stream tarStream = await this.options.BackupStore.OpenReadAsync(backupName, cancellationToken).ConfigureAwait(false);
-            string readSha256;
-            await using(tarStream.ConfigureAwait(false))
+            int partCount = await this.options.BackupStore.GetPartCountAsync(backupName, cancellationToken).ConfigureAwait(false);
+            HashSet<string> heldPaths = partCount == 1 ? null : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for(int part = 1; part <= partCount; ++part)
             {
-                readSha256 = Convert.ToHexString(await SHA256.HashDataAsync(tarStream, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
+                string storedSha256 = await this.options.BackupStore.GetSha256Async(backupName, part, cancellationToken).ConfigureAwait(false);
+                Stream tarStream = await this.options.BackupStore.OpenReadAsync(backupName, part, cancellationToken).ConfigureAwait(false);
+                string readSha256;
+
+                // read as a tar in the one pass that hashes it, so a file differing from its manifest, or a part the store lost after the last it keeps, is found as a restore finds it
+                HashingReadStream hashingStream = new(tarStream);
+                await using(hashingStream.ConfigureAwait(false))
+                {
+                    try
+                    {
+                        BackupManifest manifest = await BackupTar.ReadAsync(hashingStream, extractFolder: null, cancellationToken, heldPaths).ConfigureAwait(false);
+                        BackupTar.ThrowIfNotThePart(manifest, partCount == 1 ? "The backup" : Invariant($"Part {part}"), part, partCount);
+                    }
+                    catch(InvalidDataException ex)
+                    {
+                        return partCount == 1 ? ex.Message : Invariant($"part {part} of its {partCount}: {ex.Message}");
+                    }
+
+                    readSha256 = hashingStream.GetHashHex();
+                }
+
+                if(!string.Equals(readSha256, storedSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    return partCount == 1
+                        ? Invariant($"its SHA-256 is {readSha256}, not the {storedSha256} it was stored with.")
+                        : Invariant($"part {part} of its {partCount} has SHA-256 {readSha256}, not the {storedSha256} it was stored with.");
+                }
             }
 
-            return string.Equals(readSha256, storedSha256, StringComparison.OrdinalIgnoreCase)
-                ? null
-                : Invariant($"its SHA-256 is {readSha256}, not the {storedSha256} it was stored with.");
+            return null;
         }
     }
 }

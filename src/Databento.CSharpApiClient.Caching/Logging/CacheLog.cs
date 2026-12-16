@@ -335,6 +335,15 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 4014, Level = LogLevel.Warning, Message = "Left {Path}, the staging folder the backup created, with {FileCount} file(s), {TotalBytes} bytes, in it; delete it once nothing uses them")]
         public static partial void BackupStagingFolderLeft(this ILogger logger, string path, int fileCount, long totalBytes);
 
+        [LoggerMessage(
+            EventId = 4015,
+            Level = LogLevel.Information,
+            Message = "Wrote {FileCount} file(s), {TotalBytes} bytes, into {PartCount} tars of at most {MaxTarBytes} bytes each; reading them back to check them ...")]
+        public static partial void TarPartsWritten(this ILogger logger, int fileCount, long totalBytes, int partCount, long maxTarBytes);
+
+        [LoggerMessage(EventId = 4016, Level = LogLevel.Information, Message = "Checked the {PartCount} tars; putting {Name} into {Store} ...")]
+        private static partial void StoringBackupParts(ILogger logger, int partCount, string name, string store);
+
         // the restore
 
         [LoggerMessage(EventId = 5001, Level = LogLevel.Information, Message = "Restoring {CacheRoot} from backup {Name} in {Store}: existing files {ExistingFiles}, dry run {DryRun} ...")]
@@ -557,6 +566,17 @@ namespace Databento.CSharpApiClient.Caching.Logging
             if(logger.IsEnabled(LogLevel.Information))
             {
                 StoringBackup(logger, sha256, name, DescribeStore(store));
+            }
+        }
+
+        /// <summary>
+        /// Logs the checked tars of a split backup about to be put into the store
+        /// </summary>
+        public static void StoringBackupParts(this ILogger logger, int partCount, string name, IBackupStore store)
+        {
+            if(logger.IsEnabled(LogLevel.Information))
+            {
+                StoringBackupParts(logger, partCount, name, DescribeStore(store));
             }
         }
 

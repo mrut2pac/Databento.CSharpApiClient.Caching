@@ -166,6 +166,7 @@ CacheBackupReport backup = await new DatabentoCacheBackup(new CacheBackupOptions
     Store = store,
     StagingFolder = @"E:\Backups\Staging",
     Retention = BackupRetention.KeepLast(5),     // or BackupRetention.Calendar(12): this month's, then one a month
+    MaxTarBytes = 4_000_000_000,                 // optional: split into tars of at most this size; default 0, one tar
 }).BackUpAsync(cancellationToken: cancellationToken);
 
 CacheRestoreReport restore = await new DatabentoCacheRestore(new CacheRestoreOptions
@@ -177,7 +178,7 @@ CacheRestoreReport restore = await new DatabentoCacheRestore(new CacheRestoreOpt
 }).RestoreAsync(backup.Name, cancellationToken);
 ```
 
-A backup is one tar of the whole cache with every file's SHA-256, read back before it is stored; a restore checks it all again before it touches the cache. **Shut down the application that uses the cache before a restore.** The [backup and restore reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/backup-restore.md) explains what a restore keeps, moves aside or deletes, and how it detects a cache in use.
+A backup is one tar of the whole cache with every file's SHA-256, read back before it is stored, or several tars of at most `MaxTarBytes` each for a store that caps a file's size; a restore checks it all again before it touches the cache. **Shut down the application that uses the cache before a restore.** The [backup and restore reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/backup-restore.md) explains what a restore keeps, moves aside or deletes, and how it detects a cache in use.
 
 ## Inspecting and verifying a cache
 
