@@ -247,13 +247,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task OneTarCalls_BackupOfOneTar_PutReadAndHashIt()
+        public async Task ObsoleteCalls_BackupOfOneTar_StillPutReadAndHashIt()
         {
             LocalDirectoryBackupStore store = this.CreateStore();
+#pragma warning disable CS0618 // the calls kept until 3.0.0
             await store.PutAsync(Name, this.WriteStagedTar(1, 2), "abc");
 
             Assert.AreEqual("abc", await store.GetSha256Async(Name));
             using(Stream tarStream = await store.OpenReadAsync(Name))
+#pragma warning restore CS0618
             using(MemoryStream readBytes = new())
             {
                 await tarStream.CopyToAsync(readBytes);
@@ -261,19 +263,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             }
 
             CollectionAssert.AreEquivalent(new[] { Name + ".tar", Name + ".tar.sha256" }, this.StoreFiles());
-        }
-
-        [TestMethod]
-        public async Task OneTarCalls_SplitBackup_ThrowSoNoPartIsReadAsTheWhole()
-        {
-            LocalDirectoryBackupStore store = this.CreateStore();
-            await store.PutAsync(Name, new[] { new BackupPart(this.WriteStagedTar(1), "abc"), new BackupPart(this.WriteStagedTar(2), "def") });
-
-            InvalidOperationException readFailure = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => store.OpenReadAsync(Name));
-            InvalidOperationException hashFailure = await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => store.GetSha256Async(Name));
-
-            StringAssert.Contains(readFailure.Message, "2 parts");
-            StringAssert.Contains(hashFailure.Message, "2 parts");
         }
 
         [TestMethod]

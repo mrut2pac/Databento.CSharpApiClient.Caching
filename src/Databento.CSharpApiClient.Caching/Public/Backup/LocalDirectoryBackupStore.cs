@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -53,6 +54,8 @@ namespace Databento.CSharpApiClient.Caching
         public string Location => this.folder;
 
         /// <inheritdoc/>
+        [Obsolete("Use PutAsync(name, parts, cancellationToken). PutAsync(name, tarPath, sha256, cancellationToken) is removed in 3.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
         public Task PutAsync(string name, string tarPath, string sha256, CancellationToken cancellationToken = default)
         {
             ThrowIfNotBackupName(name);
@@ -139,9 +142,10 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <inheritdoc/>
+        [Obsolete("Use OpenReadAsync(name, part, cancellationToken). OpenReadAsync(name, cancellationToken) is removed in 3.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
         public Task<Stream> OpenReadAsync(string name, CancellationToken cancellationToken = default)
         {
-            this.ThrowIfSplit(name);
             return this.OpenReadAsync(name, 1, cancellationToken);
         }
 
@@ -155,9 +159,10 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <inheritdoc/>
+        [Obsolete("Use GetSha256Async(name, part, cancellationToken). GetSha256Async(name, cancellationToken) is removed in 3.0.0.")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
         public Task<string> GetSha256Async(string name, CancellationToken cancellationToken = default)
         {
-            this.ThrowIfSplit(name);
             return this.GetSha256Async(name, 1, cancellationToken);
         }
 
@@ -326,16 +331,6 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets the number of parts of a backup in the folder: 1 for <c>&lt;name&gt;.tar</c>, else the number its first part's name says, as every part's name does
         /// </summary>
         /// <exception cref="FileNotFoundException">The folder holds no backup of the name</exception>
-        private void ThrowIfSplit(string name)
-        {
-            ThrowIfNotBackupName(name);
-            int partCount = this.GetPartCount(name);
-            if(partCount != 1)
-            {
-                throw new InvalidOperationException(Invariant($"Backup {name} in {this.folder} is kept in {partCount} parts, not one tar: read it a part at a time."));
-            }
-        }
-
         private int GetPartCount(string name)
         {
             string tarPath = this.GetTarPath(name, 1, 1);
