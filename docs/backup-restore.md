@@ -4,9 +4,9 @@ What `DatabentoCacheBackup` writes and how `DatabentoCacheRestore` puts it back.
 
 ## Backups
 
-A backup is one uncompressed tar of the whole cache root with a manifest of every file's size and SHA-256, read back before it goes into the store. A cache with more day files than `MaxBackupDayFiles` (10,000) is refused unless forced (`force: true`): compact it first, or set the limit above its count. A tar of millions of day files takes far longer to write and restore, since each is a tar entry of its own, checked and moved one by one.
+A backup is one uncompressed tar of the whole cache root, or several when `MaxTarBytes` splits it, with a manifest of every file's size and SHA-256, read back before it goes into the store. A cache with more day files than `MaxBackupDayFiles` (10,000) is refused unless forced (`force: true`): compact it first, or set the limit above its count. A tar of millions of day files takes far longer to write and restore, since each is a tar entry of its own, checked and moved one by one.
 
-Backups go wherever an `IBackupStore` keeps them. `LocalDirectoryBackupStore` is a local or synced folder, holding each backup's tar beside its hash in `sha256sum`'s format, so `sha256sum -c 20261119T021530.tar.sha256` checks one without the package. `Retention` keeps the last few (`BackupRetention.KeepLast`) or this month's and then one a month (`BackupRetention.Calendar`).
+Backups go wherever an `IBackupStore` keeps them. `LocalDirectoryBackupStore` is a local or synced folder, holding each backup's tar, or each of its parts, beside its hash in `sha256sum`'s format, so `sha256sum -c 20261119T021530.tar.sha256` checks one without the package. `Retention` keeps the last few (`BackupRetention.KeepLast`) or this month's and then one a month (`BackupRetention.Calendar`).
 
 ### Splitting a backup into parts
 
