@@ -66,12 +66,12 @@ databento-cache info --cache-root D:\cache --backup-folder E:\backups
 | `--first-day` | the earliest | The first UTC day read, yyyy-MM-dd. |
 | `--last-day` | the latest | The last UTC day read, yyyy-MM-dd. |
 | `--counts-only` | | Read only each day file's zstd header and each archive file's index, no record: fast, but a bad block is found only without it. |
-| `--backup-folder` | | A folder of backups, each read whole and checked against its SHA-256 too. |
+| `--backup-folder` | | A folder of backups, each read whole, every part of a split one, and checked against its SHA-256 and its manifest too. |
 | `--max-parallel-folders` | 1 | How many month folders are read at once. |
 
 Every command also takes `--cache-root`, `--json`, `--quiet` and `--help`: see [Options every command takes](#options-every-command-takes).
 
-Reads every day file and the files of each archive's current version, decodes every record, and reports each file that cannot be read, holds records of another symbol or day, or holds other counts than its index says. `--counts-only` reads only each day file's zstd header and each archive file's index: fast, but a bad block inside a file is found only without it. `--dataset`, `--schema`, `--first-day` and `--last-day` narrow what is read, and `--backup-folder` checks each backup there against its SHA-256. It changes nothing, and is refused while a restore is in progress. Exit code 4 means it read everything but some files failed; the report names them.
+Reads every day file and the files of each archive's current version, decodes every record, and reports each file that cannot be read, holds records of another symbol or day, or holds other counts than its index says. `--counts-only` reads only each day file's zstd header and each archive file's index: fast, but a bad block inside a file is found only without it. `--dataset`, `--schema`, `--first-day` and `--last-day` narrow what is read, and `--backup-folder` reads each backup there, every part of a split one, and checks it against its SHA-256 and its manifest. It changes nothing, and is refused while a restore is in progress. Exit code 4 means it read everything but some files failed; the report names them.
 
 ```
 # A quick check of the whole cache
@@ -80,7 +80,7 @@ databento-cache verify --counts-only
 # Every record of one schema for one month, after a disk scare
 databento-cache verify --dataset OPRA.PILLAR --schema cbbo-1m --first-day 2025-09-01 --last-day 2025-09-30
 
-# The backups, each against its SHA-256
+# The backups, each against its SHA-256 and its manifest
 databento-cache verify --counts-only --backup-folder E:\backups
 ```
 
@@ -268,14 +268,14 @@ databento-cache unpack --dry-run
 |---|---|---|
 | `--backup-folder` | required | The folder the backups are kept in, one tar each, or its parts under `--max-tar-size`, with its SHA-256. |
 | `--keep-last` | 5 | How many backups are kept; older ones are deleted once this one is in. |
-| `--staging-folder` | `<cache root>.backup-staging` | Where the tar is written and checked before it goes into the backup folder, with room for the whole cache. |
+| `--staging-folder` | `<cache root>.backup-staging` | Where the tar, or every part, is written and checked before it goes into the backup folder, with room for the whole cache. |
 | `--max-day-files` | 10,000 | Refuse when the cache holds more day files than this, which a compaction folds into a few archive files first. |
 | `--max-tar-size` | no limit | The most a tar may take, in MiB or GiB, as `4000M` or `4G`, at least `100M`; a larger backup is split into parts under it. |
 | `--force` | | Back up even when the cache holds more day files than `--max-day-files`. |
 
 Every command also takes `--cache-root`, `--json`, `--quiet` and `--help`: see [Options every command takes](#options-every-command-takes).
 
-The whole cache as one tar in `--backup-folder`, or as parts under `--max-tar-size`, with a manifest of every file's size and SHA-256, read back before it is kept, beside a `.sha256` file that `sha256sum -c`, run in that folder, checks without this tool. The tar is written in a staging folder beside the cache, or `--staging-folder`, with room for the whole cache; a staging folder the run created is deleted when the run ends, one that was there is kept. Backups are named by their UTC start time, `yyyyMMddTHHmmss`; `--keep-last`, 5 by default, deletes the older ones once the new one is in. A cache of more than 10,000 day files is refused, as each day file is a tar entry of its own: compact it first, or raise `--max-day-files`, or give `--force`.
+The whole cache as one tar in `--backup-folder`, or as parts under `--max-tar-size`, with a manifest of every file's size and SHA-256, read back before it is kept, beside a `.sha256` file that `sha256sum -c`, run in that folder, checks without this tool. The tar, or every part, is written in a staging folder beside the cache, or `--staging-folder`, with room for the whole cache; a staging folder the run created is deleted when the run ends, one that was there is kept. Backups are named by their UTC start time, `yyyyMMddTHHmmss`; `--keep-last`, 5 by default, deletes the older ones once the new one is in. A cache of more than 10,000 day files is refused, as each day file is a tar entry of its own: compact it first, or raise `--max-day-files`, or give `--force`.
 
 `--max-tar-size` splits a backup larger than it into parts, `<name>.part001of003.tar`, `<name>.part002of003.tar` and on, named with how many there are, each under the size with its own `.sha256`, for a drive or a sync service that caps a file's size: FAT32 takes 4 GiB less a byte, so give it `4000M`. No file is split across parts, so a cache holding a file too large for a part of its own is refused before anything is written. `info` lists a split backup once, with its parts, `restore` reads every part and checks each before it touches the cache, and `--keep-last` deletes every part of an old backup.
 
