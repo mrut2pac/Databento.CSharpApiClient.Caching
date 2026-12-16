@@ -63,7 +63,7 @@ namespace Databento.CSharpApiClient.Caching
         Task<IReadOnlyList<string>> ListAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// Gets the number of parts a backup is kept in; 1 for a backup that is not split. A restore refuses a backup whose last part's manifest does not say it is the last.
+        /// Gets the number of parts a backup is kept in; 1 for a backup that is not split. A restore refuses a backup whose parts' manifests say it has another number of parts.
         /// </summary>
         /// <param name="name">The backup's name, one <see cref="ListAsync"/> lists</param>
         /// <param name="cancellationToken">Cancellation token</param>

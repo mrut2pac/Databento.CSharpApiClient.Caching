@@ -238,7 +238,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Verify
             LocalDirectoryBackupStore store = new(storeFolder);
 
             CacheVerifyReport clean = await this.CreateVerifier(options => options.BackupStore = store).VerifyAsync();
-            File.WriteAllText(Path.Combine(storeFolder, SplitBackupName + ".part002.tar.sha256"), new string('0', 64));
+            File.WriteAllText(Path.Combine(storeFolder, SplitBackupName + ".part002of002.tar.sha256"), new string('0', 64));
             CacheVerifyReport tampered = await this.CreateVerifier(options => options.BackupStore = store).VerifyAsync();
 
             Assert.IsTrue(clean.IsClean, string.Join("; ", clean.Failures.Select(failure => failure.Error)));
@@ -252,14 +252,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Verify
         public async Task VerifyAsync_SplitBackupMissingItsLastPart_Fails()
         {
             string storeFolder = this.PutSplitBackup();
-            File.Delete(Path.Combine(storeFolder, SplitBackupName + ".part002.tar"));
-            File.Delete(Path.Combine(storeFolder, SplitBackupName + ".part002.tar.sha256"));
+            File.Delete(Path.Combine(storeFolder, SplitBackupName + ".part002of002.tar"));
+            File.Delete(Path.Combine(storeFolder, SplitBackupName + ".part002of002.tar.sha256"));
 
             CacheVerifyReport report = await this.CreateVerifier(options => options.BackupStore = new LocalDirectoryBackupStore(storeFolder)).VerifyAsync();
 
             CacheVerifyFailure failure = report.Failures.Single();
             Assert.AreEqual(SplitBackupName, failure.RelativePath);
-            StringAssert.Contains(failure.Error, "a later part is missing");
+            StringAssert.Contains(failure.Error, ".part002of002.tar");
         }
 
         /// <summary>
@@ -271,12 +271,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Verify
             Directory.CreateDirectory(storeFolder);
             byte[][] parts =
             {
-                BackupTarTestFiles.CreatePartTar(new[] { BackupTarTestFiles.Metadata }, 1, lastPart: false),
-                BackupTarTestFiles.CreatePartTar(new[] { BackupTarTestFiles.Entry("XNAS.ITCH/ohlcv-1d/2026/10/16/SPY_2026-10-16.UTC.dbn.zst", 5) }, 2, lastPart: true),
+                BackupTarTestFiles.CreatePartTar(new[] { BackupTarTestFiles.Metadata }, 1, 2),
+                BackupTarTestFiles.CreatePartTar(new[] { BackupTarTestFiles.Entry("XNAS.ITCH/ohlcv-1d/2026/10/16/SPY_2026-10-16.UTC.dbn.zst", 5) }, 2, 2),
             };
             for(int part = 1; part <= parts.Length; ++part)
             {
-                string partPath = Path.Combine(storeFolder, Invariant($"{SplitBackupName}.part{part:000}.tar"));
+                string partPath = Path.Combine(storeFolder, Invariant($"{SplitBackupName}.part{part:000}of{parts.Length:000}.tar"));
                 File.WriteAllBytes(partPath, parts[part - 1]);
                 File.WriteAllText(partPath + ".sha256", BackupTarTestFiles.Sha256(parts[part - 1]));
             }

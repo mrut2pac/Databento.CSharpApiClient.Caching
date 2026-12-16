@@ -554,13 +554,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             Assert.IsTrue(report.PartCount > 2, Invariant($"{report.PartCount} part(s)"));
             CollectionAssert.AreEquivalent(
-                Enumerable.Range(1, report.PartCount).SelectMany(part => new[] { Path.GetFileName(this.PartPath(part)), Path.GetFileName(this.PartPath(part)) + ".sha256" }).ToArray(),
+                Enumerable.Range(1, report.PartCount)
+                    .SelectMany(part => new[] { Path.GetFileName(this.PartPath(part, report.PartCount)), Path.GetFileName(this.PartPath(part, report.PartCount)) + ".sha256" })
+                    .ToArray(),
                 Directory.GetFiles(this.StoreFolder).Select(Path.GetFileName).ToArray());
             this.AssertStoreHolds(Name);
             List<string> backedUpFiles = new();
             for(int part = 1; part <= report.PartCount; ++part)
             {
-                string partPath = this.PartPath(part);
+                string partPath = this.PartPath(part, report.PartCount);
                 byte[] partBytes = File.ReadAllBytes(partPath);
                 Assert.IsTrue(partBytes.Length <= MaxTarBytes, Invariant($"part {part} is {partBytes.Length} bytes"));
                 Assert.AreEqual(BackupTarTestFiles.Sha256(partBytes) + "  " + Path.GetFileName(partPath) + "\n", File.ReadAllText(partPath + ".sha256"));
@@ -568,7 +570,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
                 Assert.AreEqual("manifest.json", entries[^1].Key, "each part ends in its manifest");
                 BackupManifest manifest = JsonSerializer.Deserialize<BackupManifest>(entries[^1].Value);
                 Assert.AreEqual(part, manifest.Part);
-                Assert.AreEqual(part == report.PartCount, manifest.LastPart);
+                Assert.AreEqual(report.PartCount, manifest.PartCount);
                 Assert.AreEqual(BackupTarTestFiles.StartUtc, manifest.RunStartUtc);
                 string[] partFiles = entries.Take(entries.Count - 1).Select(entry => entry.Key).ToArray();
                 Assert.IsTrue(partFiles.Length > 0, Invariant($"part {part} holds a file"));
@@ -603,7 +605,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.IsTrue(report.PartCount > 1);
             for(int part = 1; part <= report.PartCount; ++part)
             {
-                long partBytes = new FileInfo(this.PartPath(part)).Length;
+                long partBytes = new FileInfo(this.PartPath(part, report.PartCount)).Length;
                 Assert.IsTrue(partBytes <= MaxTarBytes, Invariant($"part {part} is {partBytes} bytes"));
             }
 
@@ -696,7 +698,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
             Assert.AreEqual(1, report.OldBackupsDeleted, "a backup counts once, whatever its parts");
             CollectionAssert.AreEquivalent(
-                new[] { "20261102T000000.part001.tar", "20261102T000000.part001.tar.sha256", "20261102T000000.part002.tar", "20261102T000000.part002.tar.sha256", Name + ".tar", Name + ".tar.sha256" },
+                new[]
+                {
+                    "20261102T000000.part001of002.tar", "20261102T000000.part001of002.tar.sha256", "20261102T000000.part002of002.tar", "20261102T000000.part002of002.tar.sha256",
+                    Name + ".tar", Name + ".tar.sha256",
+                },
                 Directory.GetFiles(this.StoreFolder).Select(Path.GetFileName).ToArray());
         }
 
@@ -790,9 +796,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             }
         }
 
-        private string PartPath(int part)
+        private string PartPath(int part, int partCount)
         {
-            return Path.Combine(this.StoreFolder, Invariant($"{Name}.part{part:000}.tar"));
+            return Path.Combine(this.StoreFolder, Invariant($"{Name}.part{part:000}of{partCount:000}.tar"));
         }
 
         /// <summary>
@@ -803,8 +809,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Directory.CreateDirectory(this.StoreFolder);
             for(int part = 1; part <= partCount; ++part)
             {
-                File.WriteAllBytes(Path.Combine(this.StoreFolder, Invariant($"{name}.part{part:000}.tar")), new byte[] { 1 });
-                File.WriteAllText(Path.Combine(this.StoreFolder, Invariant($"{name}.part{part:000}.tar.sha256")), "00");
+                File.WriteAllBytes(Path.Combine(this.StoreFolder, Invariant($"{name}.part{part:000}of{partCount:000}.tar")), new byte[] { 1 });
+                File.WriteAllText(Path.Combine(this.StoreFolder, Invariant($"{name}.part{part:000}of{partCount:000}.tar.sha256")), "00");
             }
         }
 

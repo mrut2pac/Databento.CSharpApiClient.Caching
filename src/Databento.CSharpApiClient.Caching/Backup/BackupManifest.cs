@@ -41,11 +41,11 @@ namespace Databento.CSharpApiClient.Caching.Backup
         public int? Part { get; set; }
 
         /// <summary>
-        /// Gets or sets whether this tar is the last part of a split backup, or <c>null</c> for a backup of one tar. The last part says so, as a store may lose the parts after any other.
+        /// Gets or sets how many parts the split backup this tar is a part of has, or <c>null</c> for a backup of one tar. Each part says so, so any one of them shows a part the store lost.
         /// </summary>
-        [JsonPropertyName("last_part")]
+        [JsonPropertyName("part_count")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public bool? LastPart { get; set; }
+        public int? PartCount { get; set; }
 
         /// <summary>
         /// Gets or sets the files, in the order they are in the tar.

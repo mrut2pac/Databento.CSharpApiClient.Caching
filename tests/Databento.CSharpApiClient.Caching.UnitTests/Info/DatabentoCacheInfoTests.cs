@@ -151,10 +151,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Info
             const string Name = "20261119T021530";
             string storeFolder = Path.Combine(this.cache.Folder, "Backups");
             Directory.CreateDirectory(storeFolder);
-            File.WriteAllBytes(Path.Combine(storeFolder, Name + ".part001.tar"), new byte[3]);
-            File.WriteAllText(Path.Combine(storeFolder, Name + ".part001.tar.sha256"), "00");
-            File.WriteAllBytes(Path.Combine(storeFolder, Name + ".part002.tar"), new byte[5]);
-            File.WriteAllText(Path.Combine(storeFolder, Name + ".part002.tar.sha256"), "00");
+            File.WriteAllBytes(Path.Combine(storeFolder, Name + ".part001of002.tar"), new byte[3]);
+            File.WriteAllText(Path.Combine(storeFolder, Name + ".part001of002.tar.sha256"), "00");
+            File.WriteAllBytes(Path.Combine(storeFolder, Name + ".part002of002.tar"), new byte[5]);
+            File.WriteAllText(Path.Combine(storeFolder, Name + ".part002of002.tar.sha256"), "00");
 
             CacheInfoReport report = await DatabentoCacheInfo.ReadAsync(this.cache.Root, new LocalDirectoryBackupStore(storeFolder));
 

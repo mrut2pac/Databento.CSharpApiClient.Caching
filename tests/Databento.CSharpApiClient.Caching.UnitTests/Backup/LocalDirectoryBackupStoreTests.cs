@@ -71,14 +71,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             CollectionAssert.AreEquivalent(
                 new[]
                 {
-                    Name + ".part001.tar", Name + ".part001.tar.sha256", Name + ".part002.tar", Name + ".part002.tar.sha256", Name + ".part003.tar", Name + ".part003.tar.sha256",
+                    Name + ".part001of003.tar", Name + ".part001of003.tar.sha256", Name + ".part002of003.tar", Name + ".part002of003.tar.sha256", Name + ".part003of003.tar",
+                    Name + ".part003of003.tar.sha256",
                 },
                 this.StoreFiles(),
                 "no partial file left, and no tar of one part");
             CollectionAssert.AreEqual(new[] { Name }, (await store.ListAsync()).ToArray());
             Assert.AreEqual(3, await store.GetPartCountAsync(Name));
             Assert.AreEqual("bb", await store.GetSha256Async(Name, 2));
-            Assert.AreEqual("bb  " + Name + ".part002.tar\n", File.ReadAllText(Path.Combine(this.StoreFolder, Name + ".part002.tar.sha256")), "sha256sum -c checks each part");
+            Assert.AreEqual("bb  " + Name + ".part002of003.tar\n", File.ReadAllText(Path.Combine(this.StoreFolder, Name + ".part002of003.tar.sha256")), "sha256sum -c checks each part");
             CollectionAssert.AreEqual(new byte[] { 3, 3, 3 }, await ReadPartAsync(store, 3));
         }
 
@@ -140,14 +141,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             Directory.CreateDirectory(this.StoreFolder);
             File.WriteAllBytes(Path.Combine(this.StoreFolder, Name + ".tar.partial"), new byte[] { 9 });
-            File.WriteAllBytes(Path.Combine(this.StoreFolder, Name + ".part001.tar.partial"), new byte[] { 9 });
+            File.WriteAllBytes(Path.Combine(this.StoreFolder, Name + ".part001of002.tar.partial"), new byte[] { 9 });
             LocalDirectoryBackupStore store = this.CreateStore();
             Assert.AreEqual(0, (await store.ListAsync()).Count, "a partial file is no backup");
 
             await store.PutAsync(Name, new[] { new BackupPart(this.WriteStagedTar(1), "abc"), new BackupPart(this.WriteStagedTar(2), "def") });
 
             CollectionAssert.AreEquivalent(
-                new[] { Name + ".tar.partial", Name + ".part001.tar", Name + ".part001.tar.sha256", Name + ".part002.tar", Name + ".part002.tar.sha256" },
+                new[] { Name + ".tar.partial", Name + ".part001of002.tar", Name + ".part001of002.tar.sha256", Name + ".part002of002.tar", Name + ".part002of002.tar.sha256" },
                 this.StoreFiles(),
                 "the split put replaces its own partial files; a one-tar partial file is another put's, and is never listed");
         }
@@ -171,8 +172,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Directory.CreateDirectory(this.StoreFolder);
             foreach(string file in new[]
             {
-                Name + ".tar", "20261101T000000.tar", "notes.tar", "20261102T000000.tar.sha256", "20261103T000000.TAR", "20261132T000000.tar", "20261105T000000.part001.tar",
-                "20261105T000000.part002.tar", "20261106T000000.part1.tar", "20261107T000000.part000.tar", "20261108T000000.partABC.tar", "20261109T000000.part0001.tar",
+                Name + ".tar", "20261101T000000.tar", "notes.tar", "20261102T000000.tar.sha256", "20261103T000000.TAR", "20261132T000000.tar", "20261105T000000.part001of002.tar",
+                "20261105T000000.part002of002.tar", "20261106T000000.part1of2.tar", "20261107T000000.part000of002.tar", "20261108T000000.partABCof002.tar",
+                "20261109T000000.part0001of002.tar", "20261110T000000.part001.tar", "20261111T000000.part001of001.tar", "20261112T000000.part001of0002.tar", "20261113T000000.part001of.tar",
             })
             {
                 File.WriteAllBytes(Path.Combine(this.StoreFolder, file), new byte[] { 1 });
@@ -186,7 +188,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         {
             // what a delete that stopped after the first part leaves
             Directory.CreateDirectory(this.StoreFolder);
-            File.WriteAllBytes(Path.Combine(this.StoreFolder, Name + ".part002.tar"), new byte[] { 1 });
+            File.WriteAllBytes(Path.Combine(this.StoreFolder, Name + ".part002of002.tar"), new byte[] { 1 });
 
             Assert.AreEqual(0, (await this.CreateStore().ListAsync()).Count);
         }
@@ -198,14 +200,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task GetPartCount_MiddlePartMissing_CountsToTheLastSoReadingTheGapFails()
+        [DataRow(2, DisplayName = "a middle part")]
+        [DataRow(3, DisplayName = "the last part")]
+        public async Task GetPartCount_PartMissing_CountsByTheNamesSoReadingTheMissingPartFails(int missingPart)
         {
             LocalDirectoryBackupStore store = this.CreateStore();
             await store.PutAsync(Name, new[] { new BackupPart(this.WriteStagedTar(1), "aa"), new BackupPart(this.WriteStagedTar(2), "bb"), new BackupPart(this.WriteStagedTar(3), "cc") });
-            File.Delete(Path.Combine(this.StoreFolder, Name + ".part002.tar"));
+            File.Delete(Path.Combine(this.StoreFolder, Invariant($"{Name}.part{missingPart:000}of003.tar")));
 
             Assert.AreEqual(3, await store.GetPartCountAsync(Name));
-            await Assert.ThrowsExceptionAsync<FileNotFoundException>(() => store.OpenReadAsync(Name, 2));
+            await Assert.ThrowsExceptionAsync<FileNotFoundException>(() => store.OpenReadAsync(Name, missingPart));
         }
 
         [TestMethod]
@@ -237,7 +241,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             await store.DeleteAsync(Name);
 
             CollectionAssert.AreEquivalent(
-                new[] { "keep.txt", "20261120T000000.part001.tar", "20261120T000000.part001.tar.sha256", "20261120T000000.part002.tar", "20261120T000000.part002.tar.sha256" },
+                new[] { "keep.txt", "20261120T000000.part001of002.tar", "20261120T000000.part001of002.tar.sha256", "20261120T000000.part002of002.tar", "20261120T000000.part002of002.tar.sha256" },
                 this.StoreFiles());
             CollectionAssert.AreEqual(new[] { "20261120T000000" }, (await store.ListAsync()).ToArray());
         }

@@ -84,7 +84,8 @@ namespace Databento.CSharpApiClient.Caching.Backup
 
         /// <summary>
         /// Writes every file under the cache root as <see cref="WriteAsync"/> does, into one tar or, past <paramref name="maxTarBytes"/>, into parts of at most that many bytes, each ending
-        /// in a manifest of its own files that says which part it is; a file is never split across parts. A backup that fits in one tar is written as without a limit.
+        /// in a manifest of its own files that says which part it is of how many; a file is never split across parts. A backup that fits in one tar is written as without a limit.
+        /// The parts are cut as the files go in, and each manifest is added once the last part is cut, when the count is known.
         /// </summary>
         /// <param name="cacheRoot">The cache root to back up</param>
         /// <param name="getPartPath">Gets the tar to create for a part, from 1; one already there is not overwritten</param>
@@ -102,7 +103,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
             CancellationToken cancellationToken,
             Action<int> onBytesRead = null)
         {
-            List<BackupManifest> manifests = new();
+            List<PartWriter> partWriters = new();
             PartWriter partWriter = null;
             try
             {
@@ -131,8 +132,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
                         long fileBytes = sourceFileStream.Length;
                         if(maxTarBytes > 0 && partWriter != null && !partWriter.HasRoomFor(entryName, fileBytes, maxTarBytes))
                         {
-                            manifests.Add(await partWriter.FinishAsync(manifests.Count + 1, lastPart: false, maxTarBytes, cancellationToken).ConfigureAwait(false));
-                            await partWriter.DisposeAsync().ConfigureAwait(false);
+                            await partWriter.CloseAsync(cancellationToken).ConfigureAwait(false);
                             partWriter = null;
                         }
 
@@ -143,28 +143,38 @@ namespace Databento.CSharpApiClient.Caching.Backup
                                 throw CreateFileTooLargeException(entryName, fileBytes, maxTarBytes);
                             }
 
-                            partWriter = new PartWriter(getPartPath(manifests.Count + 1), startUtc);
+                            partWriter = new PartWriter(getPartPath(partWriters.Count + 1), startUtc);
+                            partWriters.Add(partWriter);
                         }
 
                         await partWriter.WriteFileAsync(sourcePath, sourceFileStream, entryName, onBytesRead, cancellationToken).ConfigureAwait(false);
                     }
                 }
 
+                if(partWriters.Count == 0)
+                {
+                    partWriters.Add(new PartWriter(getPartPath(1), startUtc));
+                }
+
                 // a backup that fits in one tar has the manifest of before parts
-                partWriter ??= new PartWriter(getPartPath(manifests.Count + 1), startUtc);
-                manifests.Add(manifests.Count == 0
-                    ? await partWriter.FinishAsync(null, null, maxTarBytes, cancellationToken).ConfigureAwait(false)
-                    : await partWriter.FinishAsync(manifests.Count + 1, lastPart: true, maxTarBytes, cancellationToken).ConfigureAwait(false));
+                List<BackupManifest> manifests = new();
+                int partCount = partWriters.Count;
+                for(int part = 1; part <= partCount; ++part)
+                {
+                    manifests.Add(partCount == 1
+                        ? await partWriters[0].FinishAsync(null, null, maxTarBytes, cancellationToken).ConfigureAwait(false)
+                        : await partWriters[part - 1].FinishAsync(part, partCount, maxTarBytes, cancellationToken).ConfigureAwait(false));
+                }
+
+                return manifests;
             }
             finally
             {
-                if(partWriter != null)
+                foreach(PartWriter writtenPart in partWriters)
                 {
-                    await partWriter.DisposeAsync().ConfigureAwait(false);
+                    await writtenPart.DisposeAsync().ConfigureAwait(false);
                 }
             }
-
-            return manifests;
         }
 
         /// <summary>
@@ -201,28 +211,23 @@ namespace Databento.CSharpApiClient.Caching.Backup
 
         /// <summary>
         /// Throws unless a tar's manifest says it is the part the store keeps it as: a tar of a backup of one tar says nothing, and of a split backup each part says its number
-        /// and only the last says it is the last, so a part the store lost after any other is found
+        /// and how many parts there are, so any one part shows a part the store lost
         /// </summary>
-        /// <exception cref="InvalidDataException">The manifest is of another part, or the part is not where the parts end as the store keeps them</exception>
+        /// <exception cref="InvalidDataException">The manifest is of another part, or of a backup of another number of parts than the store keeps</exception>
         public static void ThrowIfNotThePart(BackupManifest partManifest, string partLabel, int part, int partCount)
         {
             int statedPart = partManifest.Part ?? 1;
-            bool statedLast = partManifest.LastPart ?? partManifest.Part == null;
-            if(partCount > 1 && partManifest.Part == null)
-            {
-                throw new InvalidDataException(Invariant($"{partLabel} is a tar of a backup that is not split, but the store keeps {partCount} parts."));
-            }
-
+            int statedPartCount = partManifest.PartCount ?? 1;
             if(statedPart != part)
             {
                 throw new InvalidDataException(Invariant($"{partLabel} holds the manifest of part {statedPart}."));
             }
 
-            if(statedLast != (part == partCount))
+            if(statedPartCount != partCount)
             {
-                throw new InvalidDataException(statedLast
-                    ? Invariant($"{partLabel} is its last part, but the store keeps {partCount}.")
-                    : Invariant($"{partLabel} is not its last part, but the store keeps only {partCount}: a later part is missing."));
+                throw new InvalidDataException(statedPartCount > partCount
+                    ? Invariant($"{partLabel} is of a backup of {statedPartCount} parts, but the store keeps {partCount}: a part is missing.")
+                    : Invariant($"{partLabel} is of a backup of {statedPartCount} part(s), but the store keeps {partCount}."));
             }
         }
 
@@ -485,22 +490,26 @@ namespace Databento.CSharpApiClient.Caching.Backup
         }
 
         /// <summary>
-        /// Writes one tar of a backup: its files, then its manifest, keeping count of the bytes its manifest may take, so a split backup can tell whether the next file still fits
+        /// Writes one tar of a backup: its files, then its manifest, keeping count of the bytes its manifest may take, so a split backup can tell whether the next file still fits.
+        /// A part cut before the last is closed without its manifest, and opened again to add it once the number of parts is known, so only one part's file is open at a time.
         /// </summary>
         private sealed class PartWriter : IAsyncDisposable
         {
-            private readonly FileStream tarStream;
-
-            private readonly TarWriter writer;
+            private readonly string tarPath;
 
             private readonly BackupManifest manifest;
 
-            private long maxManifestJsonBytes = MaxManifestHeadJsonBytes;
+            private FileStream tarStream;
 
-            private bool disposed;
+            private TarWriter writer;
+
+            private long filesBytes;
+
+            private long maxManifestJsonBytes = MaxManifestHeadJsonBytes;
 
             public PartWriter(string tarPath, DateTime startUtc)
             {
+                this.tarPath = tarPath;
                 this.manifest = new BackupManifest
                 {
                     FormatVersion = ManifestFormatVersion,
@@ -556,17 +565,37 @@ namespace Databento.CSharpApiClient.Caching.Backup
             }
 
             /// <summary>
-            /// Writes the manifest as the tar's last entry, ends the tar and flushes it to disk
+            /// Closes the part's file with its files in it and no manifest yet, which <see cref="FinishAsync"/> adds over the end the tar writer wrote, starting where the files end
+            /// </summary>
+            public async Task CloseAsync(CancellationToken cancellationToken)
+            {
+                this.filesBytes = this.tarStream.Position;
+                await this.writer.DisposeAsync().ConfigureAwait(false);
+                this.writer = null;
+                await this.tarStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                await this.tarStream.DisposeAsync().ConfigureAwait(false);
+                this.tarStream = null;
+            }
+
+            /// <summary>
+            /// Writes the manifest as the tar's last entry, opening a closed part's file again after its files, ends the tar and flushes it to disk
             /// </summary>
             /// <param name="part">Which part of a split backup the tar is, or <c>null</c> for a backup of one tar</param>
-            /// <param name="lastPart">Whether it is the split backup's last part, or <c>null</c> for a backup of one tar</param>
+            /// <param name="partCount">How many parts the split backup has, or <c>null</c> for a backup of one tar</param>
             /// <param name="maxTarBytes">The most bytes the tar may take, or 0 for no limit</param>
             /// <param name="cancellationToken">Cancellation token</param>
             /// <returns>The manifest written</returns>
-            public async Task<BackupManifest> FinishAsync(int? part, bool? lastPart, long maxTarBytes, CancellationToken cancellationToken)
+            public async Task<BackupManifest> FinishAsync(int? part, int? partCount, long maxTarBytes, CancellationToken cancellationToken)
             {
+                if(this.tarStream == null)
+                {
+                    this.tarStream = new FileStream(this.tarPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None, FileStreamBufferSize, useAsync: true);
+                    this.tarStream.Seek(this.filesBytes, SeekOrigin.Begin);
+                    this.writer = new TarWriter(this.tarStream, TarEntryFormat.Pax, leaveOpen: true);
+                }
+
                 this.manifest.Part = part;
-                this.manifest.LastPart = lastPart;
+                this.manifest.PartCount = partCount;
                 using(MemoryStream manifestStream = new(JsonSerializer.SerializeToUtf8Bytes(this.manifest, ManifestJsonOptions)))
                 {
                     PaxTarEntry manifestEntry = new(TarEntryType.RegularFile, ManifestEntryName)
@@ -578,6 +607,7 @@ namespace Databento.CSharpApiClient.Caching.Backup
                 }
 
                 await this.writer.DisposeAsync().ConfigureAwait(false);
+                this.writer = null;
                 await this.tarStream.FlushAsync(cancellationToken).ConfigureAwait(false);
                 this.tarStream.Flush(flushToDisk: true);
                 if(maxTarBytes > 0 && this.tarStream.Length > maxTarBytes)
@@ -591,11 +621,16 @@ namespace Databento.CSharpApiClient.Caching.Backup
 
             public async ValueTask DisposeAsync()
             {
-                if(!this.disposed)
+                if(this.writer != null)
                 {
-                    this.disposed = true;
                     await this.writer.DisposeAsync().ConfigureAwait(false);
+                    this.writer = null;
+                }
+
+                if(this.tarStream != null)
+                {
                     await this.tarStream.DisposeAsync().ConfigureAwait(false);
+                    this.tarStream = null;
                 }
             }
 

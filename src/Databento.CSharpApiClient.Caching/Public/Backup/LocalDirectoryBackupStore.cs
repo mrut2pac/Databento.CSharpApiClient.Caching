@@ -14,9 +14,9 @@ namespace Databento.CSharpApiClient.Caching
 {
     /// <summary>
     /// Keeps the backups in a local folder as <c>&lt;name&gt;.tar</c> with its hash in <c>&lt;name&gt;.tar.sha256</c>, in the format <c>sha256sum -c</c> checks, and a split backup as
-    /// <c>&lt;name&gt;.part001.tar</c>, <c>&lt;name&gt;.part002.tar</c> and on, each beside its own hash. Each tar comes in under a <c>.partial</c> name, which is never listed,
-    /// and is renamed once whole, part 1 last; a backup is listed once its first tar is there, so the folder (which a sync tool may watch) only ever lists a finished backup.
-    /// A delete removes the first tar first. The staging folder may be on another volume, where the tars are copied in rather than moved.
+    /// <c>&lt;name&gt;.part001of003.tar</c>, <c>&lt;name&gt;.part002of003.tar</c> and on, named with how many parts there are, each beside its own hash. Each tar comes in under a
+    /// <c>.partial</c> name, which is never listed, and is renamed once whole, part 1 last; a backup is listed once its first tar is there, so the folder (which a sync tool may watch)
+    /// only ever lists a finished backup. A delete removes the first tar first. The staging folder may be on another volume, where the tars are copied in rather than moved.
     /// </summary>
     public sealed class LocalDirectoryBackupStore : IBackupStore
     {
@@ -27,6 +27,8 @@ namespace Databento.CSharpApiClient.Caching
         private const string PartialExtension = ".partial";
 
         private const string PartInfix = ".part";
+
+        private const string PartCountInfix = "of";
 
         /// <summary>
         /// Length of a backup's name, <c>yyyyMMddTHHmmss</c>, which starts the names of its files
@@ -136,20 +138,7 @@ namespace Databento.CSharpApiClient.Caching
         public Task<int> GetPartCountAsync(string name, CancellationToken cancellationToken = default)
         {
             ThrowIfNotBackupName(name);
-            string tarPath = this.GetTarPath(name, 1, 1);
-            if(File.Exists(tarPath))
-            {
-                return Task.FromResult(1);
-            }
-
-            // the highest part, so a part missing below it is found when it is read
-            int lastPartNumber = this.ListPartFileNames(name).Select(fileName => ParsePartNumber(name, fileName, TarExtension)).DefaultIfEmpty(0).Max();
-            if(lastPartNumber == 0)
-            {
-                throw new FileNotFoundException(Invariant($"{this.folder} holds no backup named {name}."), tarPath);
-            }
-
-            return Task.FromResult(lastPartNumber);
+            return Task.FromResult(this.GetPartCount(name));
         }
 
         /// <inheritdoc/>
@@ -196,9 +185,14 @@ namespace Databento.CSharpApiClient.Caching
             // the first tar first: a hash or a later part left without it is not listed
             string tarPath = this.GetTarPath(name, 1, 1);
             File.Delete(tarPath);
-            File.Delete(this.GetTarPath(name, 1, 2));
+            List<string> partFileNames = this.ListPartFileNames(name);
+            foreach(string partFileName in partFileNames.Where(fileName => ParsePartNumber(name, fileName, TarExtension, out _) == 1))
+            {
+                File.Delete(Path.Combine(this.folder, partFileName));
+            }
+
             File.Delete(tarPath + HashExtension);
-            foreach(string partFileName in this.ListPartFileNames(name))
+            foreach(string partFileName in partFileNames)
             {
                 File.Delete(Path.Combine(this.folder, partFileName));
             }
@@ -222,24 +216,44 @@ namespace Databento.CSharpApiClient.Caching
                 return null;
             }
 
-            return fileName.Length == BackupNameLength + TarExtension.Length || ParsePartNumber(name, fileName, TarExtension) == 1 ? name : null;
+            return fileName.Length == BackupNameLength + TarExtension.Length || ParsePartNumber(name, fileName, TarExtension, out _) == 1 ? name : null;
         }
 
         /// <summary>
-        /// Gets the part a file of a split backup holds, from its name <c>&lt;name&gt;.partNNN</c> and the extension, or 0 when it is no such file
+        /// Gets the part a file of a split backup holds, from its name <c>&lt;name&gt;.partNNNofMMM</c> and the extension, or 0 when it is no such file
         /// </summary>
-        private static int ParsePartNumber(string name, string fileName, string extension)
+        /// <param name="name">The backup's name</param>
+        /// <param name="fileName">The file's name</param>
+        /// <param name="extension">The extension the file's name ends in</param>
+        /// <param name="partCount">Set to the number of parts the name says the backup has, or 0 when it is no such file</param>
+        private static int ParsePartNumber(string name, string fileName, string extension, out int partCount)
         {
+            partCount = 0;
             string prefix = name + PartInfix;
             if(!fileName.StartsWith(prefix, StringComparison.Ordinal) || !fileName.EndsWith(extension, StringComparison.Ordinal))
             {
                 return 0;
             }
 
-            // only the number as the store writes it, so a stray file of another spelling is never read as a part
-            string digits = fileName[prefix.Length..^extension.Length];
-            return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int partNumber) && partNumber > 0
-                && string.Equals(digits, partNumber.ToString("000", CultureInfo.InvariantCulture), StringComparison.Ordinal) ? partNumber : 0;
+            // only the numbers as the store writes them, so a stray file of another spelling is never read as a part
+            string[] numbers = fileName[prefix.Length..^extension.Length].Split(PartCountInfix);
+            if(numbers.Length != 2 || !TryParsePartNumber(numbers[0], out int partNumber) || !TryParsePartNumber(numbers[1], out int statedPartCount)
+                || statedPartCount < 2 || partNumber > statedPartCount)
+            {
+                return 0;
+            }
+
+            partCount = statedPartCount;
+            return partNumber;
+        }
+
+        /// <summary>
+        /// Parses a number of a part's file name, which is written with three digits at least and no more than it needs
+        /// </summary>
+        private static bool TryParsePartNumber(string digits, out int number)
+        {
+            return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number > 0
+                && string.Equals(digits, number.ToString("000", CultureInfo.InvariantCulture), StringComparison.Ordinal);
         }
 
         private static void ThrowIfNotBackupName(string name)
@@ -297,20 +311,43 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Gets where a part of a backup of the given number of parts is kept: <c>&lt;name&gt;.tar</c> for a backup of one tar, else <c>&lt;name&gt;.partNNN.tar</c>
+        /// Gets where a part of a backup of the given number of parts is kept: <c>&lt;name&gt;.tar</c> for a backup of one tar, else <c>&lt;name&gt;.partNNNofMMM.tar</c>
         /// </summary>
         private string GetTarPath(string name, int part, int partCount)
         {
-            return Path.Combine(this.folder, partCount == 1 ? name + TarExtension : Invariant($"{name}{PartInfix}{part:000}{TarExtension}"));
+            return Path.Combine(this.folder, partCount == 1 ? name + TarExtension : Invariant($"{name}{PartInfix}{part:000}{PartCountInfix}{partCount:000}{TarExtension}"));
         }
 
         /// <summary>
         /// Gets where a part of a backup in the folder is kept, whether the backup is one tar or split
         /// </summary>
+        /// <exception cref="FileNotFoundException">The folder holds no backup of the name</exception>
         private string GetStoredTarPath(string name, int part)
         {
+            return this.GetTarPath(name, part, this.GetPartCount(name));
+        }
+
+        /// <summary>
+        /// Gets the number of parts of a backup in the folder: 1 for <c>&lt;name&gt;.tar</c>, else the number its first part's name says, as every part's name does
+        /// </summary>
+        /// <exception cref="FileNotFoundException">The folder holds no backup of the name</exception>
+        private int GetPartCount(string name)
+        {
             string tarPath = this.GetTarPath(name, 1, 1);
-            return part == 1 && File.Exists(tarPath) ? tarPath : this.GetTarPath(name, part, 2);
+            if(File.Exists(tarPath))
+            {
+                return 1;
+            }
+
+            foreach(string partFileName in this.ListPartFileNames(name))
+            {
+                if(ParsePartNumber(name, partFileName, TarExtension, out int partCount) == 1)
+                {
+                    return partCount;
+                }
+            }
+
+            throw new FileNotFoundException(Invariant($"{this.folder} holds no backup named {name}."), tarPath);
         }
 
         /// <summary>
@@ -321,7 +358,7 @@ namespace Databento.CSharpApiClient.Caching
             return !Directory.Exists(this.folder) ? new List<string>()
                 : Directory.EnumerateFiles(this.folder, name + PartInfix + "*")
                     .Select(Path.GetFileName)
-                    .Where(fileName => ParsePartNumber(name, fileName, TarExtension) > 0 || ParsePartNumber(name, fileName, TarExtension + HashExtension) > 0)
+                    .Where(fileName => ParsePartNumber(name, fileName, TarExtension, out _) > 0 || ParsePartNumber(name, fileName, TarExtension + HashExtension, out _) > 0)
                     .ToList();
         }
 
