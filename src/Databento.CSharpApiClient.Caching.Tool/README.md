@@ -270,7 +270,7 @@ databento-cache unpack --dry-run
 | `--keep-last` | 5 | How many backups are kept; older ones are deleted once this one is in. |
 | `--staging-folder` | `<cache root>.backup-staging` | Where the tar is written and checked before it goes into the backup folder, with room for the whole cache. |
 | `--max-day-files` | 10,000 | Refuse when the cache holds more day files than this, which a compaction folds into a few archive files first. |
-| `--max-tar-size` | no limit | The most a tar may take, in bytes or with `K`, `M`, `G` or `T` (1024-based), as `4000M` or `4G`; a larger backup is split into parts under it. |
+| `--max-tar-size` | no limit | The most a tar may take, in MiB or GiB, as `4000M` or `4G`, at least `100M`; a larger backup is split into parts under it. |
 | `--force` | | Back up even when the cache holds more day files than `--max-day-files`. |
 
 Every command also takes `--cache-root`, `--json`, `--quiet` and `--help`: see [Options every command takes](#options-every-command-takes).

@@ -146,11 +146,10 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
         }
 
         /// <summary>
-        /// Parses a size in bytes, a whole number with an optional suffix <c>K</c>, <c>M</c>, <c>G</c> or <c>T</c> for 1024 to the first to fourth power, as <c>split -b</c> reads it,
-        /// or 0 for no text
+        /// Parses a size of a whole number of MiB or GiB, as <c>4000M</c> or <c>4G</c>, of at least <paramref name="minBytes"/>, or 0 for no text
         /// </summary>
-        /// <exception cref="UsageException">The text is no such size</exception>
-        public static long ParseOptionalByteSize(string text, string optionName)
+        /// <exception cref="UsageException">The text is no such size, or a smaller one</exception>
+        public static long ParseOptionalByteSize(string text, string optionName, long minBytes)
         {
             if(text == null)
             {
@@ -160,24 +159,23 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             string digits = text.Trim();
             int shift = digits.Length == 0 ? 0 : char.ToUpperInvariant(digits[^1]) switch
             {
-                'K' => 10,
                 'M' => 20,
                 'G' => 30,
-                'T' => 40,
                 _ => 0,
             };
 
-            if(shift > 0)
+            if(shift == 0 || !long.TryParse(digits[..^1], NumberStyles.None, CultureInfo.InvariantCulture, out long count) || count > long.MaxValue >> shift)
             {
-                digits = digits[..^1];
+                throw new UsageException(Invariant($"{optionName} {text} is no size: give it in MiB or GiB, as 4000M or 4G."));
             }
 
-            if(!long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out long count) || count > long.MaxValue >> shift)
+            long bytes = count << shift;
+            if(bytes < minBytes)
             {
-                throw new UsageException(Invariant($"{optionName} {text} is no size: give it in bytes, or with K, M, G or T, as 4000M or 4G."));
+                throw new UsageException(Invariant($"{optionName} {text} is less than {minBytes >> 20}M: a split is for a cap of hundreds of MB or more, so a backup comes to a few tars."));
             }
 
-            return count << shift;
+            return bytes;
         }
     }
 }

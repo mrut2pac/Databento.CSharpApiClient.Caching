@@ -41,7 +41,8 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             };
             Option<string> maxTarSize = new("--max-tar-size")
             {
-                Description = "The most a tar may take, as 4000M or 4G (1024-based); a larger backup is split into parts under it, no file split across parts. Default: no limit, one tar.",
+                Description = "The most a tar may take, as 4000M or 4G (1024-based), at least 100M; a larger backup is split into parts under it, no file split across parts. "
+                    + "Default: no limit, one tar.",
             };
             Option<bool> force = new("--force") { Description = "Back up even when the cache holds more day files than --max-day-files." };
 
@@ -67,7 +68,7 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                         StagingFolder = parseResult.GetValue(stagingFolder) ?? GetSiblingFolder(cacheRoot, ".backup-staging"),
                         Retention = BackupRetention.KeepLast(parseResult.GetValue(keepLast)),
                         MaxBackupDayFiles = parseResult.GetValue(maxDayFiles),
-                        MaxTarBytes = CommandText.ParseOptionalByteSize(parseResult.GetValue(maxTarSize), "--max-tar-size"),
+                        MaxTarBytes = CommandText.ParseOptionalByteSize(parseResult.GetValue(maxTarSize), "--max-tar-size", context.MinMaxTarBytes),
                         Progress = ErrorProgress<CacheBackupProgress>.Create(
                             context,
                             parseResult.GetValue(common.Quiet),
