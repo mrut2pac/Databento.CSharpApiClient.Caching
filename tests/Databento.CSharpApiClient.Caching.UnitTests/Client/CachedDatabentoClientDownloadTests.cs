@@ -189,16 +189,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task GetCbbo1mAsync_DayEndedOnceTheClockPassesMidnight_IsSaved()
+        public async Task GetCbbo1mAsync_DayEndedOnceTheClockPassesMidnightPlusTheShortestDelay_IsSaved()
         {
             using(CachedClientFixture fixture = new())
-            using(CachedDatabentoClient client = fixture.CreateClient(options => options.SettleDelay = TimeSpan.Zero))
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.SettleDelay = TimeSpan.FromMinutes(15)))
             {
                 fixture.Clock.SetUtcNow(Day.AddHours(20));
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, Cbbo(Call, Day, 1));
 
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
-                fixture.Clock.SetUtcNow(Day.AddDays(1));
+                fixture.Clock.SetUtcNow(Day.AddDays(1).AddMinutes(15));
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
 
                 Assert.AreEqual(1, fixture.ReadCbboDayFile(Call, Day).Length);
@@ -753,10 +753,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 StringAssert.Contains(noDecodes.Message, "MaxSliceDecodesPerRead 0 must be 1 or more.");
                 fixture.CreateClient(options => options.MaxSliceDecodesPerRead = 1).Dispose();
                 Assert.AreEqual(Math.Min(4, Environment.ProcessorCount), new CachedDatabentoClientOptions().MaxSliceDecodesPerRead, "The documented default, 4 or fewer processors.");
-                ArgumentException negative = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.SettleDelay = TimeSpan.FromTicks(-1)));
+                ArgumentException zero = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.SettleDelay = TimeSpan.Zero));
+                ArgumentException underTheFloor = Assert.ThrowsException<ArgumentException>(
+                    () => fixture.CreateClient(options => options.SettleDelay = TimeSpan.FromMinutes(15).Subtract(TimeSpan.FromTicks(1))));
                 ArgumentException overADay = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.SettleDelay = TimeSpan.FromDays(1).Add(TimeSpan.FromTicks(1))));
-                StringAssert.Contains(negative.Message, "SettleDelay -00:00:00.0000001 must be 00:00:00 to 1.00:00:00, inclusive.");
-                StringAssert.Contains(overADay.Message, "SettleDelay 1.00:00:00.0000001 must be 00:00:00 to 1.00:00:00, inclusive.");
+                StringAssert.Contains(zero.Message, "SettleDelay 00:00:00 must be 00:15:00 to 1.00:00:00, inclusive.");
+                StringAssert.Contains(underTheFloor.Message, "SettleDelay 00:14:59.9999999 must be 00:15:00 to 1.00:00:00, inclusive.");
+                StringAssert.Contains(overADay.Message, "SettleDelay 1.00:00:00.0000001 must be 00:15:00 to 1.00:00:00, inclusive.");
             }
         }
 
@@ -765,7 +768,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         {
             using(CachedClientFixture fixture = new())
             {
-                fixture.CreateClient(options => options.SettleDelay = TimeSpan.Zero).Dispose();
+                fixture.CreateClient(options => options.SettleDelay = TimeSpan.FromMinutes(15)).Dispose();
                 fixture.CreateClient(options => options.SettleDelay = TimeSpan.FromDays(1)).Dispose();
             }
         }

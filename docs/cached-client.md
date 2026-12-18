@@ -5,7 +5,7 @@ How `CachedDatabentoClient` decides what to download, what to save and what to s
 ## Methods and days
 
 - **Methods:** cbbo-1s, cbbo-1m, bbo-1s, bbo-1m, tcbbo, tbbo, trades, ohlcv-1s, ohlcv-1m, ohlcv-1h, ohlcv-1d, statistics, imbalance and status, async and sync, for one symbol or several. They take the client's arguments plus a `CacheMode`, and return the client's record interfaces (`ICbboRecord`, `ITradeRecord`, ...) in time order. For several symbols, only the symbol-days the cache lacks are downloaded, at most 2,000 symbols a request (`MaxSymbolsPerRequest`).
-- **Days:** a record's day is the UTC date of the timestamp Databento filters a range on: `ts_recv` where the schema has one, else `ts_event`. A day with records is saved once it has ended plus `SettleDelay` (15 minutes by default, at most 24 hours); a newer day is served but not saved. A symbol's download covers its first to its last missing day in one request, so ask for runs of days rather than scattered ones.
+- **Days:** a record's day is the UTC date of the timestamp Databento filters a range on: `ts_recv` where the schema has one, else `ts_event`. A day with records is saved once it has ended plus `SettleDelay` (15 minutes by default, 15 minutes to 24 hours); a newer day is served but not saved, so with a live license, which serves today about 15 minutes behind real time at no cost, every request reaching into today downloads it again until it settles. A symbol's download covers its first to its last missing day in one request, so ask for runs of days rather than scattered ones.
 
 ## Cache modes
 
@@ -114,7 +114,7 @@ The defaults suit a backtest or research host. Change one when its row describes
 
 | Option | Default | Change it when |
 |---|---|---|
-| `SettleDelay` | 15 minutes | Your license serves a UTC day right after midnight and you want more margin for Databento to finalize it before it is saved for good (up to 24 hours). A day with records is saved without a condition check, so this delay is what keeps a just-ended day from being locked in incomplete. |
+| `SettleDelay` | 15 minutes | Your license serves a UTC day right after midnight and you want more margin for Databento to finalize it before it is saved for good (up to 24 hours). It cannot be shorter than 15 minutes, how far a live license's data trails real time. A day with records is saved without a condition check, so this delay is what keeps a just-ended day from being locked in incomplete. |
 | `AvailableEndRefusal` | `ServeEmpty` | Your code must tell "not published yet" from "no data": `Throw` makes a range past the available end throw instead of coming back empty. With `ServeEmpty`, watch the Information log, which names any settled day served empty. |
 | `AvailableEndRefreshInterval` | 15 minutes | You need a newly published day sooner after Databento publishes it (shorter), or want fewer range reads (longer). It must divide a day evenly. |
 | `CheckAvailabilityFirst` | `false` | You prefer a metadata read before every download over an occasional refused request, or want only `available` days saved. It costs up to two metadata calls per download, which a burst of downloads can find rate-limited. |

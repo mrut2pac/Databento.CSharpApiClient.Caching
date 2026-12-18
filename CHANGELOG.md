@@ -6,6 +6,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+**Upgrading:** a `SettleDelay` set below 15 minutes now makes the client throw when it opens; set it to 15 minutes or more, or leave the default.
+
+### Changed
+- `SettleDelay` takes 15 minutes to 24 hours; less than 15 minutes is refused when the client opens ([#189](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/189)). A live license serves the day still trading about 15 minutes behind real time, so a shorter delay could save a day before Databento has all of it. The default stays 15 minutes.
+- The README and the cached client reference say what a live license changes: today is served as far as Databento has it and never saved until it has ended plus `SettleDelay`, so every request reaching into today downloads it again until then, at no cost under the license.
+
 ## [2.3.0] - 2026-12-16
 
 **Upgrading:** nothing to do. A store of your own keeps compiling and working for backups of one tar; implement `IBackupStore`'s part calls to keep split backups, and the calls without a part go in 3.0.0.

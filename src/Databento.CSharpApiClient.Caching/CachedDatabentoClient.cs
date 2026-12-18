@@ -225,9 +225,11 @@ namespace Databento.CSharpApiClient.Caching
                 throw new ArgumentException("A Clock is needed.", nameof(options));
             }
 
-            if(options.SettleDelay < TimeSpan.Zero || options.SettleDelay > CachedDatabentoClientOptions.MaxSettleDelay)
+            if(options.SettleDelay < CachedDatabentoClientOptions.MinSettleDelay || options.SettleDelay > CachedDatabentoClientOptions.MaxSettleDelay)
             {
-                throw new ArgumentException(Invariant($"SettleDelay {options.SettleDelay} must be {TimeSpan.Zero} to {CachedDatabentoClientOptions.MaxSettleDelay}, inclusive."), nameof(options));
+                throw new ArgumentException(
+                    Invariant($"SettleDelay {options.SettleDelay} must be {CachedDatabentoClientOptions.MinSettleDelay} to {CachedDatabentoClientOptions.MaxSettleDelay}, inclusive."),
+                    nameof(options));
             }
 
             if(options.AvailableEndRefreshInterval <= TimeSpan.Zero)
