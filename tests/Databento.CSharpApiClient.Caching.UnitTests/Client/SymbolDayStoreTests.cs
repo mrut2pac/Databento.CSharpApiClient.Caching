@@ -1,4 +1,4 @@
-// Ignore Spelling: Cbbo
+// Ignore Spelling: Cbbo Mbp
 
 using System;
 using System.IO;
@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Client;
+using Databento.CSharpApiClient.Caching.UnitTests.Archive;
 using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.DataModel.Dbn;
 
@@ -28,7 +29,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
     [TestClass]
     public sealed class SymbolDayStoreTests
     {
+        private const string Future = "ESZ6";
+
         private static readonly DateTime NovemberBuild = new(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        /// <summary>
+        /// The order-book schema the store reads, though the client serves it no call yet
+        /// </summary>
+        private static readonly CachedSchema<IMbp10Record, Mbp10RecordDbn> Mbp10Schema = new(
+            DayFileFormats.Mbp10,
+            (record, symbol) => record.Symbol = symbol,
+            (_, _) => throw new NotSupportedException("No download in these tests."));
 
         [TestMethod]
         public async Task ReadAsync_DayFileCompactedIntoADeltaAfterTheCallListedTheArchive_ServesTheDayFromTheDelta()
@@ -302,9 +313,97 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             }
         }
 
+        [TestMethod]
+        public async Task SaveAsync_OrderBookDay_WritesADbnDayFileThatIsServed()
+        {
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance, CachedDatabentoClientOptions.DefaultArchiveIndexMemoryBudget))
+            {
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+
+                Assert.IsTrue(await store.SaveAsync(DayFileFormats.Mbp10, Datasets.GlbxMdp3, Future, Day, Mbp10ReceivedAt(13, 14), true, CancellationToken.None));
+
+                string path = DayFileName.GetPath(Mbp10Directory(cache), Future, Day, CacheMetadata.UtcCutoff, DbnDayFile.Extension);
+                CollectionAssert.AreEqual(new[] { path }, cache.DayFiles(Mbp10Directory(cache)));
+                CacheMonthFolder folder = store.GetMonthFolder(Datasets.GlbxMdp3, Schema.Mbp10, Day);
+                Assert.AreEqual(2, (await store.ReadAsync(Mbp10Schema, folder, Future, Day, CancellationToken.None)).Length);
+                Assert.IsTrue(await store.ContainsAsync(Mbp10Schema, folder, Future, Day));
+            }
+        }
+
+        [TestMethod]
+        public async Task ReadAsync_DbnDayFileThatCannotBeParsed_IsDeletedAndTheDayNotCached()
+        {
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance, CachedDatabentoClientOptions.DefaultArchiveIndexMemoryBudget))
+            {
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                string dbnDayPath = await WriteMbp10DayFileAsync(cache, DbnDayFile.Extension, 2);
+                await File.WriteAllBytesAsync(dbnDayPath, new byte[64]);
+                CacheMonthFolder folder = store.GetMonthFolder(Datasets.GlbxMdp3, Schema.Mbp10, Day);
+
+                Assert.IsNull(await store.ReadAsync(Mbp10Schema, folder, Future, Day, CancellationToken.None));
+                Assert.IsFalse(File.Exists(dbnDayPath));
+            }
+        }
+
+        [TestMethod]
+        public async Task ReadAsync_RangeOfAnOrderBookDayFile_ServesTheSlicesItCovers()
+        {
+            using(CacheFixture cache = new())
+            using(ArchiveCatalog catalog = new(TimeProvider.System, (_, _) => { }, NullLogger.Instance, CachedDatabentoClientOptions.DefaultArchiveIndexMemoryBudget))
+            {
+                SymbolDayStore store = new(cache.Root, CacheMetadata.UtcCutoff, catalog, NullLogger.Instance);
+                await store.SaveAsync(DayFileFormats.Mbp10, Datasets.GlbxMdp3, Future, Day, Mbp10ReceivedAt(13, 14, 15), false, CancellationToken.None);
+                CacheMonthFolder folder = store.GetMonthFolder(Datasets.GlbxMdp3, Schema.Mbp10, Day);
+                DateTime midnight = DateTime.SpecifyKind(Day, DateTimeKind.Utc);
+
+                IMbp10Record[] served = await store.ReadAsync(Mbp10Schema, folder, Future, Day, CancellationToken.None, range: new ArchiveTimeRange(midnight.AddHours(14), midnight.AddHours(14.5)));
+
+                CollectionAssert.AreEqual(new DateTime?[] { midnight.AddHours(14) }, served.Select(record => record.TsReceivedUtc).ToArray());
+            }
+        }
+
         private static CbboRecordDbn[] ToDbn(params ICbboRecord[] records)
         {
             return records.Select(DayFileFormats.Cbbo1Min.RecordSchema.ToRecord).ToArray();
+        }
+
+        private static string Mbp10Directory(CacheFixture cache)
+        {
+            return DayFileName.GetMonthDirectory(cache.Root, Datasets.GlbxMdp3, Schema.Mbp10, Day.Year, Day.Month);
+        }
+
+        /// <summary>
+        /// Gets fully populated 10-level records of the day, received the given hours into it
+        /// </summary>
+        private static Mbp10RecordDbn[] Mbp10ReceivedAt(params double[] hours)
+        {
+            Mbp10RecordDbn[] records = Enumerable.Range(1, hours.Length).Select(ArchiveTestRecords.CreateFullyPopulated<Mbp10RecordDbn>).ToArray();
+            for(int i = 0; i < records.Length; ++i)
+            {
+                records[i].TsReceivedUtc = DateTime.SpecifyKind(Day, DateTimeKind.Utc).AddHours(hours[i]);
+            }
+
+            return records;
+        }
+
+        /// <summary>
+        /// Writes a day file of the order-book day of the extension given, holding as many records as given
+        /// </summary>
+        private static async Task<string> WriteMbp10DayFileAsync(CacheFixture cache, string extension, int recordCount)
+        {
+            string path = DayFileName.GetPath(Mbp10Directory(cache), Future, Day, CacheMetadata.UtcCutoff, extension);
+            await DayFile.WriteAsync(
+                path,
+                DayFileFormats.Mbp10,
+                Datasets.GlbxMdp3,
+                Future,
+                Day,
+                Mbp10ReceivedAt(Enumerable.Range(10, recordCount).Select(hour => (double)hour).ToArray()),
+                overwrite: true,
+                CancellationToken.None);
+            return path;
         }
     }
 }

@@ -45,6 +45,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         [DataRow("SPXW%20%20261016C06600000_2026-10-6.UTC.dbn.zst", DisplayName = "a day not written as two digits")]
         [DataRow("SPXW%20%20261016C06600000_20261016.UTC.dbn.zst", DisplayName = "a date of another format")]
         [DataRow("SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst.0123456789abcdef0123456789abcdef.tmp", DisplayName = "a day file's temporary file")]
+        [DataRow("ESZ6_2026-10-16.UTC.dbnday.0123456789abcdef0123456789abcdef.tmp.slices.tmp", DisplayName = "an order-book day file's scratch file")]
+        [DataRow("ESZ6_2026-10-16.ET.dbnday", DisplayName = "an order-book day file of another cutoff")]
+        [DataRow("GLBX.MDP3_mbp-10_ES.FUT_2026-10.UTC_20261118T021500.full.dbnpack", DisplayName = "a DbnPack archive file")]
         [DataRow("SPXW%20%20261016C06600000_2026-10-16.UTC.dbn", DisplayName = "not compressed")]
         [DataRow("_2026-10-16.UTC.dbn.zst", DisplayName = "no symbol")]
         [DataRow("2026-10-16.UTC.dbn.zst", DisplayName = "no separator")]
@@ -59,6 +62,26 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
         }
 
         [TestMethod]
+        public void TryParse_OrderBookDayFileName_GivesItsSymbolAndDay()
+        {
+            Assert.IsTrue(DayFileName.TryParse("ESZ6_2026-10-16.UTC.dbnday", "UTC", out string symbol, out DateTime date));
+
+            Assert.AreEqual("ESZ6", symbol);
+            Assert.AreEqual(new DateTime(2026, 10, 16), date);
+        }
+
+        [TestMethod]
+        [DataRow(Schema.Mbo, ".dbnday")]
+        [DataRow(Schema.Mbp1, ".dbnday")]
+        [DataRow(Schema.Mbp10, ".dbnday")]
+        [DataRow(Schema.ConsolidatedBBO1Min, ".dbn.zst")]
+        [DataRow(Schema.Tbbo, ".dbn.zst")]
+        public void GetExtension_Schema_IsDbnDayForTheOrderBookSchemasOnly(string schema, string expected)
+        {
+            Assert.AreEqual(expected, DayFileName.GetExtension(schema));
+        }
+
+        [TestMethod]
         public void TryParse_NoNameOrCutoff_Throws()
         {
             Assert.ThrowsException<ArgumentNullException>(() => DayFileName.TryParse(null, "UTC", out _, out _));
@@ -68,6 +91,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
 
         [TestMethod]
         [DataRow("QQQ_2026-10-16.UTC.dbn.zst", true, DisplayName = "a day file")]
+        [DataRow("ESZ6_2026-10-16.UTC.dbnday", true, DisplayName = "an order-book day file")]
+        [DataRow("GLBX.MDP3_mbp-10_ES.FUT_2026-10.UTC_20261118T021500.full.dbnpack", false, DisplayName = "a DbnPack archive file")]
         [DataRow("QQQ_2026-10-16.UTC.json.gz", false, DisplayName = "a JSON day file of before 1.7")]
         [DataRow("OPRA.PILLAR_cbbo-1m_SPXW.OPT_2026-10.UTC_20261118T021500.full.parquet", false, DisplayName = "an archive file")]
         [DataRow("metadata.json", false, DisplayName = "the metadata")]

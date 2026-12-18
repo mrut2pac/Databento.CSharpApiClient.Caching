@@ -6,6 +6,7 @@ Two file formats for [DBN](https://databento.com/docs/standards-and-conventions/
 |---|---|---|---|
 | DbnBlock | `.dbnblock` | one symbol's records over one time slice, such as a day | one [block](#block): an encoding byte, then a zstd frame |
 | DbnPack | `.dbnpack` | many blocks | a magic, blocks, an [index](#dbnpack-index) and a [trailer](#dbnpack-trailer) |
+| DbnPack | `.dbnday` | one symbol-day of an order-book schema, as the cache's day file | as `.dbnpack`, of one symbol-day ([order-book day files](#order-book-day-files)) |
 
 A block holds DBN bytes of one symbol over one time slice, transformed word by word and shuffled before zstd, so a schema's regular fields cost almost nothing, while it still decodes on its own and gives back the exact bytes. A `.dbnblock` file is a block and nothing else: its symbol and slice are in its name, as a `.dbn.zst` day file's symbol and day are, and it is read with one open and one read. A `.dbnpack` file pays for an index once, to hold many blocks and find any of them by its symbol and slice with one positional read; the cache writes one per dataset, schema, group and month, as it does a Parquet archive file. The formats know nothing of the cache.
 
@@ -70,6 +71,8 @@ The index holds no offsets: a file's blocks fill it from the magic up to the ind
 
 The cache puts the file's identity in the metadata as JSON: dataset, schema, group, month, day cutoff, build time, and `"format": "dbnpack"`. A file copied or renamed still says what it holds.
 
+An order-book day file's metadata is JSON too: `"kind": "day_file"`, the dataset, schema, symbol and date. A reader refuses a day file of another schema, or one that holds other than the one symbol-day of the date its metadata names.
+
 A version 1 index has no slice length, and lists for each symbol its days: day of the month (u8), block offset (i64, from the start of the file), block length (i32) and record count (i32).
 
 ### Slices
@@ -81,6 +84,10 @@ The cache cuts the 1-second schemas (cbbo-1s, bbo-1s, ohlcv-1s) and the order bo
 A record whose time falls in an earlier slice than the record before it stays in that record's slice, so a day's header and slices always concatenate to its exact DBN. Bit 12 of the slice's entry says it holds such a record. A read of a range then also reads every slice after the range with that bit set, since a record of the range may sit there. A record with a time before the day goes to slice 0, which then has the bit set; one after the day's end goes to the last slice.
 
 A range read returns the records of the slices it read, and the caller keeps those stamped inside the range. The quote in force at the start of a range, written before it, is not among them unless its slice was read.
+
+### Order-book day files
+
+The cache keeps an `mbo`, `mbp-1` or `mbp-10` day file as a `DBNPK02` file of one symbol-day, `.dbnday`, in the day folder where a `.dbn.zst` day file of another schema goes. It holds the day's header block and its 15-minute slices, the blocks compaction encodes for the day at its default settings: the same slicing, [out-of-order records](#out-of-order-records) included, encoding 2 at zstd level 3. A writer takes the day's records as a stream: it writes each slice's block, once a record of a later slice arrives, into a scratch file beside the file being written, and once the records end it writes the magic, the header block, which names every instrument id of the day and so can only be encoded then, the slices copied from the scratch file, the index and the trailer. The file is written under a temporary name and renamed into place. Memory holds about one slice's records whatever the day's size. A range read reads the header block and the slices the range covers, as a month file's does; a read of the whole day can take one slice's block at a time.
 
 ## Block
 
@@ -261,4 +268,4 @@ The `ts_event` planes are the same as in encoding 2. The fall wraps around to `f
 - A reader keeps the index in memory, about 40 bytes a symbol-day and 12 a block. A whole-day read is one positional read of the day's blocks, whose slices are then decoded and parsed in parallel, at most `MaxSliceDecodesPerRead` at once (4 by default, or the processor count when there are fewer); a range read reads the header block and the slices it covers, one positional read for each run of them next to one another. Concurrent reads share one handle and take no lock.
 - The cache writes a file under a temporary name, reads it back against its sources, and publishes it by a rename, so a reader never sees half a file. A file is never changed once written: the cache rebuilds it whole, with the new days in their place. The days it keeps are copied as their blocks, with their slice numbers, record counts and flags, when the old file is version 2 of the slice length the schema gets and the day's header block is a DBN header alone of the version the cache writes, in encoding 0, and its slices are in encoding 0 or 2; any other day is decoded and encoded again. So a version 1 file is rewritten as version 2 when its month is compacted again, and one never rewritten stays readable.
 - A pack is versioned by its magic: a change to its layout takes a new magic. A block is versioned by its encoding byte: a new encoding takes a new value, which a reader that does not know it refuses rather than misreads.
-- The cache writes `.dbnpack` files; `.dbnblock` files are defined here for day files in the block encoding, which the cache does not write yet.
+- The cache writes `.dbnpack` files, and `.dbnday` files for the order-book schemas' day files; `.dbnblock` files are defined here for day files in the block encoding, which the cache does not write yet.

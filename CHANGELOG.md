@@ -8,6 +8,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 **Upgrading:** a `SettleDelay` set below 15 minutes now makes the client throw when it opens; set it to 15 minutes or more, or leave the default. Left at the default, a day is now saved 30 minutes after it ends instead of 15; set 15 minutes to keep the old timing.
 
+### Added
+- Day files of the order-book schemas, `mbo`, `mbp-1` and `mbp-10`, are `.dbnday` files: a one-day DbnPack of the day's header block and a block per 15-minute slice, the blocks compaction encodes for the day at its default settings ([#87](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/87)). A day is written slice by slice under a temporary name by a writer that takes a stream of records and holds about one slice of them, for the order-book downloads to come; today's callers hand it a day they already hold. A read of part of a day decodes only the slices it covers. Unpacking writes `.dbnday` files for these schemas, and compaction, verify, export, backup, restore and `DatabentoCacheInfo` take them as day files. Every other schema keeps `.dbn.zst` day files, and the cache's format version stays as it is: a build before this one serves no order-book schema and leaves a `.dbnday` alone. The cached client serves no order-book call yet.
+
 ### Changed
 - `SettleDelay` takes 15 minutes to 24 hours; less than 15 minutes is refused when the client opens ([#189](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/189)). A live license serves the day still trading about 15 minutes behind real time, so a shorter delay could save a day before Databento has all of it.
 - `SettleDelay` defaults to 30 minutes instead of 15, so a day is not saved the moment Databento's delayed data passes its end but 15 minutes later, in case Databento runs late. A request reaching into the day in those 15 minutes downloads it again, at no cost under a live license.

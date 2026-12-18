@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Databento.CSharpApiClient.Caching.Archive;
 using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.DataModel.Dbn;
 
@@ -57,20 +58,35 @@ namespace Databento.CSharpApiClient.Caching.Cache
         private static readonly ZstdContextPool<Decompressor> Decompressors = new(() => new Decompressor(), Environment.ProcessorCount);
 
         /// <summary>
-        /// Reads a day file's records
+        /// Reads a day file's records: a <see cref="DbnDayFile"/> when the path ends as one, else zstd-compressed DBN
         /// </summary>
         /// <param name="path">File path</param>
         /// <param name="format">The schema's day files</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <param name="clock">The clock the waits go by while another handle holds the file (<see cref="HeldFileRetry"/>), the open and read tried again from the start;
         /// <c>null</c> for the system's</param>
+        /// <param name="range">The time range wanted, or <c>null</c> for the whole day: a <see cref="DbnDayFile"/> then returns the records of the slices the range covers,
+        /// every record of the range among them; a <c>.dbn.zst</c> returns its whole day</param>
+        /// <param name="maxSliceDecodesPerRead">How many of a <see cref="DbnDayFile"/>'s slices are decoded at once, or <c>null</c> for
+        /// <see cref="CachedDatabentoClientOptions.DefaultMaxSliceDecodesPerRead"/></param>
         /// <returns>The records, in the order they were written</returns>
-        /// <exception cref="InvalidDataException">The file is not zstd-compressed DBN of the schema</exception>
+        /// <exception cref="InvalidDataException">The file is not a day file of the schema</exception>
         /// <exception cref="IOException">The file cannot be read, or another handle still holds it after the last try</exception>
-        public static Task<TRecord[]> ReadAsync<TSource, TRecord>(string path, DayFileFormat<TSource, TRecord> format, CancellationToken cancellationToken, TimeProvider clock = null)
+        public static Task<TRecord[]> ReadAsync<TSource, TRecord>(
+            string path,
+            DayFileFormat<TSource, TRecord> format,
+            CancellationToken cancellationToken,
+            TimeProvider clock = null,
+            ArchiveTimeRange? range = null,
+            int? maxSliceDecodesPerRead = null)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
+            if(DbnDayFile.IsPath(path))
+            {
+                return DbnDayFile.ReadAsync(path, format, range, cancellationToken, clock, maxSliceDecodesPerRead);
+            }
+
             return HeldFileRetry.RunAsync(() => ReadOnceAsync(path, format, cancellationToken), clock, cancellationToken);
         }
 
@@ -107,7 +123,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Writes a day file under a temporary name, then renames it into place, so a reader never sees half a file
+        /// Writes a day file under a temporary name, then renames it into place, so a reader never sees half a file: a <see cref="DbnDayFile"/> when the path ends as one,
+        /// else zstd-compressed DBN
         /// </summary>
         /// <param name="path">File path; its folder is created when missing</param>
         /// <param name="format">The schema's day files</param>
@@ -137,16 +154,22 @@ namespace Databento.CSharpApiClient.Caching.Cache
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            DbnMetadata metadata = CreateCheckedMetadata(format, dataset, symbol, day, records);
-            string temporaryPath = Invariant($"{path}.{Guid.NewGuid():N}.tmp");
-            try
+            if(DbnDayFile.IsPath(path))
             {
-                // a day streamed into its file is measured first, so a first record DBN cannot hold creates no folder, as a day encoded in memory
-                bool streamed = records.Count > maxRecordsEncodedAtOnce;
-                long dbnLength = streamed ? await GetDbnLengthAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false) : 0;
-                ArraySegment<byte> frameBytes = streamed ? default : await EncodeZstdFrameAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false);
-                FileStream temporaryFileStream = CreateTemporaryFile(temporaryPath, onDirectoryCreated);
-                await using(temporaryFileStream.ConfigureAwait(false))
+                ArgumentNullException.ThrowIfNull(records);
+                return await DbnDayFile.WriteAsync(path, format, dataset, symbol, day, ToAsyncEnumerable(records), overwrite, cancellationToken, onDirectoryCreated).ConfigureAwait(false);
+            }
+
+            DbnMetadata metadata = CreateCheckedMetadata(format, dataset, symbol, day, records);
+
+            // a day streamed into its file is measured first, so a first record DBN cannot hold creates no folder, as a day encoded in memory
+            bool streamed = records.Count > maxRecordsEncodedAtOnce;
+            long dbnLength = streamed ? await GetDbnLengthAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false) : 0;
+            ArraySegment<byte> frameBytes = streamed ? default : await EncodeZstdFrameAsync(format, metadata, symbol, day, records, cancellationToken).ConfigureAwait(false);
+            return await WriteFileAsync(
+                path,
+                overwrite,
+                async (temporaryFileStream, _) =>
                 {
                     if(streamed)
                     {
@@ -156,7 +179,28 @@ namespace Databento.CSharpApiClient.Caching.Cache
                     {
                         await temporaryFileStream.WriteAsync(frameBytes, cancellationToken).ConfigureAwait(false);
                     }
+                },
+                onDirectoryCreated).ConfigureAwait(false);
+        }
 
+        /// <summary>
+        /// Writes a file under a temporary name in its folder, flushed to disk, then renames it into place, so a reader never sees half a file; the temporary file is gone either way
+        /// </summary>
+        /// <param name="path">File path; its folder is created when missing</param>
+        /// <param name="overwrite">Whether a file already there is replaced; when not, the file there is kept and this write dropped</param>
+        /// <param name="writeContentAsync">Writes the file's content into the temporary file, told its path, beside which it may keep files of its own that end in <c>.tmp</c></param>
+        /// <param name="onDirectoryCreated">Told the folder just created, before the file is; for tests</param>
+        /// <returns><c>true</c> when the file is now in place, <c>false</c> when a file already there was kept</returns>
+        /// <exception cref="DirectoryNotFoundException">The folder was gone again on the retry: no compaction's doing</exception>
+        internal static async Task<bool> WriteFileAsync(string path, bool overwrite, Func<FileStream, string, Task> writeContentAsync, Action<string> onDirectoryCreated)
+        {
+            string temporaryPath = Invariant($"{path}.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                FileStream temporaryFileStream = CreateTemporaryFile(temporaryPath, onDirectoryCreated);
+                await using(temporaryFileStream.ConfigureAwait(false))
+                {
+                    await writeContentAsync(temporaryFileStream, temporaryPath).ConfigureAwait(false);
                     temporaryFileStream.Flush(flushToDisk: true);
                 }
 
@@ -180,7 +224,8 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Gets the size a day file of these records takes, written as <see cref="WriteAsync"/> writes it, without writing it
+        /// Gets the size a day file of these records takes, written as <see cref="WriteAsync"/> writes the schema's day files, a <see cref="DbnDayFile"/> for the order-book schemas,
+        /// without writing it
         /// </summary>
         /// <returns>The file's size in bytes</returns>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
@@ -195,6 +240,12 @@ namespace Databento.CSharpApiClient.Caching.Cache
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
+            if(DbnDayFile.IsUsedFor(format.Schema))
+            {
+                ArgumentNullException.ThrowIfNull(records);
+                return await DbnDayFile.MeasureAsync(format, dataset, symbol, day, ToAsyncEnumerable(records), cancellationToken).ConfigureAwait(false);
+            }
+
             DbnMetadata metadata = CreateCheckedMetadata(format, dataset, symbol, day, records);
             if(records.Count <= maxRecordsEncodedAtOnce)
             {
@@ -259,6 +310,14 @@ namespace Databento.CSharpApiClient.Caching.Cache
         internal static DbnMetadata CreateMetadata<TRecord>(DbnSchema schema, string dataset, string symbol, DateTime day, IReadOnlyList<TRecord> records)
             where TRecord : IRecord
         {
+            return CreateMetadata(schema, dataset, symbol, day, records.Select(record => record.InstrumentId));
+        }
+
+        /// <summary>
+        /// Gets the metadata of a day file of records of the instrument ids given, as <see cref="CreateMetadata{TRecord}"/> does
+        /// </summary>
+        internal static DbnMetadata CreateMetadata(DbnSchema schema, string dataset, string symbol, DateTime day, IEnumerable<uint> instrumentIds)
+        {
             ArgumentException.ThrowIfNullOrEmpty(symbol);
 
             DateTime start = DateTime.SpecifyKind(day.Date, DateTimeKind.Utc);
@@ -279,7 +338,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
                     new()
                     {
                         RawSymbol = symbol,
-                        Intervals = records.Select(record => record.InstrumentId).Distinct().Order().Select(instrumentId => new DbnMappingInterval
+                        Intervals = instrumentIds.Distinct().Order().Select(instrumentId => new DbnMappingInterval
                         {
                             StartDate = startDate,
                             EndDate = endDate,
@@ -362,7 +421,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// Writes the records, under checked metadata, as uncompressed DBN into a stream
         /// </summary>
         /// <exception cref="InvalidDataException">A record holds a value DBN cannot hold</exception>
-        private static async Task WriteDbnAsync<TSource, TRecord>(
+        internal static async Task WriteDbnAsync<TSource, TRecord>(
             Stream destination,
             DayFileFormat<TSource, TRecord> format,
             DbnMetadata metadata,
@@ -587,7 +646,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             return read.ToArray();
         }
 
-        private static async IAsyncEnumerable<TRecord> ToAsyncEnumerable<TRecord>(IReadOnlyList<TRecord> records, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        internal static async IAsyncEnumerable<TRecord> ToAsyncEnumerable<TRecord>(IReadOnlyList<TRecord> records, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             foreach(TRecord record in records)
             {

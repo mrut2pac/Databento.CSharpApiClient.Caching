@@ -5,13 +5,14 @@ using System.IO;
 namespace Databento.CSharpApiClient.Caching.Cache
 {
     /// <summary>
-    /// Names the day files of the cache, one per symbol and UTC day: <c>&lt;symbol&gt;_&lt;yyyy-MM-dd&gt;.&lt;cutoff&gt;.dbn.zst</c>, the symbol escaped (see <see cref="SymbolEscaping"/>),
-    /// in the folder <c>&lt;root&gt;\&lt;dataset&gt;\&lt;schema&gt;\&lt;yyyy&gt;\&lt;MM&gt;\&lt;dd&gt;</c> of its day.
+    /// Names the day files of the cache, one per symbol and UTC day: <c>&lt;symbol&gt;_&lt;yyyy-MM-dd&gt;.&lt;cutoff&gt;.dbn.zst</c>, or <c>.dbnday</c> for the order-book schemas
+    /// (see <see cref="DbnDayFile"/>), the symbol escaped (see <see cref="SymbolEscaping"/>), in the folder
+    /// <c>&lt;root&gt;\&lt;dataset&gt;\&lt;schema&gt;\&lt;yyyy&gt;\&lt;MM&gt;\&lt;dd&gt;</c> of its day.
     /// </summary>
     internal static class DayFileName
     {
         /// <summary>
-        /// Extension of a day file: DBN, zstd-compressed
+        /// Extension of a day file of every schema but the order-book ones: DBN, zstd-compressed
         /// </summary>
         public const string Extension = ".dbn.zst";
 
@@ -28,16 +29,25 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <param name="symbol">Databento raw symbol</param>
         /// <param name="date">UTC day</param>
         /// <param name="cutoff">Day cutoff tag of the cache, see <see cref="CacheMetadata.DayCutoff"/></param>
+        /// <param name="extension">The extension, <see cref="Extension"/> or <see cref="DbnDayFile.Extension"/>, as <see cref="GetExtension"/> gives it for the schema</param>
         /// <returns>The file name, e.g. <c>SPXW%20%20261016C06600000_2026-10-16.UTC.dbn.zst</c></returns>
-        public static string Format(string symbol, DateTime date, string cutoff)
+        public static string Format(string symbol, DateTime date, string cutoff, string extension = Extension)
         {
             ArgumentException.ThrowIfNullOrEmpty(cutoff);
 
-            return SymbolEscaping.Escape(symbol) + "_" + date.ToString(DateFormat, CultureInfo.InvariantCulture) + "." + cutoff + Extension;
+            return SymbolEscaping.Escape(symbol) + "_" + date.ToString(DateFormat, CultureInfo.InvariantCulture) + "." + cutoff + extension;
         }
 
         /// <summary>
-        /// Reads a day file's name. A name of another cutoff or extension, or written in any form <see cref="Format"/> does not write, is not one.
+        /// Gets the extension a schema's day files are written with: <see cref="DbnDayFile.Extension"/> for the order-book schemas, <see cref="Extension"/> for the rest
+        /// </summary>
+        public static string GetExtension(string schema)
+        {
+            return DbnDayFile.IsUsedFor(schema) ? DbnDayFile.Extension : Extension;
+        }
+
+        /// <summary>
+        /// Reads a day file's name, of either extension. A name of another cutoff or extension, or written in any form <see cref="Format"/> does not write, is not one.
         /// </summary>
         /// <param name="fileName">File name, without its folder</param>
         /// <param name="cutoff">Day cutoff tag of the cache</param>
@@ -54,7 +64,11 @@ namespace Databento.CSharpApiClient.Caching.Cache
             string suffix = "." + cutoff + Extension;
             if(!fileName.EndsWith(suffix, StringComparison.Ordinal))
             {
-                return false;
+                suffix = "." + cutoff + DbnDayFile.Extension;
+                if(!fileName.EndsWith(suffix, StringComparison.Ordinal))
+                {
+                    return false;
+                }
             }
 
             string baseName = fileName.Substring(0, fileName.Length - suffix.Length);
@@ -72,13 +86,13 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Tells whether a path ends as a day file's
+        /// Tells whether a path ends as a day file's, of either extension
         /// </summary>
         public static bool IsDayFile(string path)
         {
             ArgumentNullException.ThrowIfNull(path);
 
-            return path.EndsWith(Extension, StringComparison.Ordinal);
+            return path.EndsWith(Extension, StringComparison.Ordinal) || DbnDayFile.IsPath(path);
         }
 
         /// <summary>
@@ -114,9 +128,10 @@ namespace Databento.CSharpApiClient.Caching.Cache
         /// <param name="symbol">Databento raw symbol</param>
         /// <param name="date">UTC day</param>
         /// <param name="cutoff">Day cutoff tag of the cache</param>
-        public static string GetPath(string monthDirectory, string symbol, DateTime date, string cutoff)
+        /// <param name="extension">The extension, as <see cref="GetExtension"/> gives it for the schema</param>
+        public static string GetPath(string monthDirectory, string symbol, DateTime date, string cutoff, string extension = Extension)
         {
-            return Path.Combine(GetDayDirectory(monthDirectory, date.Day), Format(symbol, date, cutoff));
+            return Path.Combine(GetDayDirectory(monthDirectory, date.Day), Format(symbol, date, cutoff, extension));
         }
     }
 }

@@ -344,8 +344,8 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         /// <summary>
         /// Reads the pending symbol-days the cache holds into <paramref name="served"/>, listing each month folder's archive files once
-        /// (again only when one was retired or the folder changed under a miss), and takes them out of the pending ones. With a range, an archive file kept in time slices reads only the slices
-        /// the range covers, so a day's records served may be only those of its slices.
+        /// (again only when one was retired or the folder changed under a miss), and takes them out of the pending ones. With a range, an archive file kept in time slices, or an order-book day file,
+        /// reads only the slices the range covers, so a day's records served may be only those of its slices.
         /// </summary>
         private async Task ReadCachedAsync<TSource, TRecord>(
             CachedSchema<TSource, TRecord> schema,

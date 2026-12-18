@@ -118,6 +118,19 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task Restore_OrderBookDayFileInTheCacheAndTheBackup_KeepsTheCachesCopy()
+        {
+            const string OrderBookDayFile = "GLBX.MDP3/mbp-10/2026/10/16/ESZ6_2026-10-16.UTC.dbnday";
+            this.WriteCacheFile(OrderBookDayFile, 6, 6);
+            this.PutBackup(BackupTarTestFiles.CreateTar(BackupFiles.Append(BackupTarTestFiles.Entry(OrderBookDayFile, 7)).ToArray()));
+
+            CacheRestoreReport report = await this.CreateRestore().RestoreAsync(Name);
+
+            Assert.AreEqual(1, report.DayFilesKept);
+            CollectionAssert.AreEqual(new byte[] { 6, 6 }, File.ReadAllBytes(this.CachePath(OrderBookDayFile)));
+        }
+
+        [TestMethod]
         public async Task Restore_BackupOfAVersion1Cache_IsRefusedAndLeavesTheCacheAsItWas()
         {
             // a backup taken before 1.7 holds gzipped JSON day files, which this version does not read
