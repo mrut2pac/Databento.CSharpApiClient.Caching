@@ -178,19 +178,26 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, CbboAt(Call, Today.AddHours(23).AddMinutes(59)));
                 await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
 
-                // ended, but only 14 minutes ago: Databento has up to 23:59 and the day is not settled
+                // ended 14 minutes ago: Databento has up to 23:59, so the request is cut short of the day's end
                 SetNow(fixture, Today.AddDays(1).AddMinutes(14));
-                ICbboRecord[] withinTheDelay = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
-                CbboRecordDbn[] savedWithinTheDelay = fixture.ReadCbboDayFile(Call, Today);
+                ICbboRecord[] beforeTheFeedPassesMidnight = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
+                CbboRecordDbn[] savedBeforeTheFeedPassesMidnight = fixture.ReadCbboDayFile(Call, Today);
 
-                SetNow(fixture, Today.AddDays(1).AddMinutes(15));
+                // 29 minutes: Databento has the whole day, but the 30-minute default leaves a buffer past its 15-minute delay
+                SetNow(fixture, Today.AddDays(1).AddMinutes(29));
+                ICbboRecord[] withinTheBuffer = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
+                CbboRecordDbn[] savedWithinTheBuffer = fixture.ReadCbboDayFile(Call, Today);
+
+                SetNow(fixture, Today.AddDays(1).AddMinutes(30));
                 ICbboRecord[] settled = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
                 int requestsOnceSettled = fixture.Databento.TimeseriesRequests.Count;
                 SetNow(fixture, Today.AddDays(1).AddHours(2));
                 ICbboRecord[] fromTheCache = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
 
-                Assert.AreEqual(2, withinTheDelay.Length, "23:59 is still past the end");
-                Assert.IsNull(savedWithinTheDelay, "not settled");
+                Assert.AreEqual(2, beforeTheFeedPassesMidnight.Length, "23:59 is still past the end");
+                Assert.IsNull(savedBeforeTheFeedPassesMidnight, "not settled");
+                Assert.AreEqual(3, withinTheBuffer.Length, "the whole day");
+                Assert.IsNull(savedWithinTheBuffer, "ended 29 minutes ago, under the 30-minute default");
                 Assert.AreEqual(3, settled.Length);
                 Assert.AreEqual(3, fixture.ReadCbboDayFile(Call, Today).Length, "saved whole");
                 Assert.AreEqual(requestsOnceSettled, fixture.Databento.TimeseriesRequests.Count, "served from the cache");
@@ -206,15 +213,14 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture, options => options.CheckAvailabilityFirst = checkAvailabilityFirst))
             {
-                // 00:10, and Databento already has the whole day: nothing cuts the request, so the delay alone keeps the day from being saved
-                fixture.Clock.SetUtcNow(Today.AddDays(1).AddMinutes(10));
-                fixture.Databento.AvailableEndUtc = Today.AddDays(1);
+                // 00:25, and the delayed data is past midnight: nothing cuts the request, so the settle delay alone keeps the day from being saved
+                SetNow(fixture, Today.AddDays(1).AddMinutes(25));
 
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
 
                 Assert.AreEqual(2, served.Length);
                 Assert.AreEqual(TodayEnd, fixture.Databento.TimeseriesRequests[0].EndUtc, "uncut");
-                AssertTodayNotSaved(fixture, "ended 10 minutes ago, under the 15-minute delay");
+                AssertTodayNotSaved(fixture, "ended 25 minutes ago, under the 30-minute default");
             }
         }
 
@@ -226,9 +232,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = CreateClient(fixture, options => options.CheckAvailabilityFirst = checkAvailabilityFirst))
             {
-                // 00:20, the day settled, but Databento's data lags 30 minutes and ends at 23:50: the cut alone keeps the day from being saved short
+                // 00:40, the day settled, but Databento's data lags 50 minutes and ends at 23:50: the cut alone keeps the day from being saved short
                 fixture.Databento.Add(Schema.ConsolidatedBBO1Min, CbboAt(Call, Today.AddHours(23).AddMinutes(55)));
-                fixture.Clock.SetUtcNow(Today.AddDays(1).AddMinutes(20));
+                fixture.Clock.SetUtcNow(Today.AddDays(1).AddMinutes(40));
                 fixture.Databento.AvailableEndUtc = Today.AddDays(1).AddMinutes(-10);
 
                 ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, TodayStart, TodayEnd);
@@ -254,7 +260,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 SetNow(fixture, Today.AddHours(23).AddMinutes(59));
                 ICbboRecord[] later = await client.GetCbbo1mAsync(Datasets.OpraPillar, Put, TodayStart, TodayEnd);
                 CbboRecordDbn[] savedWhileTrading = fixture.ReadCbboDayFile(Put, Today);
-                SetNow(fixture, Today.AddDays(1).AddMinutes(15));
+                SetNow(fixture, Today.AddDays(1).AddMinutes(30));
                 ICbboRecord[] settled = await client.GetCbbo1mAsync(Datasets.OpraPillar, Put, TodayStart, TodayEnd);
 
                 Assert.AreEqual(0, served.Length);

@@ -6,10 +6,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
-**Upgrading:** a `SettleDelay` set below 15 minutes now makes the client throw when it opens; set it to 15 minutes or more, or leave the default.
+**Upgrading:** a `SettleDelay` set below 15 minutes now makes the client throw when it opens; set it to 15 minutes or more, or leave the default. Left at the default, a day is now saved 30 minutes after it ends instead of 15; set 15 minutes to keep the old timing.
 
 ### Changed
-- `SettleDelay` takes 15 minutes to 24 hours; less than 15 minutes is refused when the client opens ([#189](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/189)). A live license serves the day still trading about 15 minutes behind real time, so a shorter delay could save a day before Databento has all of it. The default stays 15 minutes.
+- `SettleDelay` takes 15 minutes to 24 hours; less than 15 minutes is refused when the client opens ([#189](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/189)). A live license serves the day still trading about 15 minutes behind real time, so a shorter delay could save a day before Databento has all of it.
+- `SettleDelay` defaults to 30 minutes instead of 15, so a day is not saved the moment Databento's delayed data passes its end but 15 minutes later, in case Databento runs late. A request reaching into the day in those 15 minutes downloads it again, at no cost under a live license.
 - The README and the cached client reference say what a live license changes: today is served as far as Databento has it and never saved until it has ended plus `SettleDelay`, so every request reaching into today downloads it again until then, at no cost under the license.
 
 ## [2.3.0] - 2026-12-16

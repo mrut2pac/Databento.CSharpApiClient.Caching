@@ -774,9 +774,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public void SettleDelay_ByDefault_Is15Minutes()
+        public void SettleDelay_ByDefault_Is30Minutes()
         {
-            Assert.AreEqual(TimeSpan.FromMinutes(15), new CachedDatabentoClientOptions().SettleDelay);
+            Assert.AreEqual(TimeSpan.FromMinutes(30), new CachedDatabentoClientOptions().SettleDelay);
         }
 
         [TestMethod]
