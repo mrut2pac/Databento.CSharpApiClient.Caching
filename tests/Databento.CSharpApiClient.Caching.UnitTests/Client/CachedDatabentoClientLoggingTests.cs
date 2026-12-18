@@ -151,7 +151,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                     await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
 
-                    logger.AssertLogged(LogLevel.Debug, Call + " 2026-10-16 cbbo-1m is served but not saved", "not final", "its UTC day has not ended 00:15:00 ago)");
+                    logger.AssertLogged(LogLevel.Debug, Call + " 2026-10-16 cbbo-1m is served but not saved", "not final", "its UTC day has not ended 00:30:00 ago)");
                     logger.AssertNotLogged("Saved ");
                 }
             }

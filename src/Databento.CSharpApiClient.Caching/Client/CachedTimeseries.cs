@@ -861,7 +861,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             string reason;
             if(!finality.IsSettled(day))
             {
-                reason = finality.SettleDelay == TimeSpan.Zero ? "its UTC day has not ended" : Invariant($"its UTC day has not ended {finality.SettleDelay} ago");
+                reason = Invariant($"its UTC day has not ended {finality.SettleDelay} ago");
             }
             else if(finality.Availability != null)
             {

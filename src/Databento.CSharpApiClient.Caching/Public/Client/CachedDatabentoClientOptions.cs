@@ -20,7 +20,12 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// The default <see cref="SettleDelay"/>
         /// </summary>
-        internal static readonly TimeSpan DefaultSettleDelay = TimeSpan.FromMinutes(15);
+        internal static readonly TimeSpan DefaultSettleDelay = TimeSpan.FromMinutes(30);
+
+        /// <summary>
+        /// The shortest <see cref="SettleDelay"/> taken: how far Databento's data trails real time under a live license, which serves a day while it is still trading
+        /// </summary>
+        internal static readonly TimeSpan MinSettleDelay = TimeSpan.FromMinutes(15);
 
         /// <summary>
         /// The longest <see cref="SettleDelay"/> taken
@@ -89,7 +94,8 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Gets or sets how long after its UTC day ends a downloaded day is first saved; a newer day is served and not saved. Databento may still be finalizing a day just after midnight,
-        /// so a license that serves it then could otherwise lock in incomplete data. Zero to 24 hours, inclusive; default 15 minutes.
+        /// and a live license serves the day still trading about 15 minutes behind real time, so a shorter delay could lock in incomplete data. 15 minutes to 24 hours, inclusive;
+        /// default 30 minutes, which leaves 15 minutes past that delay in case Databento runs late.
         /// </summary>
         public TimeSpan SettleDelay { get; set; } = DefaultSettleDelay;
 
