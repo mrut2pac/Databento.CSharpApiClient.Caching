@@ -257,7 +257,8 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Streams market-by-order records for several symbols, so a front-month day of several GB is never held whole: a cached day is read a slice at a time, and a day not cached is
         /// downloaded, a symbol-day per request, into its day file as it arrives and served from there. A day that is not final yet is served as it arrives and not saved.
-        /// The symbols are merged by <c>ts_recv</c>, a tie in the order given; each symbol's records come in the order Databento sent them.
+        /// The symbols are merged by <c>ts_recv</c>, a tie in the order given; each symbol's records come in the order Databento sent them. For symbol by symbol instead, call the one-symbol overload
+        /// for each symbol: it holds one slice instead of one per symbol.
         /// </summary>
         /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
         /// <param name="symbols">Databento raw symbols</param>
