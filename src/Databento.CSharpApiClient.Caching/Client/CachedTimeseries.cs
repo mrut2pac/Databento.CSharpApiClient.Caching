@@ -24,7 +24,7 @@ namespace Databento.CSharpApiClient.Caching.Client
     /// is saved only when Databento's condition for it is <c>available</c>, and days past the available end are served empty by default
     /// (<see cref="CachedDatabentoClientOptions.AvailableEndRefusal"/>).
     /// </summary>
-    internal sealed class CachedTimeseries
+    internal sealed partial class CachedTimeseries
     {
         private readonly CachedDatabentoClientOptions options;
 

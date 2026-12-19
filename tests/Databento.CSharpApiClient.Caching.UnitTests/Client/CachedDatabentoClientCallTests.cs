@@ -148,11 +148,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void EveryPublicCall_IsCovered()
         {
-            // the client has the async calls; their sync forms are extensions
+            // the client has the async calls; their sync forms are extensions. The MBO stream has tests of its own, in CachedDatabentoClientStreamMboTests
             int covered = Calls.Values.Sum(calls => calls.Length) / 2;
             int calls = typeof(CachedDatabentoClient)
                 .GetMethods()
-                .Count(method => method.DeclaringType == typeof(CachedDatabentoClient) && method.GetParameters().Any(parameter => parameter.ParameterType == typeof(CacheMode)));
+                .Count(method => method.DeclaringType == typeof(CachedDatabentoClient)
+                    && method.Name.StartsWith("Get", StringComparison.Ordinal)
+                    && method.GetParameters().Any(parameter => parameter.ParameterType == typeof(CacheMode)));
 
             Assert.AreEqual(calls, covered);
         }

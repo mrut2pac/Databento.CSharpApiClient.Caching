@@ -534,6 +534,52 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
+        /// Streams market-by-order records for one symbol, as <see cref="StreamMboAsync(string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, CacheMode, CancellationToken)"/> does
+        /// for several
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in the order Databento sent them, read only as they are asked for</returns>
+        public IAsyncEnumerable<IMboRecord> StreamMboAsync(
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
+        {
+            return this.timeseries.StreamAsync(CachedSchemas.Mbo, dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
+        }
+
+        /// <summary>
+        /// Streams market-by-order records for several symbols, so a front-month day of several GB is never held whole: a cached day is read a slice at a time, and a day not cached is
+        /// downloaded, a symbol-day per request, into its day file as it arrives and served from there. A day that is not final yet is served as it arrives and not saved.
+        /// The symbols are merged by <c>ts_recv</c>, a tie in the order given; each symbol's records come in the order Databento sent them.
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read; with <see cref="CacheMode.CacheOnly"/>, a symbol-day the cache lacks throws before any record is served</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, read only as they are asked for; a refusal past the available end, with <see cref="AvailableEndRefusal.Throw"/>, is thrown once the day it cut
+        /// is served</returns>
+        public IAsyncEnumerable<IMboRecord> StreamMboAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode = CacheMode.Use,
+            CancellationToken cancellationToken = default)
+        {
+            return this.timeseries.StreamAsync(CachedSchemas.Mbo, dataset, symbols, startUtc, endUtc, cacheMode, cancellationToken);
+        }
+
+        /// <summary>
         /// Gets trades, each with the venue's best bid and offer just before it, for one symbol, from the cache where it holds them
         /// </summary>
         /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>

@@ -34,7 +34,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             MethodInfo[] calls = typeof(ICachedDatabentoClient).GetMethods().Where(TakesACacheMode).ToArray();
             Type[] parameters = { typeof(string), typeof(IReadOnlyList<string>), typeof(DateTimeOffset), typeof(DateTimeOffset), typeof(CacheMode), typeof(CancellationToken) };
 
-            Assert.AreEqual(14, calls.Length);
+            Assert.AreEqual(15, calls.Length, "14 schemas' Get calls and StreamMboAsync");
             Assert.IsTrue(calls.All(call => call.Name.EndsWith("Async", StringComparison.Ordinal) && Parameters(call).SequenceEqual(parameters)), string.Join("; ", calls.Select(Signature)));
             Assert.IsTrue(typeof(ICachedDatabentoClient).IsAssignableFrom(typeof(CachedDatabentoClient)));
         }
@@ -56,9 +56,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 .Select(Signature).ToList();
 
             Assert.AreEqual(
-                48,
+                50,
                 calls.Count,
-                "28 async time-series calls, their sync forms being extensions, the batch calls, async and sync, "
+                "28 async time-series calls and 2 StreamMboAsync, their sync forms being extensions, the batch calls, async and sync, "
                     + "EnsureCachedAsync, the 3 async calls with a progress, and 12 metadata and symbology calls, async");
             Assert.AreEqual(0, missing.Count, "Not offered: " + string.Join("; ", missing));
             Assert.AreEqual(0, extra.Count, "Not on the client: " + string.Join("; ", extra));
@@ -75,7 +75,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
             string[] withoutSyncForm = asyncCalls.Where(call => !extensions.Any(extension => IsSyncFormOfAClassCall(extension, new[] { call }))).Select(Signature).ToArray();
 
-            Assert.AreEqual(28, asyncCalls.Length, "14 schemas, for one symbol and several");
+            Assert.AreEqual(30, asyncCalls.Length, "14 schemas and the MBO stream, for one symbol and several");
             Assert.AreEqual(0, withoutSyncForm.Length, "No sync extension: " + string.Join("; ", withoutSyncForm));
         }
 
@@ -95,8 +95,13 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                     IReadOnlyList<FakeRequest> requests = fixture.Databento.TimeseriesRequests;
                     string[] symbols = OwnParameters(call)[1] == typeof(string) ? new[] { Call } : Symbols;
-                    if(afterUse != 1 || requests.Count != 2
-                        || requests.Any(request => request.Fields["schema"] != SchemaOf(call) || !request.Symbols.OrderBy(symbol => symbol).SequenceEqual(symbols.OrderBy(symbol => symbol))))
+
+                    // a stream asks for each symbol-day apart, a Get call for every symbol at once
+                    bool streams = call.Name.StartsWith("Stream", StringComparison.Ordinal);
+                    int perCall = streams ? symbols.Length : 1;
+                    string[] requested = requests.SelectMany(request => request.Symbols).Distinct().OrderBy(symbol => symbol).ToArray();
+                    if(afterUse != perCall || requests.Count != 2 * perCall || !requested.SequenceEqual(symbols.OrderBy(symbol => symbol))
+                        || requests.Any(request => request.Fields["schema"] != SchemaOf(call) || request.Symbols.Length != (streams ? 1 : symbols.Length)))
                     {
                         wrong.Add(
                             Signature(call) + ": " + string.Join(
@@ -372,6 +377,19 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 await task;
             }
+            else if(answer is IAsyncEnumerable<IRecord> stream)
+            {
+                await foreach(IRecord _ in stream)
+                {
+                }
+            }
+            else if(answer is IEnumerable<IRecord> records)
+            {
+                // a stream's sync form reads only as it is enumerated; an array is already read
+                foreach(IRecord _ in records)
+                {
+                }
+            }
         }
 
         /// <summary>
@@ -379,7 +397,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         /// </summary>
         private static string SchemaOf(MethodInfo call)
         {
-            string name = Regex.Replace(call.Name, "^Get|Async$", string.Empty).ToLowerInvariant();
+            string name = Regex.Replace(call.Name, "^Get|^Stream|Async$", string.Empty).ToLowerInvariant();
             name = name == "definitions" ? Schema.Definition : name;
             return Regex.Replace(name, "^([a-z]+)(\\d+[a-z]?)$", "$1-$2");
         }
