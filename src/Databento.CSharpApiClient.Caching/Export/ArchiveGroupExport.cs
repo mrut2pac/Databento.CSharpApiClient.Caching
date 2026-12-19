@@ -15,7 +15,8 @@ namespace Databento.CSharpApiClient.Caching.Export
 {
     /// <summary>
     /// Exports one group-month of the snapshot to its partition files: each symbol-day as the cached client serves it, its day file if it has one, else its archive version's copy,
-    /// the delta's over the full file's. A file whose sources are not all as listed is left out whole, and the cache is never changed.
+    /// the delta's over the full file's. An order-book day is read and written a slice at a time, from its <c>.dbnday</c> file or a DbnPack version alike, so no day is held whole.
+    /// A file whose sources are not all as listed is left out whole, and the cache is never changed.
     /// </summary>
     /// <typeparam name="TSource">Record interface</typeparam>
     /// <typeparam name="TRecord">Record type day files and archive reads give</typeparam>
@@ -178,6 +179,9 @@ namespace Databento.CSharpApiClient.Caching.Export
             this.run.AddWrittenFile(new ExportedFile(relativePath, firstDay, lastDay, symbolDayCount, rowCount, writtenFile.Length, writtenFile.LastWriteTimeUtc));
         }
 
+        /// <summary>
+        /// Loads the symbol-days of a file in order: each whole, or an order-book day as one part per slice
+        /// </summary>
         private async IAsyncEnumerable<ArchiveSymbolDay<TSource>> LoadSymbolDaysAsync(
             List<KeyValuePair<SymbolDayKey, FoundDayFile>> sources,
             Action onSymbolDayCounted,
@@ -187,11 +191,103 @@ namespace Databento.CSharpApiClient.Caching.Export
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 DateTime date = new(this.groupMonth.Year, this.groupMonth.Month, source.Key.Day);
-                TRecord[] records = source.Value != null
-                    ? await this.ReadDayFileAsync(source.Value, cancellationToken).ConfigureAwait(false)
-                    : await this.ReadVersionAsync(source.Key.Symbol, date).ConfigureAwait(false);
+                IAsyncEnumerable<TRecord[]> slices = source.Value != null
+                    ? this.ReadDayFileSlicesAsync(source.Value, cancellationToken)
+                    : this.ReadVersionSlicesAsync(source.Key.Symbol, date, cancellationToken);
+                await foreach(TRecord[] records in slices.ConfigureAwait(false))
+                {
+                    yield return new ArchiveSymbolDay<TSource>(source.Key.Symbol, date, records);
+                }
+
                 onSymbolDayCounted();
-                yield return new ArchiveSymbolDay<TSource>(source.Key.Symbol, date, records);
+            }
+        }
+
+        /// <summary>
+        /// Reads a day file a slice at a time when it is an order-book day file, else whole, checking once it is read that it is the file the snapshot listed
+        /// </summary>
+        private async IAsyncEnumerable<TRecord[]> ReadDayFileSlicesAsync(FoundDayFile dayFile, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            if(!DbnDayFile.IsDbnDayFilePath(dayFile.FilePath))
+            {
+                yield return await this.ReadDayFileAsync(dayFile, cancellationToken).ConfigureAwait(false);
+                yield break;
+            }
+
+            string dayFileName = Path.GetFileName(dayFile.FilePath);
+            IAsyncEnumerable<TRecord[]> slices = DbnDayFile.ReadSlicesAsync(dayFile.FilePath, this.handler.DayFileFormat, null, cancellationToken);
+            await foreach(TRecord[] records in this.ReadCheckedAsync(slices, dayFileName, Invariant($"{dayFileName} could not be read: ")).ConfigureAwait(false))
+            {
+                yield return records;
+            }
+
+            if(!new ListedFile(dayFile.FilePath, dayFile.Length, dayFile.LastWriteUtc).IsUnchanged())
+            {
+                throw new SourceNotAsListedException(Invariant($"{dayFileName} changed or was deleted after the export started."));
+            }
+        }
+
+        /// <summary>
+        /// Reads a symbol-day from the version as <see cref="ReadVersionAsync"/> does: an order-book day a slice at a time from a DbnPack file, else whole, as the other schemas'
+        /// days are small enough to decode several slices at once
+        /// </summary>
+        private async IAsyncEnumerable<TRecord[]> ReadVersionSlicesAsync(string symbol, DateTime date, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            IArchiveFileReader<TRecord> versionFile = SourceReads.FindServedCopy(this.versionFiles, symbol, date.Day);
+            if(!DbnDayFile.IsUsedFor(this.groupMonth.Schema) || versionFile is not DbnPackArchiveReader<TSource, TRecord> dbnPackFile)
+            {
+                yield return await this.ReadVersionAsync(symbol, date).ConfigureAwait(false);
+                yield break;
+            }
+
+            string what = Invariant($"{symbol} {date:yyyy-MM-dd}");
+            IAsyncEnumerable<TRecord[]> slices = dbnPackFile.ReadSymbolDaySlicesAsync(symbol, date, null, cancellationToken);
+            await foreach(TRecord[] records in this.ReadCheckedAsync(slices, what, what + " could not be read from the archive: ").ConfigureAwait(false))
+            {
+                yield return records;
+            }
+        }
+
+        /// <summary>
+        /// Hands out slices as they are read, each checked to hold only records Parquet can hold; a slice that cannot be read leaves the file out
+        /// </summary>
+        /// <param name="slices">The slices</param>
+        /// <param name="source">What the slices are read from, for a record Parquet cannot hold</param>
+        /// <param name="unreadable">What a read failure's message follows</param>
+        private async IAsyncEnumerable<TRecord[]> ReadCheckedAsync(IAsyncEnumerable<TRecord[]> slices, string source, string unreadable)
+        {
+            IAsyncEnumerator<TRecord[]> enumerator = slices.GetAsyncEnumerator();
+            await using(enumerator.ConfigureAwait(false))
+            {
+                while(true)
+                {
+                    try
+                    {
+                        if(!await enumerator.MoveNextAsync().ConfigureAwait(false))
+                        {
+                            yield break;
+                        }
+                    }
+                    catch(Exception ex) when(SourceReads.IsUnreadable(ex))
+                    {
+                        throw new SourceNotAsListedException(unreadable + ex.Message);
+                    }
+
+                    this.ThrowIfUnwritable(enumerator.Current, source);
+                    yield return enumerator.Current;
+                }
+            }
+        }
+
+        private void ThrowIfUnwritable(TRecord[] records, string source)
+        {
+            foreach(TRecord record in records)
+            {
+                string problem = this.handler.RecordSchema.FindUnwritableValue(record);
+                if(problem != null)
+                {
+                    throw new SourceNotAsListedException(Invariant($"{source} holds a record Parquet cannot hold: {problem}"));
+                }
             }
         }
 
@@ -217,15 +313,7 @@ namespace Databento.CSharpApiClient.Caching.Export
                 throw new SourceNotAsListedException(Invariant($"{dayFileName} changed or was deleted after the export started."));
             }
 
-            foreach(TRecord record in records)
-            {
-                string problem = this.handler.RecordSchema.FindUnwritableValue(record);
-                if(problem != null)
-                {
-                    throw new SourceNotAsListedException(Invariant($"{dayFileName} holds a record Parquet cannot hold: {problem}"));
-                }
-            }
-
+            this.ThrowIfUnwritable(records, dayFileName);
             return records;
         }
 

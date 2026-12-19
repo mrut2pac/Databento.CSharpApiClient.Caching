@@ -113,6 +113,50 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
             await Assert.ThrowsExceptionAsync<ArgumentException>(() => ArchiveFile.WritePlainAsync(stream, Schema(), ToAsync(symbolDays), Settings(ArchiveFile.DefaultRowGroupSize)));
         }
 
+        [TestMethod]
+        public async Task WritePlainAsync_ASymbolDayInConsecutiveParts_WritesThemInOrderAsOneDay()
+        {
+            CbboRecordDbn[] first = CreateRecords(2, 10);
+            CbboRecordDbn[] second = CreateRecords(3, 20);
+            ArchiveSymbolDay<ICbboRecord>[] symbolDays =
+            {
+                new(Call, October16, first),
+                new(Call, October16, second),
+                new(Put, October16, CreateRecords(1, 30)),
+            };
+
+            using MemoryStream stream = new();
+            long rows = await ArchiveFile.WritePlainAsync(stream, Schema(), ToAsync(symbolDays), Settings(2));
+
+            Assert.AreEqual(6L, rows);
+            stream.Position = 0;
+            await using ParquetReader reader = await ParquetReader.CreateAsync(stream, new ParquetOptions { UseDateOnlyTypeForDates = true });
+            List<double?> prices = new();
+            for(int group = 0; group < reader.RowGroupCount; ++group)
+            {
+                ParquetRowGroupReader rowGroup = reader.OpenRowGroupReader(group);
+                double?[] groupPrices = new double?[rowGroup.RowCount];
+                await rowGroup.ReadAsync<double>(Schema().ParquetSchema.GetDataFields().Single(field => field.Name == "price"), groupPrices);
+                prices.AddRange(groupPrices);
+            }
+
+            CollectionAssert.AreEqual(first.Concat(second).Select(record => (double?)record.Price).ToArray(), prices.Take(5).ToArray());
+        }
+
+        [TestMethod]
+        public async Task WritePlainAsync_APartAfterAnotherSymbolDay_Throws()
+        {
+            ArchiveSymbolDay<ICbboRecord>[] symbolDays =
+            {
+                new(Call, October16, CreateRecords(1, 10)),
+                new(Put, October16, CreateRecords(1, 20)),
+                new(Call, October16, CreateRecords(1, 30)),
+            };
+
+            using MemoryStream stream = new();
+            await Assert.ThrowsExceptionAsync<ArgumentException>(() => ArchiveFile.WritePlainAsync(stream, Schema(), ToAsync(symbolDays), Settings(ArchiveFile.DefaultRowGroupSize)));
+        }
+
         private static CbboArchiveSchema Schema()
         {
             return new CbboArchiveSchema(RType.Cbbo1M);

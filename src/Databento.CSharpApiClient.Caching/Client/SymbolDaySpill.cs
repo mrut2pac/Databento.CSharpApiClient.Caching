@@ -37,13 +37,13 @@ namespace Databento.CSharpApiClient.Caching.Client
         private readonly MemoryStream chunkStream = new();
 
         /// <summary>
-        /// Creates a spill whose scratch files go into a folder of its own under a parent folder, created once a record comes
+        /// Creates a spill whose scratch files go into a folder of its own, created once a record comes
         /// </summary>
-        public SymbolDaySpill(DayFileFormat<TSource, TRecord> format, string dataset, string parentFolder)
+        public SymbolDaySpill(DayFileFormat<TSource, TRecord> format, string dataset, string folder)
         {
             this.format = format;
             this.dataset = dataset;
-            this.folder = Path.Combine(parentFolder, Invariant($"spill_{Guid.NewGuid():N}"));
+            this.folder = folder;
         }
 
         /// <summary>

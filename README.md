@@ -127,7 +127,7 @@ The [compaction reference](https://github.com/mrut2pac/Databento.CSharpApiClient
 
 ## Exporting to Parquet
 
-`DatabentoCacheExport` writes the cache, or a part of it, as a Parquet dataset in Hive partition folders, a file per group, for DuckDB, Spark, pandas or anyone without this package. It works on any cache, compacted or not, in either archive format, takes no lock and never changes the cache:
+`DatabentoCacheExport` writes the cache, or a part of it, as a Parquet dataset in Hive partition folders, a file per group, for DuckDB, Spark, pandas or anyone without this package. It works on any cache, compacted or not, in either archive format, takes no lock and never changes the cache, and it reads an order-book day such as a front-month mbo day a 15-minute slice at a time, so no day is held whole:
 
 ```csharp
 DatabentoCacheExport export = new DatabentoCacheExport(new CacheExportOptions

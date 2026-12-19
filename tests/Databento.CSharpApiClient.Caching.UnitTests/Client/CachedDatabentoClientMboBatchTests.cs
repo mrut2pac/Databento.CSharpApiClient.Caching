@@ -80,6 +80,25 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
+        public async Task IngestBatchFolderAsync_DeletesSpillFoldersLeftOverADayAgo_AndKeepsTheRest()
+        {
+            DateTime nowUtc = this.fixture.Clock.GetUtcNow().UtcDateTime;
+            string stale = this.ScratchEntry("spill_0123456789abcdef0123456789abcdef", nowUtc.AddDays(-1).AddMinutes(-1));
+            string recent = this.ScratchEntry("spill_fedcba9876543210fedcba9876543210", nowUtc.AddHours(-23));
+            string other = this.ScratchEntry("GLBX-20261124-ABCDEF", nowUtc.AddDays(-30));
+            string folder = this.WriteFolder("sweep", new DataFile(Future, Day, MboAt(Future, Day, 3)));
+            using(CachedDatabentoClient client = this.CreateClient())
+            {
+                await client.IngestBatchFolderAsync(folder);
+
+                Assert.IsFalse(Directory.Exists(stale), "a spill folder left over by a process that ended");
+                Assert.IsTrue(Directory.Exists(recent), "a spill folder of a recent ingest may still be in use");
+                Assert.IsTrue(Directory.Exists(other), "only spill folders are swept");
+                CollectionAssert.AreEquivalent(new[] { recent, other }, Directory.GetFileSystemEntries(this.scratchFolder));
+            }
+        }
+
+        [TestMethod]
         public async Task IngestBatchFolderAsync_NotSplitBySymbol_DeinterleavesEachFile_KeepingTheFilesOrder()
         {
             MboRecordDbn[] firstDay = Interleave(MboAt(Future, First, 1, 3), MboAt(Other, First, 2, 4));
@@ -380,6 +399,18 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 options.BatchDownloadFolder = this.scratchFolder;
                 change?.Invoke(options);
             });
+        }
+
+        /// <summary>
+        /// Creates a folder in the scratch folder, holding a file, last written at a time
+        /// </summary>
+        private string ScratchEntry(string name, DateTime lastWriteUtc)
+        {
+            string path = Path.Combine(this.scratchFolder, name);
+            Directory.CreateDirectory(path);
+            File.WriteAllBytes(Path.Combine(path, "0.dbn"), new byte[] { 1, 2, 3 });
+            Directory.SetLastWriteTimeUtc(path, lastWriteUtc);
+            return path;
         }
 
         private void AssertNoScratchLeft()
