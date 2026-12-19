@@ -25,7 +25,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
     /// <see cref="CachedDatabentoClient.StreamMboAsync(string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, CacheMode, CancellationToken)"/>: a cached day is read a slice at a time,
     /// from its <c>.dbnday</c> file or the month's archive; a final day not cached is downloaded, one symbol-day per request, straight into a <c>.dbnday</c> file and then served from it;
     /// a day not final is streamed as downloaded and not saved. Several symbols are merged by <c>ts_recv</c>. <c>GetMboAsync</c> returns the same stream as an array, and
-    /// <c>EnsureCachedAsync</c> saves mbo through the same download; batch calls refuse mbo.
+    /// <c>EnsureCachedAsync</c> saves mbo through the same download.
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientMboTests
@@ -603,17 +603,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 Assert.AreEqual(4, served.Count);
                 Assert.AreEqual(2, this.fixture.Databento.RequestsTo("metadata.get_dataset_range").Count, "one more read for the stream's two downloads");
-            }
-        }
-
-        [TestMethod]
-        public async Task BatchJob_Mbo_IsRefusedAsNotSupported_AndAsksNothing()
-        {
-            using(CachedDatabentoClient client = this.fixture.CreateClient())
-            {
-                await Assert.ThrowsExceptionAsync<NotSupportedException>(() => client.RunBatchJobAsync(Datasets.GlbxMdp3, Schema.Mbo, new[] { Future }, DayStart, DayEnd, 1m));
-
-                Assert.AreEqual(0, this.fixture.Databento.RequestsTo("batch.submit_job").Count + this.fixture.Databento.RequestsTo("metadata.get_cost").Count);
             }
         }
 

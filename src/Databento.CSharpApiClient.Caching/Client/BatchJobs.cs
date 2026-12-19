@@ -70,17 +70,6 @@ namespace Databento.CSharpApiClient.Caching.Client
             this.logger = options.Logger;
         }
 
-        /// <summary>
-        /// Refuses a schema whose days are too large to hold, as a batch file of it is still read whole
-        /// </summary>
-        private static void ThrowIfStreamed(ICachedSchema schema)
-        {
-            if(schema.Streams)
-            {
-                throw new NotSupportedException(Invariant($"Batch jobs and batch folders do not take {schema.Name} yet; use EnsureCachedAsync, which saves it a symbol-day at a time."));
-            }
-        }
-
         public async Task<BatchReport> RunBatchJobsAsync(
             string dataset,
             string schemaName,
@@ -98,8 +87,6 @@ namespace Databento.CSharpApiClient.Caching.Client
             {
                 throw new ArgumentException(Invariant($"The cache holds no {schemaName}; it holds {string.Join(", ", CachedSchemas.Names)}."), nameof(schemaName));
             }
-
-            ThrowIfStreamed(schema);
 
             RangeChecks.ThrowIfSymbolsCannotBeCached(symbols);
             RangeChecks.ThrowIfEmpty(startUtc, endUtc);
@@ -133,8 +120,6 @@ namespace Databento.CSharpApiClient.Caching.Client
             {
                 throw new InvalidDataException(Invariant($"The batch folder holds {folder.Schema}; the cache holds {string.Join(", ", CachedSchemas.Names)}."));
             }
-
-            ThrowIfStreamed(schema);
 
             BatchProgressTeller teller = new(progress, this.options.Clock, 0);
             teller.StartSaving(folder.DataFiles.Count);
@@ -231,7 +216,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             List<BatchJobRequest> newQueries = new();
             foreach(BatchJobRequest query in queries)
             {
-                BatchJob match = reusable.FirstOrDefault(job => Covers(job, query));
+                BatchJob match = reusable.FirstOrDefault(job => Covers(job, query, schema.Streams));
                 if(match != null)
                 {
                     if(!reusedJobIds.Contains(match.JobId, StringComparer.Ordinal))
@@ -376,9 +361,9 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         /// <summary>
         /// Tells whether a job submitted before holds a query's data: the same dataset and schema, raw symbols including the query's, a range covering its days, no record limit,
-        /// and files the cache reads (DBN or JSON, any compression or split)
+        /// and files the cache reads (DBN or JSON, any compression or split; for a streamed schema, split by symbol and by day, so each file holds one symbol-day)
         /// </summary>
-        private static bool Covers(BatchJob job, BatchJobRequest query)
+        private static bool Covers(BatchJob job, BatchJobRequest query, bool streams)
         {
             return string.Equals(job.Dataset, query.Dataset, StringComparison.Ordinal)
                 && string.Equals(job.Schema, query.Schema, StringComparison.Ordinal)
@@ -386,7 +371,8 @@ namespace Databento.CSharpApiClient.Caching.Client
                 && job.Symbols != null && job.Symbols.ToHashSet(StringComparer.Ordinal).IsSupersetOf(query.Symbols)
                 && job.Start <= query.StartUtc && job.End >= query.EndUtc
                 && (string.Equals(job.Encoding, "dbn", StringComparison.Ordinal) || string.Equals(job.Encoding, "json", StringComparison.Ordinal))
-                && job.Limit == null;
+                && job.Limit == null
+                && (!streams || (job.SplitSymbols && string.Equals(job.SplitDuration, "day", StringComparison.Ordinal)));
         }
 
         /// <summary>
