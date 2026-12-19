@@ -70,6 +70,17 @@ namespace Databento.CSharpApiClient.Caching.Client
             this.logger = options.Logger;
         }
 
+        /// <summary>
+        /// Refuses a schema whose days are too large to hold, as a batch file of it is still read whole
+        /// </summary>
+        private static void ThrowIfStreamed(ICachedSchema schema)
+        {
+            if(schema.Streams)
+            {
+                throw new NotSupportedException(Invariant($"Batch jobs and batch folders do not take {schema.Name} yet; use EnsureCachedAsync, which saves it a symbol-day at a time."));
+            }
+        }
+
         public async Task<BatchReport> RunBatchJobsAsync(
             string dataset,
             string schemaName,
@@ -87,6 +98,8 @@ namespace Databento.CSharpApiClient.Caching.Client
             {
                 throw new ArgumentException(Invariant($"The cache holds no {schemaName}; it holds {string.Join(", ", CachedSchemas.Names)}."), nameof(schemaName));
             }
+
+            ThrowIfStreamed(schema);
 
             RangeChecks.ThrowIfSymbolsCannotBeCached(symbols);
             RangeChecks.ThrowIfEmpty(startUtc, endUtc);
@@ -120,6 +133,8 @@ namespace Databento.CSharpApiClient.Caching.Client
             {
                 throw new InvalidDataException(Invariant($"The batch folder holds {folder.Schema}; the cache holds {string.Join(", ", CachedSchemas.Names)}."));
             }
+
+            ThrowIfStreamed(schema);
 
             BatchProgressTeller teller = new(progress, this.options.Clock, 0);
             teller.StartSaving(folder.DataFiles.Count);

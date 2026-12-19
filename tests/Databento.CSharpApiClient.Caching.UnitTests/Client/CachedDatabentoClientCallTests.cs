@@ -98,6 +98,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 c => c.GetStatusAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
                 c => c.GetStatus(Datasets.OpraPillar, Call, DayStart, DayEnd),
                 c => c.GetStatus(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
+            [Schema.Mbo] = Of(
+                c => c.GetMboAsync(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetMboAsync(Datasets.OpraPillar, Symbols, DayStart, DayEnd),
+                c => c.GetMbo(Datasets.OpraPillar, Call, DayStart, DayEnd),
+                c => c.GetMbo(Datasets.OpraPillar, Symbols, DayStart, DayEnd)),
         };
 
         [TestMethod]
@@ -112,7 +117,17 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     {
                         await call(client);
 
-                        Assert.AreEqual(schema.Key, fixture.Databento.TimeseriesRequests.Single().Fields["schema"], schema.Key);
+                        // mbo asks for a symbol-day per request, every other schema for every symbol at once
+                        IReadOnlyList<FakeRequest> requests = fixture.Databento.TimeseriesRequests;
+                        Assert.IsTrue(requests.Count > 0 && requests.All(request => request.Fields["schema"] == schema.Key), schema.Key);
+                        if(schema.Key == Schema.Mbo)
+                        {
+                            Assert.IsTrue(requests.All(request => request.Symbols.Length == 1), schema.Key);
+                        }
+                        else
+                        {
+                            Assert.AreEqual(1, requests.Count, schema.Key);
+                        }
                         Assert.IsTrue(System.IO.File.Exists(fixture.DayFilePath(schema.Key, Call, Day)), schema.Key);
                     }
                 }
@@ -148,7 +163,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         [TestMethod]
         public void EveryPublicCall_IsCovered()
         {
-            // the client has the async calls; their sync forms are extensions. The MBO stream has tests of its own, in CachedDatabentoClientStreamMboTests
+            // the client has the async calls; their sync forms are extensions. The MBO stream has tests of its own, in CachedDatabentoClientMboTests
             int covered = Calls.Values.Sum(calls => calls.Length) / 2;
             int calls = typeof(CachedDatabentoClient)
                 .GetMethods()

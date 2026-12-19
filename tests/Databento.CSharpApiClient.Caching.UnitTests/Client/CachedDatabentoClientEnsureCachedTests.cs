@@ -284,7 +284,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        [DataRow("mbo")]
         [DataRow("mbp-1")]
         [DataRow("mbp-10")]
         public async Task EnsureCachedAndRunBatchJob_OrderBookSchema_AreRefusedThoughTheArchiveCodeIsThere(string schema)

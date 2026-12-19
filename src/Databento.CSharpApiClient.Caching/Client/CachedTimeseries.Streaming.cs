@@ -80,13 +80,15 @@ namespace Databento.CSharpApiClient.Caching.Client
                 await this.ThrowIfNotCachedAsync(schema, dataset, symbols, days, cancellationToken).ConfigureAwait(false);
             }
 
+            Lazy<Task<DayAvailability>> spanAvailability = this.ReadAvailabilityOnce(schema.Name, dataset, days[0], days[^1], cancellationToken);
+
             List<IAsyncEnumerator<TRecord>> cursors = new();
             PriorityQueue<int, StreamHead> heads = new();
             try
             {
                 for(int i = 0; i < symbols.Count; ++i)
                 {
-                    IAsyncEnumerator<TRecord> cursor = this.StreamSymbolAsync(schema, dataset, symbols[i], days, startUtc, endUtc, cacheMode, cancellationToken)
+                    IAsyncEnumerator<TRecord> cursor = this.StreamSymbolAsync(schema, dataset, symbols[i], days, startUtc, endUtc, cacheMode, spanAvailability, cancellationToken)
                         .GetAsyncEnumerator(cancellationToken);
                     cursors.Add(cursor);
                     if(await cursor.MoveNextAsync().ConfigureAwait(false))
@@ -155,6 +157,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             DateTime startUtc,
             DateTime endUtc,
             CacheMode cacheMode,
+            Lazy<Task<DayAvailability>> spanAvailability,
             [EnumeratorCancellation] CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
@@ -162,7 +165,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             ArchiveTimeRange range = new(startUtc, endUtc);
             foreach(DateTime day in days)
             {
-                await foreach(TRecord[] records in this.StreamSymbolDayAsync(schema, dataset, symbol, day, range, cacheMode, cancellationToken).ConfigureAwait(false))
+                await foreach(TRecord[] records in this.StreamSymbolDayAsync(schema, dataset, symbol, day, range, cacheMode, spanAvailability, cancellationToken).ConfigureAwait(false))
                 {
                     foreach(TRecord record in records)
                     {
@@ -187,11 +190,11 @@ namespace Databento.CSharpApiClient.Caching.Client
             DateTime day,
             ArchiveTimeRange range,
             CacheMode cacheMode,
+            Lazy<Task<DayAvailability>> spanAvailability,
             [EnumeratorCancellation] CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            string claimKey = this.GetClaimKey(dataset, schema.Name, new SymbolDay(symbol, day));
             bool readCache = cacheMode != CacheMode.Bypass;
             while(true)
             {
@@ -219,22 +222,11 @@ namespace Databento.CSharpApiClient.Caching.Client
                     }
                 }
 
-                if(!Claims.TryClaim(claimKey, out Task released))
+                DayDownload<TRecord> download = await this.DownloadClaimedDayAsync(schema, dataset, symbol, day, cacheMode, spanAvailability, cancellationToken).ConfigureAwait(false);
+                if(download == null)
                 {
-                    this.logger.WaitingForDownload(1, schema.Name, dataset);
-                    await released.WaitAsync(cancellationToken).ConfigureAwait(false);
                     readCache = cacheMode == CacheMode.Use;
                     continue;
-                }
-
-                DayDownload<TRecord> download;
-                try
-                {
-                    download = await this.DownloadDayAsync(schema, dataset, symbol, day, cacheMode, cancellationToken).ConfigureAwait(false);
-                }
-                finally
-                {
-                    Claims.Release(claimKey);
                 }
 
                 await using(download.ConfigureAwait(false))
@@ -268,6 +260,101 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
+        /// Saves the missing symbol-days of a streamed schema for <see cref="EnsureCachedAsync"/>, one symbol-day per request as <see cref="StreamAsync"/> downloads them, serving none:
+        /// a day another request was downloading is looked for in the cache once that request is done. With <see cref="AvailableEndRefusal.Throw"/>, a refusal past the available end
+        /// is thrown once every other symbol-day is done.
+        /// </summary>
+        /// <returns>The earliest available end a download was cut at, or <c>null</c> when none was cut</returns>
+        private async Task<DateTime?> EnsureStreamedAsync<TSource, TRecord>(
+            CachedSchema<TSource, TRecord> schema,
+            string dataset,
+            List<SymbolDay> missing,
+            Action<int> onSymbolDaysDone,
+            CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            DateTime? cutAtUtc = null;
+            DayDownload<TRecord> refused = null;
+            Lazy<Task<DayAvailability>> spanAvailability = missing.Count == 0
+                ? null
+                : this.ReadAvailabilityOnce(schema.Name, dataset, missing.Min(symbolDay => symbolDay.Day), missing.Max(symbolDay => symbolDay.Day), cancellationToken);
+            foreach(SymbolDay symbolDay in missing)
+            {
+                while(true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    DayDownload<TRecord> download = await this.DownloadClaimedDayAsync(schema, dataset, symbolDay.Symbol, symbolDay.Day, CacheMode.Use, spanAvailability, cancellationToken)
+                        .ConfigureAwait(false);
+                    if(download == null)
+                    {
+                        HashSet<SymbolDay> waited = new() { symbolDay };
+                        await this.FindCachedAsync(schema, dataset, waited, cancellationToken).ConfigureAwait(false);
+                        if(waited.Count == 0)
+                        {
+                            break;
+                        }
+
+                        continue;
+                    }
+
+                    // a day not final is passed through to a stream; here no record of it is read
+                    await download.DisposeAsync().ConfigureAwait(false);
+                    cutAtUtc = download.CutAtUtc < cutAtUtc || cutAtUtc == null ? download.CutAtUtc : cutAtUtc;
+                    refused ??= download.IsRefused ? download : null;
+                    break;
+                }
+
+                onSymbolDaysDone?.Invoke(1);
+            }
+
+            refused?.ThrowIfRefused();
+            return cutAtUtc;
+        }
+
+        /// <summary>
+        /// Reads, with <see cref="CachedDatabentoClientOptions.CheckAvailabilityFirst"/>, the availability of a call's days once, when its first download needs it, for every symbol-day
+        /// it downloads: a request per symbol-day would ask Databento for its dataset range as often
+        /// </summary>
+        private Lazy<Task<DayAvailability>> ReadAvailabilityOnce(string schema, string dataset, DateTime firstDay, DateTime lastDay, CancellationToken cancellationToken)
+        {
+            return new Lazy<Task<DayAvailability>>(() => this.availability.GetDayAvailabilityAsync(this.jsonClient, dataset, schema, firstDay, lastDay, cancellationToken));
+        }
+
+        /// <summary>
+        /// Downloads a symbol-day under its claim, so one request at a time downloads it
+        /// </summary>
+        /// <returns>The download, or <c>null</c> when another request held the claim, once that request has released it</returns>
+        private async Task<DayDownload<TRecord>> DownloadClaimedDayAsync<TSource, TRecord>(
+            CachedSchema<TSource, TRecord> schema,
+            string dataset,
+            string symbol,
+            DateTime day,
+            CacheMode cacheMode,
+            Lazy<Task<DayAvailability>> spanAvailability,
+            CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            string claimKey = this.GetClaimKey(dataset, schema.Name, new SymbolDay(symbol, day));
+            if(!Claims.TryClaim(claimKey, out Task released))
+            {
+                this.logger.WaitingForDownload(1, schema.Name, dataset);
+                await released.WaitAsync(cancellationToken).ConfigureAwait(false);
+                return null;
+            }
+
+            try
+            {
+                return await this.DownloadDayAsync(schema, dataset, symbol, day, cacheMode, spanAvailability, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                Claims.Release(claimKey);
+            }
+        }
+
+        /// <summary>
         /// Downloads a claimed symbol-day, cut at the available end as <see cref="DownloadClaimedAsync"/> cuts a chunk, and saves it when it is final: a day with records straight into its day file,
         /// an empty day as the policies say. A bypass replaces a cached day only when Databento's condition for the day is <c>available</c>, read before the records are written.
         /// </summary>
@@ -278,15 +365,14 @@ namespace Databento.CSharpApiClient.Caching.Client
             string symbol,
             DateTime day,
             CacheMode cacheMode,
+            Lazy<Task<DayAvailability>> spanAvailability,
             CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
             DateTimeOffset nowUtc = this.options.Clock.GetUtcNow();
             bool checkFirst = this.options.CheckAvailabilityFirst;
-            DayAvailability dayAvailability = checkFirst
-                ? await this.availability.GetDayAvailabilityAsync(this.jsonClient, dataset, schema.Name, day, day, cancellationToken).ConfigureAwait(false)
-                : null;
+            DayAvailability dayAvailability = checkFirst ? await spanAvailability.Value.ConfigureAwait(false) : null;
             DateTime dayEndUtc = GetDayEnd(day);
             DateTime endUtc = this.availableEnds.Cut(schema.Name, dataset, dayEndUtc, dayAvailability, nowUtc);
             DatabentoHttpException refusal = null;
@@ -326,18 +412,21 @@ namespace Databento.CSharpApiClient.Caching.Client
                 }
             }
 
+            DateTime? cutAtUtc = endUtc < dayEndUtc ? endUtc : null;
             if(opened == null)
             {
                 this.logger.NotAvailableYet(schema.Name, dataset, new[] { symbol }, day, endUtc);
-                return new DayDownload<TRecord>(false, null, pastEndRefusal);
+                return new DayDownload<TRecord>(false, null, pastEndRefusal) { CutAtUtc = cutAtUtc };
             }
 
             DayFinality finality = new(nowUtc, this.options.SettleDelay, endUtc, dayAvailability);
             try
             {
-                return opened.HasRecords
+                DayDownload<TRecord> download = opened.HasRecords
                     ? await this.SaveDownloadAsync(schema, dataset, symbol, day, opened, finality, cacheMode == CacheMode.Bypass, pastEndRefusal, cancellationToken).ConfigureAwait(false)
                     : await this.ServeEmptyDayAsync(schema, dataset, symbol, day, opened, finality, cacheMode == CacheMode.Bypass, pastEndRefusal, cancellationToken).ConfigureAwait(false);
+                download.CutAtUtc = cutAtUtc;
+                return download;
             }
             catch
             {
@@ -693,6 +782,16 @@ namespace Databento.CSharpApiClient.Caching.Client
             /// Gets the records to serve as they arrive, or <c>null</c> when there are none to serve so.
             /// </summary>
             public OpenedDownload<TRecord> Records { get; }
+
+            /// <summary>
+            /// Gets the available end the download was cut at, or <c>null</c> when it was not cut.
+            /// </summary>
+            public DateTime? CutAtUtc { get; set; }
+
+            /// <summary>
+            /// Gets whether a refusal past the available end is to be thrown once the day is served.
+            /// </summary>
+            public bool IsRefused => this.pastEndRefusal != null;
 
             public void ThrowIfRefused()
             {

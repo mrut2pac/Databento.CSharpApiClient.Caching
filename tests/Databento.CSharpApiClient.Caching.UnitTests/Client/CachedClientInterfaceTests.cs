@@ -34,7 +34,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             MethodInfo[] calls = typeof(ICachedDatabentoClient).GetMethods().Where(TakesACacheMode).ToArray();
             Type[] parameters = { typeof(string), typeof(IReadOnlyList<string>), typeof(DateTimeOffset), typeof(DateTimeOffset), typeof(CacheMode), typeof(CancellationToken) };
 
-            Assert.AreEqual(15, calls.Length, "14 schemas' Get calls and StreamMboAsync");
+            Assert.AreEqual(16, calls.Length, "15 schemas' Get calls and StreamMboAsync");
             Assert.IsTrue(calls.All(call => call.Name.EndsWith("Async", StringComparison.Ordinal) && Parameters(call).SequenceEqual(parameters)), string.Join("; ", calls.Select(Signature)));
             Assert.IsTrue(typeof(ICachedDatabentoClient).IsAssignableFrom(typeof(CachedDatabentoClient)));
         }
@@ -56,9 +56,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 .Select(Signature).ToList();
 
             Assert.AreEqual(
-                50,
+                52,
                 calls.Count,
-                "28 async time-series calls and 2 StreamMboAsync, their sync forms being extensions, the batch calls, async and sync, "
+                "30 async time-series calls and 2 StreamMboAsync, their sync forms being extensions, the batch calls, async and sync, "
                     + "EnsureCachedAsync, the 3 async calls with a progress, and 12 metadata and symbology calls, async");
             Assert.AreEqual(0, missing.Count, "Not offered: " + string.Join("; ", missing));
             Assert.AreEqual(0, extra.Count, "Not on the client: " + string.Join("; ", extra));
@@ -75,7 +75,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
             string[] withoutSyncForm = asyncCalls.Where(call => !extensions.Any(extension => IsSyncFormOfAClassCall(extension, new[] { call }))).Select(Signature).ToArray();
 
-            Assert.AreEqual(30, asyncCalls.Length, "14 schemas and the MBO stream, for one symbol and several");
+            Assert.AreEqual(32, asyncCalls.Length, "15 schemas and the MBO stream, for one symbol and several");
             Assert.AreEqual(0, withoutSyncForm.Length, "No sync extension: " + string.Join("; ", withoutSyncForm));
         }
 
@@ -96,8 +96,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     IReadOnlyList<FakeRequest> requests = fixture.Databento.TimeseriesRequests;
                     string[] symbols = OwnParameters(call)[1] == typeof(string) ? new[] { Call } : Symbols;
 
-                    // a stream asks for each symbol-day apart, a Get call for every symbol at once
-                    bool streams = call.Name.StartsWith("Stream", StringComparison.Ordinal);
+                    // mbo asks for each symbol-day apart, every other schema for every symbol at once
+                    bool streams = SchemaOf(call) == Schema.Mbo;
                     int perCall = streams ? symbols.Length : 1;
                     string[] requested = requests.SelectMany(request => request.Symbols).Distinct().OrderBy(symbol => symbol).ToArray();
                     if(afterUse != perCall || requests.Count != 2 * perCall || !requested.SequenceEqual(symbols.OrderBy(symbol => symbol))
@@ -126,8 +126,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     await InvokeAsync(call, client, CacheMode.Use, CancellationToken.None);
                     await InvokeAsync(call, client, CacheMode.Use, CancellationToken.None);
 
+                    // mbo asks for each symbol-day apart, every other schema for every symbol at once
                     IReadOnlyList<FakeRequest> requests = fixture.Databento.TimeseriesRequests;
-                    if(requests.Count != 1 || requests[0].Fields["schema"] != SchemaOf(call))
+                    int expected = SchemaOf(call) == Schema.Mbo && OwnParameters(call)[1] != typeof(string) ? Symbols.Length : 1;
+                    if(requests.Count != expected || requests.Any(request => request.Fields["schema"] != SchemaOf(call)))
                     {
                         wrong.Add(Signature(call) + ": " + string.Join(", ", requests.Select(request => request.Fields["schema"])));
                     }

@@ -24,10 +24,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
     /// <summary>
     /// <see cref="CachedDatabentoClient.StreamMboAsync(string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, CacheMode, CancellationToken)"/>: a cached day is read a slice at a time,
     /// from its <c>.dbnday</c> file or the month's archive; a final day not cached is downloaded, one symbol-day per request, straight into a <c>.dbnday</c> file and then served from it;
-    /// a day not final is streamed as downloaded and not saved. Several symbols are merged by <c>ts_recv</c>.
+    /// a day not final is streamed as downloaded and not saved. Several symbols are merged by <c>ts_recv</c>. <c>GetMboAsync</c> returns the same stream as an array, and
+    /// <c>EnsureCachedAsync</c> saves mbo through the same download; batch calls refuse mbo.
     /// </summary>
     [TestClass]
-    public sealed class CachedDatabentoClientStreamMboTests
+    public sealed class CachedDatabentoClientMboTests
     {
         private const string Future = "ESZ6";
 
@@ -380,6 +381,239 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(2, (await first).Count);
                 Assert.AreEqual(2, (await second).Count);
                 Assert.AreEqual(1, this.fixture.Databento.TimeseriesRequests.Count);
+            }
+        }
+
+        [TestMethod]
+        public async Task GetMboAsync_DaysNotCached_AreDownloadedASymbolDayPerRequest_IntoDbnDayFiles_AndReturnedMerged()
+        {
+            this.fixture.Databento.Add(Schema.Mbo, MboAt(Future, Day, 1, 3));
+            this.fixture.Databento.Add(Schema.Mbo, MboAt(Other, Day, 2));
+            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            {
+                IMboRecord[] served = await client.GetMboAsync(Datasets.GlbxMdp3, new[] { Future, Other }, DayStart, DayEnd);
+
+                CollectionAssert.AreEqual(Hours(Day, 1, 2, 3), ReceivedTimes(served));
+                CollectionAssert.AreEqual(new[] { Future, Other, Future }, served.Select(record => record.Symbol).ToArray());
+                IReadOnlyList<FakeRequest> requests = this.fixture.Databento.TimeseriesRequests;
+                Assert.AreEqual(2, requests.Count);
+                Assert.IsTrue(requests.All(request => request.Symbols.Length == 1), "a symbol-day per request");
+                Assert.IsTrue(File.Exists(this.DayFilePath(Future, Day)));
+                Assert.IsTrue(File.Exists(this.DayFilePath(Other, Day)));
+
+                IMboRecord[] again = await client.GetMboAsync(Datasets.GlbxMdp3, new[] { Future, Other }, DayStart, DayEnd, CacheMode.CacheOnly);
+
+                Assert.AreEqual(3, again.Length);
+                Assert.AreEqual(2, this.fixture.Databento.TimeseriesRequests.Count);
+            }
+        }
+
+        [TestMethod]
+        public async Task GetMboAsync_DayCached_ReturnsOnlyTheRange_AndAsksNothing()
+        {
+            await this.SaveDayFileAsync(Future, Day, MboAt(Future, Day, 13.0, 13.26, 13.4, 14.2, 14.95, 15.1));
+            this.RefuseEveryRequest();
+            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            {
+                IMboRecord[] served = await client.GetMboAsync(Datasets.GlbxMdp3, Future, DayStart.AddHours(13.3), DayStart.AddHours(14.9));
+
+                CollectionAssert.AreEqual(Hours(Day, 13.4, 14.2), ReceivedTimes(served));
+            }
+        }
+
+        [TestMethod]
+        [DataRow(ArchiveFormat.DbnPack)]
+        [DataRow(ArchiveFormat.Parquet)]
+        public async Task GetMboAsync_DayInTheMonthArchive_IsReturned(ArchiveFormat format)
+        {
+            await this.SaveDayFileAsync(Future, Day, MboAt(Future, Day, 0.1, 13.5, 23.9));
+            ArchiveCompactorOptions options = this.fixture.Cache.CreateOptions(new FakeTimeProvider(new DateTime(2026, 11, 19, 2, 0, 0, DateTimeKind.Utc)));
+            options.ArchiveFormat = format;
+            Assert.AreEqual(1L, (await new DatabentoArchiveCompactor(options).CompactAsync()).DayFilesAbsorbed);
+            this.RefuseEveryRequest();
+            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            {
+                IMboRecord[] served = await client.GetMboAsync(Datasets.GlbxMdp3, Future, DayStart, DayEnd, CacheMode.CacheOnly);
+
+                CollectionAssert.AreEqual(Hours(Day, 0.1, 13.5, 23.9), ReceivedTimes(served));
+            }
+        }
+
+        [TestMethod]
+        public async Task GetMboAsync_CacheOnlyWithADayMissing_ThrowsNamingIt()
+        {
+            await this.SaveDayFileAsync(Future, Day, MboAt(Future, Day, 1));
+            this.RefuseEveryRequest();
+            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            {
+                NotCachedException ex = await Assert.ThrowsExceptionAsync<NotCachedException>(
+                    () => client.GetMboAsync(Datasets.GlbxMdp3, new[] { Future, Other }, DayStart, DayEnd, CacheMode.CacheOnly));
+
+                Assert.AreEqual(1, ex.MissingDayCount);
+                CollectionAssert.AreEqual(new[] { Day }, ex.MissingDays[Other].ToArray());
+            }
+        }
+
+        [TestMethod]
+        public async Task GetMboAsync_SymbolRefusedButListed_Throws_AndSavesNothing()
+        {
+            this.fixture.Databento.Respond = request => request.EndpointPath == "timeseries.get_range"
+                ? FakeDatabento.Error(System.Net.HttpStatusCode.BadRequest, "symbology_invalid_request")
+                : null;
+            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            {
+                await Assert.ThrowsExceptionAsync<DatabentoHttpException>(() => client.GetMboAsync(Datasets.GlbxMdp3, Future, DayStart, DayEnd));
+
+                Assert.IsFalse(File.Exists(this.DayFilePath(Future, Day)));
+            }
+        }
+
+        [TestMethod]
+        public async Task GetMboAsync_AsTheClientsOwnInterface_AndAsTheSyncExtension_IsServedFromTheCache()
+        {
+            await this.SaveDayFileAsync(Future, Day, MboAt(Future, Day, 1, 2));
+            this.RefuseEveryRequest();
+            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            {
+                IDatabentoTimeseriesClient timeseries = client;
+                ICachedDatabentoClient cached = client;
+
+                CollectionAssert.AreEqual(Hours(Day, 1, 2), ReceivedTimes(await timeseries.GetMboAsync(Datasets.GlbxMdp3, new[] { Future }, DayStart, DayEnd)));
+                CollectionAssert.AreEqual(Hours(Day, 1, 2), ReceivedTimes(cached.GetMbo(Datasets.GlbxMdp3, Future, DayStart, DayEnd, CacheMode.CacheOnly)));
+            }
+        }
+
+        [TestMethod]
+        public async Task EnsureCachedAsync_Mbo_SavesEachMissingSymbolDay_ASymbolDayPerRequest()
+        {
+            DateTime next = Day.AddDays(1);
+            await this.SaveDayFileAsync(Future, Day, MboAt(Future, Day, 1));
+            this.fixture.Databento.Add(Schema.Mbo, MboAt(Future, next, 1));
+            this.fixture.Databento.Add(Schema.Mbo, MboAt(Other, Day, 1));
+            this.fixture.Databento.Add(Schema.Mbo, MboAt(Other, next, 1));
+            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            {
+                EnsureCachedReport report = await client.EnsureCachedAsync(Datasets.GlbxMdp3, Schema.Mbo, new[] { Future, Other }, DayStart, DayStart.AddDays(2));
+
+                Assert.AreEqual(1, report.AlreadyCached);
+                Assert.AreEqual(3, report.Saved);
+                Assert.AreEqual(0, report.NotCachedSymbolDays.Count);
+                IReadOnlyList<FakeRequest> requests = this.fixture.Databento.TimeseriesRequests;
+                Assert.AreEqual(3, requests.Count);
+                Assert.IsTrue(requests.All(request => request.Symbols.Length == 1 && request.EndUtc - request.StartUtc <= TimeSpan.FromDays(1)), "a symbol-day per request");
+                CollectionAssert.AreEqual(Hours(next, 1), ReceivedTimes(await ReadDayFileAsync(this.DayFilePath(Other, next))));
+            }
+        }
+
+        [TestMethod]
+        public async Task EnsureCachedAsync_MboPastTheAvailableEnd_SavesTheDayBefore_AndCountsTheCutDay()
+        {
+            DateTime next = Day.AddDays(1);
+            this.fixture.Databento.AvailableEndUtc = next.AddHours(14);
+            this.fixture.Databento.Add(Schema.Mbo, MboAt(Future, Day, 1));
+            this.fixture.Databento.Add(Schema.Mbo, MboAt(Future, next, 1));
+            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            {
+                EnsureCachedReport report = await client.EnsureCachedAsync(Datasets.GlbxMdp3, Schema.Mbo, new[] { Future }, DayStart, DayStart.AddDays(2));
+
+                Assert.AreEqual(1, report.Saved);
+                Assert.AreEqual(1, report.PastAvailableEnd);
+                Assert.AreEqual(0, report.NotSettled);
+                CollectionAssert.AreEqual(new[] { new KeyValuePair<string, DateTime>(Future, next) }, report.NotCachedSymbolDays.ToArray());
+                Assert.IsFalse(File.Exists(this.DayFilePath(Future, next)));
+            }
+        }
+
+        [TestMethod]
+        public async Task EnsureCachedAsync_MboPastTheAvailableEndWithThrow_SavesTheDayBefore_ThenThrows()
+        {
+            DateTime next = Day.AddDays(1);
+            this.fixture.Databento.AvailableEndUtc = next.AddHours(14);
+            this.fixture.Databento.Add(Schema.Mbo, MboAt(Future, Day, 1));
+            this.fixture.Databento.Add(Schema.Mbo, MboAt(Future, next, 1));
+            using(CachedDatabentoClient client = this.fixture.CreateClient(options => options.AvailableEndRefusal = AvailableEndRefusal.Throw))
+            {
+                await Assert.ThrowsExceptionAsync<DatabentoHttpException>(
+                    () => client.EnsureCachedAsync(Datasets.GlbxMdp3, Schema.Mbo, new[] { Future }, DayStart, DayStart.AddDays(2)));
+
+                Assert.IsTrue(File.Exists(this.DayFilePath(Future, Day)));
+                Assert.IsFalse(File.Exists(this.DayFilePath(Future, next)));
+            }
+        }
+
+        [TestMethod]
+        public async Task EnsureCachedAsync_MboDayNotSettled_IsNotSaved_AndCountedNotSettled()
+        {
+            this.fixture.Clock.SetUtcNow(Day.AddDays(1).AddMinutes(10));
+            this.fixture.Databento.AvailableEndUtc = Day.AddDays(1);
+            this.fixture.Databento.Add(Schema.Mbo, MboAt(Future, Day, 1));
+            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            {
+                EnsureCachedReport report = await client.EnsureCachedAsync(Datasets.GlbxMdp3, Schema.Mbo, new[] { Future }, DayStart, DayEnd);
+
+                Assert.AreEqual(0, report.Saved);
+                Assert.AreEqual(1, report.NotSettled);
+                Assert.IsFalse(File.Exists(this.DayFilePath(Future, Day)));
+            }
+        }
+
+        [TestMethod]
+        public async Task EnsureCachedAsync_MboDayAStreamIsDownloading_IsWaitedFor_AndNotAskedAgain()
+        {
+            this.fixture.Databento.Add(Schema.Mbo, MboAt(Future, Day, 0.1, 13.5));
+            TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            this.fixture.Databento.BeforeTimeseries = () =>
+            {
+                asked.TrySetResult();
+                return release.Task;
+            };
+            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            {
+                Task<List<IMboRecord>> stream = Task.Run(() => StreamAsync(client, new[] { Future }, DayStart, DayEnd));
+                await asked.Task;
+                Task<EnsureCachedReport> ensure = Task.Run(() => client.EnsureCachedAsync(Datasets.GlbxMdp3, Schema.Mbo, new[] { Future }, DayStart, DayEnd));
+                await Task.Delay(50);
+                release.SetResult();
+
+                Assert.AreEqual(2, (await stream).Count);
+                Assert.AreEqual(1, (await ensure).Saved);
+                Assert.AreEqual(1, this.fixture.Databento.TimeseriesRequests.Count);
+            }
+        }
+
+        [TestMethod]
+        public async Task EnsureCachedAsyncAndStreamMboAsync_WithCheckAvailabilityFirst_ReadTheDatasetRangeOnceACall()
+        {
+            DateTime next = Day.AddDays(1);
+            foreach(string symbol in new[] { Future, Other })
+            {
+                this.fixture.Databento.Add(Schema.Mbo, MboAt(symbol, Day, 1));
+                this.fixture.Databento.Add(Schema.Mbo, MboAt(symbol, next, 1));
+            }
+
+            using(CachedDatabentoClient client = this.fixture.CreateClient(options => options.CheckAvailabilityFirst = true))
+            {
+                EnsureCachedReport report = await client.EnsureCachedAsync(Datasets.GlbxMdp3, Schema.Mbo, new[] { Future }, DayStart, DayStart.AddDays(2));
+
+                Assert.AreEqual(2, report.Saved);
+                Assert.AreEqual(1, this.fixture.Databento.RequestsTo("metadata.get_dataset_range").Count, "one read for both symbol-days");
+
+                List<IMboRecord> served = await StreamAsync(client, new[] { Future, Other }, DayStart, DayStart.AddDays(2));
+
+                Assert.AreEqual(4, served.Count);
+                Assert.AreEqual(2, this.fixture.Databento.RequestsTo("metadata.get_dataset_range").Count, "one more read for the stream's two downloads");
+            }
+        }
+
+        [TestMethod]
+        public async Task BatchJob_Mbo_IsRefusedAsNotSupported_AndAsksNothing()
+        {
+            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            {
+                await Assert.ThrowsExceptionAsync<NotSupportedException>(() => client.RunBatchJobAsync(Datasets.GlbxMdp3, Schema.Mbo, new[] { Future }, DayStart, DayEnd, 1m));
+
+                Assert.AreEqual(0, this.fixture.Databento.RequestsTo("batch.submit_job").Count + this.fixture.Databento.RequestsTo("metadata.get_cost").Count);
             }
         }
 
