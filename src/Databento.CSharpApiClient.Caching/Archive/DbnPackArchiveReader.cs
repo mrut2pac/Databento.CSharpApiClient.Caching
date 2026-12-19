@@ -145,6 +145,21 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
+        /// Reads a symbol-day's records a slice at a time, as <see cref="ReadSliceRecordsAsync"/> does
+        /// </summary>
+        /// <param name="symbol">Raw symbol</param>
+        /// <param name="date">The UTC day, in the file's month</param>
+        /// <param name="range">The time range wanted, or <c>null</c> for the whole day</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>Each slice's records, in order, none empty</returns>
+        /// <exception cref="ArgumentException">The day is not in the file's month</exception>
+        internal IAsyncEnumerable<TRecord[]> ReadSymbolDaySlicesAsync(string symbol, DateTime date, ArchiveTimeRange? range, CancellationToken cancellationToken)
+        {
+            this.Index.Identity.ThrowIfNotInMonth(date);
+            return ReadSliceRecordsAsync(this.reader, this.dayFileFormat, symbol, date, range, cancellationToken);
+        }
+
+        /// <summary>
         /// Reads a symbol-day's records from a DbnPack file of either version: a day's slices decoded and parsed in parallel, up to a cap, and a read of a range only the slices it covers
         /// </summary>
         /// <param name="reader">The file</param>

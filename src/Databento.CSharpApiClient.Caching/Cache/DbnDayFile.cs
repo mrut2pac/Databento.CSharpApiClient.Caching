@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
@@ -182,6 +183,49 @@ namespace Databento.CSharpApiClient.Caching.Cache
                 {
                     yield return records;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Opens a day file for a read a slice at a time, checking its index first: the file stays open until the slices returned are disposed
+        /// </summary>
+        /// <param name="path">File path</param>
+        /// <param name="format">The schema's day files</param>
+        /// <param name="range">The time range wanted, or <c>null</c> for the whole day, as <see cref="ReadAsync"/> takes it</param>
+        /// <param name="clock">The clock the waits go by while another handle holds the file (<see cref="HeldFileRetry"/>); <c>null</c> for the system's</param>
+        /// <param name="cancellationToken">Cancellation token, which the slices are read under too</param>
+        /// <returns>The day's slices</returns>
+        /// <exception cref="InvalidDataException">The file is no order-book day file of the schema</exception>
+        /// <exception cref="IOException">The file cannot be read, or another handle still holds it after the last try</exception>
+        public static async Task<CachedDaySlices<TRecord>> OpenSlicesAsync<TSource, TRecord>(
+            string path,
+            DayFileFormat<TSource, TRecord> format,
+            ArchiveTimeRange? range,
+            TimeProvider clock,
+            CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            ArgumentNullException.ThrowIfNull(format);
+            DbnPackReader reader = await HeldFileRetry.RunAsync(() => DbnPackReader.OpenAsync(path, cancellationToken), clock, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                (string symbol, DateTime date) = ReadSymbolDay(path, reader.Index, format);
+                int recordCount = reader.Index.ListByOffset().First().Entry.RecordCount;
+                IAsyncEnumerable<TRecord[]> slices = DbnPackArchiveReader<TSource, TRecord>.ReadSliceRecordsAsync(reader, format, symbol, date, range, cancellationToken);
+                return new CachedDaySlices<TRecord>(
+                    slices,
+                    recordCount,
+                    () =>
+                    {
+                        reader.Dispose();
+                        return ValueTask.CompletedTask;
+                    });
+            }
+            catch
+            {
+                reader.Dispose();
+                throw;
             }
         }
 

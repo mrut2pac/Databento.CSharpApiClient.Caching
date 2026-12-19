@@ -630,6 +630,67 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
+        /// Streams market-by-order records for one symbol, as <see cref="ICachedDatabentoClient.StreamMboAsync"/> does for several
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in the order Databento sent them, read only as they are asked for</returns>
+        public static IAsyncEnumerable<IMboRecord> StreamMboAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.StreamMboAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
+        }
+
+        /// <summary>
+        /// Streams market-by-order records for one symbol, synchronously, each read only as it is asked for
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in the order Databento sent them</returns>
+        public static IEnumerable<IMboRecord> StreamMbo(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode)
+        {
+            return client.StreamMboAsync(dataset, symbol, startUtc, endUtc, cacheMode).ToBlockingEnumerable();
+        }
+
+        /// <summary>
+        /// Streams market-by-order records for several symbols, merged by the time Databento received them, synchronously, each read only as it is asked for
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, merged by <c>ts_recv</c></returns>
+        public static IEnumerable<IMboRecord> StreamMbo(
+            this ICachedDatabentoClient client,
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.StreamMboAsync(dataset, symbols, startUtc, endUtc, cacheMode).ToBlockingEnumerable();
+        }
+
+        /// <summary>
         /// Gets trades, each with the venue's best bid and offer just before it, for one symbol, from the cache where it holds them
         /// </summary>
         /// <param name="client">The cached client</param>

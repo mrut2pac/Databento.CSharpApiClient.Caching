@@ -21,11 +21,13 @@ namespace Databento.CSharpApiClient.Caching.Client
         public CachedSchema(
             DayFileFormat<TSource, TRecord> format,
             Action<TRecord, string> setSymbol,
-            Func<DatabentoClient, RangeRequest, Task<TRecord[]>> download)
+            Func<DatabentoClient, RangeRequest, Task<TRecord[]>> download,
+            Func<DatabentoClient, RangeRequest, IAsyncEnumerable<TRecord>> stream = null)
         {
             this.Format = format;
             this.SetSymbol = setSymbol;
             this.Download = download;
+            this.Stream = stream;
         }
 
         /// <summary>
@@ -47,6 +49,11 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// Gets the download of a range as DBN records.
         /// </summary>
         public Func<DatabentoClient, RangeRequest, Task<TRecord[]>> Download { get; }
+
+        /// <summary>
+        /// Gets the download of one symbol's range as DBN records streamed as they are decoded, or <c>null</c> for a schema the cached client serves as arrays only.
+        /// </summary>
+        public Func<DatabentoClient, RangeRequest, IAsyncEnumerable<TRecord>> Stream { get; }
 
         public Task<BatchCounts> IngestAsync(BatchIngestion ingestion, BatchFolder folder, Action onFileRead, CancellationToken cancellationToken)
         {

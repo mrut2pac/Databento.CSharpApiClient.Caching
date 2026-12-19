@@ -255,6 +255,31 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
+        /// Streams market-by-order records for several symbols, so a front-month day of several GB is never held whole: a cached day is read a slice at a time, and a day not cached is
+        /// downloaded, a symbol-day per request, into its day file as it arrives and served from there. A day that is not final yet is served as it arrives and not saved.
+        /// The symbols are merged by <c>ts_recv</c>, a tie in the order given; each symbol's records come in the order Databento sent them. For symbol by symbol instead, call the one-symbol overload
+        /// for each symbol: it holds one slice instead of one per symbol.
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read; with <see cref="CacheMode.CacheOnly"/>, a symbol-day the cache lacks throws before any record is served</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, read only as they are asked for; a refusal past the available end, with <see cref="AvailableEndRefusal.Throw"/>, is thrown once the day it cut
+        /// is served</returns>
+        IAsyncEnumerable<IMboRecord> StreamMboAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException("StreamMboAsync is not implemented.");
+        }
+
+        /// <summary>
         /// Gets auction imbalances for several symbols, from the cache where it holds them; only the symbol-days it does not hold are downloaded
         /// </summary>
         /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>

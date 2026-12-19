@@ -240,6 +240,82 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
+        /// Opens a symbol-day of the current version in its month folder for a read a slice at a time: a DbnPack file's day a slice at a time, a Parquet file's whole, as it keeps a day.
+        /// The file is rented until the slices are disposed, so a compaction that retires it meanwhile leaves the read whole. A slice that does not decode throws as it is read.
+        /// </summary>
+        /// <typeparam name="TSource">Record interface</typeparam>
+        /// <typeparam name="TRecord">Record type a read returns</typeparam>
+        /// <param name="dayFileFormat">The schema's day files, which say how its records are read in each archive format</param>
+        /// <param name="folder">Month folder of the day, its archive files as listed; listed again when one of them is gone</param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="date">UTC day, in the folder's month</param>
+        /// <param name="range">The time range wanted, or <c>null</c> for the whole day, as <see cref="ReadSymbolDayAsync"/> takes it</param>
+        /// <param name="cancellationToken">Cancellation token, which the slices are read under too</param>
+        /// <param name="logServed">Whether the file the day is served from is logged</param>
+        /// <returns>The day's slices, or <c>null</c> when no readable archive file lists the day</returns>
+        /// <exception cref="IOException">A file of the version is still held by another handle after the tries of <see cref="HeldFileRetry"/></exception>
+        public async Task<CachedDaySlices<TRecord>> OpenSymbolDaySlicesAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            CacheMonthFolder folder,
+            string symbol,
+            DateTime date,
+            ArchiveTimeRange? range,
+            CancellationToken cancellationToken,
+            bool logServed = true)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            ArgumentNullException.ThrowIfNull(dayFileFormat);
+            ArgumentNullException.ThrowIfNull(folder);
+
+            string prefix = ArchiveFileName.GetSearchPrefix(folder.Dataset, folder.Schema, ArchiveGroup.Of(folder.Dataset, symbol), folder.Year, folder.Month, folder.Cutoff);
+            for(int attempt = 0; attempt < MaxListingAttempts; ++attempt)
+            {
+                IndexedArchiveFile file = null;
+                try
+                {
+                    IndexedVersion version = await this.FindVersionAsync(dayFileFormat, folder, prefix, cancellationToken).ConfigureAwait(false);
+                    if(version == null)
+                    {
+                        return null;
+                    }
+
+                    file = version.Locate(symbol, date.Day, out ArchiveDayLocation location);
+                    if(file == null)
+                    {
+                        return null;
+                    }
+
+                    CachedDaySlices<TRecord> slices = location.RecordCount == 0
+                        ? CachedDaySlices<TRecord>.Empty()
+                        : await this.OpenSlicesAsync(dayFileFormat, file, symbol, date, range, location.RecordCount, cancellationToken).ConfigureAwait(false);
+                    if(logServed)
+                    {
+                        this.logger.ServedFromArchive(symbol, date, folder.Schema, Path.GetFileName(file.FilePath), location.RecordCount);
+                    }
+
+                    return slices;
+                }
+                catch(Exception ex) when(IsRetired(ex))
+                {
+                    folder.DropListing();
+                    _ = folder.ArchiveFiles;
+                }
+                catch(Exception ex) when(file != null && IsBadContent(ex))
+                {
+                    await this.MarkUnreadableAsync(folder.DirectoryPath, prefix, file.FilePath, file.Stamp, ex).ConfigureAwait(false);
+                    return null;
+                }
+                catch(Exception ex) when(file == null && IsUnreadable(ex))
+                {
+                    return null;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Tells whether the current version in a symbol-day's month folder lists the day, from its index alone
         /// </summary>
         /// <typeparam name="TSource">Record interface</typeparam>
@@ -381,6 +457,55 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 {
                     await openFile.ReturnAsync().ConfigureAwait(false);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Rents the file kept open for a symbol-day, opening it when none is, and reads the day from it a slice at a time; the file is returned once the slices are disposed
+        /// </summary>
+        private async Task<CachedDaySlices<TRecord>> OpenSlicesAsync<TSource, TRecord>(
+            DayFileFormat<TSource, TRecord> dayFileFormat,
+            IndexedArchiveFile file,
+            string symbol,
+            DateTime date,
+            ArchiveTimeRange? range,
+            int recordCount,
+            CancellationToken cancellationToken)
+            where TSource : class, IRecord
+            where TRecord : class, TSource
+        {
+            OpenArchiveFile openFile = await this.openFiles.RentAsync(file.FilePath, () => this.OpenAsync(dayFileFormat, file, cancellationToken)).ConfigureAwait(false);
+            try
+            {
+                if(openFile.Resource is DbnPackFileHandle dbnPackFileHandle)
+                {
+                    DbnPackArchiveReader<TSource, TRecord> reader = DbnPackArchiveReader<TSource, TRecord>.Over(
+                        dbnPackFileHandle,
+                        file.DbnPackIndex,
+                        file.Index,
+                        dayFileFormat,
+                        this.maxSliceDecodesPerRead);
+                    return new CachedDaySlices<TRecord>(
+                        reader.ReadSymbolDaySlicesAsync(symbol, date, range, cancellationToken),
+                        recordCount,
+                        async () =>
+                        {
+                            // the reader's own view of the handle; the handle stays the catalog's
+                            await reader.DisposeAsync().ConfigureAwait(false);
+                            await openFile.ReturnAsync().ConfigureAwait(false);
+                        });
+                }
+
+                IArchiveFileReader<TRecord> wholeDayReader = (IArchiveFileReader<TRecord>)openFile.Resource;
+                return new CachedDaySlices<TRecord>(
+                    CachedDaySlices<TRecord>.OneSliceAsync(() => wholeDayReader.ReadSymbolDayAsync(symbol, date, range)),
+                    recordCount,
+                    openFile.ReturnAsync);
+            }
+            catch
+            {
+                await openFile.ReturnAsync().ConfigureAwait(false);
+                throw;
             }
         }
 
