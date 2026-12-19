@@ -92,7 +92,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
         {
             ArgumentNullException.ThrowIfNull(path);
 
-            return path.EndsWith(Extension, StringComparison.Ordinal) || DbnDayFile.IsPath(path);
+            return path.EndsWith(Extension, StringComparison.Ordinal) || DbnDayFile.IsDbnDayFilePath(path);
         }
 
         /// <summary>

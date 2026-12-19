@@ -82,7 +82,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            if(DbnDayFile.IsPath(path))
+            if(DbnDayFile.IsDbnDayFilePath(path))
             {
                 return DbnDayFile.ReadAsync(path, format, range, cancellationToken, clock, maxSliceDecodesPerRead);
             }
@@ -154,7 +154,7 @@ namespace Databento.CSharpApiClient.Caching.Cache
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            if(DbnDayFile.IsPath(path))
+            if(DbnDayFile.IsDbnDayFilePath(path))
             {
                 ArgumentNullException.ThrowIfNull(records);
                 return await DbnDayFile.WriteAsync(path, format, dataset, symbol, day, ToAsyncEnumerable(records), overwrite, cancellationToken, onDirectoryCreated).ConfigureAwait(false);

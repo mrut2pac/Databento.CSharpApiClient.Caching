@@ -103,7 +103,7 @@ namespace Databento.CSharpApiClient.Caching.Verify
             {
                 if(this.run.Options.CountsOnly)
                 {
-                    string problem = DbnDayFile.IsPath(path)
+                    string problem = DbnDayFile.IsDbnDayFilePath(path)
                         ? await DbnDayFile.FindIndexProblemAsync(path, this.handler.DayFileFormat, cancellationToken).ConfigureAwait(false)
                         : await ReadFrameHeaderProblemAsync(path, cancellationToken).ConfigureAwait(false);
                     if(problem != null)
@@ -145,7 +145,7 @@ namespace Databento.CSharpApiClient.Caching.Verify
         /// </summary>
         private async IAsyncEnumerable<TRecord[]> ReadDayFileAsync(string path, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            if(DbnDayFile.IsPath(path))
+            if(DbnDayFile.IsDbnDayFilePath(path))
             {
                 await foreach(TRecord[] records in DbnDayFile.ReadSlicesAsync(path, this.handler.DayFileFormat, null, cancellationToken).ConfigureAwait(false))
                 {

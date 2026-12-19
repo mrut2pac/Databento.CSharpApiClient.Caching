@@ -43,9 +43,9 @@ namespace Databento.CSharpApiClient.Caching.Cache
         }
 
         /// <summary>
-        /// Tells whether a path ends as an order-book day file's
+        /// Tells whether a path names an order-book day file, by its <c>.dbnday</c> extension
         /// </summary>
-        public static bool IsPath(string path)
+        public static bool IsDbnDayFilePath(string path)
         {
             ArgumentNullException.ThrowIfNull(path);
             return path.EndsWith(Extension, StringComparison.Ordinal);
