@@ -127,8 +127,9 @@ namespace Databento.CSharpApiClient.Caching
         public TimeSpan BatchPollInterval { get; set; } = TimeSpan.FromSeconds(30);
 
         /// <summary>
-        /// Gets or sets the folder a batch job's files are downloaded into before they are saved as day files, each job in a folder of its own that is deleted after. Default <c>null</c>:
-        /// the system's temporary folder. A job's files take as much room as it bought.
+        /// Gets or sets the folder a batch job's files are downloaded into before they are saved as day files, each job in a folder of its own that is deleted after, and the folder an mbo
+        /// batch file is spilled into by symbol-day while it is saved. Default <c>null</c>: the system's temporary folder. A job's files take as much room as it bought, and the spill of an
+        /// mbo file as much as its records as uncompressed DBN.
         /// </summary>
         public string BatchDownloadFolder { get; set; }
 

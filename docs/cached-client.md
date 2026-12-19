@@ -90,7 +90,7 @@ In the process that owns the cache, one batch runs at a time, and a second waits
 
 `IngestBatchFolderAsync(path)` saves a batch download folder you already have, made by any tool, under the same rules: a symbol-day already cached is kept.
 
-Neither takes mbo yet, both throwing `NotSupportedException`, as a batch file is still read whole: hydrate mbo with `EnsureCachedAsync`.
+An mbo batch file is not read whole, however the folder is split, by symbol or not, by day, week, month or none, or by size. Each data file, or each group of files split by size, is read once as a stream, and its records are spilled in the order read into a scratch file per symbol-day under `BatchDownloadFolder`. Once the file or group is read, each scratch file is written into its `.dbnday` file, one at a time, and deleted. Memory holds about one 15-minute slice of records and at most 512 more per symbol-day of the file or group, with a scratch file open for each, and no day is saved before all its records are read: a file that cannot be read saves no day of it. The scratch files take as much room as the group's records as uncompressed DBN.
 
 Both take an `IProgress<BatchProgress>` in an overload, with `RunBatchJob` and `IngestBatchFolder` for the synchronous forms. A report names its `Phase`, one of three `BatchPhase` steps:
 - `WaitingForJob`: told at each poll of a job Databento runs, with Databento's own percent, 0 until it gives one (a queued job has none).
