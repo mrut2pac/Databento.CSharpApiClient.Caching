@@ -174,7 +174,9 @@ namespace Databento.CSharpApiClient.Caching.Client
                 };
             }
 
-            DateTime? cutAtUtc = await this.DownloadPendingAsync(schema, dataset, pending, CacheMode.Use, null, onSymbolDaysDone, cancellationToken).ConfigureAwait(false);
+            DateTime? cutAtUtc = schema.Streams
+                ? await this.EnsureStreamedAsync(schema, dataset, missing, onSymbolDaysDone, cancellationToken).ConfigureAwait(false)
+                : await this.DownloadPendingAsync(schema, dataset, pending, CacheMode.Use, null, onSymbolDaysDone, cancellationToken).ConfigureAwait(false);
 
             // what the download left uncached is found as the cached days were: by name and index
             HashSet<SymbolDay> notCached = new(missing);

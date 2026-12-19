@@ -280,6 +280,28 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
+        /// Gets market-by-order records for several symbols, from the cache where it holds them, gathered into one array: a front-month day is several GB as an array, so stream a range
+        /// of any size with <see cref="StreamMboAsync(string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, CacheMode, CancellationToken)"/> instead.
+        /// </summary>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, merged by <c>ts_recv</c>: a new array the caller owns</returns>
+        Task<IMboRecord[]> GetMboAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException("GetMboAsync is not implemented.");
+        }
+
+        /// <summary>
         /// Gets auction imbalances for several symbols, from the cache where it holds them; only the symbol-days it does not hold are downloaded
         /// </summary>
         /// <param name="dataset">Databento dataset, e.g. <c>XNAS.ITCH</c></param>
@@ -549,6 +571,16 @@ namespace Databento.CSharpApiClient.Caching
             CancellationToken cancellationToken)
         {
             return this.GetTbboAsync(dataset, symbols, startUtc, endUtc, CacheMode.Use, cancellationToken);
+        }
+
+        Task<IMboRecord[]> IDatabentoTimeseriesClient.GetMboAsync(
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CancellationToken cancellationToken)
+        {
+            return this.GetMboAsync(dataset, symbols, startUtc, endUtc, CacheMode.Use, cancellationToken);
         }
 
         Task<IImbalanceRecord[]> IDatabentoTimeseriesClient.GetImbalanceAsync(

@@ -35,6 +35,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         public string Name => this.Format.Schema;
 
+        public bool Streams => this.Stream != null;
+
         /// <summary>
         /// Gets the schema's day files.
         /// </summary>

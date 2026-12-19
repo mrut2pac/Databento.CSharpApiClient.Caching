@@ -630,6 +630,67 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
+        /// Gets market-by-order records for one symbol, as <see cref="ICachedDatabentoClient.GetMboAsync"/> does for several; a front-month day is several GB as an array
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The range's records, in the order Databento sent them: a new array the caller owns</returns>
+        public static Task<IMboRecord[]> GetMboAsync(
+            this ICachedDatabentoClient client,
+            string dataset,
+            string symbol,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetMboAsync(dataset, new[] { symbol }, startUtc, endUtc, cacheMode, cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets market-by-order records for one symbol, from the cache where it holds them, synchronously; a front-month day is several GB as an array
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbol">Databento raw symbol</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, in the order Databento sent them: a new array the caller owns</returns>
+        public static IMboRecord[] GetMbo(this ICachedDatabentoClient client, string dataset, string symbol, DateTimeOffset startUtc, DateTimeOffset endUtc, CacheMode cacheMode)
+        {
+            return client.GetMboAsync(dataset, symbol, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
+        /// Gets market-by-order records for several symbols, from the cache where it holds them, synchronously; a front-month day is several GB as an array
+        /// </summary>
+        /// <param name="client">The cached client</param>
+        /// <param name="dataset">Databento dataset, e.g. <c>GLBX.MDP3</c></param>
+        /// <param name="symbols">Databento raw symbols</param>
+        /// <param name="startUtc">Start of the range, inclusive</param>
+        /// <param name="endUtc">End of the range, exclusive</param>
+        /// <param name="cacheMode">Which caches are read</param>
+        /// <returns>The range's records, merged by <c>ts_recv</c>: a new array the caller owns</returns>
+        public static IMboRecord[] GetMbo(
+            this ICachedDatabentoClient client,
+            string dataset,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CacheMode cacheMode)
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            return client.GetMboAsync(dataset, symbols, startUtc, endUtc, cacheMode).GetAwaiter().GetResult();
+        }
+
+        /// <summary>
         /// Streams market-by-order records for one symbol, as <see cref="ICachedDatabentoClient.StreamMboAsync"/> does for several
         /// </summary>
         /// <param name="client">The cached client</param>

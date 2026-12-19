@@ -18,6 +18,11 @@ namespace Databento.CSharpApiClient.Caching.Client
         string Name { get; }
 
         /// <summary>
+        /// Gets whether the schema is downloaded a symbol-day per request straight into its day file, its days too large to hold: batch calls do not take it yet.
+        /// </summary>
+        bool Streams { get; }
+
+        /// <summary>
         /// Saves a batch folder of this schema as day files
         /// </summary>
         /// <param name="ingestion">The ingestion that saves it</param>

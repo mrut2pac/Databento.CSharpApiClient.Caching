@@ -87,7 +87,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             (client, request) => client.GetStatusAsync(request.Dataset, request.Symbols, request.StartUtc, request.EndUtc, request.CancellationToken));
 
         /// <summary>
-        /// MBO, served only as a stream for now, a symbol-day per request: not among <see cref="Names"/>, so no batch call or <c>EnsureCachedAsync</c> takes it yet.
+        /// MBO, downloaded a symbol-day per request straight into its day file, and served as a stream or gathered into an array; no batch call takes it yet.
         /// </summary>
         public static readonly CachedSchema<IMboRecord, MboRecordDbn> Mbo = new(
             DayFileFormats.Mbo,
@@ -111,6 +111,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             Tbbo,
             Imbalance,
             Status,
+            Mbo,
         }.ToDictionary(schema => schema.Name, StringComparer.Ordinal);
 
         /// <summary>

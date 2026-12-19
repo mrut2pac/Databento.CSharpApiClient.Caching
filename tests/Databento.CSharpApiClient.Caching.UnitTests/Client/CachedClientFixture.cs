@@ -104,7 +104,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         /// </summary>
         public string DayFilePath(string schema, string symbol, DateTime date, string dataset = CacheFixture.Opra)
         {
-            return DayFileName.GetPath(this.Cache.MonthDirectory(dataset, schema, date.Year, date.Month), symbol, date, CacheMetadata.UtcCutoff);
+            return DayFileName.GetPath(this.Cache.MonthDirectory(dataset, schema, date.Year, date.Month), symbol, date, CacheMetadata.UtcCutoff, DayFileName.GetExtension(schema));
         }
 
         /// <summary>
