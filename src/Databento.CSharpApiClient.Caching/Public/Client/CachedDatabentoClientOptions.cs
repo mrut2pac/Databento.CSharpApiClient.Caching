@@ -129,7 +129,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets or sets the folder a batch job's files are downloaded into before they are saved as day files, each job in a folder of its own that is deleted after, and the folder an mbo
         /// batch file is spilled into by symbol-day while it is saved. Default <c>null</c>: the system's temporary folder. A job's files take as much room as it bought, and the spill of an
-        /// mbo file as much as its records as uncompressed DBN.
+        /// mbo file as much as its records as uncompressed DBN. An mbo ingest deletes the spill folders there last written more than a day ago, left by a process that ended.
         /// </summary>
         public string BatchDownloadFolder { get; set; }
 

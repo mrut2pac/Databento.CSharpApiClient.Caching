@@ -391,6 +391,21 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Archive
         }
 
         [TestMethod]
+        public async Task WriteInOrder_SameSymbolDayTwice_Throws()
+        {
+            ArchiveSymbolDay<ICbboRecord>[] symbolDays = new[]
+            {
+                new ArchiveSymbolDay<ICbboRecord>(Call, October16, CreateRecords(1, 10)),
+                new ArchiveSymbolDay<ICbboRecord>(Call, October16, CreateRecords(1, 20)),
+            };
+
+            using(MemoryStream stream = new())
+            {
+                await Assert.ThrowsExceptionAsync<ArgumentException>(() => ArchiveFile.WriteInOrderAsync(stream, Schema(), ArchiveTestRecords.Identity, ToAsyncEnumerable(symbolDays)));
+            }
+        }
+
+        [TestMethod]
         public async Task WriteInOrder_DayOutOfIndexOrder_Throws()
         {
             ArchiveSymbolDay<ICbboRecord>[] symbolDays = new[]

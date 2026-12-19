@@ -51,7 +51,7 @@ The columns are the archive's: `raw_symbol` and `date` first, then the schema's 
 
 ## A snapshot, never a lock
 
-Each export is fresh and whole. It takes a snapshot of the cache when it starts and takes no lock, so the cached client, compaction and backup carry on, and it never changes the cache. It reads every symbol-day as the cached client serves it, its day file first, else the archive's copy in either format. A file whose cache files are gone, changed since the start or unreadable is left out whole, named with why in the report and the manifest, and the rest is published. The manifest is written last: a folder with one holds a complete export. An export refuses a cache being restored, and stops if a restore starts.
+Each export is fresh and whole. It takes a snapshot of the cache when it starts and takes no lock, so the cached client, compaction and backup carry on, and it never changes the cache. It reads every symbol-day as the cached client serves it, its day file first, else the archive's copy in either format. An order-book day, `mbo`, `mbp-1` or `mbp-10`, is read and written a slice at a time, from its `.dbnday` file or a DbnPack month, so memory holds one 15-minute slice and one row group however large the day; a Parquet month gives the day whole. A file whose cache files are gone, changed since the start or unreadable is left out whole, named with why in the report and the manifest, and the rest is published. The manifest is written last: a folder with one holds a complete export. An export refuses a cache being restored, and stops if a restore starts.
 
 ## Progress
 

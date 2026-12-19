@@ -21,6 +21,16 @@ namespace Databento.CSharpApiClient.Caching.Client
     /// </summary>
     internal sealed class BatchIngestion
     {
+        /// <summary>
+        /// What a spill folder's name starts with, which tells it from the batch jobs' download folders beside it
+        /// </summary>
+        private const string SpillFolderPrefix = "spill_";
+
+        /// <summary>
+        /// How long ago a spill folder was last written for it to count as left behind by a process that ended
+        /// </summary>
+        private static readonly TimeSpan StaleSpillAge = TimeSpan.FromDays(1);
+
         private readonly CachedDatabentoClientOptions options;
 
         private readonly DatabentoJsonClient jsonClient;
@@ -67,6 +77,33 @@ namespace Databento.CSharpApiClient.Caching.Client
         internal static string GetWorkFolder(CachedDatabentoClientOptions options)
         {
             return options.BatchDownloadFolder ?? Path.Combine(Path.GetTempPath(), "Databento.CSharpApiClient.Caching");
+        }
+
+        /// <summary>
+        /// Deletes the spill folders of the work folder last written more than <see cref="StaleSpillAge"/> ago, which a process that ended mid-ingest left behind. A spill folder in use
+        /// is kept: its open files stop the delete on Windows, and elsewhere they stay readable, the folder made again for the next symbol-day.
+        /// </summary>
+        private static void DeleteStaleSpillFolders(string workFolder, DateTime nowUtc)
+        {
+            if(!Directory.Exists(workFolder))
+            {
+                return;
+            }
+
+            foreach(string spillFolder in Directory.EnumerateDirectories(workFolder, SpillFolderPrefix + "*"))
+            {
+                try
+                {
+                    if(nowUtc - Directory.GetLastWriteTimeUtc(spillFolder) > StaleSpillAge)
+                    {
+                        Directory.Delete(spillFolder, recursive: true);
+                    }
+                }
+                catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // in use, or another ingest deleted it first
+                }
+            }
         }
 
         /// <summary>
@@ -129,9 +166,11 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
+            string workFolder = GetWorkFolder(this.options);
+            DeleteStaleSpillFolders(workFolder, this.options.Clock.GetUtcNow().UtcDateTime);
             foreach(IReadOnlyList<string> fileGroup in GetFileGroups(run.Folder))
             {
-                SymbolDaySpill<TSource, TRecord> spill = new(schema.Format, run.Folder.Dataset, GetWorkFolder(this.options));
+                SymbolDaySpill<TSource, TRecord> spill = new(schema.Format, run.Folder.Dataset, Path.Combine(workFolder, Invariant($"{SpillFolderPrefix}{Guid.NewGuid():N}")));
                 await using(spill.ConfigureAwait(false))
                 {
                     // whether each symbol-day found is spilled, or left as the cache holds it

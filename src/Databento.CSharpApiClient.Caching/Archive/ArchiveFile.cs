@@ -127,7 +127,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             ThrowIfBadRowGroupSize(rowGroupSize);
 
             ArchiveIndex index = null;
-            await WriteRowsAsync(parquetStream, schema, symbolDays, rowGroupSize, WriterOptions, symbolDay => ValidateSymbolDay(schema, identity, symbolDay, nameof(symbolDays)), entries =>
+            await WriteRowsAsync(parquetStream, schema, symbolDays, rowGroupSize, WriterOptions, false, symbolDay => ValidateSymbolDay(schema, identity, symbolDay, nameof(symbolDays)), entries =>
             {
                 index = new ArchiveIndex(identity, entries);
                 return new Dictionary<string, string>
@@ -140,14 +140,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
         }
 
         /// <summary>
-        /// Writes symbol-days that arrive in index order as plain Parquet, the archive's columns with no archive index, for readers other than this package.
-        /// Holds one symbol-day and one row group in memory at a time; a symbol-day out of order fails the write.
+        /// Writes symbol-days that arrive in index order as plain Parquet, the archive's columns with no archive index, for readers other than this package. A symbol-day can come in
+        /// consecutive parts, such as an order-book day's slices; memory holds one part and one row group at a time, and a symbol-day out of order fails the write.
         /// </summary>
         /// <typeparam name="TSource">Record interface, which the JSON and DBN records both implement</typeparam>
         /// <typeparam name="TRecord">Record type a read returns</typeparam>
         /// <param name="parquetStream">Writable, seekable stream; left open, holding a partial file if the write fails</param>
         /// <param name="schema">Archive schema of the Databento schema</param>
-        /// <param name="symbolDays">Symbol-days in index order, raw symbol (ordinal) then day</param>
+        /// <param name="symbolDays">Symbol-days in index order, raw symbol (ordinal) then day, each whole or in consecutive parts</param>
         /// <param name="settings">Rows per row group and the columns' compression</param>
         /// <returns>The number of rows written</returns>
         public static async Task<long> WritePlainAsync<TSource, TRecord>(
@@ -171,6 +171,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 symbolDays,
                 settings.RowGroupSize,
                 settings.ToParquetOptions(),
+                true,
                 symbolDay => ValidateRecordTypes(schema, symbolDay, nameof(symbolDays), null),
                 entries =>
                 {
@@ -324,6 +325,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
         /// <param name="symbolDays">Symbol-days in index order</param>
         /// <param name="rowGroupSize">Rows per row group</param>
         /// <param name="options">The writer's options</param>
+        /// <param name="takesParts">Whether a symbol-day can come in consecutive parts, its index entry then counting the records of them all</param>
         /// <param name="validate">Checks each symbol-day before its rows are written</param>
         /// <param name="createMetadata">Gives the footer's key-value metadata from the symbol-days written, or <c>null</c> for none</param>
         private static async Task WriteRowsAsync<TSource, TRecord>(
@@ -332,6 +334,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
             IAsyncEnumerable<ArchiveSymbolDay<TSource>> symbolDays,
             int rowGroupSize,
             ParquetOptions options,
+            bool takesParts,
             Action<ArchiveSymbolDay<TSource>> validate,
             Func<List<ArchiveIndexEntry>, Dictionary<string, string>> createMetadata)
             where TSource : class, IRecord
@@ -347,7 +350,8 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 await foreach(ArchiveSymbolDay<TSource> symbolDay in symbolDays.ConfigureAwait(false))
                 {
                     validate(symbolDay);
-                    if(previous != null && !IsAfter(symbolDay, previous))
+                    bool isPart = takesParts && previous != null && IsSame(symbolDay, previous);
+                    if(previous != null && !isPart && !IsAfter(symbolDay, previous))
                     {
                         throw new ArgumentException(
                             Invariant($"{symbolDay.Symbol} {symbolDay.Date:yyyy-MM-dd} comes after {previous.Symbol} {previous.Date:yyyy-MM-dd}, out of index order."),
@@ -364,7 +368,16 @@ namespace Databento.CSharpApiClient.Caching.Archive
                         }
                     }
 
-                    entries.Add(new ArchiveIndexEntry(symbolDay.Symbol, symbolDay.Date.Day, symbolDay.Records.Length));
+                    if(isPart)
+                    {
+                        ArchiveIndexEntry last = entries[^1];
+                        entries[^1] = new ArchiveIndexEntry(last.Symbol, last.Day, last.RecordCount + symbolDay.Records.Length);
+                    }
+                    else
+                    {
+                        entries.Add(new ArchiveIndexEntry(symbolDay.Symbol, symbolDay.Date.Day, symbolDay.Records.Length));
+                    }
+
                     previous = symbolDay;
                 }
 
@@ -377,6 +390,12 @@ namespace Databento.CSharpApiClient.Caching.Archive
                     writer.CustomMetadata = metadata;
                 }
             }
+        }
+
+        private static bool IsSame<TSource>(ArchiveSymbolDay<TSource> symbolDay, ArchiveSymbolDay<TSource> previous)
+            where TSource : class, IRecord
+        {
+            return string.Equals(symbolDay.Symbol, previous.Symbol, StringComparison.Ordinal) && symbolDay.Date == previous.Date;
         }
 
         private static async IAsyncEnumerable<T> ToAsyncEnumerable<T>(IEnumerable<T> items)
