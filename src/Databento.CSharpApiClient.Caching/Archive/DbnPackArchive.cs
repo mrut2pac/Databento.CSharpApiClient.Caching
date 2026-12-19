@@ -378,20 +378,14 @@ namespace Databento.CSharpApiClient.Caching.Archive
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            long sliceTicks = DbnPackSliceLengths.GetDuration(sliceLength).Ticks;
-            int lastSlice = DbnPackSliceLengths.GetSliceCount(sliceLength) - 1;
-            long dayStartTicks = date.Date.Ticks;
+            DbnPackSlicer slicer = new(date, sliceLength);
             List<SliceRecordRange> recordRanges = new();
             int rangeFirstRecord = 0;
             int currentSlice = -1;
             bool holdsEarlierRecords = false;
             for(int i = 0; i < records.Count; ++i)
             {
-                DateTime? filterTime = dayFileFormat.GetFilterTime(records[i]);
-                int naturalSlice = !filterTime.HasValue ? int.MinValue
-                    : filterTime.Value.Ticks < dayStartTicks ? -1
-                    : (int)Math.Min((filterTime.Value.Ticks - dayStartTicks) / sliceTicks, lastSlice);
-                int slice = Math.Max(Math.Max(currentSlice, 0), naturalSlice);
+                int slice = slicer.Place(dayFileFormat.GetFilterTime(records[i]), out bool isOfEarlierSlice);
                 if(slice != currentSlice && i > rangeFirstRecord)
                 {
                     recordRanges.Add(new SliceRecordRange(currentSlice, rangeFirstRecord, i - rangeFirstRecord, holdsEarlierRecords));
@@ -400,7 +394,7 @@ namespace Databento.CSharpApiClient.Caching.Archive
                 }
 
                 currentSlice = slice;
-                holdsEarlierRecords |= filterTime.HasValue && naturalSlice < slice;
+                holdsEarlierRecords |= isOfEarlierSlice;
             }
 
             if(records.Count > rangeFirstRecord)

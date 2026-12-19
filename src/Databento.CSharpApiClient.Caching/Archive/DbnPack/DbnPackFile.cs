@@ -189,7 +189,15 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             }
         }
 
-        private static async Task WriteIndexAndTrailerAsync(Stream dbnPackStream, DbnPackIndex index, long indexOffset, byte[] magic, CancellationToken cancellationToken)
+        /// <summary>
+        /// Writes a file's index, then its trailer, which finds the index and ends with the magic
+        /// </summary>
+        /// <param name="dbnPackStream">Writable stream, positioned where the blocks end</param>
+        /// <param name="index">The index</param>
+        /// <param name="indexOffset">Where the index starts in the file</param>
+        /// <param name="magic">The file's magic</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        internal static async Task WriteIndexAndTrailerAsync(Stream dbnPackStream, DbnPackIndex index, long indexOffset, byte[] magic, CancellationToken cancellationToken)
         {
             byte[] indexBytes = index.Encode();
             await dbnPackStream.WriteAsync(indexBytes, cancellationToken).ConfigureAwait(false);

@@ -140,7 +140,7 @@ namespace Databento.CSharpApiClient.Caching.Unpack
         private async Task<bool> UnpackDayAsync(IArchiveFileReader<TRecord> reader, ArchiveIndexEntry entry, CancellationToken cancellationToken)
         {
             DateTime date = new(this.request.Year, this.request.Month, entry.Day);
-            string path = DayFileName.GetPath(this.request.DirectoryPath, entry.Symbol, date, this.run.Cutoff);
+            string path = this.GetDayFilePath(entry);
             bool dayFileThere = File.Exists(path);
             if(dayFileThere && await this.IsReadableAsync(path, cancellationToken).ConfigureAwait(false))
             {
@@ -257,10 +257,21 @@ namespace Databento.CSharpApiClient.Caching.Unpack
             }
         }
 
+        /// <summary>
+        /// Tells whether a symbol-day has a day file there, readable or not
+        /// </summary>
         private bool HasDayFile(ArchiveIndexEntry entry)
         {
+            return File.Exists(this.GetDayFilePath(entry));
+        }
+
+        /// <summary>
+        /// Gets the path of a symbol-day's day file, of the extension the schema's day files take
+        /// </summary>
+        private string GetDayFilePath(ArchiveIndexEntry entry)
+        {
             DateTime date = new(this.request.Year, this.request.Month, entry.Day);
-            return File.Exists(DayFileName.GetPath(this.request.DirectoryPath, entry.Symbol, date, this.run.Cutoff));
+            return DayFileName.GetPath(this.request.DirectoryPath, entry.Symbol, date, this.run.Cutoff, DayFileName.GetExtension(this.handler.DayFileFormat.Schema));
         }
     }
 }

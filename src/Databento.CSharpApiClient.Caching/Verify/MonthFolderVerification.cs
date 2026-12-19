@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -102,7 +103,9 @@ namespace Databento.CSharpApiClient.Caching.Verify
             {
                 if(this.run.Options.CountsOnly)
                 {
-                    string problem = await ReadFrameHeaderProblemAsync(path, cancellationToken).ConfigureAwait(false);
+                    string problem = DbnDayFile.IsDbnDayFilePath(path)
+                        ? await DbnDayFile.FindIndexProblemAsync(path, this.handler.DayFileFormat, cancellationToken).ConfigureAwait(false)
+                        : await ReadFrameHeaderProblemAsync(path, cancellationToken).ConfigureAwait(false);
                     if(problem != null)
                     {
                         this.Fail(CacheVerifyFileKind.DayFile, path, problem);
@@ -111,15 +114,21 @@ namespace Databento.CSharpApiClient.Caching.Verify
                     return;
                 }
 
-                TRecord[] records = await DayFile.ReadAsync(path, this.handler.DayFileFormat, cancellationToken).ConfigureAwait(false);
-                string recordProblem = this.FindRecordProblem(records, symbol, date);
-                if(recordProblem != null)
+                // an order-book day file is checked a slice at a time, as its day may be larger than memory holds
+                int recordCount = 0;
+                await foreach(TRecord[] records in this.ReadDayFileAsync(path, cancellationToken).ConfigureAwait(false))
                 {
-                    this.Fail(CacheVerifyFileKind.DayFile, path, recordProblem);
-                    return;
+                    string recordProblem = this.FindRecordProblem(records, symbol, date);
+                    if(recordProblem != null)
+                    {
+                        this.Fail(CacheVerifyFileKind.DayFile, path, recordProblem);
+                        return;
+                    }
+
+                    recordCount += records.Length;
                 }
 
-                this.run.Report.SymbolDayChecked(records.Length);
+                this.run.Report.SymbolDayChecked(recordCount);
             }
             catch(Exception ex) when(ex is FileNotFoundException || ex is DirectoryNotFoundException)
             {
@@ -129,6 +138,24 @@ namespace Databento.CSharpApiClient.Caching.Verify
             {
                 this.Fail(CacheVerifyFileKind.DayFile, path, ex.Message);
             }
+        }
+
+        /// <summary>
+        /// Reads a day file's records: an order-book day file's a slice at a time, a <c>.dbn.zst</c>'s whole
+        /// </summary>
+        private async IAsyncEnumerable<TRecord[]> ReadDayFileAsync(string path, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            if(DbnDayFile.IsDbnDayFilePath(path))
+            {
+                await foreach(TRecord[] records in DbnDayFile.ReadSlicesAsync(path, this.handler.DayFileFormat, null, cancellationToken).ConfigureAwait(false))
+                {
+                    yield return records;
+                }
+
+                yield break;
+            }
+
+            yield return await DayFile.ReadAsync(path, this.handler.DayFileFormat, cancellationToken).ConfigureAwait(false);
         }
 
         private static async Task<string> ReadFrameHeaderProblemAsync(string path, CancellationToken cancellationToken)

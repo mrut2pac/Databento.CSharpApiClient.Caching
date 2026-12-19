@@ -56,6 +56,11 @@ namespace Databento.CSharpApiClient.Caching.Archive
         private readonly int maxSliceDecodesPerRead;
 
         /// <summary>
+        /// Gets how many of a day's slices one read decodes at once, of a DbnPack file or an order-book day file.
+        /// </summary>
+        public int MaxSliceDecodesPerRead => this.maxSliceDecodesPerRead;
+
+        /// <summary>
         /// The indexes of the version last found for each folder and file name prefix; a version with other files, a new delta generation among them, replaces it
         /// </summary>
         private readonly ConcurrentDictionary<string, IndexedVersion> versionsByPrefix = new(StringComparer.Ordinal);

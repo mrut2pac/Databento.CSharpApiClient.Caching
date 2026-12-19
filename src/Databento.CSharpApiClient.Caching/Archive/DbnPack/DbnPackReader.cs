@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -196,14 +197,8 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             }
 
             DbnPackBlock[] blocks = this.Index.GetBlocks(entry).ToArray();
-            bool[] isRead = new bool[blocks.Length];
-            isRead[0] = true;
+            bool[] isRead = SelectBlocks(blocks, firstSlice, lastSlice);
             int recordCount = 0;
-            for(int i = 1; i < blocks.Length; ++i)
-            {
-                isRead[i] = (blocks[i].SliceNumber >= firstSlice && blocks[i].SliceNumber <= lastSlice) || (blocks[i].SliceNumber > lastSlice && blocks[i].HoldsEarlierRecords);
-            }
-
             ReadOnlyMemory<byte> headerBlock = default;
             List<ReadOnlyMemory<byte>> sliceBlocks = new();
             long runOffset = entry.BlockOffset;
@@ -255,6 +250,47 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
         }
 
         /// <summary>
+        /// Reads a symbol-day's header block, then the blocks of the slices asked for, as <see cref="ReadBlocksAsync"/> chooses them, one positional read each and one at a time,
+        /// so a read of a whole day holds one block at once rather than all of them
+        /// </summary>
+        /// <param name="symbol">Raw symbol</param>
+        /// <param name="day">Day of the month</param>
+        /// <param name="firstSlice">The first slice asked for</param>
+        /// <param name="lastSlice">The last slice asked for</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>The header block, numbered <see cref="DbnPackFile.HeaderSlice"/>, then each slice read with its number, record count and flag; nothing when the file does not hold
+        /// the day</returns>
+        /// <exception cref="ObjectDisposedException">The reader is disposed</exception>
+        public async IAsyncEnumerable<DbnPackSlice> ReadBlocksOneByOneAsync(
+            string symbol,
+            int day,
+            int firstSlice,
+            int lastSlice,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            ObjectDisposedException.ThrowIf(this.handle.IsClosed, this);
+            if(!this.Index.TryLocate(symbol, day, out DbnPackEntry entry))
+            {
+                yield break;
+            }
+
+            DbnPackBlock[] blocks = this.Index.GetBlocks(entry).ToArray();
+            bool[] isRead = SelectBlocks(blocks, firstSlice, lastSlice);
+            long blockOffset = entry.BlockOffset;
+            for(int i = 0; i < blocks.Length; ++i)
+            {
+                if(isRead[i])
+                {
+                    byte[] blockBytes = GC.AllocateUninitializedArray<byte>(blocks[i].BlockLength);
+                    await ReadExactlyAsync(this.handle, blockBytes, blockOffset, cancellationToken).ConfigureAwait(false);
+                    yield return new DbnPackSlice(blocks[i].SliceNumber, blocks[i].RecordCount, blocks[i].HoldsEarlierRecords, blockBytes);
+                }
+
+                blockOffset += blocks[i].BlockLength;
+            }
+        }
+
+        /// <summary>
         /// Reads a symbol-day's blocks, undecoded, with one positional read: its header block, and each slice with its number, record count and flag, as the index gives them.
         /// <see cref="DbnPackFile.WriteAsync"/> writes them back as they are.
         /// </summary>
@@ -303,6 +339,21 @@ namespace Databento.CSharpApiClient.Caching.Archive.DbnPack
             {
                 this.handle.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Chooses which of a day's blocks a read of slices reads: the header block, the slices asked for, and any later slice that holds a record whose time falls in an earlier slice
+        /// </summary>
+        private static bool[] SelectBlocks(DbnPackBlock[] blocks, int firstSlice, int lastSlice)
+        {
+            bool[] isRead = new bool[blocks.Length];
+            isRead[0] = true;
+            for(int i = 1; i < blocks.Length; ++i)
+            {
+                isRead[i] = (blocks[i].SliceNumber >= firstSlice && blocks[i].SliceNumber <= lastSlice) || (blocks[i].SliceNumber > lastSlice && blocks[i].HoldsEarlierRecords);
+            }
+
+            return isRead;
         }
 
         /// <summary>
