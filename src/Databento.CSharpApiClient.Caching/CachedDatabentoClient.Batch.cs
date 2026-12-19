@@ -89,12 +89,14 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Saves a Databento batch download folder made by any tool as day files: DBN or JSON, zstd or not, split by day, week, month or none, by symbol or by size.
-        /// Only the final days its range holds whole are saved; a symbol-day the cache holds is left as it is.
+        /// Only the final days its range holds whole are saved, settled by the client's clock and available, and a symbol-day the cache holds is left as it is. Every data file is
+        /// checked against the size and SHA-256 <c>manifest.json</c> lists before any day is saved.
         /// </summary>
-        /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
+        /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it, and its <c>manifest.json</c>, which a folder split by size needs</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>What was saved, and the days left out</returns>
-        /// <exception cref="InvalidDataException">The folder is not one the cache takes: no metadata, CSV files, symbols other than raw, or a schema the cache does not hold</exception>
+        /// <exception cref="InvalidDataException">The folder is not one the cache takes: no metadata, CSV files, symbols other than raw, a schema the cache does not hold, a data file not
+        /// as the manifest lists it, or a folder split by size with no manifest</exception>
         /// <exception cref="InvalidOperationException">The client is not the cache's <see cref="CacheRole.Owner"/></exception>
         public Task<BatchReport> IngestBatchFolderAsync(string folder, CancellationToken cancellationToken = default)
         {
@@ -105,12 +107,13 @@ namespace Databento.CSharpApiClient.Caching
         /// Saves a Databento batch download folder made by any tool as day files, as <see cref="IngestBatchFolderAsync(string, CancellationToken)"/> does, telling where it is:
         /// as the saving starts and after each data file is read
         /// </summary>
-        /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
+        /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it, and its <c>manifest.json</c>, which a folder split by size needs</param>
         /// <param name="progress">What is told where the call is; <c>null</c> for nothing. It is told on the call's thread, one report at a time;
         /// a handler that throws loses its report and changes nothing.</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>What was saved, and the days left out</returns>
-        /// <exception cref="InvalidDataException">The folder is not one the cache takes: no metadata, CSV files, symbols other than raw, or a schema the cache does not hold</exception>
+        /// <exception cref="InvalidDataException">The folder is not one the cache takes: no metadata, CSV files, symbols other than raw, a schema the cache does not hold, a data file not
+        /// as the manifest lists it, or a folder split by size with no manifest</exception>
         /// <exception cref="InvalidOperationException">The client is not the cache's <see cref="CacheRole.Owner"/></exception>
         public Task<BatchReport> IngestBatchFolderAsync(string folder, IProgress<BatchProgress> progress, CancellationToken cancellationToken = default)
         {
@@ -120,7 +123,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Saves a Databento batch download folder made by any tool as day files; see <see cref="IngestBatchFolderAsync(string, CancellationToken)"/>
         /// </summary>
-        /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it</param>
+        /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it, and its <c>manifest.json</c>, which a folder split by size needs</param>
         /// <returns>What was saved, and the days left out</returns>
         public BatchReport IngestBatchFolder(string folder)
         {

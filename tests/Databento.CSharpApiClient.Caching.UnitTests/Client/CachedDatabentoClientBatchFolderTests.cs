@@ -4,7 +4,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -341,6 +343,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     File.Delete(file);
                 }
 
+                WriteManifest(folder);
                 BatchReport report = await client.IngestBatchFolderAsync(folder);
 
                 Assert.AreEqual(4, report.SymbolDaysSaved);
@@ -369,6 +372,107 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(2, report.SymbolDaysSaved);
                 CollectionAssert.AreEqual(new[] { Second }, report.DaysLeftOut.ToArray());
                 Assert.IsNull(fixture.ReadCbboDayFile(Call, Second));
+            }
+        }
+
+        [TestMethod]
+        public async Task IngestBatchFolderAsync_DayNotSettledByTheClientsClock_IsLeftOut_ThoughItsConditionIsAvailable()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.Clock = new FakeTimeProvider(Second.AddDays(1).AddMinutes(29))))
+            {
+                BatchReport report = await client.IngestBatchFolderAsync(CopySample(fixture, "A_dbn_zstd_day"));
+
+                Assert.AreEqual(2, report.SymbolDaysSaved);
+                CollectionAssert.AreEqual(new[] { Second }, report.DaysLeftOut.ToArray());
+                Assert.IsNull(fixture.ReadCbboDayFile(Call, Second));
+                Assert.IsNotNull(fixture.ReadCbboDayFile(Call, First));
+            }
+        }
+
+        [TestMethod]
+        public async Task IngestBatchFolderAsync_DaySettledByTheClientsClock_IsSaved()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.Clock = new FakeTimeProvider(Second.AddDays(1).AddMinutes(30))))
+            {
+                BatchReport report = await client.IngestBatchFolderAsync(CopySample(fixture, "A_dbn_zstd_day"));
+
+                Assert.AreEqual(4, report.SymbolDaysSaved);
+                Assert.AreEqual(0, report.DaysLeftOut.Count);
+            }
+        }
+
+        [TestMethod]
+        public async Task IngestBatchFolderAsync_DataFileOfItsListedSizeButAnotherHash_IsRefused_AndNoDayOfTheFolderSaved()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                string folder = CopySample(fixture, "A_dbn_zstd_day");
+                string file = Path.Combine(folder, "opra-pillar-20261016.cbbo-1m.dbn.zst");
+                byte[] bytes = File.ReadAllBytes(file);
+                bytes[bytes.Length - 1] ^= 0xFF;
+                File.WriteAllBytes(file, bytes);
+
+                InvalidDataException refused = await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(folder));
+
+                StringAssert.Contains(refused.Message, "opra-pillar-20261016.cbbo-1m.dbn.zst");
+                Assert.IsNull(fixture.ReadCbboDayFile(Call, First), "the other file's days are not saved either");
+            }
+        }
+
+        [TestMethod]
+        public async Task IngestBatchFolderAsync_DataFileTheManifestDoesNotList_IsRefused_AndNoDayOfTheFolderSaved()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                string folder = CopySample(fixture, "A_dbn_zstd_day");
+                File.Copy(Path.Combine(folder, "opra-pillar-20261016.cbbo-1m.dbn.zst"), Path.Combine(folder, "opra-pillar-20261016.cbbo-1m.copy.dbn.zst"));
+
+                InvalidDataException refused = await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(folder));
+
+                StringAssert.Contains(refused.Message, "opra-pillar-20261016.cbbo-1m.copy.dbn.zst");
+                Assert.IsNull(fixture.ReadCbboDayFile(Call, First));
+            }
+        }
+
+        [TestMethod]
+        public async Task IngestBatchFolderAsync_ManifestListingADataFileWithoutAHash_IsRefused()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                string folder = CopySample(fixture, "A_dbn_zstd_day");
+                string manifestPath = Path.Combine(folder, "manifest.json");
+                JsonNode manifest = JsonNode.Parse(File.ReadAllText(manifestPath));
+                foreach(JsonNode entry in manifest["files"].AsArray())
+                {
+                    entry.AsObject().Remove("hash");
+                }
+
+                File.WriteAllText(manifestPath, manifest.ToJsonString());
+
+                await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(folder));
+                Assert.IsNull(fixture.ReadCbboDayFile(Call, First));
+            }
+        }
+
+        [TestMethod]
+        public async Task IngestBatchFolderAsync_SplitBySizeWithoutAManifest_IsRefused()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                string folder = CopySample(fixture, "B_json_zstd_day_symbols");
+                Rewrite(Path.Combine(folder, "metadata.json"), "\"split_size\": null", "\"split_size\": 1000000000");
+                File.Delete(Path.Combine(folder, "manifest.json"));
+
+                InvalidDataException refused = await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(folder));
+
+                StringAssert.Contains(refused.Message, "manifest.json");
+                Assert.IsNull(fixture.ReadCbboDayFile(Call, First));
             }
         }
 
@@ -457,7 +561,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 string fileName = Invariant($"opra-pillar-{day:yyyyMMdd}.{schema}.dbn.zst");
                 File.WriteAllBytes(Path.Combine(folder, fileName), compressedBytes);
-                fileEntries.Add(Invariant($"{{ \"filename\": \"{fileName}\", \"size\": {compressedBytes.Length} }}"));
+                fileEntries.Add(Invariant($"{{ \"filename\": \"{fileName}\", \"size\": {compressedBytes.Length}, \"hash\": \"sha256:{Sha256Hex(Path.Combine(folder, fileName))}\" }}"));
             }
 
             File.WriteAllText(Path.Combine(folder, "manifest.json"), "{ \"job_id\": \"OPRA-20261124-SAMPLEJOBA\", \"files\": [ " + string.Join(", ", fileEntries) + " ] }");
@@ -494,6 +598,23 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             }
 
             return folder;
+        }
+
+        /// <summary>
+        /// Writes a <c>manifest.json</c> listing every data file of a folder at its size and SHA-256, as Databento lists a job's files
+        /// </summary>
+        private static void WriteManifest(string folder)
+        {
+            string[] nonData = { "metadata.json", "condition.json", "manifest.json", "symbology.json" };
+            IEnumerable<string> entries = Directory.GetFiles(folder)
+                .Where(path => !nonData.Contains(Path.GetFileName(path)))
+                .Select(path => Invariant($"{{ \"filename\": \"{Path.GetFileName(path)}\", \"size\": {new FileInfo(path).Length}, \"hash\": \"sha256:{Sha256Hex(path)}\" }}"));
+            File.WriteAllText(Path.Combine(folder, "manifest.json"), "{ \"job_id\": \"OPRA-20261124-SAMPLEJOBB\", \"files\": [ " + string.Join(", ", entries) + " ] }");
+        }
+
+        internal static string Sha256Hex(string path)
+        {
+            return Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
         }
 
         private static void Rewrite(string path, string from, string to)

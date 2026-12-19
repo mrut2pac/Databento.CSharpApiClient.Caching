@@ -49,7 +49,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TRecord : class, TSource
         {
             BatchCounts counts = new();
-            List<DateTime> finalDays = folder.GetFinalDays(out List<DateTime> leftOut);
+            List<DateTime> finalDays = folder.GetFinalDays(this.options.Clock.GetUtcNow(), this.options.SettleDelay, out List<DateTime> leftOut);
             counts.DaysLeftOut.UnionWith(leftOut);
             if(finalDays.Count == 0)
             {

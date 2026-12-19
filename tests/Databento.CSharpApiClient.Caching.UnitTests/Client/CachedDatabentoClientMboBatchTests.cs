@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -476,7 +477,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 string fileName = Invariant($"glbx-mdp3-{file.Day:yyyyMMdd}.{file.Symbol}{(file.Part == null ? string.Empty : "." + file.Part)}.mbo.dbn.zst");
                 File.WriteAllBytes(Path.Combine(folder, fileName), compressedBytes);
-                fileEntries.Add(Invariant($"{{ \"filename\": \"{fileName}\", \"size\": {compressedBytes.Length} }}"));
+                string hash = Convert.ToHexString(SHA256.HashData(compressedBytes)).ToLowerInvariant();
+                fileEntries.Add(Invariant($"{{ \"filename\": \"{fileName}\", \"size\": {compressedBytes.Length}, \"hash\": \"sha256:{hash}\" }}"));
             }
 
             File.WriteAllText(Path.Combine(folder, "manifest.json"), "{ \"job_id\": \"GLBX-20261124-SAMPLE\", \"files\": [ " + string.Join(", ", fileEntries) + " ] }");
