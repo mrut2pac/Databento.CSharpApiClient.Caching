@@ -115,7 +115,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         public async Task<BatchReport> IngestFolderAsync(string path, IProgress<BatchProgress> progress, CancellationToken cancellationToken)
         {
             NonOwnerRefusals.ThrowIfNotOwner(this.options, nameof(CachedDatabentoClient.IngestBatchFolderAsync));
-            BatchFolder folder = BatchFolder.Read(path);
+            // hashing a folder's files can take minutes, so it runs off the caller's thread
+            BatchFolder folder = await Task.Run(() => BatchFolder.Read(path, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
             if(!CachedSchemas.TryGet(folder.Schema, out ICachedSchema schema))
             {
                 throw new InvalidDataException(Invariant($"The batch folder holds {folder.Schema}; the cache holds {string.Join(", ", CachedSchemas.Names)}."));
@@ -533,7 +534,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                     teller?.CountFileDownloaded();
                 }
 
-                BatchFolder batchFolder = BatchFolder.Read(downloadFolder);
+                BatchFolder batchFolder = BatchFolder.Read(downloadFolder, filesChecked: true);
                 if(!string.Equals(batchFolder.Schema, schema.Name, StringComparison.Ordinal))
                 {
                     throw new InvalidDataException(Invariant($"Batch job {jobId} holds {batchFolder.Schema}, not {schema.Name}."));

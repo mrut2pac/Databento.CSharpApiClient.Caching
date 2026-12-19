@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading;
 
 namespace Databento.CSharpApiClient.Caching.Client
 {
@@ -16,6 +18,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         private const string MetadataFileName = "metadata.json";
 
         private const string ConditionFileName = "condition.json";
+
+        private const string Sha256HashPrefix = "sha256:";
 
         private const string DateFormat = "yyyy-MM-dd";
 
@@ -77,11 +81,15 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// Reads a folder's metadata and lists its data files
         /// </summary>
         /// <param name="path">The folder</param>
+        /// <param name="filesChecked">Whether the data files were checked against their SHA-256 as they were downloaded, as a job's own download is: then <c>manifest.json</c> is not
+        /// needed, and only the sizes it lists are checked</param>
+        /// <param name="cancellationToken">Cancellation token, which ends the hashing of a data file</param>
         /// <returns>The folder</returns>
         /// <exception cref="DirectoryNotFoundException">There is no such folder</exception>
         /// <exception cref="InvalidDataException">The folder is no batch download this cache takes: no <c>metadata.json</c> or <c>condition.json</c>, a query of other than raw symbols, CSV files,
-        /// or data files that are not the query's encoding</exception>
-        public static BatchFolder Read(string path)
+        /// data files that are not the query's encoding, a data file that is not as <c>manifest.json</c> lists it or that it does not list, or a folder split by size with no manifest</exception>
+        /// <exception cref="IOException">A data file cannot be read to be hashed</exception>
+        public static BatchFolder Read(string path, bool filesChecked = false, CancellationToken cancellationToken = default)
         {
             ArgumentException.ThrowIfNullOrEmpty(path);
             if(!Directory.Exists(path))
@@ -115,7 +123,8 @@ namespace Databento.CSharpApiClient.Caching.Client
                     }
 
                     List<string> dataFiles = ListDataFiles(path, encoding);
-                    ThrowIfFilesMissing(path);
+                    bool splitBySize = customizations.TryGetProperty("split_size", out JsonElement splitSize) && splitSize.ValueKind == JsonValueKind.Number;
+                    CheckAgainstManifest(path, dataFiles, splitBySize, filesChecked, cancellationToken);
                     return new BatchFolder
                     {
                         FolderPath = path,
@@ -124,7 +133,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                         Symbols = query.GetProperty("symbols").EnumerateArray().Select(symbol => symbol.GetString()).Distinct(StringComparer.Ordinal).ToList(),
                         StartUtc = FromNanoseconds(query.GetProperty("start").GetInt64()),
                         EndUtc = FromNanoseconds(query.GetProperty("end").GetInt64()),
-                        SplitBySize = customizations.TryGetProperty("split_size", out JsonElement splitSize) && splitSize.ValueKind == JsonValueKind.Number,
+                        SplitBySize = splitBySize,
                         Conditions = ReadConditions(conditionPath),
                         DataFiles = dataFiles,
                     };
@@ -153,11 +162,14 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Gets the UTC days the job's range holds whole, and of those the ones whose condition makes them final: <c>available</c>, or no condition at all (a day the dataset has no data for)
+        /// Gets the UTC days the job's range holds whole, and of those the ones that are final: settled, their end plus the settle delay past, as the time-series calls take a day,
+        /// and of a condition that is <c>available</c>, or of none at all (a day the dataset has no data for)
         /// </summary>
+        /// <param name="nowUtc">The time now, by the client's clock</param>
+        /// <param name="settleDelay">How long after its end a day settles</param>
         /// <param name="leftOut">The days the range touches that are not final, or not whole</param>
         /// <returns>The final whole days</returns>
-        public List<DateTime> GetFinalDays(out List<DateTime> leftOut)
+        public List<DateTime> GetFinalDays(DateTimeOffset nowUtc, TimeSpan settleDelay, out List<DateTime> leftOut)
         {
             List<DateTime> finalDays = new();
             leftOut = new List<DateTime>();
@@ -166,24 +178,34 @@ namespace Databento.CSharpApiClient.Caching.Client
             {
                 bool whole = day >= this.StartUtc && day.AddDays(1) <= this.EndUtc;
                 bool available = !this.Conditions.TryGetValue(day, out string condition) || string.Equals(condition, "available", StringComparison.Ordinal);
-                (whole && available ? finalDays : leftOut).Add(DateTime.SpecifyKind(day, DateTimeKind.Utc));
+                bool settled = CachedTimeseries.IsSettled(day, nowUtc, settleDelay);
+                (whole && available && settled ? finalDays : leftOut).Add(DateTime.SpecifyKind(day, DateTimeKind.Utc));
             }
 
             return finalDays;
         }
 
         /// <summary>
-        /// Checks every data file <c>manifest.json</c> lists is in the folder at its listed size, so a folder copied in part is refused rather than its missing days saved as empty
+        /// Checks every data file <c>manifest.json</c> lists is in the folder at its listed size and SHA-256, and that it lists every data file there, so a folder copied in part, or a file
+        /// damaged or added from another download, is refused before any day is saved. A folder split by size needs a manifest, as nothing else tells a missing part; a job's own
+        /// download, whose files were checked as they came, needs neither the manifest nor the hashes.
         /// </summary>
-        /// <exception cref="InvalidDataException">A listed data file is missing or of another size</exception>
-        private static void ThrowIfFilesMissing(string path)
+        /// <exception cref="InvalidDataException">A listed data file is missing, of another size or another SHA-256, or listed with no SHA-256, a data file is not listed, or a folder
+        /// split by size has no manifest</exception>
+        private static void CheckAgainstManifest(string path, List<string> dataFiles, bool splitBySize, bool filesChecked, CancellationToken cancellationToken)
         {
             string manifestPath = Path.Combine(path, "manifest.json");
             if(!File.Exists(manifestPath))
             {
+                if(splitBySize && !filesChecked)
+                {
+                    throw new InvalidDataException(Invariant($"{path} is split by size and holds no manifest.json, so a missing part of a day cannot be told."));
+                }
+
                 return;
             }
 
+            HashSet<string> listedNames = new(StringComparer.OrdinalIgnoreCase);
             using(JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(manifestPath)))
             {
                 foreach(JsonElement fileEntry in manifest.RootElement.GetProperty("files").EnumerateArray())
@@ -194,6 +216,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                         continue;
                     }
 
+                    listedNames.Add(Path.GetFileName(name));
                     FileInfo info = new(Path.Combine(path, Path.GetFileName(name)));
                     long listedSize = fileEntry.GetProperty("size").GetInt64();
                     if(!info.Exists || info.Length != listedSize)
@@ -201,7 +224,51 @@ namespace Databento.CSharpApiClient.Caching.Client
                         throw new InvalidDataException(Invariant($"{name}, which manifest.json lists at {listedSize} bytes, is {(info.Exists ? Invariant($"{info.Length} bytes") : "missing")}: the ")
                             + Invariant($"folder is not whole."));
                     }
+
+                    if(!filesChecked)
+                    {
+                        ThrowIfOtherHash(info.FullName, name, fileEntry, cancellationToken);
+                    }
                 }
+            }
+
+            string unlisted = filesChecked ? null : dataFiles.Select(Path.GetFileName).FirstOrDefault(name => !listedNames.Contains(name));
+            if(unlisted != null)
+            {
+                throw new InvalidDataException(Invariant($"{unlisted} is not in manifest.json: the folder holds a file of another download."));
+            }
+        }
+
+        /// <summary>
+        /// Checks a data file's SHA-256 is the one its manifest entry lists
+        /// </summary>
+        /// <exception cref="InvalidDataException">The entry lists no SHA-256, or the file has another</exception>
+        private static void ThrowIfOtherHash(string filePath, string name, JsonElement fileEntry, CancellationToken cancellationToken)
+        {
+            string listedHash = fileEntry.TryGetProperty("hash", out JsonElement hash) && hash.ValueKind == JsonValueKind.String ? hash.GetString() : null;
+            if(listedHash == null || !listedHash.StartsWith(Sha256HashPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException(Invariant($"manifest.json lists {name} with no SHA-256, so it cannot be checked."));
+            }
+
+            string fileHash;
+            using(FileStream stream = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 1))
+            using(IncrementalHash sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            {
+                byte[] buffer = new byte[1 << 20];
+                int bytesRead;
+                while((bytesRead = stream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    sha256.AppendData(buffer, 0, bytesRead);
+                }
+
+                fileHash = Convert.ToHexString(sha256.GetHashAndReset());
+            }
+
+            if(!string.Equals(listedHash.Substring(Sha256HashPrefix.Length), fileHash, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException(Invariant($"{name} has SHA-256 {fileHash.ToLowerInvariant()}, where manifest.json lists {listedHash}: the file is damaged or of another download."));
             }
         }
 
