@@ -64,11 +64,6 @@ namespace Databento.CSharpApiClient.Caching.Client
         public bool SplitBySize { get; private init; }
 
         /// <summary>
-        /// Gets whether the data files are split by symbol and by day, so each holds one symbol-day, or a part of one when split by size too.
-        /// </summary>
-        public bool SplitBySymbolAndDay { get; private init; }
-
-        /// <summary>
         /// Gets the dataset condition of each date <c>condition.json</c> lists.
         /// </summary>
         public IReadOnlyDictionary<DateTime, string> Conditions { get; private init; }
@@ -130,9 +125,6 @@ namespace Databento.CSharpApiClient.Caching.Client
                         StartUtc = FromNanoseconds(query.GetProperty("start").GetInt64()),
                         EndUtc = FromNanoseconds(query.GetProperty("end").GetInt64()),
                         SplitBySize = customizations.TryGetProperty("split_size", out JsonElement splitSize) && splitSize.ValueKind == JsonValueKind.Number,
-                        SplitBySymbolAndDay = customizations.TryGetProperty("split_symbols", out JsonElement splitSymbols) && splitSymbols.ValueKind == JsonValueKind.True
-                            && customizations.TryGetProperty("split_duration", out JsonElement splitDuration) && splitDuration.ValueKind == JsonValueKind.String
-                            && string.Equals(splitDuration.GetString(), "day", StringComparison.Ordinal),
                         Conditions = ReadConditions(conditionPath),
                         DataFiles = dataFiles,
                     };

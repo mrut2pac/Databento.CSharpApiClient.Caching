@@ -216,7 +216,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             List<BatchJobRequest> newQueries = new();
             foreach(BatchJobRequest query in queries)
             {
-                BatchJob match = reusable.FirstOrDefault(job => Covers(job, query, schema.Streams));
+                BatchJob match = reusable.FirstOrDefault(job => Covers(job, query));
                 if(match != null)
                 {
                     if(!reusedJobIds.Contains(match.JobId, StringComparer.Ordinal))
@@ -361,9 +361,9 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         /// <summary>
         /// Tells whether a job submitted before holds a query's data: the same dataset and schema, raw symbols including the query's, a range covering its days, no record limit,
-        /// and files the cache reads (DBN or JSON, any compression or split; for a streamed schema, split by symbol and by day, so each file holds one symbol-day)
+        /// and files the cache reads (DBN or JSON, any compression or split)
         /// </summary>
-        private static bool Covers(BatchJob job, BatchJobRequest query, bool streams)
+        private static bool Covers(BatchJob job, BatchJobRequest query)
         {
             return string.Equals(job.Dataset, query.Dataset, StringComparison.Ordinal)
                 && string.Equals(job.Schema, query.Schema, StringComparison.Ordinal)
@@ -371,8 +371,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 && job.Symbols != null && job.Symbols.ToHashSet(StringComparer.Ordinal).IsSupersetOf(query.Symbols)
                 && job.Start <= query.StartUtc && job.End >= query.EndUtc
                 && (string.Equals(job.Encoding, "dbn", StringComparison.Ordinal) || string.Equals(job.Encoding, "json", StringComparison.Ordinal))
-                && job.Limit == null
-                && (!streams || (job.SplitSymbols && string.Equals(job.SplitDuration, "day", StringComparison.Ordinal)));
+                && job.Limit == null;
         }
 
         /// <summary>
@@ -494,7 +493,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <exception cref="InvalidDataException">A file does not match its hash, or the folder is not one the cache takes</exception>
         private async Task<BatchCounts> DownloadAndIngestAsync(ICachedSchema schema, string jobId, BatchProgressTeller teller, CancellationToken cancellationToken)
         {
-            string downloadFolder = Path.Combine(this.options.BatchDownloadFolder ?? Path.Combine(Path.GetTempPath(), "Databento.CSharpApiClient.Caching"), Invariant($"{jobId}_{Guid.NewGuid():N}"));
+            string downloadFolder = Path.Combine(BatchIngestion.GetWorkFolder(this.options), Invariant($"{jobId}_{Guid.NewGuid():N}"));
             Directory.CreateDirectory(downloadFolder);
             try
             {

@@ -22,8 +22,8 @@ using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixt
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
-    /// Batch folders and batch jobs of mbo: each data file holds one symbol-day, or a part of one when split by size, and is streamed into its <c>.dbnday</c> file as it is read,
-    /// so no file is held in memory whole. A folder not split by symbol and by day is refused, and so is a file found holding more than one symbol-day, with no part of a day left saved.
+    /// Batch folders and batch jobs of mbo, split any way: each data file, or each group of files split by size, is read once as a stream, its records spilled in the order read into a
+    /// scratch file per symbol-day, and each scratch file then written into its <c>.dbnday</c> file, so no day is held in memory and none is saved before all its records are read.
     /// </summary>
     [TestClass]
     public sealed class CachedDatabentoClientMboBatchTests
@@ -36,11 +36,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
         private CachedClientFixture fixture;
 
+        private string scratchFolder;
+
         [TestInitialize]
         public void TestInitialize()
         {
             this.fixture = new CachedClientFixture();
             this.fixture.Databento.List(Future, Other);
+            this.scratchFolder = Path.Combine(this.fixture.Cache.Folder, "Scratch");
+            Directory.CreateDirectory(this.scratchFolder);
         }
 
         [TestCleanup]
@@ -50,7 +54,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task IngestBatchFolderAsync_SplitBySymbolAndDay_StreamsEachFileIntoItsDbnDayFile()
+        public async Task IngestBatchFolderAsync_SplitBySymbolAndDay_SavesEachFileAsItsDbnDayFile()
         {
             string folder = this.WriteFolder(
                 "split",
@@ -59,7 +63,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 new DataFile(Other, First, MboAt(Other, First, 6)),
                 new DataFile(Other, Day, MboAt(Other, Day, 7, 8)));
             FakeProgress<BatchProgress> progress = new();
-            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            using(CachedDatabentoClient client = this.CreateClient())
             {
                 BatchReport report = await client.IngestBatchFolderAsync(folder, progress);
 
@@ -71,128 +75,166 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 CollectionAssert.AreEqual(Hours(Day, 7, 8), ReceivedTimes(await this.ReadDayFileAsync(Other, Day)));
                 Assert.IsTrue((await this.ReadDayFileAsync(Other, Day)).All(record => record.Symbol == Other));
                 CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4 }, progress.Reports.Select(told => told.FilesDone).ToArray(), "the start, then each file read");
+                this.AssertNoScratchLeft();
             }
         }
 
         [TestMethod]
-        public async Task IngestBatchFolderAsync_SplitBySize_StreamsTheParts_OfASymbolDay_IntoOneDayFile()
+        public async Task IngestBatchFolderAsync_NotSplitBySymbol_DeinterleavesEachFile_KeepingTheFilesOrder()
+        {
+            MboRecordDbn[] firstDay = Interleave(MboAt(Future, First, 1, 3), MboAt(Other, First, 2, 4));
+            MboRecordDbn[] secondDay = Interleave(MboAt(Future, Day, 5, 5, 7), MboAt(Other, Day, 5, 6));
+            string folder = this.WriteFolder(
+                "notBySymbol",
+                splitSymbols: false,
+                files: new[] { new DataFile(new[] { Future, Other }, "all", First, firstDay), new DataFile(new[] { Future, Other }, "all", Day, secondDay) });
+            using(CachedDatabentoClient client = this.CreateClient())
+            {
+                BatchReport report = await client.IngestBatchFolderAsync(folder);
+
+                Assert.AreEqual(4, report.SymbolDaysSaved);
+                CollectionAssert.AreEqual(Hours(First, 1, 3), ReceivedTimes(await this.ReadDayFileAsync(Future, First)));
+                CollectionAssert.AreEqual(Hours(First, 2, 4), ReceivedTimes(await this.ReadDayFileAsync(Other, First)));
+                CollectionAssert.AreEqual(
+                    secondDay.Where(record => record.Symbol == Future).Select(record => record.OrderId).ToArray(),
+                    (await this.ReadDayFileAsync(Future, Day)).Select(record => record.OrderId).ToArray(),
+                    "records of the same time keep the file's order");
+                Assert.IsTrue((await this.ReadDayFileAsync(Other, Day)).All(record => record.Symbol == Other));
+                this.AssertNoScratchLeft();
+            }
+        }
+
+        [TestMethod]
+        [DataRow("\"week\"")]
+        [DataRow("null")]
+        public async Task IngestBatchFolderAsync_OneFileOfBothDays_SavesEachSymbolDay(string splitDuration)
+        {
+            MboRecordDbn[] records = MboAt(Future, First, 1).Concat(MboAt(Other, First, 2)).Concat(MboAt(Future, Day, 3)).Concat(MboAt(Other, Day, 4)).ToArray();
+            string folder = this.WriteFolder("whole", splitSymbols: false, splitDuration: splitDuration, files: new[] { new DataFile(new[] { Future, Other }, "all", First, records) });
+            using(CachedDatabentoClient client = this.CreateClient())
+            {
+                BatchReport report = await client.IngestBatchFolderAsync(folder);
+
+                Assert.AreEqual(4, report.SymbolDaysSaved);
+                CollectionAssert.AreEqual(Hours(Day, 3), ReceivedTimes(await this.ReadDayFileAsync(Future, Day)));
+                CollectionAssert.AreEqual(Hours(First, 2), ReceivedTimes(await this.ReadDayFileAsync(Other, First)));
+            }
+        }
+
+        [TestMethod]
+        public async Task IngestBatchFolderAsync_SplitBySize_JoinsTheParts_OfASymbolDay_EvenSortedApart()
         {
             string folder = this.WriteFolder(
                 "size",
                 splitSize: true,
                 files: new[]
                 {
-                    new DataFile(Future, First, MboAt(Future, First, 1, 2), "a"),
-                    new DataFile(Future, First, MboAt(Future, First, 3), "b"),
-                    new DataFile(Future, Day, MboAt(Future, Day, 4), "a"),
-                    new DataFile(Future, Day, MboAt(Future, Day, 5, 6), "b"),
-                    new DataFile(Other, First, MboAt(Other, First, 7), "a"),
-                    new DataFile(Other, Day, MboAt(Other, Day, 8), "a"),
+                    new DataFile(Future, Day, MboAt(Future, Day, 1, 2), "a"),
+                    new DataFile(Other, Day, MboAt(Other, Day, 3), "b"),
+                    new DataFile(new[] { Future }, "ZZZ", Day, MboAt(Future, Day, 4), "c"),
+                    new DataFile(Future, First, MboAt(Future, First, 5), "a"),
+                    new DataFile(Future, First, MboAt(Future, First, 6), "b"),
                 });
-            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            using(CachedDatabentoClient client = this.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.Never))
             {
                 BatchReport report = await client.IngestBatchFolderAsync(folder);
 
-                Assert.AreEqual(4, report.SymbolDaysSaved);
-                CollectionAssert.AreEqual(Hours(First, 1, 2, 3), ReceivedTimes(await this.ReadDayFileAsync(Future, First)));
-                CollectionAssert.AreEqual(Hours(Day, 4, 5, 6), ReceivedTimes(await this.ReadDayFileAsync(Future, Day)));
+                Assert.AreEqual(3, report.SymbolDaysSaved);
+                CollectionAssert.AreEqual(Hours(Day, 1, 2, 4), ReceivedTimes(await this.ReadDayFileAsync(Future, Day)));
+                CollectionAssert.AreEqual(Hours(First, 5, 6), ReceivedTimes(await this.ReadDayFileAsync(Future, First)));
+                this.AssertNoScratchLeft();
             }
         }
 
         [TestMethod]
-        public async Task IngestBatchFolderAsync_NotSplitBySymbolAndDay_IsRefused_AndSavesNothing()
+        public async Task IngestBatchFolderAsync_ManyRecordsOfADay_AreSavedInTheFilesOrder()
         {
-            DataFile[] files = { new(Future, First, MboAt(Future, First, 1)), new(Future, Day, MboAt(Future, Day, 2)) };
-            string notBySymbol = this.WriteFolder("notBySymbol", splitSymbols: false, files: files);
-            string byWeek = this.WriteFolder("byWeek", splitDuration: "\"week\"", files: files);
-            string notByTime = this.WriteFolder("notByTime", splitDuration: "null", files: files);
-            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            double[] hours = Enumerable.Range(0, 1300).Select(i => i * 24.0 / 1300).ToArray();
+            MboRecordDbn[] records = Interleave(MboAt(Future, Day, hours), MboAt(Other, Day, hours));
+            string folder = this.WriteFolder("many", splitSymbols: false, files: new[] { new DataFile(new[] { Future, Other }, "all", Day, records) });
+            using(CachedDatabentoClient client = this.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.Never))
             {
-                foreach(string folder in new[] { notBySymbol, byWeek, notByTime })
-                {
-                    NotSupportedException refused = await Assert.ThrowsExceptionAsync<NotSupportedException>(() => client.IngestBatchFolderAsync(folder));
+                BatchReport report = await client.IngestBatchFolderAsync(folder);
 
-                    StringAssert.Contains(refused.Message, "EnsureCachedAsync");
-                }
-
-                Assert.AreEqual(0, this.CountMboFiles());
-                Assert.AreEqual(0, this.fixture.Databento.SymbologyRequests.Count);
+                Assert.AreEqual(2, report.SymbolDaysSaved);
+                CollectionAssert.AreEqual(Hours(Day, hours), ReceivedTimes(await this.ReadDayFileAsync(Future, Day)));
+                CollectionAssert.AreEqual(Hours(Day, hours), ReceivedTimes(await this.ReadDayFileAsync(Other, Day)));
+                this.AssertNoScratchLeft();
             }
         }
 
         [TestMethod]
-        public async Task IngestBatchFolderAsync_FileHoldingASecondSymbolDay_IsRefused_AndLeavesNoPartOfEitherDay()
+        public async Task IngestBatchFolderAsync_CanceledWhileAGroupIsRead_SavesNoDayOfIt_AndLeavesNoScratch()
         {
-            MboRecordDbn[] interleaved = MboAt(Future, Day, 3, 5).Concat(MboAt(Other, Day, 4)).OrderBy(record => record.TsReceivedUtc).ToArray();
+            double[] hours = Enumerable.Range(0, 1300).Select(i => i * 12.0 / 1300).ToArray();
             string folder = this.WriteFolder(
-                "interleaved",
-                new DataFile(Future, First, MboAt(Future, First, 1)),
-                new DataFile(new[] { Future, Other }, Future, Day, interleaved));
-            using(CachedDatabentoClient client = this.fixture.CreateClient())
-            {
-                await Assert.ThrowsExceptionAsync<NotSupportedException>(() => client.IngestBatchFolderAsync(folder));
-
-                CollectionAssert.AreEqual(Hours(First, 1), ReceivedTimes(await this.ReadDayFileAsync(Future, First)));
-                Assert.IsFalse(File.Exists(this.DayFilePath(Future, Day)));
-                Assert.IsFalse(File.Exists(this.DayFilePath(Other, Day)));
-                Assert.AreEqual(1, this.CountMboFiles());
-            }
-        }
-
-        [TestMethod]
-        public async Task IngestBatchFolderAsync_SymbolDaySeenAgainAfterAnother_IsRefused_AndItsPartSavedDropped()
-        {
-            string folder = this.WriteFolder(
-                "again",
+                "canceled",
+                splitSymbols: false,
                 splitSize: true,
                 files: new[]
                 {
-                    new DataFile(Future, Day, MboAt(Future, Day, 1), "a"),
-                    new DataFile(Other, Day, MboAt(Other, Day, 2), "b"),
-                    new DataFile(new[] { Future }, "ZZZ", Day, MboAt(Future, Day, 3), "c"),
+                    new DataFile(new[] { Future, Other }, "all", Day, Interleave(MboAt(Future, Day, hours), MboAt(Other, Day, hours)), "a"),
+                    new DataFile(new[] { Future, Other }, "all", Day, MboAt(Future, Day, 13), "b"),
                 });
-            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            using(CancellationTokenSource cancellation = new())
+            using(CachedDatabentoClient client = this.CreateClient())
             {
-                await Assert.ThrowsExceptionAsync<NotSupportedException>(() => client.IngestBatchFolderAsync(folder));
+                CancelAfterAFileRead progress = new(cancellation);
 
-                Assert.IsFalse(File.Exists(this.DayFilePath(Future, Day)), "the part of the day read before is not kept");
-                CollectionAssert.AreEqual(Hours(Day, 2), ReceivedTimes(await this.ReadDayFileAsync(Other, Day)));
-            }
-        }
-
-        [TestMethod]
-        public async Task IngestBatchFolderAsync_FileReturningToASymbolDaySavedBefore_IsRefused_AndThatDayDropped()
-        {
-            MboRecordDbn[] otherThenFuture = MboAt(Other, Day, 2).Concat(MboAt(Future, Day, 3)).ToArray();
-            string folder = this.WriteFolder(
-                "returning",
-                new DataFile(Future, Day, MboAt(Future, Day, 1)),
-                new DataFile(new[] { Other, Future }, Other, Day, otherThenFuture));
-            using(CachedDatabentoClient client = this.fixture.CreateClient())
-            {
-                await Assert.ThrowsExceptionAsync<NotSupportedException>(() => client.IngestBatchFolderAsync(folder));
+                try
+                {
+                    await client.IngestBatchFolderAsync(folder, progress, cancellation.Token);
+                    Assert.Fail("The ingest was not canceled.");
+                }
+                catch(OperationCanceledException)
+                {
+                    // canceled once the first file was read
+                }
 
                 Assert.IsFalse(File.Exists(this.DayFilePath(Future, Day)));
                 Assert.IsFalse(File.Exists(this.DayFilePath(Other, Day)));
+                this.AssertNoScratchLeft();
             }
         }
 
         [TestMethod]
-        public async Task IngestBatchFolderAsync_SymbolDayAlreadyCached_IsKept_AndTheNextOneStillSaved()
+        public async Task IngestBatchFolderAsync_FileThatCannotBeRead_SavesNoDayOfIt_AndLeavesNoScratch()
         {
-            await this.SaveDayFileAsync(Future, First, MboAt(Future, First, 9));
+            MboRecordDbn[] records = Interleave(MboAt(Future, Day, Enumerable.Range(0, 2000).Select(i => i / 100.0).ToArray()), MboAt(Other, Day, 1));
+            string folder = this.WriteFolder(
+                "cut",
+                splitSymbols: false,
+                files: new[] { new DataFile(new[] { Future, Other }, "all", First, MboAt(Future, First, 1)), new DataFile(new[] { Future, Other }, "all", Day, records) });
+            string cutFile = Directory.GetFiles(folder, "*20261016*").Single();
+            File.WriteAllBytes(cutFile, File.ReadAllBytes(cutFile).Take((int)new FileInfo(cutFile).Length / 2).ToArray());
+            File.Delete(Path.Combine(folder, "manifest.json"));
+            using(CachedDatabentoClient client = this.CreateClient())
+            {
+                await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(folder));
+
+                CollectionAssert.AreEqual(Hours(First, 1), ReceivedTimes(await this.ReadDayFileAsync(Future, First)), "the file read before is saved");
+                Assert.IsFalse(File.Exists(this.DayFilePath(Future, Day)));
+                Assert.IsFalse(File.Exists(this.DayFilePath(Other, Day)));
+                this.AssertNoScratchLeft();
+            }
+        }
+
+        [TestMethod]
+        public async Task IngestBatchFolderAsync_SymbolDayAlreadyCached_IsKept_AndTheOthersOfItsFileSaved()
+        {
+            await this.SaveDayFileAsync(Future, Day, MboAt(Future, Day, 9));
             string folder = this.WriteFolder(
                 "cached",
-                new DataFile(Future, First, MboAt(Future, First, 1, 2)),
-                new DataFile(Future, Day, MboAt(Future, Day, 3)));
-            using(CachedDatabentoClient client = this.fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.Never))
+                splitSymbols: false,
+                files: new[] { new DataFile(new[] { Future, Other }, "all", Day, Interleave(MboAt(Future, Day, 1, 3), MboAt(Other, Day, 2))) });
+            using(CachedDatabentoClient client = this.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.Never))
             {
                 BatchReport report = await client.IngestBatchFolderAsync(folder);
 
                 Assert.AreEqual(1, report.SymbolDaysSaved);
                 Assert.AreEqual(1, report.SymbolDaysAlreadyCached);
-                CollectionAssert.AreEqual(Hours(First, 9), ReceivedTimes(await this.ReadDayFileAsync(Future, First)));
-                CollectionAssert.AreEqual(Hours(Day, 3), ReceivedTimes(await this.ReadDayFileAsync(Future, Day)));
+                CollectionAssert.AreEqual(Hours(Day, 9), ReceivedTimes(await this.ReadDayFileAsync(Future, Day)));
+                CollectionAssert.AreEqual(Hours(Day, 2), ReceivedTimes(await this.ReadDayFileAsync(Other, Day)));
             }
         }
 
@@ -204,7 +246,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             compactorOptions.ArchiveFormat = ArchiveFormat.DbnPack;
             Assert.AreEqual(1L, (await new DatabentoArchiveCompactor(compactorOptions).CompactAsync()).DayFilesAbsorbed);
             string folder = this.WriteFolder("archived", new DataFile(Future, First, MboAt(Future, First, 1, 2)), new DataFile(Future, Day, MboAt(Future, Day, 3)));
-            using(CachedDatabentoClient client = this.fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.Never))
+            using(CachedDatabentoClient client = this.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.Never))
             {
                 BatchReport report = await client.IngestBatchFolderAsync(folder);
 
@@ -219,7 +261,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public async Task IngestBatchFolderAsync_SymbolDayWithoutRecords_IsSavedEmpty_AsTheEmptyDayPolicySays()
         {
             string folder = this.WriteFolder("empty", new DataFile(Future, First, MboAt(Future, First, 1)), new DataFile(Future, Day, MboAt(Future, Day, 2)));
-            using(CachedDatabentoClient client = this.fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
+            using(CachedDatabentoClient client = this.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.CacheAlways))
             {
                 BatchReport report = await client.IngestBatchFolderAsync(folder);
 
@@ -230,13 +272,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task IngestBatchFolderAsync_DayNotFinal_IsLeftOut_AndItsFileNotSaved()
+        public async Task IngestBatchFolderAsync_DayNotFinal_IsLeftOut_AndItsRecordsNotSaved()
         {
             string folder = this.WriteFolder(
                 "degraded",
+                splitSymbols: false,
+                splitDuration: "null",
                 degradedDay: Day,
-                files: new[] { new DataFile(Future, First, MboAt(Future, First, 1)), new DataFile(Future, Day, MboAt(Future, Day, 2)) });
-            using(CachedDatabentoClient client = this.fixture.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.Never))
+                files: new[] { new DataFile(new[] { Future, Other }, "all", First, MboAt(Future, First, 1).Concat(MboAt(Future, Day, 2)).ToArray()) });
+            using(CachedDatabentoClient client = this.CreateClient(options => options.EmptyDayPolicy = EmptyDayPolicy.Never))
             {
                 BatchReport report = await client.IngestBatchFolderAsync(folder);
 
@@ -247,7 +291,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
-        public async Task RunBatchJobAsync_Mbo_SubmitsAJobSplitBySymbolAndDay_AndStreamsItsFilesIntoDbnDayFiles()
+        public async Task RunBatchJobAsync_Mbo_SubmitsAJobSplitBySymbolAndDay_AndSavesItsFilesAsDbnDayFiles()
         {
             this.fixture.Databento.JobSample = this.WriteFolder(
                 "job",
@@ -255,7 +299,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 new DataFile(Future, Day, MboAt(Future, Day, 2, 3)),
                 new DataFile(Other, First, MboAt(Other, First, 4)),
                 new DataFile(Other, Day, MboAt(Other, Day, 5)));
-            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            using(CachedDatabentoClient client = this.CreateClient())
             {
                 BatchReport report = await client.RunBatchJobAsync(Datasets.GlbxMdp3, Schema.Mbo, new[] { Future, Other }, new DateTimeOffset(First), DayEnd, 1m);
 
@@ -265,43 +309,30 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual("day", job.Fields["split_duration"]);
                 Assert.AreEqual(4, report.SymbolDaysSaved);
                 CollectionAssert.AreEqual(Hours(Day, 2, 3), ReceivedTimes(await this.ReadDayFileAsync(Future, Day)));
+                this.AssertNoScratchLeft();
             }
         }
 
         [TestMethod]
-        public async Task RunBatchJobAsync_Mbo_JobSubmittedBefore_IsReusedOnlyWhenSplitBySymbolAndDay()
+        public async Task RunBatchJobAsync_Mbo_JobSubmittedBeforeNotSplitBySymbol_IsReused()
         {
-            this.fixture.Databento.JobSample = this.WriteFolder("reused", new DataFile(Future, First, MboAt(Future, First, 1)), new DataFile(Future, Day, MboAt(Future, Day, 2)));
-            DateTime expires = this.fixture.Clock.GetUtcNow().UtcDateTime.AddDays(20);
-            FakeBatchJob notBySymbol = this.EarlierMboJob("EARLIER-NOT-BY-SYMBOL", expires, splitSymbols: false, splitDuration: "day");
-            FakeBatchJob byWeek = this.EarlierMboJob("EARLIER-BY-WEEK", expires, splitSymbols: true, splitDuration: "week");
-            this.fixture.Databento.Jobs.AddRange(new[] { notBySymbol, byWeek });
-            using(CachedDatabentoClient client = this.fixture.CreateClient())
+            this.fixture.Databento.JobSample = this.WriteFolder(
+                "reused",
+                splitSymbols: false,
+                files: new[] { new DataFile(new[] { Future, Other }, "all", First, MboAt(Future, First, 1)), new DataFile(new[] { Future, Other }, "all", Day, MboAt(Future, Day, 2)) });
+            this.fixture.Databento.Jobs.Add(this.EarlierMboJob("EARLIER-NOT-BY-SYMBOL", this.fixture.Clock.GetUtcNow().UtcDateTime.AddDays(20)));
+            using(CachedDatabentoClient client = this.CreateClient())
             {
-                BatchReport first = await client.RunBatchJobAsync(Datasets.GlbxMdp3, Schema.Mbo, new[] { Future }, new DateTimeOffset(First), DayEnd, 1m);
+                BatchReport report = await client.RunBatchJobAsync(Datasets.GlbxMdp3, Schema.Mbo, new[] { Future }, new DateTimeOffset(First), DayEnd, 1m);
 
-                Assert.AreEqual(0, first.ReusedJobIds.Count);
-                Assert.AreEqual(1, first.JobIds.Count);
-            }
-
-            this.fixture.Databento.Jobs.Clear();
-            this.fixture.Databento.Jobs.Add(this.EarlierMboJob("EARLIER-SPLIT", expires, splitSymbols: true, splitDuration: "day"));
-            foreach(string path in Directory.GetFiles(this.fixture.Cache.Root, "*" + DbnDayFile.Extension, SearchOption.AllDirectories))
-            {
-                File.Delete(path);
-            }
-
-            using(CachedDatabentoClient client = this.fixture.CreateClient())
-            {
-                BatchReport second = await client.RunBatchJobAsync(Datasets.GlbxMdp3, Schema.Mbo, new[] { Future }, new DateTimeOffset(First), DayEnd, 1m);
-
-                CollectionAssert.AreEqual(new[] { "EARLIER-SPLIT" }, second.ReusedJobIds.ToArray());
-                Assert.AreEqual(2, second.SymbolDaysSaved);
+                CollectionAssert.AreEqual(new[] { "EARLIER-NOT-BY-SYMBOL" }, report.ReusedJobIds.ToArray());
+                Assert.AreEqual(0, report.JobIds.Count);
+                Assert.AreEqual(2, report.SymbolDaysSaved);
             }
         }
 
         /// <summary>
-        /// Creates MBO records of a symbol received at hours of a day, each with its own values
+        /// Creates MBO records of a symbol received at hours of a day, each with its own values and order id
         /// </summary>
         private static MboRecordDbn[] MboAt(string symbol, DateTime day, params double[] hours)
         {
@@ -309,10 +340,22 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             for(int i = 0; i < records.Length; ++i)
             {
                 records[i].Symbol = symbol;
+                records[i].OrderId = (ulong)(i + 1);
                 records[i].TsReceivedUtc = DateTime.SpecifyKind(day, DateTimeKind.Utc).AddHours(hours[i]);
             }
 
             return records;
+        }
+
+        /// <summary>
+        /// Merges two symbols' records by received time, a tie going to the first symbol's, as Databento writes a file of several symbols
+        /// </summary>
+        private static MboRecordDbn[] Interleave(MboRecordDbn[] first, MboRecordDbn[] second)
+        {
+            return first.Select((record, i) => (record, rank: 0, i)).Concat(second.Select((record, i) => (record, rank: 1, i)))
+                .OrderBy(entry => entry.record.TsReceivedUtc).ThenBy(entry => entry.rank).ThenBy(entry => entry.i)
+                .Select(entry => entry.record)
+                .ToArray();
         }
 
         private static DateTime[] Hours(DateTime day, params double[] hours)
@@ -330,7 +373,21 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             return (utc - DateTime.UnixEpoch).Ticks * 100;
         }
 
-        private FakeBatchJob EarlierMboJob(string id, DateTime expiresUtc, bool splitSymbols, string splitDuration)
+        private CachedDatabentoClient CreateClient(Action<CachedDatabentoClientOptions> change = null)
+        {
+            return this.fixture.CreateClient(options =>
+            {
+                options.BatchDownloadFolder = this.scratchFolder;
+                change?.Invoke(options);
+            });
+        }
+
+        private void AssertNoScratchLeft()
+        {
+            CollectionAssert.AreEqual(Array.Empty<string>(), Directory.GetFileSystemEntries(this.scratchFolder));
+        }
+
+        private FakeBatchJob EarlierMboJob(string id, DateTime expiresUtc)
         {
             return new FakeBatchJob
             {
@@ -346,8 +403,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     ["end"] = "2026-10-17T00:00:00Z",
                     ["encoding"] = "dbn",
                     ["compression"] = "zstd",
-                    ["split_symbols"] = splitSymbols ? "true" : "false",
-                    ["split_duration"] = splitDuration,
+                    ["split_symbols"] = "false",
+                    ["split_duration"] = "day",
                 },
             };
         }
@@ -379,7 +436,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             List<string> fileEntries = new();
             foreach(DataFile file in files)
             {
-                byte[] dbnBytes = FakeDbnStream.Build(Datasets.GlbxMdp3, Schema.Mbo, file.Symbols, new DateTimeOffset(file.Day), new DateTimeOffset(file.Day.AddDays(1)), file.Records);
+                byte[] dbnBytes = FakeDbnStream.Build(Datasets.GlbxMdp3, Schema.Mbo, file.Symbols, new DateTimeOffset(First), new DateTimeOffset(Day.AddDays(1)), file.Records);
                 byte[] compressedBytes;
                 using(Compressor compressor = new())
                 {
@@ -411,14 +468,29 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             Assert.IsTrue(await DayFile.WriteAsync(this.DayFilePath(symbol, day), DayFileFormats.Mbo, Datasets.GlbxMdp3, symbol, day, records, overwrite: false, CancellationToken.None));
         }
 
-        private int CountMboFiles()
+        /// <summary>
+        /// Cancels once the first data file is told read
+        /// </summary>
+        private sealed class CancelAfterAFileRead : IProgress<BatchProgress>
         {
-            string root = Path.Combine(this.fixture.Cache.Root, Datasets.GlbxMdp3);
-            return Directory.Exists(root) ? Directory.GetFiles(root, "*" + DbnDayFile.Extension, SearchOption.AllDirectories).Length : 0;
+            private readonly CancellationTokenSource cancellation;
+
+            public CancelAfterAFileRead(CancellationTokenSource cancellation)
+            {
+                this.cancellation = cancellation;
+            }
+
+            public void Report(BatchProgress value)
+            {
+                if(value.FilesDone == 1)
+                {
+                    this.cancellation.Cancel();
+                }
+            }
         }
 
         /// <summary>
-        /// A data file of the folder: the symbols its DBN metadata maps, the symbol and day it is named after, its records, and its part when split by size
+        /// A data file of the folder: the symbols its DBN metadata maps over the two days, the symbol and day it is named after, its records, and its part when split by size
         /// </summary>
         private sealed record DataFile(string[] Symbols, string Symbol, DateTime Day, MboRecordDbn[] Records, string Part = null)
         {

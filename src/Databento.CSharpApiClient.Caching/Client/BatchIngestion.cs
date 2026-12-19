@@ -17,7 +17,7 @@ namespace Databento.CSharpApiClient.Caching.Client
     /// <summary>
     /// Saves a batch folder as day files: its records split by symbol and by the UTC day the schema's filter timestamp falls on, for the final days its range holds whole,
     /// then its symbol-days without records as <see cref="EmptyDayPolicy"/> says. A symbol-day the cache already holds is left as it is. Each data file is read whole before its days are saved,
-    /// all files together when split by size; a streamed schema's files, split by symbol and by day, are instead streamed into their day files as they are read.
+    /// all files together when split by size; a streamed schema's are instead spilled into a scratch file per symbol-day as they are read, then written into their day files one at a time.
     /// </summary>
     internal sealed class BatchIngestion
     {
@@ -38,13 +38,6 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            if(schema.Streams && !folder.SplitBySymbolAndDay)
-            {
-                throw new NotSupportedException(
-                    Invariant($"A batch folder of {schema.Name} is taken only split by symbol and by day, so each file holds one symbol-day; ")
-                    + "use EnsureCachedAsync, which saves it a symbol-day at a time.");
-            }
-
             BatchCounts counts = new();
             List<DateTime> finalDays = folder.GetFinalDays(out List<DateTime> leftOut);
             counts.DaysLeftOut.UnionWith(leftOut);
@@ -56,7 +49,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             SymbolDayRun run = new(folder, finalDays);
             if(schema.Streams)
             {
-                await this.SaveStreamedAsync(schema, run, counts, onFileRead, cancellationToken).ConfigureAwait(false);
+                await this.SaveSpilledAsync(schema, run, counts, onFileRead, cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -65,6 +58,23 @@ namespace Databento.CSharpApiClient.Caching.Client
 
             await this.SaveEmptyDaysAsync(schema, run, counts, cancellationToken).ConfigureAwait(false);
             return counts;
+        }
+
+        /// <summary>
+        /// Gets the folder a batch job's files are downloaded into, and a batch file's scratch files are spilled into: <see cref="CachedDatabentoClientOptions.BatchDownloadFolder"/>,
+        /// else a folder of the system's temporary folder
+        /// </summary>
+        internal static string GetWorkFolder(CachedDatabentoClientOptions options)
+        {
+            return options.BatchDownloadFolder ?? Path.Combine(Path.GetTempPath(), "Databento.CSharpApiClient.Caching");
+        }
+
+        /// <summary>
+        /// Groups a folder's data files as they are read: all together when split by size, as a day's records may span several, else each on its own
+        /// </summary>
+        private static IEnumerable<IReadOnlyList<string>> GetFileGroups(BatchFolder folder)
+        {
+            return folder.SplitBySize ? new[] { folder.DataFiles } : folder.DataFiles.Select(filePath => (IReadOnlyList<string>)new[] { filePath });
         }
 
         /// <summary>
@@ -84,9 +94,7 @@ namespace Databento.CSharpApiClient.Caching.Client
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            BatchFolder folder = run.Folder;
-            IEnumerable<IReadOnlyList<string>> fileGroups = folder.SplitBySize ? new[] { folder.DataFiles } : folder.DataFiles.Select(filePath => (IReadOnlyList<string>)new[] { filePath });
-            foreach(IReadOnlyList<string> fileGroup in fileGroups)
+            foreach(IReadOnlyList<string> fileGroup in GetFileGroups(run.Folder))
             {
                 Dictionary<SymbolDay, List<TRecord>> buckets = new();
                 foreach(string filePath in fileGroup)
@@ -111,118 +119,63 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Streams the data files' records, in the files' order, into the day file of their symbol-day as they are read, so memory holds about one slice of records whatever a file's size.
-        /// A symbol-day's records run on into the next file when split by size; a file holding records of a second symbol-day, or a symbol-day found again after another, is refused.
-        /// The day file being written then is dropped, and so is the one this ingest saved of a symbol-day found again, so no part of a day is kept.
+        /// Reads each data file, all files together when split by size, once as a stream, spilling its records in the order read into a scratch file per symbol-day, then writes
+        /// each scratch file into its day file, one at a time. Memory holds about one slice of records and at most 512 more per symbol-day of the group, however the files are split,
+        /// and no day is saved before all its records are read. A symbol-day the cache already holds is not spilled.
         /// </summary>
-        /// <exception cref="NotSupportedException">A data file holds more than one symbol-day</exception>
-        private async Task SaveStreamedAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, SymbolDayRun run, BatchCounts counts, Action onFileRead, CancellationToken cancellationToken)
+        /// <exception cref="InvalidDataException">A data file cannot be read, or a record holds a value DBN cannot hold: no day of its group is saved when it fails while the group is read,
+        /// and the days written before are kept when it fails while they are written</exception>
+        private async Task SaveSpilledAsync<TSource, TRecord>(CachedSchema<TSource, TRecord> schema, SymbolDayRun run, BatchCounts counts, Action onFileRead, CancellationToken cancellationToken)
             where TSource : class, IRecord
             where TRecord : class, TSource
         {
-            DataFilePosition position = new();
-            HashSet<SymbolDay> saved = new();
-            IAsyncEnumerator<TRecord> records = this.ReadFilesAsync(schema, run, position, onFileRead, cancellationToken).GetAsyncEnumerator(cancellationToken);
-            await using(records.ConfigureAwait(false))
+            foreach(IReadOnlyList<string> fileGroup in GetFileGroups(run.Folder))
             {
-                bool more = await records.MoveNextAsync().ConfigureAwait(false);
-                while(more)
+                SymbolDaySpill<TSource, TRecord> spill = new(schema.Format, run.Folder.Dataset, GetWorkFolder(this.options));
+                await using(spill.ConfigureAwait(false))
                 {
-                    SymbolDay symbolDay = GetSymbolDay(schema, records.Current);
-                    if(!run.HandledSymbolDays.Add(symbolDay))
+                    // whether each symbol-day found is spilled, or left as the cache holds it
+                    Dictionary<SymbolDay, bool> spilled = new();
+                    foreach(string filePath in fileGroup)
                     {
-                        this.DropSaved(schema.Name, run, saved, symbolDay);
-                        throw NotOneSymbolDayAFile(position.Path, symbolDay, "again, after records of another symbol-day");
-                    }
-
-                    // the symbol-day's records, ending where the next symbol-day's begin, which only the start of a file may
-                    async IAsyncEnumerable<TRecord> TakeSymbolDayAsync()
-                    {
-                        while(true)
+                        await foreach(TRecord record in this.ReadRecordsAsync(schema, run, filePath, cancellationToken).ConfigureAwait(false))
                         {
-                            yield return records.Current;
-                            string path = position.Path;
-                            more = await records.MoveNextAsync().ConfigureAwait(false);
-                            if(!more)
+                            SymbolDay symbolDay = GetSymbolDay(schema, record);
+                            if(!spilled.TryGetValue(symbolDay, out bool isSpilled))
                             {
-                                yield break;
+                                isSpilled = !await this.IsCachedAsync(schema, run, symbolDay).ConfigureAwait(false);
+                                spilled.Add(symbolDay, isSpilled);
                             }
 
-                            SymbolDay next = GetSymbolDay(schema, records.Current);
-                            if(next != symbolDay)
+                            if(isSpilled)
                             {
-                                if(string.Equals(position.Path, path, StringComparison.Ordinal))
-                                {
-                                    this.DropSaved(schema.Name, run, saved, next);
-                                    throw NotOneSymbolDayAFile(path, next, Invariant($"after records of {symbolDay.Symbol} on {symbolDay.Day:yyyy-MM-dd}"));
-                                }
-
-                                yield break;
+                                await spill.AddAsync(symbolDay, record, cancellationToken).ConfigureAwait(false);
                             }
                         }
+
+                        onFileRead?.Invoke();
                     }
 
-                    if(await this.IsCachedAsync(schema, run, symbolDay).ConfigureAwait(false))
+                    foreach(KeyValuePair<SymbolDay, bool> found in spilled.OrderBy(found => found.Key.Day).ThenBy(found => found.Key.Symbol, StringComparer.Ordinal))
                     {
-                        await foreach(TRecord _ in TakeSymbolDayAsync().ConfigureAwait(false))
+                        run.HandledSymbolDays.Add(found.Key);
+                        if(found.Value && await this.store.SaveStreamAsync(
+                            schema.Format,
+                            run.Folder.Dataset,
+                            found.Key.Symbol,
+                            found.Key.Day,
+                            spill.ReadAsync(found.Key, cancellationToken),
+                            false,
+                            cancellationToken).ConfigureAwait(false))
                         {
-                            // a day the cache holds is left as it is
+                            ++counts.Saved;
                         }
-
-                        ++counts.AlreadyCached;
-                    }
-                    else if(await this.store.SaveStreamAsync(schema.Format, run.Folder.Dataset, symbolDay.Symbol, symbolDay.Day, TakeSymbolDayAsync(), false, cancellationToken).ConfigureAwait(false))
-                    {
-                        saved.Add(symbolDay);
-                        ++counts.Saved;
-                    }
-                    else
-                    {
-                        ++counts.AlreadyCached;
+                        else
+                        {
+                            ++counts.AlreadyCached;
+                        }
                     }
                 }
-            }
-        }
-
-        /// <summary>
-        /// Deletes the day file this ingest saved of a symbol-day found again, which holds only its records read before
-        /// </summary>
-        private void DropSaved(string schema, SymbolDayRun run, HashSet<SymbolDay> saved, SymbolDay symbolDay)
-        {
-            if(saved.Remove(symbolDay))
-            {
-                File.Delete(DayFileName.GetPath(run.GetMonthFolder(this.store, schema, symbolDay.Day).DirectoryPath, symbolDay.Symbol, symbolDay.Day, this.store.Cutoff, DbnDayFile.Extension));
-            }
-        }
-
-        private static NotSupportedException NotOneSymbolDayAFile(string path, SymbolDay symbolDay, string where)
-        {
-            return new NotSupportedException(
-                Invariant($"{Path.GetFileName(path)} holds records of {symbolDay.Symbol} on {symbolDay.Day:yyyy-MM-dd} {where}: a batch file of this schema is taken only holding one symbol-day; ")
-                + "use EnsureCachedAsync, which saves it a symbol-day at a time.");
-        }
-
-        /// <summary>
-        /// Reads every data file's records of the final days, as <see cref="ReadRecordsAsync"/> does, telling the file each comes from
-        /// </summary>
-        private async IAsyncEnumerable<TRecord> ReadFilesAsync<TSource, TRecord>(
-            CachedSchema<TSource, TRecord> schema,
-            SymbolDayRun run,
-            DataFilePosition position,
-            Action onFileRead,
-            [EnumeratorCancellation] CancellationToken cancellationToken)
-            where TSource : class, IRecord
-            where TRecord : class, TSource
-        {
-            foreach(string path in run.Folder.DataFiles)
-            {
-                position.Path = path;
-                await foreach(TRecord record in this.ReadRecordsAsync(schema, run, path, cancellationToken).ConfigureAwait(false))
-                {
-                    yield return record;
-                }
-
-                onFileRead?.Invoke();
             }
         }
 
@@ -452,14 +405,6 @@ namespace Databento.CSharpApiClient.Caching.Client
                 this.options.MaxSymbolsPerRequest,
                 cancellationToken).ConfigureAwait(false);
             return run.Listing;
-        }
-
-        /// <summary>
-        /// The data file a streamed read is in
-        /// </summary>
-        private sealed class DataFilePosition
-        {
-            public string Path { get; set; }
         }
 
         /// <summary>

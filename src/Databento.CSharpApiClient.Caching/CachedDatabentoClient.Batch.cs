@@ -95,7 +95,6 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>What was saved, and the days left out</returns>
         /// <exception cref="InvalidDataException">The folder is not one the cache takes: no metadata, CSV files, symbols other than raw, or a schema the cache does not hold</exception>
-        /// <exception cref="NotSupportedException">An mbo folder is not split by symbol and by day, or one of its data files holds more than one symbol-day</exception>
         /// <exception cref="InvalidOperationException">The client is not the cache's <see cref="CacheRole.Owner"/></exception>
         public Task<BatchReport> IngestBatchFolderAsync(string folder, CancellationToken cancellationToken = default)
         {
@@ -112,7 +111,6 @@ namespace Databento.CSharpApiClient.Caching
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>What was saved, and the days left out</returns>
         /// <exception cref="InvalidDataException">The folder is not one the cache takes: no metadata, CSV files, symbols other than raw, or a schema the cache does not hold</exception>
-        /// <exception cref="NotSupportedException">An mbo folder is not split by symbol and by day, or one of its data files holds more than one symbol-day</exception>
         /// <exception cref="InvalidOperationException">The client is not the cache's <see cref="CacheRole.Owner"/></exception>
         public Task<BatchReport> IngestBatchFolderAsync(string folder, IProgress<BatchProgress> progress, CancellationToken cancellationToken = default)
         {
