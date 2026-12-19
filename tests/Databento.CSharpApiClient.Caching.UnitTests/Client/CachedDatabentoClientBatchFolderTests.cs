@@ -301,6 +301,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 string folder = CopySample(fixture, "A_dbn_zstd_day");
                 Rewrite(Path.Combine(folder, "metadata.json"), "\"SPXW  261016P06600000\"", "\"SPXW  261016P06600000\",\n            \"" + quiet + "\"");
 
+                WriteManifest(folder);
                 BatchReport report = await client.IngestBatchFolderAsync(folder);
 
                 Assert.AreEqual(0, report.SymbolDaysSavedEmpty);
@@ -318,6 +319,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 string folder = CopySample(fixture, "A_dbn_zstd_day");
                 Rewrite(Path.Combine(folder, "metadata.json"), "\"SPXW  261016C06600000\",\n            \"SPXW  261016P06600000\"", "\"SPXW  261016C06600000\"");
 
+                WriteManifest(folder);
                 BatchReport report = await client.IngestBatchFolderAsync(folder);
 
                 Assert.AreEqual(2, report.SymbolDaysSaved);
@@ -367,6 +369,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                         .Replace("\"date\": \"2026-10-16\",\r\n        \"condition\": \"available\"", "\"date\": \"2026-10-16\",\r\n        \"condition\": \"degraded\""));
                 Assert.IsTrue(File.ReadAllText(condition).Contains("degraded", StringComparison.Ordinal));
 
+                WriteManifest(folder);
                 BatchReport report = await client.IngestBatchFolderAsync(folder);
 
                 Assert.AreEqual(2, report.SymbolDaysSaved);
@@ -435,6 +438,73 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 StringAssert.Contains(refused.Message, "opra-pillar-20261016.cbbo-1m.copy.dbn.zst");
                 Assert.IsNull(fixture.ReadCbboDayFile(Call, First));
+            }
+        }
+
+        [TestMethod]
+        [DataRow("condition.json", "2026-10-16", "2026-10-17", DisplayName = "a condition.json whose day was changed after the manifest was written")]
+        [DataRow("metadata.json", "1792022400000000000", "1792108800000000000", DisplayName = "a metadata.json whose start was changed after the manifest was written")]
+        public async Task IngestBatchFolderAsync_JobFileOfItsListedSizeButAnotherHash_IsRefused_AndNoDayOfTheFolderSaved(string fileName, string from, string to)
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                string folder = CopySample(fixture, "A_dbn_zstd_day");
+                string path = Path.Combine(folder, fileName);
+                string text = File.ReadAllText(path);
+                Assert.IsTrue(text.Contains(from, StringComparison.Ordinal), from);
+                File.WriteAllText(path, ReplaceFirst(text, from, to));
+
+                InvalidDataException refused = await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(folder));
+
+                StringAssert.Contains(refused.Message, fileName);
+                StringAssert.Contains(refused.Message, "SHA-256");
+                Assert.IsNull(fixture.ReadCbboDayFile(Call, First));
+            }
+        }
+
+        [TestMethod]
+        [DataRow(null, "is missing", DisplayName = "a symbology.json the manifest lists, left out of the copy")]
+        [DataRow("{\"result\":[1]}", "SHA-256", DisplayName = "a symbology.json the manifest lists, edited at its size")]
+        public async Task IngestBatchFolderAsync_ListedSymbologyMissingOrEdited_IsRefused_AndNoDayOfTheFolderSaved(string edited, string reason)
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                string folder = CopySample(fixture, "A_dbn_zstd_day");
+                string path = Path.Combine(folder, "symbology.json");
+                File.WriteAllText(path, "{\"result\":[0]}");
+                WriteManifest(folder);
+                if(edited == null)
+                {
+                    File.Delete(path);
+                }
+                else
+                {
+                    File.WriteAllText(path, edited);
+                }
+
+                InvalidDataException refused = await Assert.ThrowsExceptionAsync<InvalidDataException>(() => client.IngestBatchFolderAsync(folder));
+
+                StringAssert.Contains(refused.Message, "symbology.json");
+                StringAssert.Contains(refused.Message, reason);
+                Assert.IsNull(fixture.ReadCbboDayFile(Call, First));
+            }
+        }
+
+        [TestMethod]
+        public async Task IngestBatchFolderAsync_ListedSymbologyAsListed_IsIngested()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                string folder = CopySample(fixture, "A_dbn_zstd_day");
+                File.WriteAllText(Path.Combine(folder, "symbology.json"), "{\"result\":[0]}");
+                WriteManifest(folder);
+
+                await client.IngestBatchFolderAsync(folder);
+
+                Assert.IsNotNull(fixture.ReadCbboDayFile(Call, First));
             }
         }
 
@@ -601,15 +671,20 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         /// <summary>
-        /// Writes a <c>manifest.json</c> listing every data file of a folder at its size and SHA-256, as Databento lists a job's files
+        /// Writes a <c>manifest.json</c> listing every file of a folder at its size and SHA-256, as Databento lists a job's files, so a folder a test made reads as Databento's own
         /// </summary>
         private static void WriteManifest(string folder)
         {
-            string[] nonData = { "metadata.json", "condition.json", "manifest.json", "symbology.json" };
             IEnumerable<string> entries = Directory.GetFiles(folder)
-                .Where(path => !nonData.Contains(Path.GetFileName(path)))
+                .Where(path => Path.GetFileName(path) != "manifest.json")
                 .Select(path => Invariant($"{{ \"filename\": \"{Path.GetFileName(path)}\", \"size\": {new FileInfo(path).Length}, \"hash\": \"sha256:{Sha256Hex(path)}\" }}"));
             File.WriteAllText(Path.Combine(folder, "manifest.json"), "{ \"job_id\": \"OPRA-20261124-SAMPLEJOBB\", \"files\": [ " + string.Join(", ", entries) + " ] }");
+        }
+
+        private static string ReplaceFirst(string text, string from, string to)
+        {
+            int at = text.IndexOf(from, StringComparison.Ordinal);
+            return text.Substring(0, at) + to + text.Substring(at + from.Length);
         }
 
         internal static string Sha256Hex(string path)

@@ -89,8 +89,8 @@ namespace Databento.CSharpApiClient.Caching
 
         /// <summary>
         /// Saves a Databento batch download folder made by any tool as day files: DBN or JSON, zstd or not, split by day, week, month or none, by symbol or by size.
-        /// Only the final days its range holds whole are saved, settled by the client's clock and available, and a symbol-day the cache holds is left as it is. Every data file is
-        /// checked against the size and SHA-256 <c>manifest.json</c> lists before any day is saved.
+        /// Only the final days its range holds whole are saved, settled by the client's clock and available, and a symbol-day the cache holds is left as it is. Every file
+        /// <c>manifest.json</c> lists, <c>metadata.json</c>, <c>condition.json</c> and <c>symbology.json</c> among them, must be there at its size and SHA-256 before any day is saved.
         /// </summary>
         /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it, and its <c>manifest.json</c>, which a folder split by size needs</param>
         /// <param name="cancellationToken">Cancellation token</param>

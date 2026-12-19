@@ -19,6 +19,8 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         private const string ConditionFileName = "condition.json";
 
+        private const string ManifestFileName = "manifest.json";
+
         private const string Sha256HashPrefix = "sha256:";
 
         private const string DateFormat = "yyyy-MM-dd";
@@ -26,7 +28,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <summary>
         /// The folder's own files, which hold no records
         /// </summary>
-        private static readonly HashSet<string> NonDataFileNames = new(StringComparer.OrdinalIgnoreCase) { MetadataFileName, ConditionFileName, "manifest.json", "symbology.json" };
+        private static readonly HashSet<string> NonDataFileNames = new(StringComparer.OrdinalIgnoreCase) { MetadataFileName, ConditionFileName, ManifestFileName, "symbology.json" };
 
         private BatchFolder()
         {
@@ -87,8 +89,8 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// <returns>The folder</returns>
         /// <exception cref="DirectoryNotFoundException">There is no such folder</exception>
         /// <exception cref="InvalidDataException">The folder is no batch download this cache takes: no <c>metadata.json</c> or <c>condition.json</c>, a query of other than raw symbols, CSV files,
-        /// data files that are not the query's encoding, a data file that is not as <c>manifest.json</c> lists it or that it does not list, or a folder split by size with no manifest</exception>
-        /// <exception cref="IOException">A data file cannot be read to be hashed</exception>
+        /// data files that are not the query's encoding, a file that is not as <c>manifest.json</c> lists it, a data file it does not list, or a folder split by size with no manifest</exception>
+        /// <exception cref="IOException">A listed file cannot be read to be hashed</exception>
         public static BatchFolder Read(string path, bool filesChecked = false, CancellationToken cancellationToken = default)
         {
             ArgumentException.ThrowIfNullOrEmpty(path);
@@ -186,15 +188,16 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Checks every data file <c>manifest.json</c> lists is in the folder at its listed size and SHA-256, and that it lists every data file there, so a folder copied in part, or a file
-        /// damaged or added from another download, is refused before any day is saved. A folder split by size needs a manifest, as nothing else tells a missing part; a job's own
-        /// download, whose files were checked as they came, needs neither the manifest nor the hashes.
+        /// Checks every file <c>manifest.json</c> lists is in the folder at its listed size and SHA-256, its <c>metadata.json</c>, <c>condition.json</c> and <c>symbology.json</c>
+        /// among them, and that it lists every data file there, so a folder copied in part, or a file damaged, edited or added from another download, is refused before any day is
+        /// saved. A folder split by size needs a manifest, as nothing else tells a missing part; a job's own download, whose files were checked as they came, needs neither the
+        /// manifest nor the hashes.
         /// </summary>
-        /// <exception cref="InvalidDataException">A listed data file is missing, of another size or another SHA-256, or listed with no SHA-256, a data file is not listed, or a folder
+        /// <exception cref="InvalidDataException">A listed file is missing, of another size or another SHA-256, or listed with no SHA-256, a data file is not listed, or a folder
         /// split by size has no manifest</exception>
         private static void CheckAgainstManifest(string path, List<string> dataFiles, bool splitBySize, bool filesChecked, CancellationToken cancellationToken)
         {
-            string manifestPath = Path.Combine(path, "manifest.json");
+            string manifestPath = Path.Combine(path, ManifestFileName);
             if(!File.Exists(manifestPath))
             {
                 if(splitBySize && !filesChecked)
@@ -211,7 +214,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                 foreach(JsonElement fileEntry in manifest.RootElement.GetProperty("files").EnumerateArray())
                 {
                     string name = fileEntry.GetProperty("filename").GetString();
-                    if(NonDataFileNames.Contains(name))
+                    if(string.Equals(Path.GetFileName(name), ManifestFileName, StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
@@ -240,7 +243,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Checks a data file's SHA-256 is the one its manifest entry lists
+        /// Checks a file's SHA-256 is the one its manifest entry lists
         /// </summary>
         /// <exception cref="InvalidDataException">The entry lists no SHA-256, or the file has another</exception>
         private static void ThrowIfOtherHash(string filePath, string name, JsonElement fileEntry, CancellationToken cancellationToken)
