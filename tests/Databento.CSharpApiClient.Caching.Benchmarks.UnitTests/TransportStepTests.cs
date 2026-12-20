@@ -85,6 +85,21 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             StringAssert.Contains(report, "| zstd day files filtered |");
         }
 
+        [TestMethod]
+        public async Task RunAsync_CacheWithMbo_SendsItsOtherSchemasAndLeavesTheOrderBookOut()
+        {
+            using TestCache source = new();
+            source.WriteBbo("MESH5", Day, records: 30);
+            source.WriteMbo("ESH5", Day, 30, TimeSpan.FromMinutes(1));
+            BenchmarkSettings settings = Settings(source);
+            await ImportStep.RunAsync(settings, CancellationToken.None);
+
+            await TransportStep.RunAsync(settings, RealCache.List(settings.ReferenceRoot), CancellationToken.None);
+
+            // a response of an order-book day is several GB: the step measures responses of the other schemas only
+            CollectionAssert.AreEqual(new[] { "bbo-1m" }, StepResult.ReadAll(settings.ResultsFolder)["transport"].Transport.Select(result => result.Schema).Distinct().ToArray());
+        }
+
         private static TransportEncodingResult Model(TransportResult result, string model)
         {
             return result.Encodings.Single(encoding => encoding.Encoding == model);

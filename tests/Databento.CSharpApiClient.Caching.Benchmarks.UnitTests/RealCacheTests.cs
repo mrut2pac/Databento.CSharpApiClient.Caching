@@ -67,6 +67,32 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
         }
 
         [TestMethod]
+        public void List_MboDayFile_ListsItFromItsDbnDayFile()
+        {
+            using TestCache cache = new();
+            string written = cache.WriteMbo("ESZ6", Day1, 10, TimeSpan.FromMinutes(1));
+
+            RealCache listed = RealCache.List(cache.Root);
+
+            Assert.AreEqual("GLBX.MDP3 mbo", listed.Groups.Single().Dataset + " " + listed.Groups.Single().Schema);
+            Assert.AreEqual(written, listed.PathOf(listed.Groups[0].SymbolDays.Single()));
+            StringAssert.EndsWith(written, ".dbnday");
+        }
+
+        [TestMethod]
+        public void List_MboDayFileAsDbnZst_LeavesItOutAsTheCacheDoes()
+        {
+            using TestCache cache = new();
+            cache.WriteMboAsDbnZst("ESZ6", Day1, 10);
+            string kept = cache.WriteMbo("ESZ6", Day2, 10, TimeSpan.FromMinutes(1));
+
+            RealCache listed = RealCache.List(cache.Root);
+
+            Assert.AreEqual(1, listed.SymbolDayCount);
+            Assert.AreEqual(kept, listed.PathOf(listed.Groups[0].SymbolDays[0]));
+        }
+
+        [TestMethod]
         public void List_NoMetadata_Throws()
         {
             using TestCache cache = new();

@@ -65,7 +65,38 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             StringAssert.Contains(report, "| Cache | Order | Readers | Pass | Mean |");
             StringAssert.Contains(report, "| archive | random | 1 | first |");
             StringAssert.Contains(report, "- Random reads over the archive took");
+            Assert.IsFalse(report.Contains("UTC hour", StringComparison.Ordinal), "with no order-book pass the report says nothing of hours");
             AssertTablesAreSquare(report);
+        }
+
+        [TestMethod]
+        public void Write_SyntheticDataWithAnOrderBookInstrument_GivesEveryRowItsSchema_AndSaysAnOrderBookReadIsAnHour()
+        {
+            using TestCache source = new();
+            BenchmarkSettings settings = Settings(source, real: false);
+            StepResult dayFiles = Queries((null, null), ("GLBX.MDP3", "mbo"));
+            dayFiles.Name = "query-dayfiles";
+            Dictionary<string, StepResult> results = new() { ["query-dayfiles"] = dayFiles, ["query-archive"] = Queries((null, null), ("GLBX.MDP3", "mbo")) };
+
+            string report = ReportWriter.Write(settings, new SyntheticMarket(settings), results);
+
+            StringAssert.Contains(report, "| Cache | Schema | Order | Readers | Mean |");
+            StringAssert.Contains(report, "| day files | quotes | random | 1 |");
+            StringAssert.Contains(report, "| archive | GLBX.MDP3 mbo | random | 1 | first |");
+            StringAssert.Contains(report, "an mbo read is one UTC hour of a symbol-day through `StreamMboAsync`");
+            AssertTablesAreSquare(report);
+        }
+
+        [TestMethod]
+        public void Write_RealCacheWithMbo_SaysAnOrderBookReadIsAnHour()
+        {
+            using TestCache source = new();
+            Dictionary<string, StepResult> results = new() { ["query-archive"] = Queries(("GLBX.MDP3", "bbo-1m"), ("GLBX.MDP3", "mbo")) };
+
+            string report = ReportWriter.Write(Settings(source, real: true), null, results);
+
+            StringAssert.Contains(report, "| archive | GLBX.MDP3 mbo | sequential | 8 | first |");
+            StringAssert.Contains(report, "an mbo read is one UTC hour of a symbol-day through `StreamMboAsync`");
         }
 
         [TestMethod]

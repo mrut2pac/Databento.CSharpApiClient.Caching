@@ -32,13 +32,22 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 Transport = new List<TransportResult>(),
             };
 
+            bool hinted = false;
             for(int index = 0; index < reference.Groups.Count; ++index)
             {
                 SchemaGroup group = reference.Groups[index];
                 RecordSchema schema = RecordSchema.Get(group.Schema);
-                using StoredBlocks stored = await StoredBlocks.OpenAsync(settings.CacheRoot, group.Dataset, group.Schema, cancellationToken).ConfigureAwait(false);
-                if(stored.IsEmpty && index == 0)
+                if(schema.IsOrderBook)
                 {
+                    // a response of a day, a month or a chain of it would be several GB of records in memory at once
+                    Console.WriteLine(Invariant($"  {group.Dataset} {group.Schema} is an order book's: its responses are not measured"));
+                    continue;
+                }
+
+                using StoredBlocks stored = await StoredBlocks.OpenAsync(settings.CacheRoot, group.Dataset, group.Schema, cancellationToken).ConfigureAwait(false);
+                if(stored.IsEmpty && !hinted)
+                {
+                    hinted = true;
                     Console.WriteLine("  No DbnPack file in the cache, so no stored blocks are sent; compact it to DbnPack first to send them");
                 }
 

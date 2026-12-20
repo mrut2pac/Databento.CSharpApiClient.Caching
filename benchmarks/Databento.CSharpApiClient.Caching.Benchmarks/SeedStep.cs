@@ -52,7 +52,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 string folder = DayFileName.GetMonthDirectory(settings.CacheRoot, dataset, schema, instrumentDay.Day.Year, instrumentDay.Day.Month);
                 foreach(SyntheticContract contract in market.ListContracts(instrumentDay.Instrument, instrumentDay.Day))
                 {
-                    string path = DayFileName.GetPath(folder, contract.Symbol, instrumentDay.Day, CacheMetadata.UtcCutoff);
+                    string path = DayFileName.GetPath(folder, contract.Symbol, instrumentDay.Day, CacheMetadata.UtcCutoff, DayFileName.GetExtension(schema));
                     if(File.Exists(path))
                     {
                         Interlocked.Increment(ref kept);
@@ -60,9 +60,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     }
 
                     object[] dayRecords = market.CreateRecords(contract, instrumentDay.Day);
-                    bool saved = instrumentDay.Instrument.Kind == InstrumentKind.Option
-                        ? await WriteAsync(path, DayFileFormats.Cbbo1Min, dataset, contract.Symbol, instrumentDay.Day, dayRecords, ct).ConfigureAwait(false)
-                        : await WriteAsync(path, DayFileFormats.Bbo1Min, dataset, contract.Symbol, instrumentDay.Day, dayRecords, ct).ConfigureAwait(false);
+                    bool saved = instrumentDay.Instrument.Kind switch
+                    {
+                        InstrumentKind.Option => await WriteAsync(path, DayFileFormats.Cbbo1Min, dataset, contract.Symbol, instrumentDay.Day, dayRecords, ct).ConfigureAwait(false),
+                        InstrumentKind.FutureMbo => await WriteAsync(path, DayFileFormats.Mbo, dataset, contract.Symbol, instrumentDay.Day, dayRecords, ct).ConfigureAwait(false),
+                        _ => await WriteAsync(path, DayFileFormats.Bbo1Min, dataset, contract.Symbol, instrumentDay.Day, dayRecords, ct).ConfigureAwait(false),
+                    };
                     if(saved)
                     {
                         Interlocked.Increment(ref written);

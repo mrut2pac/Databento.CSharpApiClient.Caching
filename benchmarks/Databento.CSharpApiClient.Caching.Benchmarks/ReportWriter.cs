@@ -141,16 +141,19 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     + "puts in strike order, expiration by expiration. *First* is a new client; *repeat* is the same reads again on it. *Allocated a read* is the garbage each read leaves for the "
                     + "collector; *GCs* counts the collections of generations 0, 1 and 2 during the pass and *GC pause* the time they stopped the readers; *heap kept* is the managed heap "
                     + "after the pass and a full collection, with the client still open.");
+            AppendOrderBookNote(text, results);
             text.AppendLine();
             int queriesTable = text.Length;
-            text.AppendLine(Invariant($"| Cache |{SchemaHeader(settings)} Order | Readers | Pass | Mean | p50 | p95 | p99 | Reads/s | Records/s | Allocated a read | GCs | GC pause | Heap kept | ")
+            bool schemas = HasSchemaColumn(settings, results);
+            text.AppendLine(Invariant($"| Cache |{SchemaHeader(schemas)} Order | Readers | Pass | Mean | p50 | p95 | p99 | Reads/s | Records/s | Allocated a read | GCs | GC pause | Heap kept | ")
                 + Invariant($"Peak working set | Peak committed |"));
-            text.AppendLine(Invariant($"|---|{SchemaRule(settings)}---|--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|"));
+            text.AppendLine(Invariant($"|---|{SchemaRule(schemas)}---|--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|"));
             foreach(StepResult step in results.Values.Where(step => step.Name.StartsWith("query-", StringComparison.Ordinal)).OrderBy(step => step.FinishedUtc))
             {
                 foreach(QueryPassResult pass in step.Queries)
                 {
-                    text.AppendLine(Invariant($"| {CacheName(step.Name.Substring(6))} |{SchemaCell(pass)} {pass.Order} | {pass.Readers} | {(pass.Repeat ? "repeat" : "first")} | {pass.MeanMs:N2} ms ")
+                    text.AppendLine(Invariant($"| {CacheName(step.Name.Substring(6))} |{SchemaCell(pass, schemas)} {pass.Order} | {pass.Readers} | {(pass.Repeat ? "repeat" : "first")} ")
+                        + Invariant($"| {pass.MeanMs:N2} ms ")
                         + Invariant($"| {pass.P50Ms:N2} ms | {pass.P95Ms:N2} ms | {pass.P99Ms:N2} ms ")
                         + Invariant($"| {pass.QueriesPerSecond:N0} | {Records(pass.RecordsPerSecond)} | {pass.AllocatedBytesPerRead / 1024:N0} KB | {Collections(pass)} ")
                         + Invariant($"| {(pass.GcPauseMs.HasValue ? Invariant($"{pass.GcPauseMs:N1} ms") : NotMeasured)} | {pass.RetainedHeapMB:N0} MB ")
@@ -405,13 +408,15 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             text.AppendLine();
             text.AppendLine("Reading one contract's day, first pass on a new client. *Day files* is the cache as downloads leave it; *archive* is after compaction into monthly archive files, in "
                 + "the format the compact step names; *unpacked* is the restored archive unpacked back into day files.");
+            AppendOrderBookNote(text, results);
             text.AppendLine();
             int summaryTable = text.Length;
-            text.AppendLine(Invariant($"| Cache |{SchemaHeader(settings)} Order | Readers | Mean | p99 | Reads/s | Peak working set |"));
-            text.AppendLine(Invariant($"|---|{SchemaRule(settings)}---|--:|--:|--:|--:|--:|"));
+            bool schemas = HasSchemaColumn(settings, results);
+            text.AppendLine(Invariant($"| Cache |{SchemaHeader(schemas)} Order | Readers | Mean | p99 | Reads/s | Peak working set |"));
+            text.AppendLine(Invariant($"|---|{SchemaRule(schemas)}---|--:|--:|--:|--:|--:|"));
             foreach((string cache, QueryPassResult pass) in passes)
             {
-                text.AppendLine(Invariant($"| {CacheName(cache)} |{SchemaCell(pass)} {pass.Order} | {pass.Readers} | {pass.MeanMs:N1} ms | {pass.P99Ms:N1} ms ")
+                text.AppendLine(Invariant($"| {CacheName(cache)} |{SchemaCell(pass, schemas)} {pass.Order} | {pass.Readers} | {pass.MeanMs:N1} ms | {pass.P99Ms:N1} ms ")
                     + Invariant($"| {pass.QueriesPerSecond:N0} | {Megabytes(pass.PeakWorkingSetMB)} |"));
             }
 
@@ -467,8 +472,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 && compact.Values.TryGetValue("RowsWritten", out double rows)
                 && rows > 0)
             {
-                text.AppendLine(Invariant($"- The synthetic quotes are random walks, and the archive holds {bytes / rows:N1} bytes a record here. Real quotes compress differently, so an archive of ")
-                    + Invariant($"real data has another size for the same records."));
+                string records = settings.Instruments.Any(instrument => instrument.IsOrderBook) ? "quotes and order book are" : "quotes are";
+                text.AppendLine(Invariant($"- The synthetic {records} random walks, and the archive holds {bytes / rows:N1} bytes a record here, all schemas together. Real data compresses ")
+                    + Invariant($"differently, so an archive of real data has another size for the same records."));
             }
 
             if(!results.TryGetValue("query-archive", out StepResult archive))
@@ -549,21 +555,58 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Gets a query table's schema column header, which a run on a real cache has and generated data does not
+        /// Tells whether the query tables have a schema column: a run on a real cache has one, and generated data has one when an order-book instrument's passes are beside the quotes'
         /// </summary>
-        private static string SchemaHeader(BenchmarkSettings settings)
+        private static bool HasSchemaColumn(BenchmarkSettings settings, IReadOnlyDictionary<string, StepResult> results)
         {
-            return settings.IsRealCache ? " Schema |" : string.Empty;
+            return settings.IsRealCache || QueryPasses(results).Any(pass => pass.Schema != null);
         }
 
-        private static string SchemaRule(BenchmarkSettings settings)
+        /// <summary>
+        /// Says how an order-book schema is read, when the run read one: an hour at a time through the client's stream
+        /// </summary>
+        private static void AppendOrderBookNote(StringBuilder text, IReadOnlyDictionary<string, StepResult> results)
         {
-            return settings.IsRealCache ? "---|" : string.Empty;
+            if(QueryPasses(results).Any(pass => RecordSchema.TryGet(pass.Schema, out RecordSchema schema) && schema.IsOrderBook))
+            {
+                text.AppendLine();
+                text.AppendLine("With an order-book schema, an mbo read is one UTC hour of a symbol-day through `StreamMboAsync`, its records counted as the stream yields them and not kept, as a "
+                    + "front-month day of them is several GB; from a Parquet archive the client reads the hour's whole day, from day files and DbnPack only the slices that cover "
+                    + "it: *random* picks a symbol-day and an hour of it, *sequential* reads runs of consecutive hours of one symbol-day through its last, "
+                    + "and *reads/s* counts hours.");
+            }
         }
 
-        private static string SchemaCell(QueryPassResult pass)
+        /// <summary>
+        /// Gets every query pass of the run, of every query step
+        /// </summary>
+        private static IEnumerable<QueryPassResult> QueryPasses(IReadOnlyDictionary<string, StepResult> results)
         {
-            return pass.Schema == null ? string.Empty : Invariant($" {pass.Dataset} {pass.Schema} |");
+            return results.Values.Where(step => step.Name.StartsWith("query-", StringComparison.Ordinal)).SelectMany(step => step.Queries);
+        }
+
+        /// <summary>
+        /// Gets a query table's schema column header, when it has the column
+        /// </summary>
+        private static string SchemaHeader(bool shown)
+        {
+            return shown ? " Schema |" : string.Empty;
+        }
+
+        /// <summary>
+        /// Gets a query table's schema column rule, when it has the column
+        /// </summary>
+        private static string SchemaRule(bool shown)
+        {
+            return shown ? "---|" : string.Empty;
+        }
+
+        /// <summary>
+        /// Gets a row's schema cell: its dataset and schema, or <c>quotes</c> for generated quotes, which mix them
+        /// </summary>
+        private static string SchemaCell(QueryPassResult pass, bool shown)
+        {
+            return !shown ? string.Empty : pass.Schema == null ? " quotes |" : Invariant($" {pass.Dataset} {pass.Schema} |");
         }
 
         private static void AppendNotMeasuredNote(StringBuilder text, int tableStart)

@@ -9,7 +9,7 @@ using Databento.CSharpApiClient.DataModel.Json;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// Invented market data in Databento's record shapes: contracts listed each weekday and one quote a minute for each, all derived from the settings' seed,
+    /// Invented market data in Databento's record shapes: contracts listed each weekday and one quote a minute for each, or a day of order-book events, all derived from the settings' seed,
     /// so the same settings always give the same contracts and the same records. Nothing here is real market data.
     /// </summary>
     /// <remarks>
@@ -85,7 +85,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// </summary>
         public static string GetSchema(InstrumentSettings instrument)
         {
-            return instrument.Kind == InstrumentKind.Option ? Schema.ConsolidatedBBO1Min : Schema.Bbo1Min;
+            return instrument.Kind switch
+            {
+                InstrumentKind.Option => Schema.ConsolidatedBBO1Min,
+                InstrumentKind.FutureMbo => Schema.Mbo,
+                _ => Schema.Bbo1Min,
+            };
         }
 
         /// <summary>
@@ -97,7 +102,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
-        /// Generates a contract's records of a day: <see cref="CbboRecordJson"/> for an option, <see cref="BboRecordJson"/> for a future
+        /// Generates a contract's records of a day: <see cref="CbboRecordJson"/> for an option, <see cref="BboRecordJson"/> for a future, <see cref="MboRecordJson"/> for a future's order book
         /// </summary>
         public object[] CreateRecords(SyntheticContract contract, DateTime day)
         {
@@ -105,6 +110,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             Random random = new(Hash(this.settings.Seed, contract.Symbol + day.ToString("yyyyMMdd", CultureInfo.InvariantCulture)));
             double underlying = this.GetOpen(instrument.Root, day);
             uint instrumentId = (uint)Hash(0, contract.Symbol);
+            if(instrument.IsOrderBook)
+            {
+                return CreateOrderBookRecords(instrument, day, instrumentId, underlying, random);
+            }
+
             double daysToExpiration = Math.Max(0.0, (contract.Expiration - day).TotalDays);
             object[] records = new object[instrument.RecordsPerDay];
             for(int index = 0; index < records.Length; ++index)
@@ -182,6 +192,65 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                         AskCount = (uint)random.Next(1, 30),
                     },
                 },
+            };
+        }
+
+        /// <summary>
+        /// Generates a day of order-book events, evenly spaced from the instrument's first minute to the day's end, each received half a step after it happened: orders added,
+        /// cancelled and modified a few ticks from a price that wanders, and some traded and filled. They need not make a book that adds up, only records of its shape.
+        /// </summary>
+        private static object[] CreateOrderBookRecords(InstrumentSettings instrument, DateTime day, uint instrumentId, double underlying, Random random)
+        {
+            DateTime first = day.AddMinutes(instrument.FirstMinuteUtc);
+            long step = (day.AddDays(1) - first).Ticks / instrument.RecordsPerDay;
+            object[] records = new object[instrument.RecordsPerDay];
+
+            // the exchange numbers orders as they come, so a day's order IDs climb, as real ones do, rather than spread over all 64 bits
+            ulong orderId = (ulong)random.NextInt64(1L << 40, 1L << 44);
+            for(int index = 0; index < records.Length; ++index)
+            {
+                underlying *= Math.Exp(0.00002 * NextGaussian(random));
+                double bid = Math.Round(underlying * 4) / 4;
+                bool buyer = random.Next(2) == 0;
+                double ticks = 0.25 * random.Next(10);
+                DateTime time = first.AddTicks(step * index);
+                records[index] = new MboRecordJson
+                {
+                    Header = new RecordHeaderJson
+                    {
+                        RecordType = RType.Mbo,
+                        PublisherId = GlobexPublisherId,
+                        InstrumentId = instrumentId,
+                        TsEventUtc = time,
+                    },
+                    TsReceivedUtc = time.AddTicks(step / 2),
+                    Action = PickAction(random.NextDouble()),
+                    Side = buyer ? TradeAggressor.Buyer : TradeAggressor.Seller,
+                    Price = buyer ? bid - ticks : bid + 0.25 + ticks,
+                    Size = (uint)random.Next(1, 20),
+                    OrderId = orderId += (ulong)random.Next(1, 64),
+                    ChannelId = 1,
+                    Flags = MessageInfoBits.Last,
+                    TsInDelta = random.Next(100, 5000),
+                    Sequence = (uint)(index + 1),
+                };
+            }
+
+            return records;
+        }
+
+        /// <summary>
+        /// Picks an order-book action from a draw from 0 to 1, about as often as a book sees each: mostly orders added and cancelled, some modified, few traded or filled
+        /// </summary>
+        private static OrderBookAction PickAction(double draw)
+        {
+            return draw switch
+            {
+                < 0.45 => OrderBookAction.Add,
+                < 0.85 => OrderBookAction.Cancel,
+                < 0.92 => OrderBookAction.Modify,
+                < 0.96 => OrderBookAction.Trade,
+                _ => OrderBookAction.Fill,
             };
         }
 

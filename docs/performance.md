@@ -73,6 +73,22 @@ The steps run one after another in one process, so a step's peak working set can
 - **Compaction took 8:02 against 2.0.0's 7:47, to the same 8.56 GB.** The unpack took 1:06:17 against 1:18:08, bound by the disk as it writes 2 million files.
 - **These are not cold-disk reads:** the operating system's file cache serves part of each first pass, and first passes over the archive vary from run to run with what it holds.
 
+## 2.4.0's mbo on synthetic data
+
+The benchmark app reads mbo since 2.4.0: an hour of a symbol-day at a time through `StreamMboAsync`, the records counted as they come and not kept, each hour checked against the generated day cut to it. The mini suite, `benchmark-mini.json`, adds ES's order book at 200,000 records a day, about 8,300 an hour, over 260 days; its Parquet archive, the suite's default, gives an hour's whole day, while day files give only the slices that cover it. Every hour read matched.
+
+| An hour of ES mbo, first pass | Mean | p99 | Hours a second | Records a second |
+|---|--:|--:|--:|--:|
+| Day files, random, 1 reader | 3.9 ms | 8.9 ms | 259 | 2.2 M |
+| Day files, random, 8 readers | 2.6 ms | 3.6 ms | 3,070 | 25.6 M |
+| Parquet archive, random, 1 reader | 54.2 ms | 335.2 ms | 18 | 154 K |
+| Parquet archive, random, 8 readers | 105.7 ms | 548.9 ms | 75 | 624 K |
+| Parquet archive, sequential, 8 readers | 229.8 ms | 687.3 ms | 34 | 284 K |
+
+- **An hour from day files reads in a few milliseconds and keeps almost nothing:** 4 MB of heap after the pass, as the stream holds one slice at a time.
+- **From a Parquet archive an hour costs its whole day,** about 15 times a day file's hour; sequential reads with eight readers take turns on a file's single open reader, as quotes' do.
+- **Windows' scheduled defragmentation ran during the restored copy's passes and the unpack,** so those times in [the report](../benchmarks/results/2.4.0-mini-mbo.md) are upper bounds; the passes above ran on an idle machine. The full suite measures mbo, and a DbnPack archive's hours, from the next release on.
+
 ## Compared with earlier releases
 
 | | 1.8.0 Parquet | 1.10.0 Parquet | 1.8.0 DbnPack | 1.10.0 DbnPack | 1.11.0 DbnPack | 2.0.0 DbnPack | 2.4.0 DbnPack |
@@ -94,7 +110,7 @@ Since 1.8.0, day files are written as one zstd frame that states its size and re
 
 ## Full reports
 
-- 2.4.0: [on real data](../benchmarks/results/2.4.0-real-dbnpack.md) and [on synthetic data](../benchmarks/results/2.4.0-dbnpack.md), DbnPack archive
+- 2.4.0: [on real data](../benchmarks/results/2.4.0-real-dbnpack.md) and [on synthetic data](../benchmarks/results/2.4.0-dbnpack.md), DbnPack archive; [the mini suite with ES's mbo](../benchmarks/results/2.4.0-mini-mbo.md), Parquet archive
 - 2.0.0, also the figures of 2.2.0 and 2.3.0: [on real data](../benchmarks/results/2.0.0-real-dbnpack.md) and [on synthetic data](../benchmarks/results/2.0.0-dbnpack.md), DbnPack archive
 - 1.11.0: [on real data](../benchmarks/results/1.11.0-real-dbnpack.md) and [on synthetic data](../benchmarks/results/1.11.0-dbnpack.md), DbnPack archive
 - 1.10.0: on real data, [Parquet archive](../benchmarks/results/1.10.0-real.md) and [DbnPack archive](../benchmarks/results/1.10.0-real-dbnpack.md); on synthetic data, [Parquet archive](../benchmarks/results/1.10.0.md) and [DbnPack archive](../benchmarks/results/1.10.0-dbnpack.md)

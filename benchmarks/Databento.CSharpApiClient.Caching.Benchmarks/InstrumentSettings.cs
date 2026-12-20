@@ -4,7 +4,7 @@ using System.Linq;
 namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
-    /// One root the benchmark generates contracts of: an OPRA option root (<c>cbbo-1m</c>) or a CME future root (<c>bbo-1m</c>)
+    /// One root the benchmark generates contracts of: an OPRA option root (<c>cbbo-1m</c>), a CME future root (<c>bbo-1m</c>) or a CME future root's order book (<c>mbo</c>)
     /// </summary>
     internal sealed class InstrumentSettings
     {
@@ -40,7 +40,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public int Expirations { get; set; } = 1;
 
         /// <summary>
-        /// Gets or sets the records each contract has each day, one a minute.
+        /// Gets or sets the records each contract has each day: one a minute, or for <see cref="InstrumentKind.FutureMbo"/> spread evenly from <see cref="FirstMinuteUtc"/> to the day's end.
         /// </summary>
         public int RecordsPerDay { get; set; } = 390;
 
@@ -53,6 +53,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// Gets the number of contracts quoted each day, before strikes of zero or below are left out.
         /// </summary>
         public int ContractsPerDay => this.Kind == InstrumentKind.Option ? this.Expirations * this.StrikesPerSide * 2 * 2 : this.Expirations;
+
+        /// <summary>
+        /// Gets whether the root's records are an order book's, which a query reads an hour at a time.
+        /// </summary>
+        public bool IsOrderBook => this.Kind == InstrumentKind.FutureMbo;
 
         /// <summary>
         /// Checks the settings
@@ -70,7 +75,14 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 throw new InvalidDataException(Invariant($"{this.Root}: Price, StrikeStep, StrikesPerSide and Expirations must be above zero."));
             }
 
-            if(this.RecordsPerDay < 1 || this.FirstMinuteUtc < 0 || this.FirstMinuteUtc + this.RecordsPerDay > 1440)
+            if(this.IsOrderBook)
+            {
+                if(this.RecordsPerDay < 1 || this.FirstMinuteUtc < 0 || this.FirstMinuteUtc >= 1440)
+                {
+                    throw new InvalidDataException(Invariant($"{this.Root}: RecordsPerDay must be above zero and FirstMinuteUtc {this.FirstMinuteUtc} a minute of the day, 0 to 1439."));
+                }
+            }
+            else if(this.RecordsPerDay < 1 || this.FirstMinuteUtc < 0 || this.FirstMinuteUtc + this.RecordsPerDay > 1440)
             {
                 throw new InvalidDataException(Invariant($"{this.Root}: FirstMinuteUtc {this.FirstMinuteUtc} plus RecordsPerDay {this.RecordsPerDay} must fit in a day of 1440 minutes."));
             }

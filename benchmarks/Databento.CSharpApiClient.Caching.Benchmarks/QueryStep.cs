@@ -13,8 +13,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
 {
     /// <summary>
     /// Reads whole symbol-days through the cached client in <see cref="CacheMode.CacheOnly"/>, as a caller asks for a contract's day, in random order and in runs of neighboring contracts,
-    /// and times each read. Every field of every record read is checked against the records the generator makes for it, or on a real cache against its imported day file,
-    /// so a fast wrong answer cannot pass.
+    /// and times each read; an order-book schema's symbol-day is read an hour at a time through the client's stream, at random and in runs of consecutive hours. Every field of every
+    /// record read is checked against the records the generator makes for it, or on a real cache against its imported day file, so a fast wrong answer cannot pass.
     /// </summary>
     internal static class QueryStep
     {
@@ -29,8 +29,8 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         private static string firstMismatch;
 
         /// <summary>
-        /// Runs the query passes on a cache: on generated data, one set of passes over every instrument; on a real cache, one set for each dataset and schema it holds,
-        /// as a second's data reads far slower than a minute's
+        /// Runs the query passes on a cache: on generated data, one set of passes over every quote instrument and one for each order-book instrument; on a real cache, one set for each
+        /// dataset and schema it holds, as a second's data reads far slower than a minute's
         /// </summary>
         /// <param name="settings">The run's settings</param>
         /// <param name="market">The generated data, or <c>null</c> on a real cache</param>
@@ -59,7 +59,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             }
 
             long mismatches = 0;
-            foreach(QuerySet set in real == null ? new[] { SyntheticSet(settings, market) } : real.Groups.Select((group, index) => RealSet(settings, real, group, index)))
+            foreach(QuerySet set in real == null ? SyntheticSets(settings, market) : real.Groups.Select((group, index) => RealSet(settings, real, group, index)))
             {
                 foreach(int readers in settings.QueryParallelism)
                 {
@@ -82,8 +82,10 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                                 + Invariant($" peak {pass.PeakWorkingSetMB,5:N0} MB working set, {pass.PeakPrivateMemoryMB,5:N0} MB committed"));
                         }
 
-                        // the check reads every expected record again, so it runs as a pass of its own, outside the timing
-                        (_, long passMismatches) = await RunPassAsync(client, queries, readers, set.ExpectedAsync, cancellationToken).ConfigureAwait(false);
+                        // the check reads every expected record again, so it runs as a pass of its own, outside the timing; an order book's hour is checked one at a time, as it holds
+                        // the hour read, the day file's slices that cover it and the hour cut from them at once, a few GB of a front-month day's busiest hour
+                        int checkReaders = set.Schema != null && RecordSchema.Get(set.Schema).IsOrderBook ? 1 : readers;
+                        (_, long passMismatches) = await RunPassAsync(client, queries, checkReaders, set.ExpectedAsync, cancellationToken).ConfigureAwait(false);
                         mismatches += passMismatches;
                     }
                 }
@@ -97,14 +99,32 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             result.Save(settings.ResultsFolder);
             if(mismatches > 0)
             {
-                throw new InvalidDataException(Invariant($"{mismatches} reads did not return the records expected of them."));
+                throw new InvalidDataException(Invariant($"{mismatches} reads did not return the records expected of them{first}."));
             }
         }
 
         /// <summary>
-        /// The passes over generated data: every instrument together, picked as the synthetic market lists its contracts
+        /// The passes over generated data: every quote instrument together, picked as the synthetic market lists its contracts, then each order-book instrument's hours on their own
         /// </summary>
-        private static QuerySet SyntheticSet(BenchmarkSettings settings, SyntheticMarket market)
+        private static IEnumerable<QuerySet> SyntheticSets(BenchmarkSettings settings, SyntheticMarket market)
+        {
+            List<InstrumentSettings> quotes = settings.Instruments.Where(instrument => !instrument.IsOrderBook).ToList();
+            if(quotes.Count > 0)
+            {
+                yield return SyntheticQuoteSet(settings, market, quotes);
+            }
+
+            int index = 0;
+            foreach(InstrumentSettings instrument in settings.Instruments.Where(instrument => instrument.IsOrderBook))
+            {
+                yield return SyntheticOrderBookSet(settings, market, instrument, ++index);
+            }
+        }
+
+        /// <summary>
+        /// The passes over the generated quote instruments together, picked as the synthetic market lists their contracts
+        /// </summary>
+        private static QuerySet SyntheticQuoteSet(BenchmarkSettings settings, SyntheticMarket market, List<InstrumentSettings> instruments)
         {
             return new QuerySet
             {
@@ -112,12 +132,13 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 {
                     int seed = settings.Seed + (readers * 7919) + (order == "random" ? 0 : 1);
                     List<(SyntheticContract Contract, DateTime Day)> picked = order == "random"
-                        ? PickRandom(settings, market, settings.RandomQueries, seed)
-                        : PickSequential(settings, market, settings.SequentialQueries, seed);
+                        ? PickRandom(instruments, market, settings.RandomQueries, seed)
+                        : PickSequential(instruments, market, settings.SequentialQueries, seed);
                     return picked.Select(
                         pick => new Query(
                             new SymbolDay(SyntheticMarket.GetDataset(pick.Contract.Instrument), SyntheticMarket.GetSchema(pick.Contract.Instrument), pick.Contract.Symbol, pick.Day),
-                            pick.Contract))
+                            pick.Contract,
+                            null))
                         .ToList();
                 },
                 ExpectedAsync = (query, _) => Task.FromResult(Array.ConvertAll(market.CreateRecords(query.Contract, query.SymbolDay.Day), record => (IRecord)record)),
@@ -125,10 +146,59 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         }
 
         /// <summary>
+        /// The passes over one generated order-book instrument: hours of its contract-days, checked against the generated day cut to the hour
+        /// </summary>
+        private static QuerySet SyntheticOrderBookSet(BenchmarkSettings settings, SyntheticMarket market, InstrumentSettings instrument, int setIndex)
+        {
+            string dataset = SyntheticMarket.GetDataset(instrument);
+            string schemaName = SyntheticMarket.GetSchema(instrument);
+            RecordSchema schema = RecordSchema.Get(schemaName);
+            Dictionary<SymbolDay, SyntheticContract> contracts = new();
+            foreach(DateTime day in market.TradingDays)
+            {
+                foreach(SyntheticContract contract in market.ListContracts(instrument, day))
+                {
+                    contracts.Add(new SymbolDay(dataset, schemaName, contract.Symbol, day), contract);
+                }
+            }
+
+            SymbolDay[] symbolDays = contracts.Keys.ToArray();
+            return new QuerySet
+            {
+                Dataset = dataset,
+                Schema = schemaName,
+                Pick = (readers, order) => PickHours(settings, symbolDays, readers, order, setIndex).Select(hour => new Query(hour.SymbolDay, contracts[hour.SymbolDay], hour)).ToList(),
+                ExpectedAsync = (query, _) => Task.FromResult(schema.InHour(market.CreateRecords(query.Contract, query.SymbolDay.Day).Cast<IRecord>(), query.Hour)),
+            };
+        }
+
+        /// <summary>
+        /// Picks the hours of a pass of an order-book schema, with seeds of its own for each set, so two sets of as many symbol-days are not read at the same positions
+        /// </summary>
+        private static List<SymbolHour> PickHours(BenchmarkSettings settings, IReadOnlyList<SymbolDay> symbolDays, int readers, string order, int setIndex)
+        {
+            int seed = settings.Seed + (readers * 7919) + (order == "random" ? 0 : 1) + (setIndex * 104729);
+            return order == "random"
+                ? HourPicks.PickRandom(symbolDays, settings.OrderBookQueries, seed)
+                : HourPicks.PickSequential(symbolDays, settings.OrderBookQueries, seed);
+        }
+
+        /// <summary>
         /// The passes over one dataset and schema of a real cache, picked from its imported symbol-days and checked against their day files
         /// </summary>
         private static QuerySet RealSet(BenchmarkSettings settings, RealCache real, SchemaGroup group, int groupIndex)
         {
+            if(RecordSchema.Get(group.Schema).IsOrderBook)
+            {
+                return new QuerySet
+                {
+                    Dataset = group.Dataset,
+                    Schema = group.Schema,
+                    Pick = (readers, order) => PickHours(settings, group.SymbolDays, readers, order, groupIndex).Select(hour => new Query(hour.SymbolDay, null, hour)).ToList(),
+                    ExpectedAsync = (query, ct) => real.ReadExpectedHourAsync(query.Hour, ct),
+                };
+            }
+
             return new QuerySet
             {
                 Dataset = group.Dataset,
@@ -140,7 +210,7 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                     List<SymbolDay> picked = order == "random"
                         ? RealCache.PickRandom(group.SymbolDays, settings.RandomQueries, seed)
                         : RealCache.PickSequential(group.SymbolDays, settings.SequentialQueries, seed);
-                    return picked.Select(symbolDay => new Query(symbolDay, null)).ToList();
+                    return picked.Select(symbolDay => new Query(symbolDay, null, null)).ToList();
                 },
                 ExpectedAsync = (query, ct) => real.ReadExpectedAsync(query.SymbolDay, ct),
             };
@@ -182,15 +252,33 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             {
                 Query query = queries[index];
                 RecordSchema schema = RecordSchema.Get(query.SymbolDay.Schema);
+                IRecord[] read;
                 long started = Stopwatch.GetTimestamp();
-                Task reading = schema.StartReadCached(client, query.SymbolDay, ct);
-                await reading.ConfigureAwait(false);
-                latencies[index] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-                IRecord[] read = schema.RecordsOf(reading);
-                Interlocked.Add(ref records, read.Length);
+                if(query.Hour != null)
+                {
+                    // a timed stream counts its records and keeps none, so the pass holds what the stream holds; the check keeps them
+                    StreamedRead streamed = await schema.StreamCachedAsync(client, query.Hour, expected != null, ct).ConfigureAwait(false);
+                    latencies[index] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                    Interlocked.Add(ref records, streamed.Count);
+                    read = streamed.Records;
+                }
+                else
+                {
+                    Task reading = schema.StartReadCached(client, query.SymbolDay, ct);
+                    await reading.ConfigureAwait(false);
+                    latencies[index] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                    read = schema.RecordsOf(reading);
+                    Interlocked.Add(ref records, read.Length);
+                }
+
                 if(expected != null)
                 {
                     string mismatch = ReadCheck.Compare(read, await expected(query, ct).ConfigureAwait(false), schema, query.SymbolDay);
+                    if(mismatch != null && query.Hour != null)
+                    {
+                        mismatch = Invariant($"the {query.Hour.StartUtc:HH}:00 UTC hour of {mismatch}");
+                    }
+
                     if(mismatch != null)
                     {
                         Interlocked.CompareExchange(ref firstMismatch, mismatch, null);
@@ -250,13 +338,13 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             return sorted[Math.Min(sorted.Length - 1, (int)Math.Ceiling(fraction * sorted.Length) - 1)];
         }
 
-        private static List<(SyntheticContract Contract, DateTime Day)> PickRandom(BenchmarkSettings settings, SyntheticMarket market, int count, int seed)
+        private static List<(SyntheticContract Contract, DateTime Day)> PickRandom(List<InstrumentSettings> instruments, SyntheticMarket market, int count, int seed)
         {
             Random random = new(seed);
             List<(SyntheticContract Contract, DateTime Day)> queries = new(count);
             while(queries.Count < count)
             {
-                (InstrumentSettings instrument, DateTime day) = PickInstrumentDay(settings, market, random);
+                (InstrumentSettings instrument, DateTime day) = PickInstrumentDay(instruments, market, random);
                 IReadOnlyList<SyntheticContract> contracts = ListSomeContracts(market, instrument, day);
                 queries.Add((contracts[random.Next(contracts.Count)], day));
             }
@@ -264,13 +352,13 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
             return queries;
         }
 
-        private static List<(SyntheticContract Contract, DateTime Day)> PickSequential(BenchmarkSettings settings, SyntheticMarket market, int count, int seed)
+        private static List<(SyntheticContract Contract, DateTime Day)> PickSequential(List<InstrumentSettings> instruments, SyntheticMarket market, int count, int seed)
         {
             Random random = new(seed);
             List<(SyntheticContract Contract, DateTime Day)> queries = new(count);
             while(queries.Count < count)
             {
-                (InstrumentSettings instrument, DateTime day) = PickInstrumentDay(settings, market, random);
+                (InstrumentSettings instrument, DateTime day) = PickInstrumentDay(instruments, market, random);
                 IReadOnlyList<SyntheticContract> contracts = ListSomeContracts(market, instrument, day);
                 int first = random.Next(contracts.Count);
                 int length = Math.Min(Math.Min(SequentialRunLength, count - queries.Count), contracts.Count - first);
@@ -299,11 +387,11 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         /// <summary>
         /// Picks a trading day and an instrument, weighted by the contracts each lists, so every symbol-day is as likely as any other
         /// </summary>
-        private static (InstrumentSettings Instrument, DateTime Day) PickInstrumentDay(BenchmarkSettings settings, SyntheticMarket market, Random random)
+        private static (InstrumentSettings Instrument, DateTime Day) PickInstrumentDay(List<InstrumentSettings> instruments, SyntheticMarket market, Random random)
         {
             DateTime day = market.TradingDays[random.Next(market.TradingDays.Count)];
-            int pick = random.Next(settings.Instruments.Sum(instrument => instrument.ContractsPerDay));
-            foreach(InstrumentSettings instrument in settings.Instruments)
+            int pick = random.Next(instruments.Sum(instrument => instrument.ContractsPerDay));
+            foreach(InstrumentSettings instrument in instruments)
             {
                 if(pick < instrument.ContractsPerDay)
                 {
@@ -313,13 +401,13 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 pick -= instrument.ContractsPerDay;
             }
 
-            return (settings.Instruments[^1], day);
+            return (instruments[^1], day);
         }
 
         /// <summary>
-        /// A symbol-day to read, with the generated contract it is of on generated data
+        /// A symbol-day to read, with the generated contract it is of on generated data, and the hour of it to stream for an order-book schema, else <c>null</c> for the whole day
         /// </summary>
-        private sealed record Query(SymbolDay SymbolDay, SyntheticContract Contract);
+        private sealed record Query(SymbolDay SymbolDay, SyntheticContract Contract, SymbolHour Hour);
 
         /// <summary>
         /// One set of query passes: what it reads and what each read must return
@@ -327,12 +415,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         private sealed class QuerySet
         {
             /// <summary>
-            /// Gets the dataset every query of the set reads, or <c>null</c> for generated data, which mixes them.
+            /// Gets the dataset every query of the set reads, or <c>null</c> for generated quotes, which mix them.
             /// </summary>
             public string Dataset { get; init; }
 
             /// <summary>
-            /// Gets the schema every query of the set reads, or <c>null</c> for generated data, which mixes them.
+            /// Gets the schema every query of the set reads, or <c>null</c> for generated quotes, which mix them.
             /// </summary>
             public string Schema { get; init; }
 
