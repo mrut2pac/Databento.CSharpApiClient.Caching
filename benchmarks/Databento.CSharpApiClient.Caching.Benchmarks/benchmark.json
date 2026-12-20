@@ -36,6 +36,14 @@
       "Expirations": 3,
       "RecordsPerDay": 1380,
       "FirstMinuteUtc": 0
+    },
+    {
+      "Root": "ES",
+      "Kind": "FutureMbo",
+      "Price": 5000,
+      "Expirations": 1,
+      "RecordsPerDay": 200000,
+      "FirstMinuteUtc": 0
     }
   ]
 }

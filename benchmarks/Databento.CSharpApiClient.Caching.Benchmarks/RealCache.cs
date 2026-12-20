@@ -72,9 +72,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                             continue;
                         }
 
-                        // the cache reads a day file only from the folder its name puts it in, so one anywhere else is not part of what it serves
+                        // the cache reads a day file only from the folder its name puts it in, and with its schema's extension, so one anywhere else or of the other is not part of what it serves
                         string monthFolder = DayFileName.GetMonthDirectory(root, dataset, schema, day.Year, day.Month);
-                        string expected = DayFileName.GetPath(monthFolder, symbol, day, cutoff);
+                        string expected = DayFileName.GetPath(monthFolder, symbol, day, cutoff, DayFileName.GetExtension(schema));
                         if(!string.Equals(Path.GetFullPath(expected), Path.GetFullPath(path), StringComparison.Ordinal))
                         {
                             continue;
@@ -148,6 +148,14 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public Task<IRecord[]> ReadExpectedAsync(SymbolDay symbolDay, CancellationToken cancellationToken)
         {
             return RecordSchema.Get(symbolDay.Schema).ReadDayFileAsync(this.PathOf(symbolDay), cancellationToken);
+        }
+
+        /// <summary>
+        /// Reads an hour of a symbol-day's records from its day file directly, past the cached client: what a stream of the hour must return
+        /// </summary>
+        public Task<IRecord[]> ReadExpectedHourAsync(SymbolHour hour, CancellationToken cancellationToken)
+        {
+            return RecordSchema.Get(hour.SymbolDay.Schema).ReadDayFileHourAsync(this.PathOf(hour.SymbolDay), hour, cancellationToken);
         }
     }
 }

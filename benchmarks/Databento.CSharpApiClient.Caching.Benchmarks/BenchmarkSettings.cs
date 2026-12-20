@@ -50,6 +50,12 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
         public int SequentialQueries { get; set; } = 2000;
 
         /// <summary>
+        /// Gets or sets how many hours each query pass of an order-book schema reads, random and sequential alike: an hour of a front-month mbo day holds far more records
+        /// than a day of quotes.
+        /// </summary>
+        public int OrderBookQueries { get; set; } = 200;
+
+        /// <summary>
         /// Gets or sets the numbers of concurrent readers each query pass is run with.
         /// </summary>
         public int[] QueryParallelism { get; set; } = { 1, 8 };
@@ -202,9 +208,9 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks
                 throw new InvalidDataException("Parallelism, MaxParallelGroups and every QueryParallelism must be at least 1.");
             }
 
-            if(settings.RandomQueries < 1 || settings.SequentialQueries < 1)
+            if(settings.RandomQueries < 1 || settings.SequentialQueries < 1 || settings.OrderBookQueries < 1)
             {
-                throw new InvalidDataException("RandomQueries and SequentialQueries must be at least 1.");
+                throw new InvalidDataException("RandomQueries, SequentialQueries and OrderBookQueries must be at least 1.");
             }
 
             if(settings.TransportResponses < 1

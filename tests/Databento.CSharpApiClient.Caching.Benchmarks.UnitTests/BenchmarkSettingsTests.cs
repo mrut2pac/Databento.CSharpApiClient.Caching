@@ -79,6 +79,52 @@ namespace Databento.CSharpApiClient.Caching.Benchmarks.UnitTests
             Assert.ThrowsException<InvalidDataException>(() => ReadJson("""{ "WorkFolder": "w", "Instruments": [ { "Root": "SPY", "Kind": "Option" } ] }"""));
         }
 
+        [TestMethod]
+        public void Read_NoOrderBookQueries_ReadsTwoHundredHoursAPass()
+        {
+            BenchmarkSettings settings = ReadJson("""{ "WorkFolder": "w", "SourceCache": "s" }""");
+
+            Assert.AreEqual(200, settings.OrderBookQueries);
+        }
+
+        [TestMethod]
+        public void Read_OrderBookQueriesBelowOne_Throws()
+        {
+            Assert.ThrowsException<InvalidDataException>(() => ReadJson("""{ "WorkFolder": "w", "SourceCache": "s", "OrderBookQueries": 0 }"""));
+        }
+
+        [TestMethod]
+        public void Read_FutureMboOfMoreRecordsThanMinutesInTheDay_IsAccepted()
+        {
+            // an order-book day spreads its records over the day, not one a minute
+            BenchmarkSettings settings = ReadJson(Synthetic("""{ "Root": "ES", "Kind": "FutureMbo", "RecordsPerDay": 100000, "FirstMinuteUtc": 60 }"""));
+
+            Assert.AreEqual(InstrumentKind.FutureMbo, settings.Instruments[0].Kind);
+            Assert.AreEqual(1, settings.Instruments[0].ContractsPerDay);
+        }
+
+        [TestMethod]
+        [DataRow(1440, 1000)]
+        [DataRow(-1, 1000)]
+        [DataRow(0, 0)]
+        public void Read_FutureMboStartingOutsideTheDayOrWithNoRecords_Throws(int firstMinuteUtc, int recordsPerDay)
+        {
+            string instrument = Invariant($$"""{ "Root": "ES", "Kind": "FutureMbo", "RecordsPerDay": {{recordsPerDay}}, "FirstMinuteUtc": {{firstMinuteUtc}} }""");
+
+            Assert.ThrowsException<InvalidDataException>(() => ReadJson(Synthetic(instrument)));
+        }
+
+        [TestMethod]
+        public void Read_FutureOfMoreRecordsThanMinutesInTheDay_StillThrows()
+        {
+            Assert.ThrowsException<InvalidDataException>(() => ReadJson(Synthetic("""{ "Root": "ES", "Kind": "Future", "RecordsPerDay": 1441, "FirstMinuteUtc": 0 }""")));
+        }
+
+        private static string Synthetic(string instrument)
+        {
+            return Invariant($$"""{ "WorkFolder": "w", "StartDate": "2026-10-12", "EndDate": "2026-10-16", "Instruments": [ {{instrument}} ] }""");
+        }
+
         private static BenchmarkSettings ReadJson(string json)
         {
             string path = Path.GetTempFileName();
