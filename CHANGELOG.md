@@ -6,6 +6,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-20
+
 **Upgrading:** a `SettleDelay` set below 15 minutes now makes the client throw when it opens; set it to 15 minutes or more, or leave the default. Left at the default, a day is now saved 30 minutes after it ends instead of 15; set 15 minutes to keep the old timing. `IngestBatchFolderAsync` now refuses folders it took before: one split by size with no `manifest.json`, one whose manifest lists a file with no SHA-256, one holding a data file its manifest does not list, and one missing or holding an edited copy of any file its manifest lists, `metadata.json`, `condition.json` and `symbology.json` included; download the job's manifest with all its files, and leave them as Databento wrote them.
 
 ### Added
@@ -394,7 +396,8 @@ The first release, built on `Databento.CSharpApiClient` 2.6.0.
 - `DatabentoArchiveCompactor`: folds day files into Parquet, one archive per dataset, schema, group and month, as a full file and at most one delta. OPRA options are grouped by their parent (`SPXW.OPT`) and CME futures by theirs (`MNQ.FUT`). Each new file is checked against its sources, record by record by default (`ArchiveVerification`), before it is published and the files it replaces are deleted. Optional `IArchiveDayCheck`s flag suspect days in the report.
 - `DatabentoCacheBackup` and `DatabentoCacheRestore`: the whole cache as one tar with a SHA-256 manifest, kept in an `IBackupStore` (`LocalDirectoryBackupStore` for a local or synced folder) under a `BackupRetention`. A restore checks every file before it touches the cache, says what happens to the cache's own files (`ExistingCacheFiles`), and refuses while an `ICacheInUseChecker` reports the cache in use. A dry run of a restore unpacks and checks a backup without touching the cache.
 
-[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.1.2...v2.2.0
 [2.1.2]: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/compare/v2.1.1...v2.1.2

@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>2.3.0</Version>
+    <Version>2.4.0</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query or into DbnPack, built for reading a contract's day, an export of the cache as Hive-partitioned Parquet, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;dbn;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,39 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v2.4.0 - 2026-12-20
+
+Upgrading: a SettleDelay below 15 minutes now makes the client throw when it opens; set 15 minutes or more, or leave
+the default. Left at the default, a day is now saved 30 minutes after it ends instead of 15; set 15 minutes to keep the
+old timing. IngestBatchFolderAsync now refuses folders it took before: one split by size with no manifest.json, one
+whose manifest lists a file with no SHA-256, one holding a data file its manifest does not list, and one missing or
+holding an edited copy of any file its manifest lists; download the job's manifest with all its files, and leave them
+as Databento wrote them.
+
+Added
+- Day files of the order-book schemas, mbo, mbp-1 and mbp-10, are .dbnday files: a one-day DbnPack of a header block
+  and a block per 15-minute slice, written slice by slice, so a read of part of a day decodes only the slices it covers.
+  Unpacking, compaction, verify, export, backup, restore and DatabentoCacheInfo take them. Every other schema keeps
+  .dbn.zst day files and the cache's format version is unchanged: an earlier build leaves a .dbnday alone.
+- StreamMboAsync, and StreamMbo, streams market-by-order records for one symbol or several with a CacheMode, a slice at
+  a time from a .dbnday file or the month's DbnPack (a Parquet month gives the day whole); a day not cached is
+  downloaded, one symbol-day per request, straight into its .dbnday file. Several symbols are merged by ts_recv. An
+  ICachedDatabentoClient implemented elsewhere keeps compiling: StreamMboAsync throws NotSupportedException unless it
+  implements it.
+- GetMboAsync, GetMbo and IDatabentoTimeseriesClient.GetMboAsync serve the same records gathered into one array;
+  EnsureCachedAsync takes mbo.
+- RunBatchJobAsync and IngestBatchFolderAsync take mbo, reading each file or group of files once as a stream, spilling
+  its records per symbol-day under BatchDownloadFolder and writing each day's .dbnday file in turn, so memory holds
+  about one slice. An mbo ingest first deletes spill folders older than a day that an ended process left behind.
+
+Changed
+- IngestBatchFolderAsync checks every file manifest.json lists against its SHA-256 as well as its size, metadata.json,
+  condition.json and symbology.json among them, and refuses a data file the manifest does not list, before any day is
+  saved. A folder split by size needs its manifest.json. A day is saved only once its end plus SettleDelay has passed
+  by the client's clock, as the time-series calls take a day; RunBatchJobAsync follows the same rule.
+- An export reads an order-book day a slice at a time and writes each slice's rows before reading the next.
+- SettleDelay takes 15 minutes to 24 hours and defaults to 30 minutes instead of 15.
+
 v2.3.0 - 2026-12-16
 
 Upgrading: nothing to do. A store of your own keeps compiling and working for backups of one tar; implement
