@@ -404,6 +404,23 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [TestMethod]
+        public async Task GetCbbo1mAsync_SymbologyLookupStalls_EmptyDayIsServedAndNotSaved()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                // what the client throws once a response's body has sent nothing for its timeout
+                fixture.Databento.Respond = request => request.EndpointPath == "symbology.resolve" ? throw new TimeoutException("The body stalled.") : null;
+
+                ICbboRecord[] served = await client.GetCbbo1mAsync(Datasets.OpraPillar, Call, DayStart, DayEnd);
+
+                Assert.AreEqual(0, served.Length);
+                Assert.AreEqual(1, fixture.Databento.SymbologyRequests.Count);
+                Assert.IsNull(fixture.ReadCbboDayFile(Call, Day));
+            }
+        }
+
+        [TestMethod]
         public async Task GetCbbo1mAsync_CacheAlways_SavesAnEmptyDayWithoutALookup()
         {
             using(CachedClientFixture fixture = new())

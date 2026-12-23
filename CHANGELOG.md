@@ -6,11 +6,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
-**Upgrading:** the package now needs Databento.CSharpApiClient 4.0.0, which NuGet brings in and which renames the client's types. `CachedDatabentoClientOptions.Databento` is a `DatabentoHistoricalOptions`: write `new DatabentoHistoricalOptions { ... }` where it was `new DatabentoOptions { ... }`. Code that uses the client's own types needs their new names too; [its changelog](https://github.com/mrut2pac/Databento.CSharpApiClient/blob/v4.0.0/CHANGELOG.md) lists them. The cache's files are unchanged.
+**Upgrading:** the package now needs Databento.CSharpApiClient 4.0.1, which NuGet brings in. Its version 4.0.0 renames the client's types. `CachedDatabentoClientOptions.Databento` is a `DatabentoHistoricalOptions`: write `new DatabentoHistoricalOptions { ... }` where it was `new DatabentoOptions { ... }`. Code that uses the client's own types needs their new names too; [its changelog](https://github.com/mrut2pac/Databento.CSharpApiClient/blob/v4.0.1/CHANGELOG.md) lists them. The cache's files are unchanged.
 
 ### Changed
-- **Breaking:** moves to Databento.CSharpApiClient 4.0.0. `CachedDatabentoClientOptions.Databento` is of its renamed type, `DatabentoHistoricalOptions`, and the records, metadata and batch-job types the cached client returns are 4.0.0's, without the members it removed.
+- **Breaking:** moves to Databento.CSharpApiClient 4.0.1. `CachedDatabentoClientOptions.Databento` is of its renamed type, `DatabentoHistoricalOptions`, and the records, metadata and batch-job types the cached client returns are that version's, without the members it removed.
 - Downloads come compressed with zstd, which the client now asks for by default, so a response takes fewer bytes on the wire, about a third of them for an hour of trades; what Databento bills is unchanged. Set `Databento.Compression` to `DataCompression.None` for the uncompressed responses of before.
+- A download that stalls after it has started no longer waits forever: once nothing has arrived for `Databento.Timeout`, 5 minutes by default, it fails with a `TimeoutException`. A slow one that keeps coming still completes.
 - The client copies its options when the cached client opens, so changing the `Databento` object afterward no longer reaches its requests.
 - `ZstdSharp.Port` 0.9.1 is a dependency of the package itself. Before, 0.8.8 came through Parquet.Net. A project that references an older version itself has to move to 0.9.1.
 - `IngestBatchFolderAsync` reports a zstd-compressed DBN file that is damaged or cut short as `InvalidDataException`; a damaged one was a `ZstdException`, and one cut past its start an `EndOfStreamException`.

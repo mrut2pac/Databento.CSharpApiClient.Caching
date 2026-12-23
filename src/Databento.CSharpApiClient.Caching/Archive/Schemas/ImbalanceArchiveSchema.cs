@@ -10,8 +10,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.Schemas
 {
     /// <summary>
     /// Archive columns of auction imbalances (<c>imbalance</c>), under Databento's names in DBN order. A venue's character code is the one ASCII byte DBN keeps it in, so a JSON record's
-    /// code outside ASCII is refused, and a code the venue does not set reads back as <c>'\0'</c>. A record read from a Parquet file leaves the obsolete <c>AuctionTimeUtc</c> unset;
-    /// <c>AuctionTime</c> holds the time.
+    /// code outside ASCII is refused, and a code the venue does not set reads back as <c>'\0'</c>.
     /// </summary>
     internal sealed class ImbalanceArchiveSchema : ArchiveRecordSchema<IImbalanceRecord, ImbalanceRecordDbn>
     {

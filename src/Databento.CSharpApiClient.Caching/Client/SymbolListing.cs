@@ -39,6 +39,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         {
             return ex is DatabentoHttpException
                 || ex is HttpRequestException
+                || ex is TimeoutException
                 || ex is JsonException
                 || ex is InvalidDataException
                 || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
