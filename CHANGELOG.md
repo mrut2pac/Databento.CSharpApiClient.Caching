@@ -19,7 +19,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Removed
 - **Breaking:** `IBackupStore`'s calls without a part number, obsolete since 2.3.0, and `LocalDirectoryBackupStore`'s forms of them: use `PutAsync(name, parts)`, `OpenReadAsync(name, part)` and `GetSha256Async(name, part)`. The default implementations that served a store written before parts are gone too, so a store implements these three and `GetPartCountAsync`, which returns 1 for a backup that is not split.
-- **Breaking:** the counts of the `.json.gz` day files that versions before 1.7.0 wrote, `CacheSchemaInfo.LegacyFileCount` and `CacheVerifyReport.LegacyFilesIgnored`, and the lines `databento-cache info` and `verify` printed for them. Such files are still ignored; search the cache's root for `*.json.gz` to find any left.
+- **Breaking:** the counts of the `.json.gz` day files that versions before 1.7.0 wrote, `CacheSchemaInfo.LegacyFileCount` and `CacheVerifyReport.LegacyFilesIgnored`, and the lines and `--json` fields `databento-cache info` and `verify` wrote for them. Such files are still ignored; search the cache's root for `*.json.gz` to find any left.
+- `CachedDatabentoClient`'s own `RunBatchJob` and `IngestBatchFolder`. Code that calls them compiles as it is, into the extension methods of the same names in `CachedDatabentoClientExtensions`; a program compiled against 2.x has to be compiled again.
 
 ## [2.4.0] - 2026-12-20
 

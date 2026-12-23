@@ -72,22 +72,6 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <summary>
-        /// Saves the symbol-days a range lacks through Databento batch jobs;
-        /// see <see cref="RunBatchJobAsync(string, string, IReadOnlyList{string}, DateTimeOffset, DateTimeOffset, decimal, CancellationToken)"/>
-        /// </summary>
-        /// <param name="dataset">Databento dataset, e.g. <c>OPRA.PILLAR</c></param>
-        /// <param name="schema">Databento schema the cache holds, e.g. <c>cbbo-1m</c></param>
-        /// <param name="symbols">Databento raw symbols</param>
-        /// <param name="startUtc">Start of the range, inclusive; its whole UTC day is asked for</param>
-        /// <param name="endUtc">End of the range, exclusive; its whole UTC day is asked for</param>
-        /// <param name="maxCostUsd">The most the new jobs may cost together, USD</param>
-        /// <returns>What was saved, the jobs and what they cost</returns>
-        public BatchReport RunBatchJob(string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, decimal maxCostUsd)
-        {
-            return this.RunBatchJobAsync(dataset, schema, symbols, startUtc, endUtc, maxCostUsd).GetAwaiter().GetResult();
-        }
-
-        /// <summary>
         /// Saves a Databento batch download folder made by any tool as day files: DBN or JSON, zstd or not, split by day, week, month or none, by symbol or by size.
         /// Only the final days its range holds whole are saved, settled by the client's clock and available, and a symbol-day the cache holds is left as it is. Every file
         /// <c>manifest.json</c> lists, <c>metadata.json</c>, <c>condition.json</c> and <c>symbology.json</c> among them, must be there at its size and SHA-256 before any day is saved.
@@ -118,16 +102,6 @@ namespace Databento.CSharpApiClient.Caching
         public Task<BatchReport> IngestBatchFolderAsync(string folder, IProgress<BatchProgress> progress, CancellationToken cancellationToken = default)
         {
             return this.batchJobs.IngestFolderAsync(folder, progress, cancellationToken);
-        }
-
-        /// <summary>
-        /// Saves a Databento batch download folder made by any tool as day files; see <see cref="IngestBatchFolderAsync(string, CancellationToken)"/>
-        /// </summary>
-        /// <param name="folder">The folder, with the <c>metadata.json</c> and <c>condition.json</c> Databento puts in it, and its <c>manifest.json</c>, which a folder split by size needs</param>
-        /// <returns>What was saved, and the days left out</returns>
-        public BatchReport IngestBatchFolder(string folder)
-        {
-            return this.IngestBatchFolderAsync(folder).GetAwaiter().GetResult();
         }
     }
 }

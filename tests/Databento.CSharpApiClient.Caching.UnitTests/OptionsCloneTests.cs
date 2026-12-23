@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -50,6 +49,8 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             Assert.IsNull(new ArchiveCompactorOptions { DbnBlockEncodingBySchema = null }.Clone().DbnBlockEncodingBySchema);
             Assert.IsNull(new ArchiveCompactorOptions { DayChecks = null }.Clone().DayChecks);
             Assert.IsNull(new CacheExportOptions { Datasets = null }.Clone().Datasets);
+            Assert.IsNull(new CacheExportOptions { Schemas = null }.Clone().Schemas);
+            Assert.IsNull(new CacheExportOptions { Groups = null }.Clone().Groups);
         }
     }
 }

@@ -653,6 +653,23 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
+        public async Task BackUp_StoreRefusingASplitBackup_DeletesEveryStagedPartAndNoBackup()
+        {
+            this.WriteFakeBackup("20261101T000000");
+            this.WriteLargerCacheFiles();
+            FakeBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder))
+            {
+                FailPuts = true,
+            };
+
+            await Assert.ThrowsExceptionAsync<IOException>(
+                () => this.CreateBackup(retention: BackupRetention.KeepLast(1), store: store, change: options => options.MaxTarBytes = 12_000).BackUpAsync());
+
+            this.AssertStoreHolds("20261101T000000");
+            Assert.IsFalse(Directory.Exists(this.StagingFolder), "every staged part is deleted");
+        }
+
+        [TestMethod]
         public async Task BackUp_RetentionOverSplitBackups_DeletesEveryPartOfThem()
         {
             this.WriteFakeSplitBackup("20261101T000000", 3);
