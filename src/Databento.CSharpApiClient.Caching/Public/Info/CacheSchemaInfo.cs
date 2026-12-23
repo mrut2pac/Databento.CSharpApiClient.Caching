@@ -70,11 +70,6 @@ namespace Databento.CSharpApiClient.Caching
         public DateOnly? LastDay { get; internal set; }
 
         /// <summary>
-        /// Gets the number of gzipped JSON day files (<c>.json.gz</c>), which versions before 1.7.0 wrote and this version ignores: their days are downloaded again when asked for.
-        /// </summary>
-        public long LegacyFileCount { get; internal set; }
-
-        /// <summary>
         /// Gets the number of temporary files, which a stopped write or compaction leaves and the next compaction deletes.
         /// </summary>
         public long TemporaryFileCount { get; internal set; }

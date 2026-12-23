@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -142,6 +143,18 @@ namespace Databento.CSharpApiClient.Caching
         {
             get => this.logger;
             set => this.logger = value ?? NullLogger.Instance;
+        }
+
+        /// <summary>
+        /// Copies the options, with lists of its own
+        /// </summary>
+        internal ArchiveCompactorOptions Clone()
+        {
+            ArchiveCompactorOptions clone = (ArchiveCompactorOptions)this.MemberwiseClone();
+            clone.DbnBlockEncodingBySchema = this.DbnBlockEncodingBySchema?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            clone.DayChecks = this.DayChecks?.ToArray();
+
+            return clone;
         }
     }
 }

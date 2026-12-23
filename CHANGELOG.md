@@ -6,7 +6,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
-**Upgrading:** the package now needs Databento.CSharpApiClient 4.0.1, which NuGet brings in. Its version 4.0.0 renames the client's types. `CachedDatabentoClientOptions.Databento` is a `DatabentoHistoricalOptions`: write `new DatabentoHistoricalOptions { ... }` where it was `new DatabentoOptions { ... }`. Code that uses the client's own types needs their new names too; [its changelog](https://github.com/mrut2pac/Databento.CSharpApiClient/blob/v4.0.1/CHANGELOG.md) lists them. The cache's files are unchanged.
+**Upgrading:** the package now needs Databento.CSharpApiClient 4.0.1, which NuGet brings in. Its version 4.0.0 renames the client's types. `CachedDatabentoClientOptions.Databento` is a `DatabentoHistoricalOptions`: write `new DatabentoHistoricalOptions { ... }` where it was `new DatabentoOptions { ... }`. Code that uses the client's own types needs their new names too; [its changelog](https://github.com/mrut2pac/Databento.CSharpApiClient/blob/v4.0.1/CHANGELOG.md) lists them. A backup store of your own must implement every call of `IBackupStore`: the calls without a part number are gone, and the part calls no longer have default implementations. The cache's files are unchanged.
 
 ### Changed
 - **Breaking:** moves to Databento.CSharpApiClient 4.0.1. `CachedDatabentoClientOptions.Databento` is of its renamed type, `DatabentoHistoricalOptions`, and the records, metadata and batch-job types the cached client returns are that version's, without the members it removed.
@@ -16,6 +16,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `ZstdSharp.Port` 0.9.1 is a dependency of the package itself. Before, 0.8.8 came through Parquet.Net. A project that references an older version itself has to move to 0.9.1.
 - `IngestBatchFolderAsync` reports a zstd-compressed DBN file that is damaged or cut short as `InvalidDataException`; a damaged one was a `ZstdException`, and one cut past its start an `EndOfStreamException`.
 - `databento-cache show` no longer writes `ts_in_delta` for bbo, nor `depth` and `sequence` for tcbbo, which the client removed: they were always 0. A script that reads the CSV by column position needs its positions checked.
+
+### Removed
+- **Breaking:** `IBackupStore`'s calls without a part number, obsolete since 2.3.0, and `LocalDirectoryBackupStore`'s forms of them: use `PutAsync(name, parts)`, `OpenReadAsync(name, part)` and `GetSha256Async(name, part)`. The default implementations that served a store written before parts are gone too, so a store implements these three and `GetPartCountAsync`, which returns 1 for a backup that is not split.
+- **Breaking:** the counts of the `.json.gz` day files that versions before 1.7.0 wrote, `CacheSchemaInfo.LegacyFileCount` and `CacheVerifyReport.LegacyFilesIgnored`, and the lines `databento-cache info` and `verify` printed for them. Such files are still ignored; search the cache's root for `*.json.gz` to find any left.
 
 ## [2.4.0] - 2026-12-20
 

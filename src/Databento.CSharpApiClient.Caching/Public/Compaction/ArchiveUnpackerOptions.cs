@@ -61,5 +61,13 @@ namespace Databento.CSharpApiClient.Caching
         /// It is told from the threads unpacking, one report at a time. A handler that throws loses its report and changes nothing.
         /// </summary>
         public IProgress<ArchiveUnpackProgress> Progress { get; set; }
+
+        /// <summary>
+        /// Copies the options
+        /// </summary>
+        internal ArchiveUnpackerOptions Clone()
+        {
+            return (ArchiveUnpackerOptions)this.MemberwiseClone();
+        }
     }
 }

@@ -52,9 +52,6 @@ namespace Databento.CSharpApiClient.Caching.Verify
 
         private async Task VerifyDayFilesAsync(CancellationToken cancellationToken)
         {
-            // versions before 1.7.0 wrote their JSON day files into the month folder
-            this.run.Report.AddLegacyFilesIgnored(Directory.EnumerateFiles(this.folder.DirectoryPath, "*" + DayFileName.LegacyJsonExtension).LongCount());
-
             foreach(string dayDirectory in Directory.EnumerateDirectories(this.folder.DirectoryPath).Order(StringComparer.Ordinal))
             {
                 string dayName = Path.GetFileName(dayDirectory);
@@ -66,11 +63,7 @@ namespace Databento.CSharpApiClient.Caching.Verify
                 foreach(string path in Directory.EnumerateFiles(dayDirectory).Order(StringComparer.Ordinal))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if(path.EndsWith(DayFileName.LegacyJsonExtension, StringComparison.Ordinal))
-                    {
-                        this.run.Report.AddLegacyFilesIgnored(1);
-                    }
-                    else if(DayFileName.IsDayFile(path))
+                    if(DayFileName.IsDayFile(path))
                     {
                         await this.VerifyDayFileAsync(path, dayOfMonth, cancellationToken).ConfigureAwait(false);
                     }

@@ -38,7 +38,8 @@ namespace Databento.CSharpApiClient.Caching
         {
             ArgumentNullException.ThrowIfNull(options);
 
-            this.options = Copy(options);
+            this.options = options.Clone();
+            this.options.Logger = NonThrowingLogger.Wrap(options.Logger);
             ArgumentException.ThrowIfNullOrEmpty(this.options.CacheRoot, nameof(options));
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(this.options.MaxParallelGroups, nameof(options));
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(this.options.MaxDeltaGeneration, nameof(options));
@@ -114,35 +115,6 @@ namespace Databento.CSharpApiClient.Caching
                 this.options.Logger.CompactionFailed(this.options.CacheRoot, ex);
                 throw;
             }
-        }
-
-        private static ArchiveCompactorOptions Copy(ArchiveCompactorOptions options)
-        {
-            return new ArchiveCompactorOptions
-            {
-                CacheRoot = options.CacheRoot,
-                CompactionMode = options.CompactionMode,
-                ArchiveFormat = options.ArchiveFormat,
-                DbnBlockOrder = options.DbnBlockOrder,
-                DbnBlockCompressionLevel = options.DbnBlockCompressionLevel,
-                DbnBlockEncoding = options.DbnBlockEncoding,
-                DbnBlockEncodingBySchema = options.DbnBlockEncodingBySchema?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
-                MaxDeltaGeneration = options.MaxDeltaGeneration,
-                MaxDeltaSizePercent = options.MaxDeltaSizePercent,
-                MinDayAgeDays = options.MinDayAgeDays,
-                EmptyDayArchiving = options.EmptyDayArchiving,
-                Verification = options.Verification,
-                DayChecks = options.DayChecks?.ToArray(),
-                DryRun = options.DryRun,
-                DeleteEmptyDayDirectories = options.DeleteEmptyDayDirectories,
-                DryRunFolder = options.DryRunFolder,
-                RetireAttempts = options.RetireAttempts,
-                RetireRetryDelay = options.RetireRetryDelay,
-                MaxParallelGroups = options.MaxParallelGroups,
-                Clock = options.Clock,
-                Progress = options.Progress,
-                Logger = NonThrowingLogger.Wrap(options.Logger),
-            };
         }
 
         /// <summary>

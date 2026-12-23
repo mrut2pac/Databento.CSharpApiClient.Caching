@@ -45,18 +45,8 @@ namespace Databento.CSharpApiClient.Caching
         {
             ArgumentNullException.ThrowIfNull(options);
 
-            this.options = new CacheBackupOptions
-            {
-                CacheRoot = options.CacheRoot,
-                Store = options.Store,
-                StagingFolder = options.StagingFolder,
-                Retention = options.Retention,
-                MaxBackupDayFiles = options.MaxBackupDayFiles,
-                MaxTarBytes = options.MaxTarBytes,
-                Clock = options.Clock,
-                Logger = NonThrowingLogger.Wrap(options.Logger),
-                Progress = options.Progress,
-            };
+            this.options = options.Clone();
+            this.options.Logger = NonThrowingLogger.Wrap(options.Logger);
 
             ArgumentException.ThrowIfNullOrEmpty(this.options.CacheRoot, nameof(options));
             ArgumentException.ThrowIfNullOrEmpty(this.options.StagingFolder, nameof(options));

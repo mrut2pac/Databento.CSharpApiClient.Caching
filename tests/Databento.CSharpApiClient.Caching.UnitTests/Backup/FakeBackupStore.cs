@@ -51,12 +51,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
 
         public string Location => this.LocationFailure == null ? this.inner.Location : throw this.LocationFailure;
 
-        [Obsolete("The one-tar call, kept until 3.0.0")]
-        public Task PutAsync(string name, string tarPath, string sha256, CancellationToken cancellationToken = default)
-        {
-            return this.PutAsync(name, new[] { new BackupPart(tarPath, sha256) }, cancellationToken);
-        }
-
         public Task PutAsync(string name, IReadOnlyList<BackupPart> parts, CancellationToken cancellationToken = default)
         {
             this.Putting?.Invoke();
@@ -97,21 +91,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
             return this.inner.GetPartCountAsync(name, cancellationToken);
         }
 
-        [Obsolete("The one-tar call, kept until 3.0.0")]
-        public Task<Stream> OpenReadAsync(string name, CancellationToken cancellationToken = default)
-        {
-            return this.OpenReadAsync(name, 1, cancellationToken);
-        }
-
         public Task<Stream> OpenReadAsync(string name, int part, CancellationToken cancellationToken = default)
         {
             return this.inner.OpenReadAsync(name, part, cancellationToken);
-        }
-
-        [Obsolete("The one-tar call, kept until 3.0.0")]
-        public Task<string> GetSha256Async(string name, CancellationToken cancellationToken = default)
-        {
-            return this.GetSha256Async(name, 1, cancellationToken);
         }
 
         public Task<string> GetSha256Async(string name, int part, CancellationToken cancellationToken = default)

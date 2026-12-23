@@ -42,25 +42,8 @@ namespace Databento.CSharpApiClient.Caching
         {
             ArgumentNullException.ThrowIfNull(options);
 
-            this.options = new CacheExportOptions
-            {
-                CacheRoot = options.CacheRoot,
-                ParentDirectory = options.ParentDirectory,
-                OutputDirectoryMode = options.OutputDirectoryMode,
-                Label = options.Label,
-                Datasets = options.Datasets?.ToArray(),
-                Schemas = options.Schemas?.ToArray(),
-                Groups = options.Groups?.ToArray(),
-                FirstDay = options.FirstDay,
-                LastDay = options.LastDay,
-                Partitioning = options.Partitioning,
-                RowGroupSize = options.RowGroupSize,
-                Compression = options.Compression,
-                CompressionLevel = options.CompressionLevel,
-                Clock = options.Clock,
-                Logger = options.Logger == null ? null : NonThrowingLogger.Wrap(options.Logger),
-                Progress = options.Progress,
-            };
+            this.options = options.Clone();
+            this.options.Logger = options.Logger == null ? null : NonThrowingLogger.Wrap(options.Logger);
             this.options.Validate();
         }
 

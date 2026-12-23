@@ -70,5 +70,13 @@ namespace Databento.CSharpApiClient.Caching
         /// It is told on the restore's thread, one report at a time. A handler that throws loses its report and changes nothing.
         /// </summary>
         public IProgress<CacheRestoreProgress> Progress { get; set; }
+
+        /// <summary>
+        /// Copies the options
+        /// </summary>
+        internal CacheRestoreOptions Clone()
+        {
+            return (CacheRestoreOptions)this.MemberwiseClone();
+        }
     }
 }

@@ -61,5 +61,13 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets or sets what is told as each month folder is read; <c>null</c> for nothing. A progress that throws is ignored.
         /// </summary>
         public IProgress<CacheVerifyProgress> Progress { get; set; }
+
+        /// <summary>
+        /// Copies the options
+        /// </summary>
+        internal CacheVerifierOptions Clone()
+        {
+            return (CacheVerifierOptions)this.MemberwiseClone();
+        }
     }
 }

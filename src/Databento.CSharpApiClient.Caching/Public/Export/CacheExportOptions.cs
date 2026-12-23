@@ -99,6 +99,19 @@ namespace Databento.CSharpApiClient.Caching
         public IProgress<CacheExportProgress> Progress { get; set; }
 
         /// <summary>
+        /// Copies the options, with lists of its own
+        /// </summary>
+        internal CacheExportOptions Clone()
+        {
+            CacheExportOptions clone = (CacheExportOptions)this.MemberwiseClone();
+            clone.Datasets = this.Datasets?.ToArray();
+            clone.Schemas = this.Schemas?.ToArray();
+            clone.Groups = this.Groups?.ToArray();
+
+            return clone;
+        }
+
+        /// <summary>
         /// Throws when a setting is missing or out of range
         /// </summary>
         /// <exception cref="ArgumentException">A setting is missing or out of range; the message names it</exception>

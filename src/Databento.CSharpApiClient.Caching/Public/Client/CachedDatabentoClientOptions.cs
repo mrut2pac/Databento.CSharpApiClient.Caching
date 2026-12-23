@@ -177,5 +177,13 @@ namespace Databento.CSharpApiClient.Caching
             get => this.logger;
             set => this.logger = value ?? NullLogger.Instance;
         }
+
+        /// <summary>
+        /// Copies the options
+        /// </summary>
+        internal CachedDatabentoClientOptions Clone()
+        {
+            return (CachedDatabentoClientOptions)this.MemberwiseClone();
+        }
     }
 }

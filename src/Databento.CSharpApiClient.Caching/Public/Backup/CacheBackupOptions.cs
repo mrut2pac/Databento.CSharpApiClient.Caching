@@ -66,5 +66,13 @@ namespace Databento.CSharpApiClient.Caching
         /// It is told on the backup's thread, one report at a time. A handler that throws loses its report and changes nothing.
         /// </summary>
         public IProgress<CacheBackupProgress> Progress { get; set; }
+
+        /// <summary>
+        /// Copies the options
+        /// </summary>
+        internal CacheBackupOptions Clone()
+        {
+            return (CacheBackupOptions)this.MemberwiseClone();
+        }
     }
 }

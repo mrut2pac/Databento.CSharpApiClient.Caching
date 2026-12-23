@@ -91,11 +91,6 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
                 output.WriteLine(Invariant($"  {report.BackupsChecked:N0} backup(s) checked against their SHA-256"));
             }
 
-            if(report.LegacyFilesIgnored > 0)
-            {
-                output.WriteLine(Invariant($"  {report.LegacyFilesIgnored:N0} .json.gz file(s) ignored, as this version ignores them"));
-            }
-
             CommandText.WriteList(output, "Failures", report.Failures, failure => Invariant($"{failure.FileKind} {failure.RelativePath}: {failure.Error}"), maxItems: 50);
             output.WriteLine(report.IsClean ? "No failures." : report.Canceled ? "Canceled before every file was read." : "Failures found.");
         }

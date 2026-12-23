@@ -653,41 +653,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task BackUp_SplitIntoAStoreOfOneTar_ThrowsNotSupportedAndLeavesTheStore()
-        {
-            this.WriteFakeBackup("20261101T000000");
-            this.WriteLargerCacheFiles();
-            FakeOneTarBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder));
-
-            await Assert.ThrowsExceptionAsync<NotSupportedException>(
-                () => this.CreateBackup(retention: BackupRetention.KeepLast(1), store: store, change: options => options.MaxTarBytes = 12_000).BackUpAsync());
-
-            this.AssertStoreHolds("20261101T000000");
-            Assert.IsFalse(Directory.Exists(this.StagingFolder), "every staged part is deleted");
-        }
-
-        [TestMethod]
-        public async Task BackUp_IntoAStoreWrittenBeforeParts_IsPutAndRestores()
-        {
-            this.WriteCacheFiles();
-            Dictionary<string, byte[]> backedUp = this.RelativeCacheFiles().ToDictionary(file => file, file => File.ReadAllBytes(this.CachePath(file)));
-            FakeOneTarBackupStore store = new(new LocalDirectoryBackupStore(this.StoreFolder));
-
-            CacheBackupReport report = await this.CreateBackup(store: store).BackUpAsync();
-            Directory.Delete(this.cache.Root, recursive: true);
-            await new DatabentoCacheRestore(new CacheRestoreOptions
-            {
-                CacheRoot = this.cache.Root,
-                Store = store,
-                StagingFolder = this.StagingFolder,
-            }).RestoreAsync(Name);
-
-            Assert.AreEqual(1, report.PartCount);
-            Assert.IsTrue(File.Exists(this.BackupTar));
-            CollectionAssert.AreEqual(backedUp.Keys.ToArray(), this.RelativeCacheFiles());
-        }
-
-        [TestMethod]
         public async Task BackUp_RetentionOverSplitBackups_DeletesEveryPartOfThem()
         {
             this.WriteFakeSplitBackup("20261101T000000", 3);

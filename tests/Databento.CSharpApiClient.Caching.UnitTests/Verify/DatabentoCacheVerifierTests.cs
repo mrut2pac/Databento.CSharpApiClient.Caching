@@ -190,7 +190,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Verify
         }
 
         [TestMethod]
-        public async Task VerifyAsync_LegacyJsonFiles_AreCountedAsIgnored()
+        public async Task VerifyAsync_JsonDayFilesOfBefore17_AreIgnored()
         {
             this.cache.WriteJsonDayFile(Call, Day);
             this.cache.SaveCbbo(Put, Day, 6600.5);
@@ -198,7 +198,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Verify
             CacheVerifyReport report = await this.CreateVerifier().VerifyAsync();
 
             Assert.IsTrue(report.IsClean);
-            Assert.AreEqual(1, report.LegacyFilesIgnored);
+            Assert.AreEqual(1, report.DayFilesChecked);
         }
 
         [TestMethod]
