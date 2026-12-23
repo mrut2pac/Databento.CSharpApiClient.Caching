@@ -10,8 +10,7 @@ namespace Databento.CSharpApiClient.Caching.Archive.Schemas
 {
     /// <summary>
     /// Archive columns of auction imbalances (<c>imbalance</c>), under Databento's names in DBN order. A venue's character code is the one ASCII byte DBN keeps it in, so a JSON record's
-    /// code outside ASCII is refused, and a code the venue does not set reads back as <c>'\0'</c>. A record read from a Parquet file leaves the obsolete <c>AuctionTimeUtc</c> unset;
-    /// <c>AuctionTime</c> holds the time.
+    /// code outside ASCII is refused, and a code the venue does not set reads back as <c>'\0'</c>.
     /// </summary>
     internal sealed class ImbalanceArchiveSchema : ArchiveRecordSchema<IImbalanceRecord, ImbalanceRecordDbn>
     {
@@ -44,10 +43,10 @@ namespace Databento.CSharpApiClient.Caching.Archive.Schemas
                 Timestamp("ts_recv", record => record.TsReceivedUtc, (record, value) => record.TsReceivedUtc = value ?? DateTime.MinValue),
                 NullableValue<double>("ref_price", record => record.RefPrice, (record, value) => record.RefPrice = value ?? double.NaN),
                 Timestamp("auction_time", record => record.AuctionTime, (record, value) => record.AuctionTime = value),
-                NullableValue<double>("cont_book_clr_price", record => record.ContinuousBookClearingPrice, (record, value) => record.ContBookClrPrice = value ?? double.NaN),
-                NullableValue<double>("auct_interest_clr_price", record => record.AuctionInterestClearingPrice, (record, value) => record.AuctInterestClrPrice = value ?? double.NaN),
+                NullableValue<double>("cont_book_clr_price", record => record.ContinuousBookClearingPrice, (record, value) => record.ContinuousBookClearingPrice = value ?? double.NaN),
+                NullableValue<double>("auct_interest_clr_price", record => record.AuctionInterestClearingPrice, (record, value) => record.AuctionInterestClearingPrice = value ?? double.NaN),
                 NullableValue<double>("ssr_filling_price", record => record.SsrFillingPrice, (record, value) => record.SsrFillingPrice = value ?? double.NaN),
-                NullableValue<double>("ind_match_price", record => record.IndicativeMatchPrice, (record, value) => record.IndMatchPrice = value ?? double.NaN),
+                NullableValue<double>("ind_match_price", record => record.IndicativeMatchPrice, (record, value) => record.IndicativeMatchPrice = value ?? double.NaN),
                 NullableValue<double>("upper_collar", record => record.UpperCollar, (record, value) => record.UpperCollar = value ?? double.NaN),
                 NullableValue<double>("lower_collar", record => record.LowerCollar, (record, value) => record.LowerCollar = value ?? double.NaN),
                 Value<uint>("paired_qty", record => record.PairedQty, (record, value) => record.PairedQty = value),

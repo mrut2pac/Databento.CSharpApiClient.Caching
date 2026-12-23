@@ -47,7 +47,14 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         /// <param name="startUtc">Start of the download, inclusive</param>
         /// <param name="endUtc">End of the download, exclusive</param>
         /// <param name="times">How many times the test downloads it, such as once per transport</param>
-        public static async Task ChargeAsync(DatabentoJsonClient pricing, string dataset, string schema, IReadOnlyList<string> symbols, DateTimeOffset startUtc, DateTimeOffset endUtc, int times = 1)
+        public static async Task ChargeAsync(
+            DatabentoHistoricalJsonClient pricing,
+            string dataset,
+            string schema,
+            IReadOnlyList<string> symbols,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            int times = 1)
         {
             decimal cost;
             try

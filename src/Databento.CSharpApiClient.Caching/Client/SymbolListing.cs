@@ -39,6 +39,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         {
             return ex is DatabentoHttpException
                 || ex is HttpRequestException
+                || ex is TimeoutException
                 || ex is JsonException
                 || ex is InvalidDataException
                 || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
@@ -49,7 +50,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         /// <exception cref="Exceptions.DatabentoHttpException">The lookup failed</exception>
         public static async Task<SymbolListing> ResolveAsync(
-            DatabentoJsonClient client,
+            DatabentoHistoricalJsonClient client,
             string dataset,
             IReadOnlyCollection<string> symbols,
             DateTime firstDay,

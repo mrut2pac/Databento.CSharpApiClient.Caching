@@ -487,8 +487,10 @@ Full history: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob
 
   <ItemGroup>
     <!-- the client as its users get it: a feature the package needs ships in a client release first -->
-    <PackageReference Include="Databento.CSharpApiClient" Version="3.0.0" />
+    <PackageReference Include="Databento.CSharpApiClient" Version="4.0.1" />
     <PackageReference Include="Parquet.Net" Version="6.1.0" />
+    <!-- day files and DbnPack compress with it; named here since the client brings it on .NET 8 only, so a .NET 11 app would get Parquet.Net's older one, which does not load -->
+    <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.3" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="8.0.0" PrivateAssets="all" />
   </ItemGroup>

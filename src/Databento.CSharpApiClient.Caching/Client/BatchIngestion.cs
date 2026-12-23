@@ -33,11 +33,11 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         private readonly CachedDatabentoClientOptions options;
 
-        private readonly DatabentoJsonClient jsonClient;
+        private readonly DatabentoHistoricalJsonClient jsonClient;
 
         private readonly SymbolDayStore store;
 
-        public BatchIngestion(CachedDatabentoClientOptions options, DatabentoJsonClient jsonClient, SymbolDayStore store)
+        public BatchIngestion(CachedDatabentoClientOptions options, DatabentoHistoricalJsonClient jsonClient, SymbolDayStore store)
         {
             this.options = options;
             this.jsonClient = jsonClient;
@@ -257,10 +257,12 @@ namespace Databento.CSharpApiClient.Caching.Client
             FileStream dataFileStream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
             await using(dataFileStream.ConfigureAwait(false))
             {
-                Stream recordStream = BatchFolder.IsZstd(path) ? new DecompressionStream(dataFileStream) : dataFileStream;
+                // the DBN reader decompresses a file itself, and reports one cut short or damaged as InvalidDataException; the JSON reader takes plain JSON only
+                bool isDbn = BatchFolder.IsDbn(path);
+                Stream recordStream = !isDbn && BatchFolder.IsZstd(path) ? new DecompressionStream(dataFileStream) : dataFileStream;
                 try
                 {
-                    Func<Stream, CancellationToken, IAsyncEnumerable<TRecord>> readRecords = BatchFolder.IsDbn(path) ? schema.Format.ReadDbn : schema.Format.ReadJsonAsync;
+                    Func<Stream, CancellationToken, IAsyncEnumerable<TRecord>> readRecords = isDbn ? schema.Format.ReadDbn : schema.Format.ReadJsonAsync;
                     await foreach(TRecord record in readRecords(recordStream, cancellationToken).ConfigureAwait(false))
                     {
                         DateTime? filterTime = schema.Format.GetFilterTime(record);

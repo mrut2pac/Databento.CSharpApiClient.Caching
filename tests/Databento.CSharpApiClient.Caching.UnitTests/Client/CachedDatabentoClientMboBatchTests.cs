@@ -217,16 +217,29 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             }
         }
 
-        [TestMethod]
-        public async Task IngestBatchFolderAsync_FileThatCannotBeRead_SavesNoDayOfIt_AndLeavesNoScratch()
+        [DataTestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task IngestBatchFolderAsync_FileThatCannotBeRead_SavesNoDayOfIt_AndLeavesNoScratch(bool isDamagedRatherThanCut)
         {
-            MboRecordDbn[] records = Interleave(MboAt(Future, Day, Enumerable.Range(0, 2000).Select(i => i / 100.0).ToArray()), MboAt(Other, Day, 1));
+            MboRecordDbn[] records = Interleave(MboAt(Future, Day, Enumerable.Range(0, 10_000).Select(i => i / 1000.0).ToArray()), MboAt(Other, Day, 1));
             string folder = this.WriteFolder(
                 "cut",
                 splitSymbols: false,
                 files: new[] { new DataFile(new[] { Future, Other }, "all", First, MboAt(Future, First, 1)), new DataFile(new[] { Future, Other }, "all", Day, records) });
-            string cutFile = Directory.GetFiles(folder, "*20261016*").Single();
-            File.WriteAllBytes(cutFile, File.ReadAllBytes(cutFile).Take((int)new FileInfo(cutFile).Length / 2).ToArray());
+            string unreadableFile = Directory.GetFiles(folder, "*20261016*").Single();
+            byte[] fileBytes = File.ReadAllBytes(unreadableFile);
+            if(isDamagedRatherThanCut)
+            {
+                // the frame header's descriptor byte, right after the magic number, with the bit zstd reserves set
+                fileBytes[4] = 0xFF;
+            }
+            else
+            {
+                fileBytes = fileBytes.Take(fileBytes.Length / 2).ToArray();
+            }
+
+            File.WriteAllBytes(unreadableFile, fileBytes);
             File.Delete(Path.Combine(folder, "manifest.json"));
             using(CachedDatabentoClient client = this.CreateClient())
             {

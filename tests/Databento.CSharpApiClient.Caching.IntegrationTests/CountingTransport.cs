@@ -26,7 +26,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
 
         private volatile bool downloadsForbidden;
 
-        public CountingTransport(DatabentoOptions options)
+        public CountingTransport(DatabentoHistoricalOptions options)
         {
             // one transport carries the JSON and the DBN client's requests, so it leaves the response bytes as Databento sent them
             this.httpClient = new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.None }, disposeHandler: true)

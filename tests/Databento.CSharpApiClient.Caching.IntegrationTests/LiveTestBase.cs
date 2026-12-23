@@ -39,7 +39,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         /// <summary>
         /// Gets a JSON client for the free metadata and symbology calls the tests check the cache against
         /// </summary>
-        protected DatabentoJsonClient Reference { get; private set; }
+        protected DatabentoHistoricalJsonClient Reference { get; private set; }
 
         /// <summary>
         /// Leaves the test inconclusive without an API key, else opens the reference client
@@ -52,7 +52,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
                 Assert.Inconclusive("DATABENTO_API_KEY is not set, so the live tests do not run.");
             }
 
-            this.Reference = this.Track(new DatabentoJsonClient(this.Options()));
+            this.Reference = this.Track(new DatabentoHistoricalJsonClient(this.Options()));
         }
 
         /// <summary>
@@ -99,7 +99,7 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
         /// </summary>
         private protected CachedDatabentoClient OpenClient(string cacheRoot, out CountingTransport requests, Action<CachedDatabentoClientOptions> configure = null)
         {
-            DatabentoOptions databento = this.Options();
+            DatabentoHistoricalOptions databento = this.Options();
             requests = this.Track(new CountingTransport(databento));
             CachedDatabentoClientOptions options = new()
             {
@@ -153,9 +153,9 @@ namespace Databento.CSharpApiClient.Caching.IntegrationTests
             return properties.GroupBy(property => property.Name, StringComparer.Ordinal).Select(group => group.First()).OrderBy(property => property.Name, StringComparer.Ordinal);
         }
 
-        private DatabentoOptions Options()
+        private DatabentoHistoricalOptions Options()
         {
-            return new DatabentoOptions
+            return new DatabentoHistoricalOptions
             {
                 ApiKey = this.ApiKey,
             };

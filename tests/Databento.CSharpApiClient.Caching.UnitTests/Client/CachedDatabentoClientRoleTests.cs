@@ -264,7 +264,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedDatabentoClient reader = fixture.CreateClient(options =>
             {
                 options.Role = CacheRole.Offline;
-                options.Databento = settingsWithoutKey ? new DatabentoOptions() : null;
+                options.Databento = settingsWithoutKey ? new DatabentoHistoricalOptions() : null;
             }))
             {
                 fixture.Cache.SaveDayFile(CacheFixture.Opra, CacheFixture.Cbbo, Call, Day, Cbbo(Call, Day, 1));
@@ -286,7 +286,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 ArgumentException ex = Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options =>
                 {
                     options.Role = CacheRole.Reader;
-                    options.Databento = settingsWithoutKey ? new DatabentoOptions() : null;
+                    options.Databento = settingsWithoutKey ? new DatabentoHistoricalOptions() : null;
                 }));
 
                 StringAssert.Contains(ex.Message, nameof(CacheRole.Offline));
@@ -306,7 +306,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 options.Databento = settings switch
                 {
                     0 => options.Databento,
-                    1 => new DatabentoOptions(),
+                    1 => new DatabentoHistoricalOptions(),
                     _ => null,
                 };
             }))
@@ -353,7 +353,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             {
                 Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.Databento = null));
-                Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.Databento = new DatabentoOptions()));
+                Assert.ThrowsException<ArgumentException>(() => fixture.CreateClient(options => options.Databento = new DatabentoHistoricalOptions()));
 
                 // the second one failed once it held the lock, and let it go
                 using(fixture.CreateClient())

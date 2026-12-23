@@ -14,6 +14,8 @@ using System.Threading.Tasks;
 using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.Transport;
 
+using ZstdSharp;
+
 namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 {
     /// <summary>
@@ -278,7 +280,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     .ToList();
             }
 
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(FakeDbnStream.Build(request, request.Fields["schema"], answer)) };
+            byte[] responseBytes = FakeDbnStream.Build(request, request.Fields["schema"], answer);
+            if(request.Fields.TryGetValue("compression", out string compression) && compression == "zstd")
+            {
+                using(Compressor compressor = new())
+                {
+                    responseBytes = compressor.Wrap(responseBytes).ToArray();
+                }
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(responseBytes) };
         }
 
         private HttpResponseMessage AnswerConditions(FakeRequest request)

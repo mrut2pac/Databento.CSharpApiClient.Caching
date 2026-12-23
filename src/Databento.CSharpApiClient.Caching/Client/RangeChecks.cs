@@ -9,8 +9,6 @@ namespace Databento.CSharpApiClient.Caching.Client
     /// </summary>
     internal static class RangeChecks
     {
-        private const string AllSymbols = "ALL_SYMBOLS";
-
         /// <summary>
         /// Refuses no symbols, an empty one, or <c>ALL_SYMBOLS</c>, which the cache cannot file by symbol
         /// </summary>
@@ -22,9 +20,9 @@ namespace Databento.CSharpApiClient.Caching.Client
                 throw new ArgumentException("At least one symbol is needed, and none may be empty.", nameof(symbols));
             }
 
-            if(symbols.Contains(AllSymbols, StringComparer.Ordinal))
+            if(symbols.Contains(DatabentoConstants.AllSymbols, StringComparer.Ordinal))
             {
-                throw new ArgumentException("ALL_SYMBOLS cannot be cached: ask for the raw symbols.", nameof(symbols));
+                throw new ArgumentException(DatabentoConstants.AllSymbols + " cannot be cached: ask for the raw symbols.", nameof(symbols));
             }
         }
 
