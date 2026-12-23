@@ -22,6 +22,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Breaking:** the counts of the `.json.gz` day files that versions before 1.7.0 wrote, `CacheSchemaInfo.LegacyFileCount` and `CacheVerifyReport.LegacyFilesIgnored`, and the lines and `--json` fields `databento-cache info` and `verify` wrote for them. Such files are still ignored; search the cache's root for `*.json.gz` to find any left.
 - `CachedDatabentoClient`'s own `RunBatchJob` and `IngestBatchFolder`. Code that calls them compiles as it is, into the extension methods of the same names in `CachedDatabentoClientExtensions`; a program compiled against 2.x has to be compiled again.
 
+### Fixed
+- A batch job priced at exactly `maxCostUsd` is no longer refused on .NET 11, where a price of 7.4 came out as 7.4000000000000003552713678801, above a ceiling of 7.4. Prices in the log and in `BatchJobTooExpensiveException` have the same digits on every .NET version.
+
 ## [2.4.0] - 2026-12-20
 
 **Upgrading:** a `SettleDelay` set below 15 minutes now makes the client throw when it opens; set it to 15 minutes or more, or leave the default. Left at the default, a day is now saved 30 minutes after it ends instead of 15; set 15 minutes to keep the old timing. `IngestBatchFolderAsync` now refuses folders it took before: one split by size with no `manifest.json`, one whose manifest lists a file with no SHA-256, one holding a data file its manifest does not list, and one missing or holding an edited copy of any file its manifest lists, `metadata.json`, `condition.json` and `symbology.json` included; download the job's manifest with all its files, and leave them as Databento wrote them.
