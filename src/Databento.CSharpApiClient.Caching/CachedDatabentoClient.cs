@@ -33,12 +33,12 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// The JSON client the metadata, symbology, dataset range and condition, and batch calls go through, or null for an offline client
         /// </summary>
-        private readonly DatabentoJsonClient jsonClient;
+        private readonly DatabentoHistoricalJsonClient jsonClient;
 
         /// <summary>
         /// The DBN client the records are downloaded with, or null for a reader or offline client, which never downloads
         /// </summary>
-        private readonly DatabentoClient dbnClient;
+        private readonly DatabentoHistoricalClient dbnClient;
 
         private readonly CachedTimeseries timeseries;
 
@@ -94,13 +94,13 @@ namespace Databento.CSharpApiClient.Caching
                 this.logger = settings.Logger;
                 if(settings.Role != CacheRole.Offline)
                 {
-                    this.jsonClient = new DatabentoJsonClient(settings.Databento, transport);
+                    this.jsonClient = new DatabentoHistoricalJsonClient(settings.Databento, transport);
                 }
 
                 if(settings.Role == CacheRole.Owner)
                 {
                     // a reader's key serves only the metadata and symbology calls; only the owner downloads
-                    this.dbnClient = new DatabentoClient(settings.Databento, transport);
+                    this.dbnClient = new DatabentoHistoricalClient(settings.Databento, transport);
                 }
 
                 this.catalog = new ArchiveCatalog(
@@ -135,7 +135,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <summary>
         /// Gets the DBN client the records are downloaded with, or null for a reader or offline client, for tests
         /// </summary>
-        internal DatabentoClient DbnClient => this.dbnClient;
+        internal DatabentoHistoricalClient DbnClient => this.dbnClient;
 
         /// <summary>
         /// Gets how many times a month folder was listed, for tests
@@ -157,7 +157,7 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets the JSON client the metadata and symbology calls are passed through
         /// </summary>
         /// <exception cref="InvalidOperationException">The client is offline</exception>
-        private DatabentoJsonClient PassThroughJsonClient => this.jsonClient
+        private DatabentoHistoricalJsonClient PassThroughJsonClient => this.jsonClient
             ?? throw new InvalidOperationException(Invariant($"This cached client is in Offline mode: it reads only {this.cacheRoot} and makes no call to Databento, so Databento's metadata and ")
                 + Invariant($"symbology calls are not available. Open it as {nameof(CacheRole.Reader)}, with an API key, to make them."));
 

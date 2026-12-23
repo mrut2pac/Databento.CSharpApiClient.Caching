@@ -6,6 +6,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+**Upgrading:** the package now needs Databento.CSharpApiClient 4.0.0, which NuGet brings in and which renames the client's types. `CachedDatabentoClientOptions.Databento` is a `DatabentoHistoricalOptions`: write `new DatabentoHistoricalOptions { ... }` where it was `new DatabentoOptions { ... }`. Code that uses the client's own types needs their new names too; [its changelog](https://github.com/mrut2pac/Databento.CSharpApiClient/blob/v4.0.0/CHANGELOG.md) lists them. The cache's files are unchanged.
+
+### Changed
+- **Breaking:** moves to Databento.CSharpApiClient 4.0.0. `CachedDatabentoClientOptions.Databento` is of its renamed type, `DatabentoHistoricalOptions`, and the records, metadata and batch-job types the cached client returns are 4.0.0's, without the members it removed.
+- Downloads come compressed with zstd, which the client now asks for by default, so a response takes fewer bytes on the wire, about a third of them for an hour of trades; what Databento bills is unchanged. Set `Databento.Compression` to `DataCompression.None` for the uncompressed responses of before.
+- The client copies its options when the cached client opens, so changing the `Databento` object afterward no longer reaches its requests.
+- `ZstdSharp.Port` 0.9.1 is a dependency of the package itself. Before, 0.8.8 came through Parquet.Net. A project that references an older version itself has to move to 0.9.1.
+- `IngestBatchFolderAsync` reports a zstd-compressed DBN file that is damaged or cut short as `InvalidDataException`; a damaged one was a `ZstdException`, and one cut past its start an `EndOfStreamException`.
+- `databento-cache show` no longer writes `ts_in_delta` for bbo, nor `depth` and `sequence` for tcbbo, which the client removed: they were always 0. A script that reads the CSV by column position needs its positions checked.
+
 ## [2.4.0] - 2026-12-20
 
 **Upgrading:** a `SettleDelay` set below 15 minutes now makes the client throw when it opens; set it to 15 minutes or more, or leave the default. Left at the default, a day is now saved 30 minutes after it ends instead of 15; set 15 minutes to keep the old timing. `IngestBatchFolderAsync` now refuses folders it took before: one split by size with no `manifest.json`, one whose manifest lists a file with no SHA-256, one holding a data file its manifest does not list, and one missing or holding an edited copy of any file its manifest lists, `metadata.json`, `condition.json` and `symbology.json` included; download the job's manifest with all its files, and leave them as Databento wrote them.

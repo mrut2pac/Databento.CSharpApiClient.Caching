@@ -7,6 +7,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 
+using Databento.CSharpApiClient.DataModel;
+
 namespace Databento.CSharpApiClient.Caching.Client
 {
     /// <summary>
@@ -113,7 +115,7 @@ namespace Databento.CSharpApiClient.Caching.Client
                     JsonElement query = metadata.RootElement.GetProperty("query");
                     JsonElement customizations = metadata.RootElement.GetProperty("customizations");
                     string stypeIn = query.GetProperty("stype_in").GetString();
-                    if(!string.Equals(stypeIn, "raw_symbol", StringComparison.Ordinal))
+                    if(!string.Equals(stypeIn, SymbolTypes.RawSymbol, StringComparison.Ordinal))
                     {
                         throw new InvalidDataException(Invariant($"The job asked for {stypeIn} symbols; the cache is keyed by raw symbols only."));
                     }

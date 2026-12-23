@@ -22,7 +22,7 @@ See [CHANGELOG.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching
 dotnet add package Databento.CSharpApiClient.Caching
 ```
 
-It brings in `Databento.CSharpApiClient`, Parquet.Net and `Microsoft.Extensions.Logging.Abstractions`, and targets .NET 8.
+It brings in `Databento.CSharpApiClient`, Parquet.Net, `ZstdSharp.Port` and `Microsoft.Extensions.Logging.Abstractions`, and targets .NET 8.
 
 ## The cached client
 
@@ -33,7 +33,7 @@ using Databento.CSharpApiClient.DataModel;
 
 using CachedDatabentoClient client = new CachedDatabentoClient(new CachedDatabentoClientOptions
 {
-    Databento = new DatabentoOptions { ApiKey = Environment.GetEnvironmentVariable("DATABENTO_API_KEY") },
+    Databento = new DatabentoHistoricalOptions { ApiKey = Environment.GetEnvironmentVariable("DATABENTO_API_KEY") },
     CacheRoot = @"D:\MarketData\Databento",
 });
 
@@ -257,7 +257,7 @@ The options of the client, the compactor, the unpacker, the export, the backup, 
 ```csharp
 using CachedDatabentoClient client = new CachedDatabentoClient(new CachedDatabentoClientOptions
 {
-    Databento = new DatabentoOptions { ApiKey = Environment.GetEnvironmentVariable("DATABENTO_API_KEY") },
+    Databento = new DatabentoHistoricalOptions { ApiKey = Environment.GetEnvironmentVariable("DATABENTO_API_KEY") },
     CacheRoot = @"D:\MarketData\Databento",
     Logger = loggerFactory.CreateLogger("Databento.Cache"),
 });

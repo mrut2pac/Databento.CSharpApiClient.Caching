@@ -49,7 +49,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         /// <exception cref="Exceptions.DatabentoHttpException">The lookup failed</exception>
         public static async Task<SymbolListing> ResolveAsync(
-            DatabentoJsonClient client,
+            DatabentoHistoricalJsonClient client,
             string dataset,
             IReadOnlyCollection<string> symbols,
             DateTime firstDay,

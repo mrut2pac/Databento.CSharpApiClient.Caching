@@ -16,11 +16,11 @@ namespace Databento.CSharpApiClient.Caching.Client
     {
         private readonly CachedDatabentoClientOptions options;
 
-        private readonly DatabentoJsonClient jsonClient;
+        private readonly DatabentoHistoricalJsonClient jsonClient;
 
         private readonly ConcurrentDictionary<(string Dataset, string Schema), RememberedEnd> ends = new();
 
-        public AvailableEndMemory(CachedDatabentoClientOptions options, DatabentoJsonClient jsonClient)
+        public AvailableEndMemory(CachedDatabentoClientOptions options, DatabentoHistoricalJsonClient jsonClient)
         {
             this.options = options;
             this.jsonClient = jsonClient;

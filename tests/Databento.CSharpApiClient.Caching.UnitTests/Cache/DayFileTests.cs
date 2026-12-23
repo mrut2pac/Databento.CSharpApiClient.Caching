@@ -706,7 +706,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Cache
             using(MemoryStream dbn = new(ReadDecompressed(path)))
             using(BinaryReader reader = new(dbn))
             {
-                return DbnMetadata.FromBinaryReader(reader);
+                return DbnMetadata.ReadFromBinaryReader(reader);
             }
         }
 

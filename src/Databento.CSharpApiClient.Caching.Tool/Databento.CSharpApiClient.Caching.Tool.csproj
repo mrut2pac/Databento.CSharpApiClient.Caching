@@ -40,8 +40,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Databento.CSharpApiClient.Caching\Databento.CSharpApiClient.Caching.csproj" />
     <PackageReference Include="System.CommandLine" Version="2.0.15" />
-    <!-- export dbn compresses with it; the library has it through the client, the tool names it so it never goes missing -->
-    <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
+    <!-- export dbn compresses with it; the library names it too, and the tool names what it uses itself -->
+    <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
   </ItemGroup>
 
 </Project>

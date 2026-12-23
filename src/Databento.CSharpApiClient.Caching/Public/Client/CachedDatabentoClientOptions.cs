@@ -60,11 +60,12 @@ namespace Databento.CSharpApiClient.Caching
         private ILogger logger = NullLogger.Instance;
 
         /// <summary>
-        /// Gets or sets the settings of the Databento clients the downloads go through: API key, base URI, timeout and retries.
+        /// Gets or sets the settings of the Databento clients the downloads go through: API key, base URI, timeout, retries and the compression DBN responses are asked for in.
+        /// The clients copy them when the cached client opens, so a later change does not reach it.
         /// Required, with an API key, for the owner and a <see cref="CacheRole.Reader"/>, which uses them only for Databento's metadata and symbology calls;
         /// ignored by <see cref="CacheRole.Offline"/>.
         /// </summary>
-        public DatabentoOptions Databento { get; set; }
+        public DatabentoHistoricalOptions Databento { get; set; }
 
         /// <summary>
         /// Gets or sets the cache's root folder, created when its owner opens it. Required.

@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.Caching.Cache;
 using Databento.CSharpApiClient.Caching.Logging;
+using Databento.CSharpApiClient.DataModel;
 using Databento.CSharpApiClient.DataModel.Batch;
 
 using Microsoft.Extensions.Logging;
@@ -50,7 +51,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         private readonly CachedDatabentoClientOptions options;
 
-        private readonly DatabentoJsonClient jsonClient;
+        private readonly DatabentoHistoricalJsonClient jsonClient;
 
         private readonly SymbolDayStore store;
 
@@ -60,7 +61,7 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         private readonly ILogger logger;
 
-        public BatchJobs(CachedDatabentoClientOptions options, DatabentoJsonClient jsonClient, SymbolDayStore store, DatasetAvailability availability, BatchIngestion ingestion)
+        public BatchJobs(CachedDatabentoClientOptions options, DatabentoHistoricalJsonClient jsonClient, SymbolDayStore store, DatasetAvailability availability, BatchIngestion ingestion)
         {
             this.options = options;
             this.jsonClient = jsonClient;
@@ -368,7 +369,7 @@ namespace Databento.CSharpApiClient.Caching.Client
         {
             return string.Equals(job.Dataset, query.Dataset, StringComparison.Ordinal)
                 && string.Equals(job.Schema, query.Schema, StringComparison.Ordinal)
-                && string.Equals(job.StypeIn, "raw_symbol", StringComparison.Ordinal)
+                && string.Equals(job.StypeIn, SymbolTypes.RawSymbol, StringComparison.Ordinal)
                 && job.Symbols != null && job.Symbols.ToHashSet(StringComparer.Ordinal).IsSupersetOf(query.Symbols)
                 && job.Start <= query.StartUtc && job.End >= query.EndUtc
                 && (string.Equals(job.Encoding, "dbn", StringComparison.Ordinal) || string.Equals(job.Encoding, "json", StringComparison.Ordinal))

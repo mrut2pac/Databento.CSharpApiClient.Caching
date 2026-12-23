@@ -28,12 +28,12 @@ namespace Databento.CSharpApiClient.Caching.Client
     {
         private readonly CachedDatabentoClientOptions options;
 
-        private readonly DatabentoJsonClient jsonClient;
+        private readonly DatabentoHistoricalJsonClient jsonClient;
 
         /// <summary>
         /// The DBN client the downloads go through, or null for a reader or offline client, which never downloads
         /// </summary>
-        private readonly DatabentoClient dbnClient;
+        private readonly DatabentoHistoricalClient dbnClient;
 
         private readonly SymbolDayStore store;
 
@@ -53,7 +53,12 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         private readonly string rootKey;
 
-        public CachedTimeseries(CachedDatabentoClientOptions options, DatabentoJsonClient jsonClient, DatabentoClient dbnClient, SymbolDayStore store, DatasetAvailability availability)
+        public CachedTimeseries(
+            CachedDatabentoClientOptions options,
+            DatabentoHistoricalJsonClient jsonClient,
+            DatabentoHistoricalClient dbnClient,
+            SymbolDayStore store,
+            DatasetAvailability availability)
         {
             this.options = options;
             this.jsonClient = jsonClient;

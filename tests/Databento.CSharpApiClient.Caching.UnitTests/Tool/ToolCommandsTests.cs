@@ -720,7 +720,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
             using(ZstdSharp.DecompressionStream dbnStream = new(fileStream))
             using(BinaryReader reader = new(dbnStream))
             {
-                Assert.AreEqual(dbnSchema, DataModel.Dbn.DbnMetadata.FromBinaryReader(reader).Schema);
+                Assert.AreEqual(dbnSchema, DataModel.Dbn.DbnMetadata.ReadFromBinaryReader(reader).Schema);
             }
 
             using(FileStream fileStream = File.OpenRead(outputPath))
@@ -795,7 +795,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Tool
             using(FileStream dbnStream = File.OpenRead(outputPath))
             using(BinaryReader reader = new(dbnStream))
             {
-                DataModel.Dbn.DbnMetadata metadata = DataModel.Dbn.DbnMetadata.FromBinaryReader(reader);
+                DataModel.Dbn.DbnMetadata metadata = DataModel.Dbn.DbnMetadata.ReadFromBinaryReader(reader);
                 string[] intervals = metadata.Mappings.Single().Intervals.Select(interval => Invariant($"{interval.Symbol} {interval.StartDate}-{interval.EndDate}")).ToArray();
                 CollectionAssert.AreEqual(new[] { "1234567 20261016-20261017", "7654321 20261017-20261018" }, intervals);
             }

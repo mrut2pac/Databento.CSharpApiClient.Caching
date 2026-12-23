@@ -82,7 +82,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         {
             return new CachedDatabentoClientOptions
             {
-                Databento = new DatabentoOptions
+                Databento = new DatabentoHistoricalOptions
                 {
                     ApiKey = "db-test",
                     MaxRetries = 0,

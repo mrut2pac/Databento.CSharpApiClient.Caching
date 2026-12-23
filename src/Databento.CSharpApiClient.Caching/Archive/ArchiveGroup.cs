@@ -15,10 +15,6 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
         private const string FutureMonthCodes = "FGHJKMNQUVXZ";
 
-        private const string OptionParentSuffix = ".OPT";
-
-        private const string FutureParentSuffix = ".FUT";
-
         private const string OpraDatasetPrefix = "OPRA.";
 
         /// <summary>
@@ -34,12 +30,12 @@ namespace Databento.CSharpApiClient.Caching.Archive
 
             if(dataset.StartsWith(OpraDatasetPrefix, StringComparison.Ordinal) && TryGetOptionRoot(rawSymbol, out string optionRoot))
             {
-                return optionRoot + OptionParentSuffix;
+                return optionRoot + DatabentoConstants.OptionParentSuffix;
             }
 
             if(string.Equals(dataset, Datasets.GlbxMdp3, StringComparison.Ordinal) && TryGetFutureRoot(rawSymbol, out string futureRoot))
             {
-                return futureRoot + FutureParentSuffix;
+                return futureRoot + DatabentoConstants.FutureParentSuffix;
             }
 
             return rawSymbol;
