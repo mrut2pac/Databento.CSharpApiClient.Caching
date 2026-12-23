@@ -66,7 +66,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Info
             Assert.AreEqual(3, schema.SymbolDayCount, "the call's day in both a day file and the archive counts once");
             Assert.AreEqual(new DateOnly(2026, 10, 15), schema.FirstDay);
             Assert.AreEqual(new DateOnly(2026, 10, 18), schema.LastDay);
-            Assert.AreEqual(1, schema.LegacyFileCount);
             Assert.AreEqual(1, schema.TemporaryFileCount);
             Assert.IsTrue(schema.DayFileBytes > 0 && schema.ArchiveFileBytes > 0);
             Assert.IsNull(report.Backups);

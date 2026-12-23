@@ -218,18 +218,12 @@ namespace Databento.CSharpApiClient.Caching
                 // symbol-days never cross a month, so a month's set is enough to count each once
                 HashSet<(string Symbol, int Day)> symbolDays = new();
 
-                // versions before 1.7.0 wrote their JSON day files into the month folder
-                this.Info.LegacyFileCount += Directory.EnumerateFiles(folder.DirectoryPath, "*" + DayFileName.LegacyJsonExtension).LongCount();
                 foreach(string dayDirectory in Directory.EnumerateDirectories(folder.DirectoryPath))
                 {
                     foreach(string path in EnumerateFilesIfThere(dayDirectory))
                     {
                         string fileName = Path.GetFileName(path);
-                        if(fileName.EndsWith(DayFileName.LegacyJsonExtension, StringComparison.Ordinal))
-                        {
-                            this.Info.LegacyFileCount++;
-                        }
-                        else if(fileName.EndsWith(ArchiveFileName.TemporaryFileExtension, StringComparison.Ordinal))
+                        if(fileName.EndsWith(ArchiveFileName.TemporaryFileExtension, StringComparison.Ordinal))
                         {
                             this.Info.TemporaryFileCount++;
                         }

@@ -247,25 +247,6 @@ namespace Databento.CSharpApiClient.Caching.UnitTests
         }
 
         [TestMethod]
-        public async Task ObsoleteCalls_BackupOfOneTar_StillPutReadAndHashIt()
-        {
-            LocalDirectoryBackupStore store = this.CreateStore();
-#pragma warning disable CS0618 // the calls kept until 3.0.0
-            await store.PutAsync(Name, this.WriteStagedTar(1, 2), "abc");
-
-            Assert.AreEqual("abc", await store.GetSha256Async(Name));
-            using(Stream tarStream = await store.OpenReadAsync(Name))
-#pragma warning restore CS0618
-            using(MemoryStream readBytes = new())
-            {
-                await tarStream.CopyToAsync(readBytes);
-                CollectionAssert.AreEqual(new byte[] { 1, 2 }, readBytes.ToArray());
-            }
-
-            CollectionAssert.AreEquivalent(new[] { Name + ".tar", Name + ".tar.sha256" }, this.StoreFiles());
-        }
-
-        [TestMethod]
         [DataRow(0)]
         [DataRow(-1)]
         public async Task PartCalls_PartBelowOne_Throw(int part)

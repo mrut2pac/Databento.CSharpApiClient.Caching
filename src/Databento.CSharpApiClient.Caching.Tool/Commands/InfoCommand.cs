@@ -57,11 +57,6 @@ namespace Databento.CSharpApiClient.Caching.Tool.Commands
             output.WriteLine(Invariant($"  {schema.DayFileCount:N0} day file(s), {ReportOutput.FormatBytes(schema.DayFileBytes)}"));
             string formats = schema.ArchiveFormats.Count == 0 ? string.Empty : Invariant($" ({string.Join(", ", schema.ArchiveFormats)})");
             output.WriteLine(Invariant($"  {schema.ArchiveFileCount:N0} archive file(s){formats}, {ReportOutput.FormatBytes(schema.ArchiveFileBytes)}"));
-            if(schema.LegacyFileCount > 0)
-            {
-                output.WriteLine(Invariant($"  {schema.LegacyFileCount:N0} .json.gz file(s), which this version ignores"));
-            }
-
             if(schema.TemporaryFileCount > 0)
             {
                 output.WriteLine(Invariant($"  {schema.TemporaryFileCount:N0} temporary file(s), which the next compaction deletes"));

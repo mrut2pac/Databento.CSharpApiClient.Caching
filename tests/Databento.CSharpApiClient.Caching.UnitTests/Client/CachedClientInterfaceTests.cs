@@ -56,9 +56,9 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 .Select(Signature).ToList();
 
             Assert.AreEqual(
-                52,
+                50,
                 calls.Count,
-                "30 async time-series calls and 2 StreamMboAsync, their sync forms being extensions, the batch calls, async and sync, "
+                "30 async time-series calls and 2 StreamMboAsync, their sync forms being extensions, the batch calls, async, "
                     + "EnsureCachedAsync, the 3 async calls with a progress, and 12 metadata and symbology calls, async");
             Assert.AreEqual(0, missing.Count, "Not offered: " + string.Join("; ", missing));
             Assert.AreEqual(0, extra.Count, "Not on the client: " + string.Join("; ", extra));
@@ -265,8 +265,12 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Exception noCeiling = Catch(() => cached.RunBatchJob(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayStart, DayEnd, -2.5m));
                 Exception noSymbols = Catch(() => cached.RunBatchJob(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Array.Empty<string>(), DayStart, DayEnd, 1m));
 
-                Assert.AreEqual(Catch(() => client.RunBatchJob(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayEnd, DayStart, 1m)).Message, reversed?.Message);
-                Assert.AreEqual(Catch(() => client.RunBatchJob(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayStart, DayEnd, -2.5m)).Message, noCeiling?.Message);
+                Assert.AreEqual(
+                    Catch(() => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayEnd, DayStart, 1m).GetAwaiter().GetResult()).Message,
+                    reversed?.Message);
+                Assert.AreEqual(
+                    Catch(() => client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, Symbols, DayStart, DayEnd, -2.5m).GetAwaiter().GetResult()).Message,
+                    noCeiling?.Message);
                 StringAssert.Contains(noCeiling.Message, "-2.5");
                 Assert.IsInstanceOfType(noSymbols, typeof(ArgumentException));
                 StringAssert.Contains(noSymbols.Message, "symbol");
@@ -281,7 +285,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             {
                 string folder = Path.Combine(Path.GetTempPath(), "no-such-batch-folder-" + Guid.NewGuid().ToString("N"));
 
-                Exception own = Catch(() => client.IngestBatchFolder(folder));
+                Exception own = Catch(() => client.IngestBatchFolderAsync(folder).GetAwaiter().GetResult());
                 Exception throughInterface = Catch(() => ((ICachedDatabentoClient)client).IngestBatchFolder(folder));
 
                 Assert.IsNotNull(own);
@@ -296,7 +300,7 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                Exception own = Catch(() => client.RunBatchJob(Datasets.OpraPillar, "no-such-schema", Symbols, DayStart, DayEnd, 1m));
+                Exception own = Catch(() => client.RunBatchJobAsync(Datasets.OpraPillar, "no-such-schema", Symbols, DayStart, DayEnd, 1m).GetAwaiter().GetResult());
                 Exception throughInterface = Catch(() => ((ICachedDatabentoClient)client).RunBatchJob(Datasets.OpraPillar, "no-such-schema", Symbols, DayStart, DayEnd, 1m));
 
                 Assert.IsNotNull(own);

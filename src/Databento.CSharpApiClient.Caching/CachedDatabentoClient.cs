@@ -243,27 +243,10 @@ namespace Databento.CSharpApiClient.Caching
                 throw new ArgumentException(Invariant($"AvailableEndRefreshInterval {options.AvailableEndRefreshInterval} must divide a day evenly."), nameof(options));
             }
 
-            return new CachedDatabentoClientOptions
-            {
-                Databento = options.Databento,
-                CacheRoot = options.CacheRoot,
-                Role = options.Role,
-                EmptyDayPolicy = options.EmptyDayPolicy,
-                BypassMissAction = options.BypassMissAction,
-                MaxSymbolsPerRequest = options.MaxSymbolsPerRequest,
-                SettleDelay = options.SettleDelay,
-                CheckAvailabilityFirst = options.CheckAvailabilityFirst,
-                AvailableEndRefreshInterval = options.AvailableEndRefreshInterval,
-                AvailableEndRefusal = options.AvailableEndRefusal,
-                BatchPollInterval = options.BatchPollInterval,
-                BatchDownloadFolder = options.BatchDownloadFolder,
-                ArchiveIndexMemoryBudget = options.ArchiveIndexMemoryBudget,
-                MaxOpenArchiveFiles = options.MaxOpenArchiveFiles,
-                OpenParquetFileMemoryBudget = options.OpenParquetFileMemoryBudget,
-                MaxSliceDecodesPerRead = options.MaxSliceDecodesPerRead,
-                Clock = options.Clock,
-                Logger = NonThrowingLogger.Wrap(options.Logger),
-            };
+            CachedDatabentoClientOptions copy = options.Clone();
+            copy.Logger = NonThrowingLogger.Wrap(options.Logger);
+
+            return copy;
         }
 
         private void OnArchiveFileUnreadable(string path, Exception exception)

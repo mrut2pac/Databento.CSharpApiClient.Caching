@@ -20,8 +20,6 @@ namespace Databento.CSharpApiClient.Caching
 
         private long recordsChecked;
 
-        private long legacyFilesIgnored;
-
         internal CacheVerifyReport(bool countsOnly)
         {
             this.CountsOnly = countsOnly;
@@ -77,11 +75,6 @@ namespace Databento.CSharpApiClient.Caching
         public long RecordsChecked => Interlocked.Read(ref this.recordsChecked);
 
         /// <summary>
-        /// Gets the number of gzipped JSON day files (<c>.json.gz</c>) found, which versions before 1.7.0 wrote: this version ignores them, and so does the run.
-        /// </summary>
-        public long LegacyFilesIgnored => Interlocked.Read(ref this.legacyFilesIgnored);
-
-        /// <summary>
         /// Gets the number of backups read and checked, failed ones included.
         /// </summary>
         public int BackupsChecked { get; private set; }
@@ -100,11 +93,6 @@ namespace Databento.CSharpApiClient.Caching
         {
             Interlocked.Increment(ref this.symbolDaysChecked);
             Interlocked.Add(ref this.recordsChecked, recordCount);
-        }
-
-        internal void AddLegacyFilesIgnored(long fileCount)
-        {
-            Interlocked.Add(ref this.legacyFilesIgnored, fileCount);
         }
 
         internal void BackupChecked()

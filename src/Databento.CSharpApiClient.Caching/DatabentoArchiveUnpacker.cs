@@ -37,19 +37,8 @@ namespace Databento.CSharpApiClient.Caching
         {
             ArgumentNullException.ThrowIfNull(options);
 
-            this.options = new ArchiveUnpackerOptions
-            {
-                CacheRoot = options.CacheRoot,
-                Dataset = options.Dataset,
-                Schema = options.Schema,
-                Group = options.Group,
-                FirstMonth = options.FirstMonth,
-                LastMonth = options.LastMonth,
-                DryRun = options.DryRun,
-                MaxParallelGroups = options.MaxParallelGroups,
-                Logger = NonThrowingLogger.Wrap(options.Logger),
-                Progress = options.Progress,
-            };
+            this.options = options.Clone();
+            this.options.Logger = NonThrowingLogger.Wrap(options.Logger);
             ArgumentException.ThrowIfNullOrEmpty(this.options.CacheRoot, nameof(options));
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(this.options.MaxParallelGroups, nameof(options));
             if(this.options.FirstMonth.HasValue && this.options.LastMonth.HasValue && MonthOf(this.options.FirstMonth.Value) > MonthOf(this.options.LastMonth.Value))

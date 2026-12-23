@@ -266,7 +266,8 @@ namespace Databento.CSharpApiClient.Caching.Client
             List<decimal> estimatesUsd = new();
             foreach(BatchJobRequest query in newQueries)
             {
-                estimatesUsd.Add((decimal)await this.jsonClient.GetCostAsync(query.Dataset, query.Symbols, query.Schema, query.StartUtc, query.EndUtc, cancellationToken).ConfigureAwait(false));
+                double costUsd = await this.jsonClient.GetCostAsync(query.Dataset, query.Symbols, query.Schema, query.StartUtc, query.EndUtc, cancellationToken).ConfigureAwait(false);
+                estimatesUsd.Add(ToDecimal(costUsd));
                 totalEstimateUsd += estimatesUsd[^1];
             }
 
@@ -387,6 +388,14 @@ namespace Databento.CSharpApiClient.Caching.Client
         private static BatchReport ToReport(BatchCounts counts, IReadOnlyList<string> jobIds, IReadOnlyList<string> reusedJobIds, decimal costUsd)
         {
             return new BatchReport(jobIds, reusedJobIds, costUsd, counts.Saved, counts.SavedEmpty, counts.AlreadyCached, counts.DaysLeftOut.ToList());
+        }
+
+        /// <summary>
+        /// Converts a price at 15 significant digits. A cast does so up to .NET 10; from .NET 11 it keeps the double's binary error, which puts a price of 7.4 above a ceiling of 7.4.
+        /// </summary>
+        private static decimal ToDecimal(double costUsd)
+        {
+            return decimal.Parse(costUsd.ToString("G15", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
         }
 
         private static string ToHex(byte[] hash)

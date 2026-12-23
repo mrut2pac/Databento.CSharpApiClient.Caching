@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -52,15 +51,6 @@ namespace Databento.CSharpApiClient.Caching
         /// Gets the folder the backups are kept in.
         /// </summary>
         public string Location => this.folder;
-
-        /// <inheritdoc/>
-        [Obsolete("Use PutAsync(name, parts, cancellationToken). PutAsync(name, tarPath, sha256, cancellationToken) is removed in 3.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public Task PutAsync(string name, string tarPath, string sha256, CancellationToken cancellationToken = default)
-        {
-            ThrowIfNotBackupName(name);
-            return this.PutAsync(name, new[] { new BackupPart(tarPath, sha256) }, cancellationToken);
-        }
 
         /// <inheritdoc/>
         public async Task PutAsync(string name, IReadOnlyList<BackupPart> parts, CancellationToken cancellationToken = default)
@@ -142,28 +132,12 @@ namespace Databento.CSharpApiClient.Caching
         }
 
         /// <inheritdoc/>
-        [Obsolete("Use OpenReadAsync(name, part, cancellationToken). OpenReadAsync(name, cancellationToken) is removed in 3.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public Task<Stream> OpenReadAsync(string name, CancellationToken cancellationToken = default)
-        {
-            return this.OpenReadAsync(name, 1, cancellationToken);
-        }
-
-        /// <inheritdoc/>
         public Task<Stream> OpenReadAsync(string name, int part, CancellationToken cancellationToken = default)
         {
             ThrowIfNotBackupName(name);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(part);
             Stream tarStream = new FileStream(this.GetStoredTarPath(name, part), FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
             return Task.FromResult(tarStream);
-        }
-
-        /// <inheritdoc/>
-        [Obsolete("Use GetSha256Async(name, part, cancellationToken). GetSha256Async(name, cancellationToken) is removed in 3.0.0.")]
-        [EditorBrowsable(EditorBrowsableState.Never)]
-        public Task<string> GetSha256Async(string name, CancellationToken cancellationToken = default)
-        {
-            return this.GetSha256Async(name, 1, cancellationToken);
         }
 
         /// <inheritdoc/>

@@ -37,19 +37,8 @@ namespace Databento.CSharpApiClient.Caching
         {
             ArgumentNullException.ThrowIfNull(options);
 
-            this.options = new CacheVerifierOptions
-            {
-                CacheRoot = options.CacheRoot,
-                Dataset = options.Dataset,
-                Schema = options.Schema,
-                FirstDay = options.FirstDay,
-                LastDay = options.LastDay,
-                CountsOnly = options.CountsOnly,
-                BackupStore = options.BackupStore,
-                MaxParallelFolders = options.MaxParallelFolders,
-                Logger = NonThrowingLogger.Wrap(options.Logger),
-                Progress = options.Progress,
-            };
+            this.options = options.Clone();
+            this.options.Logger = NonThrowingLogger.Wrap(options.Logger);
             ArgumentException.ThrowIfNullOrEmpty(this.options.CacheRoot, nameof(options));
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(this.options.MaxParallelFolders, nameof(options));
             if(this.options.FirstDay.HasValue && this.options.LastDay.HasValue && this.options.FirstDay.Value > this.options.LastDay.Value)

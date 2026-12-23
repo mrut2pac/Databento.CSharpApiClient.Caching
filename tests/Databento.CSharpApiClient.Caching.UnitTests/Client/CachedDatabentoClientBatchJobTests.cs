@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -174,6 +175,23 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(7.40m, thrown.EstimatedCostUsd);
                 Assert.AreEqual(5m, thrown.MaxCostUsd);
                 Assert.AreEqual(0, fixture.Databento.Jobs.Count);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("7.4", DisplayName = "a price no double holds exactly")]
+        [DataRow("0.00000235", DisplayName = "a price a double writes with an exponent")]
+        public async Task RunBatchJobAsync_PricedAtTheCeiling_IsSubmitted(string price)
+        {
+            decimal ceiling = decimal.Parse(price, CultureInfo.InvariantCulture);
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                fixture.Databento.Cost = ceiling;
+
+                await client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, ceiling);
+
+                Assert.AreEqual(1, fixture.Databento.Jobs.Count);
             }
         }
 
