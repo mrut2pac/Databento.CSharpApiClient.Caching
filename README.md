@@ -9,10 +9,10 @@ A disk cache and archive for [Databento.CSharpApiClient](https://github.com/mrut
 
 - **Cached client:** the client's time-series calls, served per symbol and UTC day from the cache, and downloaded only for the days it lacks.
 - **Batch jobs:** ranges too large for the time-series calls. They check what the cache already holds and buy only the missing days, priced first and kept under a cost cap.
-- **Archive:** a compactor folds the day files into Parquet that DuckDB, pandas or any Parquet reader can query, or into [DbnPack](#archive-formats), each symbol-day's DBN recoded into compact blocks, a 1-second day in 15-minute slices, that a client read finds in one positional read and decodes back to the exact DBN, reading only the slices a range covers. An unpacker turns the archive back into day files.
+- **Archive:** a compactor folds the day files into Parquet that DuckDB, pandas or any Parquet reader can query, or into [DbnPack](#archive-formats), each symbol-day's DBN recoded into compact blocks, a 1-second or order-book day in 15-minute slices, that a client read finds in one positional read and decodes back to the exact DBN, reading only the slices a range covers. An unpacker turns the archive back into day files.
 - **Export:** the whole cache or a part of it, chosen by dataset, schema, group and date range, written fresh as Hive-partitioned Parquet by month or by day, for DuckDB, Spark or pandas; it reads a snapshot of the cache, so no compaction is needed first.
 - **Backup and restore:** the whole cache as one checked tar, or split into tars of a maximum size.
-- **Performance:** on a cache of real Databento data, about 0.3 ms to read a contract's day of 1-minute OPRA quotes from day files and 0.4 ms from a DbnPack archive, and 4.6 ms for a day of 1-second quotes from DbnPack; [measured](#performance) for day files and both archive formats, on real data and on 2 million synthetic contract-days.
+- **Performance:** on a cache of real Databento data, about 0.2 ms to read a contract's day of 1-minute OPRA quotes from day files and 0.3 ms from a DbnPack archive, and 4.4 ms for a day of 1-second quotes from DbnPack; [measured](#performance) for day files and both archive formats, on real data and on 2 million synthetic contract-days.
 
 See [CHANGELOG.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/CHANGELOG.md) for the version history.
 
@@ -74,7 +74,7 @@ For ranges too large for the time-series calls. It first checks what the cache a
 
 ## The cache
 
-A cache root holds a day file per symbol and UTC day, as zstd-compressed DBN that Databento's own tools read as it is, and, once compacted, an archive file per dataset, schema, group and month:
+A cache root holds a day file per symbol and UTC day, as zstd-compressed DBN that Databento's own tools read as it is, or, for the order-book schemas, as a `.dbnday` file, a one-day [DbnPack](#archive-formats) that only the cache reads, and, once compacted, an archive file per dataset, schema, group and month:
 
 ```
 <cache root>\
@@ -90,15 +90,17 @@ Caches written by 1.x are read as they are, except the gzipped JSON day files of
 
 ## Compaction
 
-**Compaction is optional.** The archive takes far fewer files and less disk, and backs up and restores in seconds. Which form reads a contract's day fastest depends on the data: on real quotes with 2.4.0, day files read 1-minute options fastest ([DbnPack](#archive-formats) as fast on CME futures) and DbnPack read 1-second ones fastest with one reader and as fast with eight; Parquet, measured with 1.10.0, was the slowest at both resolutions. On the [benchmark](#performance)'s synthetic 1-minute cache, with 2.4.0, and the Parquet archive with 1.10.0:
+**Compaction is optional.** The archive takes far fewer files and less disk, and backs up and restores in seconds. Which form reads a contract's day fastest depends on the data: on real quotes with 3.0.0, day files read 1-minute options fastest and [DbnPack](#archive-formats) 1-second ones, and on 1-minute CME futures DbnPack was ahead with one reader and day files with eight; Parquet, measured with 1.10.0, was the slowest at both resolutions. On the [benchmark](#performance)'s synthetic 1-minute quotes, with 3.0.0, and the Parquet archive with 1.10.0:
 
 | | Day files | Parquet archive | DbnPack archive |
 |---|--:|--:|--:|
-| A random read of a contract's day, 1 reader | 0.7 ms | 4.0 ms | 1.6 ms |
-| Random reads a second, 8 readers | 11,932 | 643 | 1,857 |
-| Peak working set, 8 random readers | 0.4 GB | 6.0 GB | 1.8 GB |
+| A random read of a contract's day, 1 reader | 0.5 ms | 4.0 ms | 1.5 ms |
+| Random reads a second, 8 readers | 17,765 | 643 | 2,065 |
+| Peak working set, 8 random readers | 1.3 GB | 6.0 GB | 1.9 GB |
 | Files | 2.07 million | 102 | 102 |
 | Disk | 17.9 GB | 10.1 GB | 8.6 GB |
+
+The day files' 1.3 GB is mostly memory the benchmark's earlier steps left in its process: the same reads of the unpacked day files peaked at 0.6 GB.
 
 ```csharp
 DatabentoArchiveCompactor compactor = new DatabentoArchiveCompactor(new ArchiveCompactorOptions
@@ -115,7 +117,7 @@ Each new file is checked against its sources (record by record by default, or by
 ### Archive formats
 
 - **`Parquet`**, the default: a column per field, for analytics with DuckDB, pandas or any Parquet reader, and for the client.
-- **`DbnPack`**: each symbol-day's DBN recoded into blocks, its records transformed word by word and shuffled before zstd, that decode back to the exact DBN bytes, with an index that finds a day in one positional read, for a cache read by contract-day. A 1-second schema's day is kept in 15-minute slices, decoded in parallel, and a read of part of a day reads only the slices it covers. The format is described in [docs/dbnpack-format.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/dbnpack-format.md), and how its blocks compare as a transport for historical data with DBN compressed with zstd and with day files sent as stored, measured on real data, in [docs/transport.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/transport.md).
+- **`DbnPack`**: each symbol-day's DBN recoded into blocks, its records transformed word by word and shuffled before zstd, that decode back to the exact DBN bytes, with an index that finds a day in one positional read, for a cache read by contract-day. A day of a 1-second or order-book schema is kept in 15-minute slices, decoded in parallel, and a read of part of a day reads only the slices it covers. The format is described in [docs/dbnpack-format.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/dbnpack-format.md), and how its blocks compare as a transport for historical data with DBN compressed with zstd and with day files sent as stored, measured on real data, in [docs/transport.md](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/transport.md).
 
 Set `ArchiveFormat` once: the cache records it, and a run converts each month it reaches. A cache set to DbnPack cannot be opened by versions before 1.10.0, once compacted by 1.10.0 or later, as its files are then `DBNPK02`.
 
@@ -211,7 +213,7 @@ Reports go to the output as text or with `--json` as the library's report object
 
 ## Performance
 
-Measured with version 2.4.0, the Parquet archive with 1.10.0 as no later release changed the Parquet archive, and the benchmark app in [`benchmarks/`](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md), on an AMD Ryzen 9 3900X with an NVMe SSD, Windows 10, .NET 8 and Server GC. The app never calls Databento; run it on your own cache, or on generated data, to get the same report for your machine.
+Measured with version 3.0.0, the Parquet archive with 1.10.0, as no later release changed the code that writes or reads it (3.0.0 moves the zstd library under it, whose effect on Parquet was not measured), and the benchmark app in [`benchmarks/`](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/Databento.CSharpApiClient.Caching.Benchmarks/README.md), on an AMD Ryzen 9 3900X with an NVMe SSD, Windows 10, .NET 8 and Server GC. The app never calls Databento; run it on your own cache, or on generated data, to get the same report for your machine.
 
 ### On real data
 
@@ -219,36 +221,38 @@ A copy of a cache of real Databento data: 238 symbol-days of OPRA cbbo-1s over 2
 
 | Schema | Readers | Day files | Parquet archive | DbnPack archive |
 |---|--:|--:|--:|--:|
-| OPRA cbbo-1s | 1 | 7.0 ms, 142/s | 10.6 ms, 95/s | 4.7 ms, 215/s |
-| OPRA cbbo-1s | 8 | 12.8 ms, 623/s | 56.5 ms, 141/s | 13.0 ms, 616/s |
-| OPRA cbbo-1m | 1 | 0.3 ms, 3,184/s | 1.6 ms, 617/s | 0.4 ms, 2,840/s |
-| OPRA cbbo-1m | 8 | 0.6 ms, 13,503/s | 8.0 ms, 1,002/s | 0.7 ms, 11,575/s |
-| CME bbo-1m | 1 | 0.6 ms, 1,769/s | 1.6 ms, 627/s | 0.5 ms, 1,906/s |
-| CME bbo-1m | 8 | 0.6 ms, 13,801/s | 4.0 ms, 1,997/s | 0.7 ms, 12,100/s |
+| OPRA cbbo-1s | 1 | 7.0 ms, 143/s | 10.6 ms, 95/s | 4.4 ms, 226/s |
+| OPRA cbbo-1s | 8 | 11.4 ms, 699/s | 56.5 ms, 141/s | 10.4 ms, 764/s |
+| OPRA cbbo-1m | 1 | 0.2 ms, 4,029/s | 1.6 ms, 617/s | 0.3 ms, 3,057/s |
+| OPRA cbbo-1m | 8 | 0.5 ms, 14,893/s | 8.0 ms, 1,002/s | 0.6 ms, 12,850/s |
+| CME bbo-1m | 1 | 0.5 ms, 1,821/s | 1.6 ms, 627/s | 0.5 ms, 1,999/s |
+| CME bbo-1m | 8 | 0.5 ms, 15,548/s | 4.0 ms, 1,997/s | 0.6 ms, 13,213/s |
 
-Every read was checked against the source cache's day files, or, for the months it held only as archive files, the day files the unpacker wrote from them, after the restore and the unpack too: none differed. The full reports: [Parquet](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/results/1.10.0-real.md), [DbnPack](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/results/2.4.0-real-dbnpack.md).
+Every read was checked against the source cache's day files, or, for the months it held only as archive files, the day files the unpacker wrote from them, after the restore and the unpack too: none differed. The full reports: [Parquet](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/results/1.10.0-real.md), [DbnPack](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/benchmarks/results/3.0.0-real-dbnpack.md).
 
 ### On synthetic data
 
-740 trading days of generated SPXW and SPY options (cbbo-1m) and MES futures (bbo-1m), 2,074,220 contract-days and 811 million records. Reading one contract's day in random order, first pass on a new client:
+740 trading days of generated SPXW and SPY options (cbbo-1m) and MES futures (bbo-1m), 2,074,220 contract-days and 811 million records, and, since 3.0.0, ES's order book (mbo), 740 days of 200,000 records. Reading one contract's day of quotes in random order, first pass on a new client:
 
 | Cache | Readers | Mean | p99 | Reads/s |
 |---|--:|--:|--:|--:|
-| day files | 1 | 0.7 ms | 1.3 ms | 1,440 |
-| day files | 8 | 0.7 ms | 1.7 ms | 11,932 |
+| day files | 1 | 0.5 ms | 1.1 ms | 1,863 |
+| day files | 8 | 0.4 ms | 0.9 ms | 17,765 |
 | Parquet archive | 1 | 4.0 ms | 60.2 ms | 249 |
 | Parquet archive | 8 | 12.4 ms | 119.7 ms | 643 |
-| DbnPack archive | 1 | 1.6 ms | 46.4 ms | 629 |
-| DbnPack archive | 8 | 4.3 ms | 125.8 ms | 1,857 |
+| DbnPack archive | 1 | 1.5 ms | 42.4 ms | 667 |
+| DbnPack archive | 8 | 3.9 ms | 110.4 ms | 2,065 |
 
-| Step | Parquet | DbnPack |
+Streaming one hour of ES's order book, about 8,300 records, at random with one reader took 3.9 ms from day files and 2.6 ms from the DbnPack archive; with eight, 2,742 and 2,862 hours a second.
+
+| Step | Parquet, 1.10.0, quotes only | DbnPack, 3.0.0, with the order book |
 |---|--:|--:|
-| Compact 2,074,220 day files, 17.87 GB, into 102 archive files | 9:15, to 10.08 GB | 8:02, to 8.56 GB |
-| Back up the archive: 103 files | 0:26 | 0:21 |
-| Restore it | 0:20 | 0:20 |
-| Unpack it back into 2,074,220 day files | 53:11 | 1:06:17 |
+| Compact the day files | 9:15, 17.87 GB to 10.08 GB | 7:35, 19.05 GB to 9.73 GB |
+| Back up the archive | 0:26 | 0:23 |
+| Restore it | 0:20 | 0:21 |
+| Unpack it back into day files | 53:11 | 1:14:30 |
 
-Every record read back after the restore and the unpack matched what was generated. The [performance reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/performance.md) has sequential reads, memory, the comparison with 1.8.0 and what the numbers mean.
+Of the DbnPack archive's 9.73 GB, the quotes are 8.56 GB. Every record read back after the restore and the unpack matched what was generated. The [performance reference](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob/main/docs/performance.md) has sequential reads, memory, the comparison with earlier releases and what the numbers mean.
 
 ## Logging
 
