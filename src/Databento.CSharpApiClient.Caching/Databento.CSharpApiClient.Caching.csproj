@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>3.0.0</Version>
+    <Version>3.0.1</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query or into DbnPack, built for reading a contract's day, an export of the cache as Hive-partitioned Parquet, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;dbn;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,14 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v3.0.1 - 2026-12-28
+
+Changed
+- Moves to Databento.CSharpApiClient 4.1.0, whose news is live quotes for CME Globex. The cache reads and downloads as before.
+
+Fixed
+- These release notes no longer break in the middle of a sentence.
+
 v3.0.0 - 2026-12-24
 
 Upgrading: the package now needs Databento.CSharpApiClient 4.0.1, which NuGet brings in and whose 4.0.0 renames the client's types. Write new DatabentoHistoricalOptions { ... } where CachedDatabentoClientOptions.Databento was set to new DatabentoOptions { ... }; code that uses the client's own types needs their new names, listed in its changelog. A backup store of your own must implement every call of IBackupStore. The cache's files are unchanged.
