@@ -6,6 +6,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+- Moves to Databento.CSharpApiClient 4.1.0, whose news is live quotes for CME Globex. The cache reads and downloads as before.
+
 ## [3.0.0] - 2026-12-24
 
 **Upgrading:** the package now needs Databento.CSharpApiClient 4.0.1, which NuGet brings in. Its version 4.0.0 renames the client's types. `CachedDatabentoClientOptions.Databento` is a `DatabentoHistoricalOptions`: write `new DatabentoHistoricalOptions { ... }` where it was `new DatabentoOptions { ... }`. Code that uses the client's own types needs their new names too; [its changelog](https://github.com/mrut2pac/Databento.CSharpApiClient/blob/v4.0.1/CHANGELOG.md) lists them. A backup store of your own must implement every call of `IBackupStore`: the calls without a part number are gone, and the part calls no longer have default implementations. The cache's files are unchanged.
