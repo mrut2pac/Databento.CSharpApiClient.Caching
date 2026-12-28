@@ -9,7 +9,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [3.0.1] - 2026-12-28
 
 ### Changed
-- Moves to Databento.CSharpApiClient 4.1.0, whose news is live quotes for CME Globex. The cache reads and downloads as before.
+- Moves to Databento.CSharpApiClient 4.1.1, whose news since 4.0.1 is live quotes for CME Globex. The cache reads and downloads as before.
 
 ### Fixed
 - The release notes on the package's NuGet page no longer break in the middle of a sentence.
