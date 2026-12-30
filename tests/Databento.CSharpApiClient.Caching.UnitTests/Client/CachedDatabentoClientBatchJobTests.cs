@@ -528,6 +528,27 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 Assert.AreEqual(4, report.SymbolDaysSaved);
                 Assert.AreEqual(2, fixture.Databento.RequestsTo("batch.submit_job").Count);
                 Assert.AreEqual(1, fixture.Databento.Jobs.Count);
+                CollectionAssert.AreEqual(Enumerable.Repeat(TimeSpan.FromSeconds(10), 6).ToArray(), fixture.Clock.Waits.Take(6).ToArray(), "looked for during a minute first");
+            }
+        }
+
+        [TestMethod]
+        public async Task RunBatchJobAsync_JobListedWithinTheMinute_IsNotSubmittedAgain()
+        {
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient())
+            {
+                fixture.Databento.LostSubmitAnswers.Enqueue(new HttpRequestException("dropped"));
+                int listings = 0;
+                fixture.Databento.Respond = request => request.EndpointPath == "batch.list_jobs" && fixture.Databento.Jobs.Count > 0 && ++listings < 6
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") }
+                    : null;
+
+                BatchReport report = await client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m);
+
+                Assert.AreEqual(4, report.SymbolDaysSaved);
+                Assert.AreEqual(6, listings);
+                Assert.AreEqual(1, fixture.Databento.RequestsTo("batch.submit_job").Count);
             }
         }
 
@@ -565,14 +586,15 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         }
 
         [DataTestMethod]
-        [DataRow(2, DisplayName = "Back at the third listing")]
+        [DataRow(5, DisplayName = "Back at the last listing")]
         [DataRow(int.MaxValue, DisplayName = "Not back")]
         public async Task RunBatchJobAsync_JobsCannotBeListedAfterALostAnswer_SubmitsNothingAgain(int failedListings)
         {
             using(CachedClientFixture fixture = new())
             using(CachedDatabentoClient client = fixture.CreateClient())
             {
-                fixture.Databento.LostSubmitAnswers.Enqueue(new HttpRequestException("dropped"));
+                HttpRequestException dropped = new("dropped");
+                fixture.Databento.LostSubmitAnswers.Enqueue(dropped);
                 int failed = 0;
                 fixture.Databento.Respond = request => request.EndpointPath == "batch.list_jobs" && fixture.Databento.Jobs.Count > 0 && failed++ < failedListings
                     ? throw new TaskCanceledException("timed out", new TimeoutException())
@@ -580,14 +602,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
 
                 Task<BatchReport> run = client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m);
 
-                if(failedListings == 2)
+                if(failedListings == 5)
                 {
                     Assert.AreEqual(4, (await run).SymbolDaysSaved);
                 }
                 else
                 {
-                    await Assert.ThrowsExceptionAsync<TaskCanceledException>(() => run);
-                    Assert.AreEqual(3, failed);
+                    IOException error = await Assert.ThrowsExceptionAsync<IOException>(() => run);
+                    StringAssert.Contains(error.Message, "not known whether the submission reached Databento");
+                    Assert.AreSame(dropped, error.InnerException);
+                    Assert.AreEqual(6, failed);
                 }
 
                 Assert.AreEqual(1, fixture.Databento.RequestsTo("batch.submit_job").Count);

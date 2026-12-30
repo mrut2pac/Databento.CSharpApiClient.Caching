@@ -27,6 +27,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>What was saved, the jobs and what they cost</returns>
         /// <exception cref="BatchJobTooExpensiveException">The new jobs would cost more than <paramref name="maxCostUsd"/>; nothing was submitted</exception>
         /// <exception cref="InvalidOperationException">A job expired before it was downloaded, or the client is not the cache's <see cref="CacheRole.Owner"/></exception>
+        /// <exception cref="IOException">A submission got no answer, and neither did listing the jobs after it, so the job may exist; a next call reuses it if it does</exception>
         /// <exception cref="InvalidDataException">A downloaded file does not match its SHA-256</exception>
         public Task<BatchReport> RunBatchJobAsync(
             string dataset,
@@ -57,6 +58,7 @@ namespace Databento.CSharpApiClient.Caching
         /// <returns>What was saved, the jobs and what they cost</returns>
         /// <exception cref="BatchJobTooExpensiveException">The new jobs would cost more than <paramref name="maxCostUsd"/>; nothing was submitted</exception>
         /// <exception cref="InvalidOperationException">A job expired before it was downloaded, or the client is not the cache's <see cref="CacheRole.Owner"/></exception>
+        /// <exception cref="IOException">A submission got no answer, and neither did listing the jobs after it, so the job may exist; a next call reuses it if it does</exception>
         /// <exception cref="InvalidDataException">A downloaded file does not match its SHA-256</exception>
         public Task<BatchReport> RunBatchJobAsync(
             string dataset,

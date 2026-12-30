@@ -7,7 +7,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Fixed
-- `RunBatchJobAsync` no longer fails when the answer to a job's submission is lost, as when the connection drops or times out. It looks for the job on the account after 10 seconds and uses it, or submits it again when there is none, three times at most (events 2013 and 2015, Warning, and 2014, Information) ([#214](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/214)).
+- `RunBatchJobAsync` no longer fails when the answer to a job's submission is lost, as when the connection drops or times out. It looks for the job on the account for up to a minute and uses it, or submits it again when none shows up, three times at most. When the jobs cannot be listed either, it throws an `IOException` saying that the job may exist (events 2013 and 2015, Warning, and 2014, Information) ([#214](https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/issues/214)).
 
 ## [3.0.2] - 2026-12-30
 

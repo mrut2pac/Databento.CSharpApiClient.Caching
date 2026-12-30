@@ -29,9 +29,14 @@ namespace Databento.CSharpApiClient.Caching.Client
         private const string Sha256HashPrefix = "sha256:";
 
         /// <summary>
-        /// How many times a job is submitted at most while no answer comes, and how many times the account's jobs are then listed at most while that gets none either
+        /// How many times a job is submitted at most while no answer comes
         /// </summary>
-        private const int MaxUnansweredAttempts = 3;
+        private const int MaxSubmitAttempts = 3;
+
+        /// <summary>
+        /// How many times the account's jobs are listed after a submission without an answer before the job counts as not created: for a minute
+        /// </summary>
+        private const int MaxCreatedJobChecks = 6;
 
         /// <summary>
         /// How long past now a job must stay downloadable to be reused, so its files are not withdrawn while they download
@@ -49,9 +54,9 @@ namespace Databento.CSharpApiClient.Caching.Client
         private static readonly TimeSpan WaitLogInterval = TimeSpan.FromMinutes(1);
 
         /// <summary>
-        /// How long after a submission without an answer the account's jobs are listed, so a job it created is among them
+        /// The wait before each listing of the account's jobs after a submission without an answer
         /// </summary>
-        private static readonly TimeSpan SubmitCheckDelay = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan CreatedJobCheckInterval = TimeSpan.FromSeconds(10);
 
         private static readonly string[] LiveStates = { BatchJobStates.Queued, BatchJobStates.Processing, BatchJobStates.Done };
 
@@ -328,17 +333,17 @@ namespace Databento.CSharpApiClient.Caching.Client
                 catch(Exception ex) when(IsWithoutAnswer(ex, cancellationToken))
                 {
                     failure = ex;
-                    this.logger.BatchJobSubmissionUnanswered(query.Schema, query.Dataset, attempt, MaxUnansweredAttempts, ex);
+                    this.logger.BatchJobSubmissionUnanswered(query.Schema, query.Dataset, attempt, MaxSubmitAttempts, ex);
                 }
 
-                BatchJob created = await this.FindCreatedJobAsync(query, cancellationToken).ConfigureAwait(false);
+                BatchJob created = await this.FindCreatedJobAsync(query, failure, cancellationToken).ConfigureAwait(false);
                 if(created != null)
                 {
                     this.logger.BatchJobCreatedAllTheSame(created.JobId);
                     return created.JobId;
                 }
 
-                if(attempt >= MaxUnansweredAttempts)
+                if(attempt >= MaxSubmitAttempts)
                 {
                     ExceptionDispatchInfo.Capture(failure).Throw();
                 }
@@ -346,25 +351,36 @@ namespace Databento.CSharpApiClient.Caching.Client
         }
 
         /// <summary>
-        /// Waits <see cref="SubmitCheckDelay"/> and looks for the job of a submission that got no answer. A listing without an answer is tried again after the same wait;
-        /// the last one's error is thrown, since a job must not be submitted again unless it is known not to be there.
+        /// Looks for the job of a submission that got no answer, every <see cref="CreatedJobCheckInterval"/> until it is listed or <see cref="MaxCreatedJobChecks"/> listings lack it.
+        /// A listing without an answer counts as one that lacks it, except the last: a job must not be submitted again unless it is known not to be there.
         /// </summary>
         /// <returns>The job, or <c>null</c> when none covers the query</returns>
-        private async Task<BatchJob> FindCreatedJobAsync(BatchJobRequest query, CancellationToken cancellationToken)
+        /// <exception cref="IOException">The last listing got no answer either, so whether the job was created is unknown; the submission's error is inside</exception>
+        private async Task<BatchJob> FindCreatedJobAsync(BatchJobRequest query, Exception submitFailure, CancellationToken cancellationToken)
         {
-            for(int attempt = 1; ; ++attempt)
+            BatchJob created = null;
+            for(int check = 1; created == null && check <= MaxCreatedJobChecks; ++check)
             {
-                await Task.Delay(SubmitCheckDelay, this.options.Clock, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(CreatedJobCheckInterval, this.options.Clock, cancellationToken).ConfigureAwait(false);
                 try
                 {
                     List<BatchJob> listed = await this.ListReusableJobsAsync(cancellationToken).ConfigureAwait(false);
-                    return listed.FirstOrDefault(job => Covers(job, query));
+                    created = listed.FirstOrDefault(job => Covers(job, query));
                 }
-                catch(Exception ex) when(attempt < MaxUnansweredAttempts && IsWithoutAnswer(ex, cancellationToken))
+                catch(Exception ex) when(IsWithoutAnswer(ex, cancellationToken))
                 {
-                    this.logger.BatchJobsListingUnanswered(attempt, MaxUnansweredAttempts, ex);
+                    this.logger.BatchJobsListingUnanswered(check, MaxCreatedJobChecks, ex);
+                    if(check == MaxCreatedJobChecks)
+                    {
+                        throw new IOException(
+                            Invariant($"The submission of a batch job for {query.Schema} of {query.Dataset} got no answer, and neither did listing the account's jobs, so it is not known whether ")
+                                + "the submission reached Databento: the job may exist. A next call reuses it if it does.",
+                            submitFailure);
+                    }
                 }
             }
+
+            return created;
         }
 
         /// <summary>
