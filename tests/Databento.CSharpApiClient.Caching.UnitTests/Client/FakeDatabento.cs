@@ -86,6 +86,11 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
         public string[] JobStates { get; set; } = { "queued", "processing", "done" };
 
         /// <summary>
+        /// Gets the errors the next submissions end in after their job was created, one each, as when the answer is lost on its way.
+        /// </summary>
+        public Queue<Exception> LostSubmitAnswers { get; } = new Queue<Exception>();
+
+        /// <summary>
         /// Gets or sets what <c>metadata.get_cost</c> answers, USD.
         /// </summary>
         public decimal Cost { get; set; } = 0.000235m;
@@ -379,6 +384,10 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                     Sample = this.JobSample,
                 };
                 this.Jobs.Add(job);
+                if(this.LostSubmitAnswers.TryDequeue(out Exception lostAnswer))
+                {
+                    throw lostAnswer;
+                }
             }
 
             return Json(Invariant($"{{\"id\":\"{job.Id}\",\"state\":\"received\",\"cost_usd\":null}}"));
