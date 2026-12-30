@@ -213,6 +213,9 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 2011, Level = LogLevel.Debug, Message = "Every final symbol-day of {Schema} of {Dataset} asked for is cached, so no batch job is needed")]
         public static partial void BatchNothingMissing(this ILogger logger, string schema, string dataset);
 
+        [LoggerMessage(EventId = 2012, Level = LogLevel.Information, Message = "Batch job {JobId} is {State} at Databento{Percent}, waited {Waited}")]
+        private static partial void BatchJobWaiting(ILogger logger, string jobId, string state, string percent, TimeSpan waited);
+
         // the compactor
 
         [LoggerMessage(
@@ -621,6 +624,18 @@ namespace Databento.CSharpApiClient.Caching.Logging
             if(logger.IsEnabled(LogLevel.Debug))
             {
                 NotAvailableYet(logger, schema, dataset, DescribeSymbols(symbols), firstDay, availableEndUtc);
+            }
+        }
+
+        /// <summary>
+        /// Logs a batch job waited for, with Databento's own percent when it gives one and the time this call has waited for it, both rounded down
+        /// </summary>
+        public static void BatchJobWaiting(this ILogger logger, string jobId, string state, double? databentoPercent, TimeSpan waited)
+        {
+            if(logger.IsEnabled(LogLevel.Information))
+            {
+                string percent = databentoPercent.HasValue ? Invariant($" ({Math.Floor(databentoPercent.Value):0}%)") : string.Empty;
+                BatchJobWaiting(logger, jobId, state, percent, TimeSpan.FromSeconds(Math.Floor(waited.TotalSeconds)));
             }
         }
 

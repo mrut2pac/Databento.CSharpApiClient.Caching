@@ -6,6 +6,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- While `RunBatchJobAsync` waits for a batch job, it logs the job's state at Databento (`queued` or `processing`), Databento's percent when it gives one, and how long this call has waited for it: when the state changes, and once a minute at the default `BatchPollInterval` (event 2012, Information). Before, a job waiting in Databento's queue looked like a hang.
+
 ## [3.0.1] - 2026-12-28
 
 ### Changed

@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 
 using Databento.CSharpApiClient.DataModel;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using static Databento.CSharpApiClient.Caching.UnitTests.Client.CachedClientFixture;
@@ -117,6 +118,70 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Client
                 await client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m);
 
                 CollectionAssert.AreEqual(new[] { TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(7) }, fixture.Clock.Waits.ToArray());
+            }
+        }
+
+        [TestMethod]
+        public async Task RunBatchJobAsync_JobWaitedFor_LogsItsStateOnceAMinuteAndWhenItChanges()
+        {
+            FakeLogger logger = new();
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient(options =>
+            {
+                options.Logger = logger;
+                options.BatchPollInterval = TimeSpan.FromSeconds(30);
+            }))
+            {
+                fixture.Databento.JobStates = new[] { "queued", "queued", "queued", "queued", "processing", "processing", "processing", "done" };
+
+                await client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m);
+
+                string jobId = fixture.Databento.Jobs.Single().Id;
+                CollectionAssert.AreEqual(
+                    new[]
+                    {
+                        Invariant($"Batch job {jobId} is queued at Databento, waited 00:00:00"),
+                        Invariant($"Batch job {jobId} is queued at Databento, waited 00:01:00"),
+                        Invariant($"Batch job {jobId} is processing at Databento (50%), waited 00:02:00"),
+                        Invariant($"Batch job {jobId} is processing at Databento (50%), waited 00:03:00"),
+                    },
+                    logger.Find(LogLevel.Information, " at Databento").Select(entry => entry.Message).ToArray());
+            }
+        }
+
+        [TestMethod]
+        public async Task RunBatchJobAsync_JobStateChangesWithinTheMinute_IsLoggedAtOnce()
+        {
+            FakeLogger logger = new();
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient(options =>
+            {
+                options.Logger = logger;
+                options.BatchPollInterval = TimeSpan.FromSeconds(30.5);
+            }))
+            {
+                fixture.Databento.JobStates = new[] { "queued", "processing", "processing", "processing", "done" };
+
+                await client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m);
+
+                string[] waits = logger.Find(LogLevel.Information, " at Databento").Select(entry => entry.Message[^8..]).ToArray();
+                CollectionAssert.AreEqual(new[] { "00:00:00", "00:00:30", "00:01:31" }, waits, "the minute is counted from the last line, and the time waited is in whole seconds");
+                Assert.AreEqual(2012, logger.Find(LogLevel.Information, " at Databento")[0].EventId.Id);
+            }
+        }
+
+        [TestMethod]
+        public async Task RunBatchJobAsync_JobDoneAtTheFirstPoll_LogsNoWait()
+        {
+            FakeLogger logger = new();
+            using(CachedClientFixture fixture = new())
+            using(CachedDatabentoClient client = fixture.CreateClient(options => options.Logger = logger))
+            {
+                fixture.Databento.JobStates = new[] { "done" };
+
+                await client.RunBatchJobAsync(Datasets.OpraPillar, Schema.ConsolidatedBBO1Min, new[] { Call, Put }, RangeStart, RangeEnd, 1m);
+
+                logger.AssertNotLogged(" at Databento");
             }
         }
 
