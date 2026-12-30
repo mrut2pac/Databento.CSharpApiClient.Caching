@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>3.0.1</Version>
+    <Version>3.0.2</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query or into DbnPack, built for reading a contract's day, an export of the cache as Hive-partitioned Parquet, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;dbn;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,14 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v3.0.2 - 2026-12-30
+
+Added
+- While RunBatchJobAsync waits for a batch job, it logs the job's state at Databento, its percent when Databento gives one, and how long the call has waited: when the state changes, and once a minute at the default BatchPollInterval.
+
+Changed
+- Moves to Databento.CSharpApiClient 4.2.1, whose news since 4.1.1 is in live quotes: heartbeats for quiet symbols, and a fix for applications on Windows without ICU. The cache reads and downloads as before.
+
 v3.0.1 - 2026-12-28
 
 Changed
@@ -365,7 +373,7 @@ Full history: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob
 
   <ItemGroup>
     <!-- the client as its users get it: a feature the package needs ships in a client release first -->
-    <PackageReference Include="Databento.CSharpApiClient" Version="4.1.1" />
+    <PackageReference Include="Databento.CSharpApiClient" Version="4.2.1" />
     <PackageReference Include="Parquet.Net" Version="6.1.0" />
     <!-- day files and DbnPack compress with it; named here since the client brings it on .NET 8 only, so a .NET 11 app would get Parquet.Net's older one, which does not load -->
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
