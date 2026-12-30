@@ -20,7 +20,7 @@
     <!-- NuGet packaging -->
     <IsPackable>true</IsPackable>
     <PackageId>Databento.CSharpApiClient.Caching</PackageId>
-    <Version>3.0.2</Version>
+    <Version>3.0.3</Version>
     <Authors>Vardan Tovmasyan</Authors>
     <Description>A disk cache and archive for Databento.CSharpApiClient, so each day of Databento data is paid for once. The client's time-series calls served from per-symbol UTC day files, batch jobs for large ranges, a compactor that folds day files into Parquet any reader can query or into DbnPack, built for reading a contract's day, an export of the cache as Hive-partitioned Parquet, and backup and restore of the whole cache.</Description>
     <PackageTags>databento;market-data;cache;parquet;dbn;trading;options;futures;historical</PackageTags>
@@ -30,6 +30,14 @@
     <RepositoryUrl>https://github.com/mrut2pac/Databento.CSharpApiClient.Caching</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReleaseNotes>
+v3.0.3 - 2026-12-30
+
+Changed
+- Moves to Databento.CSharpApiClient 4.2.2, which retries a request that gets no response, because Databento cannot be reached or the connection drops, up to three times by default. Before, such a download, price or symbol lookup failed at once.
+
+Fixed
+- RunBatchJobAsync no longer fails when the answer to a job's submission is lost, as when the connection drops or times out. It looks for the job on the account for up to a minute and uses it, or submits it again when none shows up, three times at most. When the jobs cannot be listed either, it throws an IOException saying that the job may exist.
+
 v3.0.2 - 2026-12-30
 
 Added
@@ -88,7 +96,7 @@ Full history: https://github.com/mrut2pac/Databento.CSharpApiClient.Caching/blob
 
   <ItemGroup>
     <!-- the client as its users get it: a feature the package needs ships in a client release first -->
-    <PackageReference Include="Databento.CSharpApiClient" Version="4.2.1" />
+    <PackageReference Include="Databento.CSharpApiClient" Version="4.2.2" />
     <PackageReference Include="Parquet.Net" Version="6.1.0" />
     <!-- day files and DbnPack compress with it; named here since the client brings it on .NET 8 only, so a .NET 11 app would get Parquet.Net's older one, which does not load -->
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
