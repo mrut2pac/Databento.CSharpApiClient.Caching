@@ -19,6 +19,16 @@ namespace Databento.CSharpApiClient.Caching.UnitTests.Logging
     public sealed class CacheLogTests
     {
         [TestMethod]
+        public void BatchJobWaiting_PercentJustBelow100_IsRoundedDown()
+        {
+            FakeLogger logger = new();
+
+            logger.BatchJobWaiting("JOB-1", "processing", 99.6, TimeSpan.FromMinutes(5));
+
+            Assert.AreEqual("Batch job JOB-1 is processing at Databento (99%), waited 00:05:00", logger.Entries.Single().Message);
+        }
+
+        [TestMethod]
         public void LoggerMessages_AnyCulture_RenderAsUnderTheInvariantCulture()
         {
             MethodInfo[] methods = typeof(CacheLog).GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)

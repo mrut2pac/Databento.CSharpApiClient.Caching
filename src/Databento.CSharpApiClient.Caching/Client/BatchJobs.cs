@@ -37,6 +37,11 @@ namespace Databento.CSharpApiClient.Caching.Client
         /// </summary>
         private static readonly TimeSpan ReuseLookBack = TimeSpan.FromDays(31);
 
+        /// <summary>
+        /// The least time between two log lines of a job waited for while its state stays the same
+        /// </summary>
+        private static readonly TimeSpan WaitLogInterval = TimeSpan.FromMinutes(1);
+
         private static readonly string[] LiveStates = { BatchJobStates.Queued, BatchJobStates.Processing, BatchJobStates.Done };
 
         /// <summary>
@@ -475,10 +480,14 @@ namespace Databento.CSharpApiClient.Caching.Client
 
         /// <summary>
         /// Waits for a job to be done, asking for its state every <see cref="CachedDatabentoClientOptions.BatchPollInterval"/>
+        /// and logging it when it changes and at the first poll <see cref="WaitLogInterval"/> or more after the last line
         /// </summary>
         /// <exception cref="InvalidOperationException">The job expired before it was downloaded</exception>
         private async Task<BatchJob> WaitUntilDoneAsync(string jobId, BatchProgressTeller teller, CancellationToken cancellationToken)
         {
+            long waitStart = this.options.Clock.GetTimestamp();
+            string loggedState = null;
+            TimeSpan loggedAt = TimeSpan.Zero;
             while(true)
             {
                 BatchJob job = await this.jsonClient.GetBatchJobDetailsAsync(jobId, cancellationToken).ConfigureAwait(false);
@@ -492,6 +501,14 @@ namespace Databento.CSharpApiClient.Caching.Client
                 if(!string.Equals(job.State, BatchJobStates.Queued, StringComparison.Ordinal) && !string.Equals(job.State, BatchJobStates.Processing, StringComparison.Ordinal))
                 {
                     throw new InvalidOperationException(Invariant($"Batch job {jobId} is {job.State}: its files can no longer be downloaded."));
+                }
+
+                TimeSpan waited = this.options.Clock.GetElapsedTime(waitStart);
+                if(!string.Equals(job.State, loggedState, StringComparison.Ordinal) || waited - loggedAt >= WaitLogInterval)
+                {
+                    this.logger.BatchJobWaiting(jobId, job.State, job.Progress, waited);
+                    loggedState = job.State;
+                    loggedAt = waited;
                 }
 
                 await Task.Delay(this.options.BatchPollInterval, this.options.Clock, cancellationToken).ConfigureAwait(false);
