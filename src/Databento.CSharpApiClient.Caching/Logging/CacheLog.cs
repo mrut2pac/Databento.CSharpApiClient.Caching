@@ -216,6 +216,18 @@ namespace Databento.CSharpApiClient.Caching.Logging
         [LoggerMessage(EventId = 2012, Level = LogLevel.Information, Message = "Batch job {JobId} is {State} at Databento{Percent}, waited {Waited}")]
         private static partial void BatchJobWaiting(ILogger logger, string jobId, string state, string percent, TimeSpan waited);
 
+        [LoggerMessage(
+            EventId = 2013,
+            Level = LogLevel.Warning,
+            Message = "The submission of a batch job for {Schema} of {Dataset} got no answer (attempt {Attempt} of {MaxAttempts}); looking for the job on the account")]
+        public static partial void BatchJobSubmissionUnanswered(this ILogger logger, string schema, string dataset, int attempt, int maxAttempts, Exception exception);
+
+        [LoggerMessage(EventId = 2014, Level = LogLevel.Information, Message = "Batch job {JobId} was created all the same, so it is not submitted again")]
+        public static partial void BatchJobCreatedAllTheSame(this ILogger logger, string jobId);
+
+        [LoggerMessage(EventId = 2015, Level = LogLevel.Warning, Message = "Listing the account's batch jobs got no answer (attempt {Attempt} of {MaxAttempts}); listing them again")]
+        public static partial void BatchJobsListingUnanswered(this ILogger logger, int attempt, int maxAttempts, Exception exception);
+
         // the compactor
 
         [LoggerMessage(
